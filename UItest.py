@@ -11,10 +11,45 @@ from PySide6.QtWidgets import QScrollArea, QGridLayout, QComboBox, QGraphicsRect
 from PySide6.QtGui import QAction, QImage, QPixmap, QIcon, QIntValidator, QPen, QBrush, QColor
 from PySide6.QtCore import Qt, Slot, Signal
 import pyqtgraph as pg
-from readExtensions import readNsx, readRhs
+from readExtensions import readNsx, readRhs, readSmr
 import re, sys
 import numpy as np
 from scipy import signal
+
+def _cluster_cov_inv(in_cluster):
+    cov = np.atleast_2d(np.cov(in_cluster, rowvar=False))
+    try:
+        return np.linalg.inv(cov)
+    except np.linalg.LinAlgError:
+        return np.linalg.pinv(cov)
+
+def _mahalanobis_sq(points, mean, inv_cov):
+    diff = points - mean
+    return np.einsum('ij,jk,ik->i', diff, inv_cov, diff)
+
+def isolation_distance(features, labels, k):
+    """Harris et al. 2001. D^2 of the n_c-th closest 'noise' spike to cluster k's centroid."""
+    in_cluster = features[labels == k]
+    out_cluster = features[labels != k]
+    n_c = len(in_cluster)
+    if n_c < 2 or len(out_cluster) < n_c:
+        return float('nan')
+    inv_cov = _cluster_cov_inv(in_cluster)
+    d2 = _mahalanobis_sq(out_cluster, in_cluster.mean(axis=0), inv_cov)
+    return float(np.sort(d2)[n_c - 1])
+
+def l_ratio(features, labels, k):
+    """Schmitzer-Torbert et al. 2005."""
+    from scipy.stats import chi2
+    in_cluster = features[labels == k]
+    out_cluster = features[labels != k]
+    n_c = len(in_cluster)
+    if n_c < 2 or len(out_cluster) == 0:
+        return float('nan')
+    inv_cov = _cluster_cov_inv(in_cluster)
+    d2 = _mahalanobis_sq(out_cluster, in_cluster.mean(axis=0), inv_cov)
+    dof = features.shape[1]
+    return float(np.sum(1 - chi2.cdf(d2, dof)) / n_c)
 
 class NData:
     def __init__(self, name='', channels=[], data=[], t=[], sampling_rate=0):
@@ -112,8 +147,21 @@ class MainWindow(QMainWindow):
                 newWidget = nSignalWidget(self, nData, self.interval_chan2chan)
                 self.tabs.append(newWidget)
                 self.centralWidget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
-                
-            else: 
+
+            elif filetype.lower() == "smr":
+                smr = readSmr(file_name)
+
+                channels = smr['channels']
+                data = smr['data']
+                t = smr['t']
+                sampling_rate = smr['sampling_rate']
+
+                nData = NData(file_name.split('/')[-1], channels, data, t, sampling_rate)
+                newWidget = nSignalWidget(self, nData, self.interval_chan2chan)
+                self.tabs.append(newWidget)
+                self.centralWidget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
+
+            else:
                 QMessageBox.warning(self, "Unsupported datafile", "Failed to open file.")
                 
         else:
@@ -286,7 +334,7 @@ class nSpikeDetectWidget(QFrame):
         self.checkBox_dnThreshold = QCheckBox()
         self.checkBox_allChannels = QCheckBox()
         self.lineEdit_upThreshold = QIntLineEdit()
-        self.lineEdit_dnThreshold = QIntLineEdit()
+        self.lineEdit_dnThreshold = QIntLineEdit(bottom=-100000)
         self.lineEdit_preInterval = QIntLineEdit("5")
         self.lineEdit_postInterval = QIntLineEdit("5")
         self.pushButton_runDetection = QPushButton()
@@ -438,6 +486,11 @@ class nSignalWidget(QWidget):
         
         self.signalAnalysisWidget = nSignalAnalysisWidget(self, nData)
         self.signalAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.sigChannelSelected.connect(self.channelSelected)
+        self.signalAnalysisWidget.geometrySignalWidget.clusteringWidget.pushButton_runClustering.pressed.connect(self.pushButton_runClustering_pressed)
+        self.signalAnalysisWidget.geometrySignalWidget.clusteringWidget.sigClusterToggled.connect(self.clusterToggled)
+        self.clusterData = None
+        self.clusterMeanItems = {}
+        self.clusterScatterItems = {}
         
         self.upThresholdLine_single = ThresholdLine(self)
         self.upThresholdLine_single.sigPositionChanged.connect(self.upThresholdLine_single_positionChanged)
@@ -517,6 +570,16 @@ class nSignalWidget(QWidget):
     
     def runSpikeDetection(self, channel):
         if channel != None:
+            if self.clusterData is not None and self.clusterData.get('channel') == channel:
+                for item in self.clusterMeanItems.values():
+                    self.signalAnalysisWidget.spikeScopeWidget.removeItem(item)
+                self.clusterMeanItems = {}
+                self.clusterScatterItems = {}
+                self.clusterData = None
+                clusteringWidget = self.signalAnalysisWidget.geometrySignalWidget.clusteringWidget
+                clusteringWidget.plotWidget.plotItem.clear()
+                clusteringWidget.setResults([])
+
             spikeRegions = []
             spikeTicks = []
             spikeData = []
@@ -687,8 +750,8 @@ class nSignalWidget(QWidget):
                 if peak-preTicks > 0 and peak+postTicks < len(t)-1:
                     spikeRegions.append([(peak-preTicks)/sampling_rate, (peak+postTicks)/sampling_rate])
                     spikeTicks.append([peak-preTicks, peak+postTicks])
-            
-            return spikeRegions, spikeTicks
+
+        return spikeRegions, spikeTicks
     
     def notchFilter(self, data):
         b, a = signal.iirnotch(self.freqNotch, self.notchQfactor, self.nData.sampling_rate)
@@ -756,6 +819,8 @@ class nSignalWidget(QWidget):
     
     @Slot()
     def channelSelected(self, channel = None):
+        if channel is None or channel < 1 or channel > len(self.nData.channels):
+            return
         if self.currentChannel != None:
             self.channelRegionItems[self.currentChannel-1].unselect()
         self.currentChannel = channel
@@ -778,7 +843,9 @@ class nSignalWidget(QWidget):
             self.isUpThreshold = True
             self.plottingWidget.plotWidget.addItem(self.upThresholdLine)
             self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.upThresholdLine_single)
-    
+            if self.isDnThreshold:
+                self.spikeDetectWidget.checkBox_dnThreshold.setChecked(False)
+
     @Slot()
     def checkBox_dnThreshold_checkStateChanged(self, state):
         if state == Qt.Unchecked:
@@ -789,7 +856,9 @@ class nSignalWidget(QWidget):
             self.isDnThreshold = True
             self.plottingWidget.plotWidget.addItem(self.dnThresholdLine)
             self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.dnThresholdLine_single)
-    
+            if self.isUpThreshold:
+                self.spikeDetectWidget.checkBox_upThreshold.setChecked(False)
+
     @Slot()
     def checkBox_allChannels_checkStateChanged(self, state):
         if state == Qt.Unchecked:
@@ -845,7 +914,108 @@ class nSignalWidget(QWidget):
                 self.updateSpikeScope(self.currentChannel,'high')
             elif self.isDnThreshold:
                 self.updateSpikeScope(self.currentChannel,'low')
-                 
+
+    @Slot()
+    def pushButton_runClustering_pressed(self):
+        clusteringWidget = self.signalAnalysisWidget.geometrySignalWidget.clusteringWidget
+        clusteringWidget.plotWidget.plotItem.clear()
+
+        for item in self.clusterMeanItems.values():
+            self.signalAnalysisWidget.spikeScopeWidget.removeItem(item)
+        self.clusterMeanItems = {}
+        self.clusterScatterItems = {}
+        self.clusterData = None
+
+        channel = self.currentChannel
+        spikes = self.spikeData[channel-1]
+        if len(spikes) < 2:
+            clusteringWidget.setResults([])
+            return
+
+        X = np.array(spikes, dtype=np.float64)
+        Xc = X - X.mean(axis=0, keepdims=True)
+        U, S, _ = np.linalg.svd(Xc, full_matrices=False)
+        pcs = U[:, :2] * S[:2]
+
+        n_clusters = int(clusteringWidget.lineEdit_numClusters.text())
+        n_clusters = max(1, min(n_clusters, len(spikes)))
+
+        if clusteringWidget.comboBox_algorithm.currentText() == "GMM":
+            from sklearn.mixture import GaussianMixture
+            labels = GaussianMixture(n_components=n_clusters, random_state=0).fit_predict(pcs)
+        else:
+            from sklearn.cluster import KMeans
+            labels = KMeans(n_clusters=n_clusters, n_init=10, random_state=0).fit_predict(pcs)
+
+        if n_clusters > 1:
+            from sklearn.metrics import silhouette_samples
+            silhouette = silhouette_samples(pcs, labels)
+        else:
+            silhouette = np.full(len(labels), float('nan'))
+
+        threshold_type = self.threshold_types[channel-1]
+        if threshold_type == 'high':
+            center = int(np.argmax(spikes[0]))
+        else:
+            center = int(np.argmin(spikes[0]))
+        t = [(i-center)*(1/self.nData.sampling_rate) for i in range(len(spikes[0]))]
+
+        clustersInfo = []
+        for k in sorted(set(labels.tolist())):
+            mask = labels == k
+            color = pg.intColor(k, hues=n_clusters)
+            scatterItem = clusteringWidget.plotWidget.plot(pcs[mask, 0], pcs[mask, 1], pen=None,
+                                             symbol='o', symbolBrush=color, symbolPen=None, symbolSize=7)
+            self.clusterScatterItems[int(k)] = scatterItem
+            clustersInfo.append(dict(
+                label=int(k),
+                n=int(mask.sum()),
+                iso=isolation_distance(pcs, labels, k),
+                lratio=l_ratio(pcs, labels, k),
+                sil=float(silhouette[mask].mean()) if mask.any() else float('nan'),
+            ))
+
+        for i, k in enumerate(labels):
+            color = pg.intColor(int(k), hues=n_clusters)
+            color.setAlpha(80)
+            if i < len(self.spikeRegionItems1[channel-1]):
+                self.spikeRegionItems1[channel-1][i].setBrush(color)
+                self.spikeRegionItems1[channel-1][i].update()
+            if i < len(self.spikeRegionItems2[channel-1]):
+                self.spikeRegionItems2[channel-1][i].setBrush(color)
+                self.spikeRegionItems2[channel-1][i].update()
+
+        self.clusterData = dict(channel=channel, labels=labels, waveforms=X, t=t, n_clusters=n_clusters)
+        clusteringWidget.setResults(clustersInfo)
+
+    @Slot()
+    def clusterToggled(self, clusterLabel, checked):
+        if self.clusterData is None:
+            return
+
+        scatterItem = self.clusterScatterItems.get(clusterLabel)
+        if scatterItem is not None:
+            if checked:
+                scatterItem.setSymbolPen(pg.mkPen('w', width=2))
+                scatterItem.setSymbolSize(11)
+            else:
+                scatterItem.setSymbolPen(None)
+                scatterItem.setSymbolSize(7)
+
+        if checked:
+            mask = self.clusterData['labels'] == clusterLabel
+            if not np.any(mask):
+                return
+            meanWave = self.clusterData['waveforms'][mask].mean(axis=0)
+            color = pg.intColor(clusterLabel, hues=self.clusterData['n_clusters'])
+            pen = pg.mkPen(color, width=3)
+            item = self.signalAnalysisWidget.spikeScopeWidget.plot(self.clusterData['t'], meanWave, pen=pen)
+            self.clusterMeanItems[clusterLabel] = item
+        else:
+            item = self.clusterMeanItems.pop(clusterLabel, None)
+            if item is not None:
+                self.signalAnalysisWidget.spikeScopeWidget.removeItem(item)
+
 class nSignalAnalysisWidget(QWidget):
     def __init__(self, parent=None, nData=NData()):
         super().__init__()
@@ -930,12 +1100,14 @@ class nGeometrySignalWidget(QTabWidget):
         self.setParent(parent)
         self.nData = nData
         self.geometrySpikeWidget = nGeometrySpikeWidget(self, nData.channels)
-        
+        self.clusteringWidget = nClusteringWidget(self)
+
         self.setUI()
         self.setMaximumWidth(800)
-    
+
     def setUI(self):
         self.addTab(self.geometrySpikeWidget, QIcon("/assets/sig.png"), "Geometric Spikes")
+        self.addTab(self.clusteringWidget, QIcon("/assets/sig.png"), "Clustering")
 
 class nGeometrySpikeWidget(QWidget):
     sigChannelSelected = Signal(int)
@@ -1021,6 +1193,81 @@ class nComboScope(QWidget):
     @Slot()
     def comboBox_channelName_currentIndexChanged(self, idx):
         self.currentChannel = idx+1
+
+class nClusteringWidget(QWidget):
+    sigClusterToggled = Signal(int, bool)
+
+    def __init__(self, parent=None):
+        super().__init__()
+        self.setParent(parent)
+
+        self.comboBox_algorithm = QComboBox()
+        self.comboBox_algorithm.addItems(["KMeans", "GMM"])
+
+        self.lineEdit_numClusters = QIntLineEdit("3", bottom=1, up=20)
+
+        self.pushButton_runClustering = QPushButton()
+        self.pushButton_runClustering.setText("Run Clustering")
+
+        self.plotWidget = pg.PlotWidget()
+        self.plotWidget.setLabel('bottom', "PC1")
+        self.plotWidget.setLabel('left', "PC2")
+
+        self.resultsLayout = QGridLayout()
+        self.checkBoxes = []
+
+        self.setUI()
+
+    def setUI(self):
+        layout = QVBoxLayout()
+
+        layout.addWidget(QLabel("Spike Clustering"))
+        layout.addWidget(QHLine())
+
+        controlLayout = QGridLayout()
+        controlLayout.addWidget(QLabel("Algorithm"), 0, 0)
+        controlLayout.addWidget(self.comboBox_algorithm, 0, 1)
+        controlLayout.addWidget(QLabel("Clusters"), 1, 0)
+        controlLayout.addWidget(self.lineEdit_numClusters, 1, 1)
+
+        layout.addLayout(controlLayout)
+        layout.addWidget(self.pushButton_runClustering)
+        layout.addWidget(self.plotWidget)
+
+        layout.addWidget(QHLine())
+        layout.addWidget(QLabel("Cluster Quality"))
+        layout.addLayout(self.resultsLayout)
+        layout.addWidget(QLabel("Recommended: Isolation Distance > 20, L-ratio < 0.05, Silhouette > 0.7"))
+
+        self.setLayout(layout)
+
+    def setResults(self, clusters):
+        self.checkBoxes = []
+
+        while self.resultsLayout.count():
+            item = self.resultsLayout.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+
+        self.resultsLayout.addWidget(QLabel("Cluster"), 0, 0)
+        self.resultsLayout.addWidget(QLabel("Isolation Dist."), 0, 1)
+        self.resultsLayout.addWidget(QLabel("L-ratio"), 0, 2)
+        self.resultsLayout.addWidget(QLabel("Silhouette"), 0, 3)
+
+        for row, c in enumerate(clusters, start=1):
+            checkBox = QCheckBox(f"Cluster {c['label']} (n={c['n']})")
+            checkBox.toggled.connect(lambda checked, k=c['label']: self.sigClusterToggled.emit(k, checked))
+            self.checkBoxes.append(checkBox)
+
+            self.resultsLayout.addWidget(checkBox, row, 0)
+            self.resultsLayout.addWidget(QLabel(self._fmt(c['iso'])), row, 1)
+            self.resultsLayout.addWidget(QLabel(self._fmt(c['lratio'])), row, 2)
+            self.resultsLayout.addWidget(QLabel(self._fmt(c['sil'])), row, 3)
+
+    @staticmethod
+    def _fmt(value):
+        return "n/a" if value is None or np.isnan(value) else f"{value:.2f}"
 
 class QHLine(QFrame):
     def __init__(self):
