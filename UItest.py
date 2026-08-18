@@ -151,12 +151,8 @@ class MainWindow(QMainWindow):
                 nData = NData(file_name.split('/')[-1], channels, data, t, sampling_rate)
                 newWidget = nSignalWidget(self, nData, self.interval_chan2chan)
                 self.tabs.append(newWidget)
-<<<<<<< HEAD
+
                 self.tab_widget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
-                
-            else: 
-=======
-                self.centralWidget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
 
             elif filetype.lower() == "smr":
                 smr = readSmr(file_name)
@@ -169,10 +165,9 @@ class MainWindow(QMainWindow):
                 nData = NData(file_name.split('/')[-1], channels, data, t, sampling_rate)
                 newWidget = nSignalWidget(self, nData, self.interval_chan2chan)
                 self.tabs.append(newWidget)
-                self.centralWidget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
+                self.tab_widget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
 
             else:
->>>>>>> a20cfca4b59961175abeba94be435a8f505333a0
                 QMessageBox.warning(self, "Unsupported datafile", "Failed to open file.")
                 
         else:
@@ -569,10 +564,10 @@ class nSignalWidget(QWidget):
             channelRegionItem.sigChannelSelected.connect(self.channelSelected)
         
         
-        self.signalAnalysisWidget = nSpikeAnalysisWidget(self, nData)
-        self.signalAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.sigChannelSelected.connect(self.channelSelected)
-        self.signalAnalysisWidget.geometrySignalWidget.clusteringWidget.pushButton_runClustering.pressed.connect(self.pushButton_runClustering_pressed)
-        self.signalAnalysisWidget.geometrySignalWidget.clusteringWidget.sigClusterToggled.connect(self.clusterToggled)
+        self.spikeAnalysisWidget = nSpikeAnalysisWidget(self, nData)
+        self.spikeAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.sigChannelSelected.connect(self.channelSelected)
+        self.spikeAnalysisWidget.geometrySignalWidget.clusteringWidget.pushButton_runClustering.pressed.connect(self.pushButton_runClustering_pressed)
+        self.spikeAnalysisWidget.geometrySignalWidget.clusteringWidget.sigClusterToggled.connect(self.clusterToggled)
         self.clusterData = None
         self.clusterMeanItems = {}
         self.clusterScatterItems = {}
@@ -602,7 +597,7 @@ class nSignalWidget(QWidget):
         self.scrollArea_left.adjustSize()
         
         self.tabWidget_right.addTab(self.plottingWidget, QIcon("/assets/sig.png"), "Signal viewer")
-        self.tabWidget_right.addTab(self.signalAnalysisWidget, QIcon("/assets/sig.png"), "Spike analysis")
+        self.tabWidget_right.addTab(self.spikeAnalysisWidget, QIcon("/assets/sig.png"), "Spike analysis")
         self.tabWidget_right.addTab(self.frequencyAnalysisWidget, QIcon("/assets/sig.png"), "Frequency analysis")
         
         layout.addWidget(self.scrollArea_left)
@@ -642,29 +637,29 @@ class nSignalWidget(QWidget):
             pdi = self.plottingWidget.plotWidget.plot(self.nData.t, d - centerline, pen=(channel-1,len(self.nData.channels)))
             self.plotDataItems.append(pdi)
         
-        self.signalAnalysisWidget.singleChannelWidget.plotWidget.plotItem.clear()
+        self.spikeAnalysisWidget.singleChannelWidget.plotWidget.plotItem.clear()
         xd, yd = self.plotDataItems[self.currentChannel-1].getOriginalDataset()
         centerline = self.interval_chan2chan*(self.currentChannel-1)
         yd = yd + centerline
-        self.signalAnalysisWidget.singleChannelWidget.plotWidget.plot(xd, yd, pen=(self.currentChannel-1,len(self.nData.channels)))
+        self.spikeAnalysisWidget.singleChannelWidget.plotWidget.plot(xd, yd, pen=(self.currentChannel-1,len(self.nData.channels)))
         
         if self.isUpThreshold:
             self.plottingWidget.plotWidget.addItem(self.upThresholdLine)
-            self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.upThresholdLine_single)
+            self.spikeAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.upThresholdLine_single)
         
         if self.isDnThreshold:
             self.plottingWidget.plotWidget.addItem(self.dnThresholdLine)
-            self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.dnThresholdLine_single)
+            self.spikeAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.dnThresholdLine_single)
     
     def runSpikeDetection(self, channel):
         if channel != None:
             if self.clusterData is not None and self.clusterData.get('channel') == channel:
                 for item in self.clusterMeanItems.values():
-                    self.signalAnalysisWidget.spikeScopeWidget.removeItem(item)
+                    self.spikeAnalysisWidget.spikeScopeWidget.removeItem(item)
                 self.clusterMeanItems = {}
                 self.clusterScatterItems = {}
                 self.clusterData = None
-                clusteringWidget = self.signalAnalysisWidget.geometrySignalWidget.clusteringWidget
+                clusteringWidget = self.spikeAnalysisWidget.geometrySignalWidget.clusteringWidget
                 clusteringWidget.plotWidget.plotItem.clear()
                 clusteringWidget.setResults([])
 
@@ -700,7 +695,7 @@ class nSignalWidget(QWidget):
             
             if channel == self.currentChannel:
                 for item in self.spikeRegionItems2[channel-1]:
-                    self.signalAnalysisWidget.singleChannelWidget.plotWidget.removeItem(item) 
+                    self.spikeAnalysisWidget.singleChannelWidget.plotWidget.removeItem(item) 
 
             self.spikeRegionItems1[channel-1] = []
             self.spikeRegionItems2[channel-1] = []
@@ -713,7 +708,7 @@ class nSignalWidget(QWidget):
                 self.plottingWidget.plotWidget.addItem(spikeRegionItem1)
                 
             for item in self.spikeRegionItems2[self.currentChannel-1]:
-                self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(item)
+                self.spikeAnalysisWidget.singleChannelWidget.plotWidget.addItem(item)
             
             for ticks in spikeTicks:
                 start, end = ticks
@@ -724,8 +719,8 @@ class nSignalWidget(QWidget):
     
     def updateSpikeScope(self, channel, threshold_type):
         if len(self.spikeData[channel-1]) > 0:
-            self.signalAnalysisWidget.spikeScopeWidget.plotItem.clear()
-            self.signalAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.plotItem.clear()
+            self.spikeAnalysisWidget.spikeScopeWidget.plotItem.clear()
+            self.spikeAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.plotItem.clear()
             
             initial_spike = self.spikeData[channel-1][1]
             if threshold_type == 'high':
@@ -740,26 +735,26 @@ class nSignalWidget(QWidget):
             for spike in self.spikeData[channel-1]:
                 color = pg.intColor(channel-1, hues=len(self.nData.channels), alpha=60)
                 nPen = pg.mkPen(color)
-                self.signalAnalysisWidget.spikeScopeWidget.plot(t,spike,pen=nPen)
-                self.signalAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.plot(t,spike,pen=nPen)
+                self.spikeAnalysisWidget.spikeScopeWidget.plot(t,spike,pen=nPen)
+                self.spikeAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.plot(t,spike,pen=nPen)
             
             mean = np.mean(self.spikeData[channel-1], axis=0).tolist()
-            self.signalAnalysisWidget.spikeScopeWidget.plot(t,mean,pen=(255,255,255))
-            self.signalAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.plot(t,mean,pen=(255,255,255))
-            self.signalAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.setYRange(-self.interval_chan2chan/2,self.interval_chan2chan*0.8)
+            self.spikeAnalysisWidget.spikeScopeWidget.plot(t,mean,pen=(255,255,255))
+            self.spikeAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.plot(t,mean,pen=(255,255,255))
+            self.spikeAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.setYRange(-self.interval_chan2chan/2,self.interval_chan2chan*0.8)
     
     def updatePlot_single(self, channel):
-        self.signalAnalysisWidget.singleChannelWidget.plotWidget.plotItem.clear()
+        self.spikeAnalysisWidget.singleChannelWidget.plotWidget.plotItem.clear()
         xd, yd = self.plotDataItems[channel-1].getOriginalDataset()
         centerline = self.interval_chan2chan*(channel-1)
         yd = yd + centerline
-        self.signalAnalysisWidget.singleChannelWidget.plotWidget.plot(xd, yd, pen=(channel-1,len(self.nData.channels)))
+        self.spikeAnalysisWidget.singleChannelWidget.plotWidget.plot(xd, yd, pen=(channel-1,len(self.nData.channels)))
         
         if self.isUpThreshold:
-            self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.upThresholdLine_single)
+            self.spikeAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.upThresholdLine_single)
         
         if self.isDnThreshold:
-            self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.dnThresholdLine_single)
+            self.spikeAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.dnThresholdLine_single)
         
     def spikeDetect_highThreshold(self, threshold, data, t, preInterval, postInterval, sampling_rate):
         spikeRegions = []
@@ -886,12 +881,14 @@ class nSignalWidget(QWidget):
         
     
     def plotSpectrogram(self, channel=1, freqRange=[0,2000]):
+        win = self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget
+        img = self.frequencyAnalysisWidget.image_item
+        colorbar = self.frequencyAnalysisWidget.colorbar
+        
         f, times, Sxx = self.spectrogramData[channel-1]
-        self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget.plotItem.clear()
         Sxx_db = 10*np.log10(Sxx + 1e-10)
-        self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget.setYRange(freqRange[0],freqRange[1])
-        img = pg.ImageItem()
-        self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget.addItem(img)
+        
+        win.setYRange(freqRange[0],freqRange[1])
         
         img.setImage(Sxx_db.T)
         
@@ -904,8 +901,10 @@ class nSignalWidget(QWidget):
         cmap = pg.colormap.get('viridis')
         img.setColorMap(cmap)
     
-        colorbar = pg.ColorBarItem(values=(np.percentile(Sxx_db, 5), np.percentile(Sxx_db, 98)), colorMap=cmap)
-        colorbar.setImageItem(img, insert_in=self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget.getPlotItem())
+        colorbar.setLevels(values=(Sxx_db.min(), Sxx_db.max()))
+        
+        #colorbar = pg.ColorBarItem(values=(np.percentile(Sxx_db, 5), np.percentile(Sxx_db, 98)), colorMap=cmap)
+        #colorbar.setImageItem(img, insert_in=self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget.getPlotItem())
         
     def spectrogram(self, data, windowSize, overlap):
         noverlap = int(windowSize*overlap)
@@ -989,9 +988,9 @@ class nSignalWidget(QWidget):
     
     @Slot()
     def pushButton_runPSD_pressed(self):
-        if self.freqeuncyAnalysisPanel.comboBox_psd_dataType.currentText() == "Raw Data":
+        if self.freqeuncyAnalysisPanel.comboBox_psd_dataType.currentText() == "Raw data":
             self.psdData[self.currentChannel-1] = self.psd(self.nData.data[self.currentChannel-1])
-        elif self.freqeuncyAnalysisPanel.comboBox_psd_dataType.currentText() == "Filtered Data":
+        elif self.freqeuncyAnalysisPanel.comboBox_psd_dataType.currentText() == "Filtered data":
             data = self.getFilteredData(self.currentChannel)
             self.psdData[self.currentChannel-1] = self.psd(data)
         self.plotPSD(self.currentChannel)
@@ -1000,9 +999,9 @@ class nSignalWidget(QWidget):
     def pushButton_runSpectrogram_pressed(self):
         winSize = int(self.freqeuncyAnalysisPanel.lineEdit_spectrogram_windowSize.text())
         overlap = int(self.freqeuncyAnalysisPanel.lineEdit_spectrogram_overlap.text())*0.01
-        if self.freqeuncyAnalysisPanel.comboBox_spectrogram_dataType.currentText() == "Raw Data":
+        if self.freqeuncyAnalysisPanel.comboBox_spectrogram_dataType.currentText() == "Raw data":
             self.spectrogramData[self.currentChannel-1] = self.spectrogram(self.nData.data[self.currentChannel-1],winSize,overlap)
-        elif self.freqeuncyAnalysisPanel.comboBox_spectrogram_dataType.currentText() == "Filtered Data":
+        elif self.freqeuncyAnalysisPanel.comboBox_spectrogram_dataType.currentText() == "Filtered data":
             data = self.getFilteredData(self.currentChannel)
             self.spectrogramData[self.currentChannel-1] = self.spectrogram(data,winSize,overlap)
         self.plotSpectrogram(self.currentChannel)
@@ -1032,11 +1031,11 @@ class nSignalWidget(QWidget):
         if state == Qt.Unchecked:
             self.isUpThreshold = False
             self.plottingWidget.plotWidget.removeItem(self.upThresholdLine)
-            self.signalAnalysisWidget.singleChannelWidget.plotWidget.removeItem(self.upThresholdLine_single)
+            self.spikeAnalysisWidget.singleChannelWidget.plotWidget.removeItem(self.upThresholdLine_single)
         elif state == Qt.Checked:
             self.isUpThreshold = True
             self.plottingWidget.plotWidget.addItem(self.upThresholdLine)
-            self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.upThresholdLine_single)
+            self.spikeAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.upThresholdLine_single)
             if self.isDnThreshold:
                 self.spikeDetectWidget.checkBox_dnThreshold.setChecked(False)
 
@@ -1045,11 +1044,11 @@ class nSignalWidget(QWidget):
         if state == Qt.Unchecked:
             self.isDnThreshold = False
             self.plottingWidget.plotWidget.removeItem(self.dnThresholdLine)
-            self.signalAnalysisWidget.singleChannelWidget.plotWidget.removeItem(self.dnThresholdLine_single)
+            self.spikeAnalysisWidget.singleChannelWidget.plotWidget.removeItem(self.dnThresholdLine_single)
         elif state == Qt.Checked:
             self.isDnThreshold = True
             self.plottingWidget.plotWidget.addItem(self.dnThresholdLine)
-            self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.dnThresholdLine_single)
+            self.spikeAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.dnThresholdLine_single)
             if self.isUpThreshold:
                 self.spikeDetectWidget.checkBox_upThreshold.setChecked(False)
 
@@ -1108,18 +1107,14 @@ class nSignalWidget(QWidget):
                 self.updateSpikeScope(self.currentChannel,'high')
             elif self.isDnThreshold:
                 self.updateSpikeScope(self.currentChannel,'low')
-<<<<<<< HEAD
-                 
-class nSpikeAnalysisWidget(QWidget):
-=======
-
+    
     @Slot()
     def pushButton_runClustering_pressed(self):
-        clusteringWidget = self.signalAnalysisWidget.geometrySignalWidget.clusteringWidget
+        clusteringWidget = self.spikeAnalysisWidget.geometrySignalWidget.clusteringWidget
         clusteringWidget.plotWidget.plotItem.clear()
 
         for item in self.clusterMeanItems.values():
-            self.signalAnalysisWidget.spikeScopeWidget.removeItem(item)
+            self.spikeAnalysisWidget.spikeScopeWidget.removeItem(item)
         self.clusterMeanItems = {}
         self.clusterScatterItems = {}
         self.clusterData = None
@@ -1207,15 +1202,14 @@ class nSpikeAnalysisWidget(QWidget):
             meanWave = self.clusterData['waveforms'][mask].mean(axis=0)
             color = pg.intColor(clusterLabel, hues=self.clusterData['n_clusters'])
             pen = pg.mkPen(color, width=3)
-            item = self.signalAnalysisWidget.spikeScopeWidget.plot(self.clusterData['t'], meanWave, pen=pen)
+            item = self.spikeAnalysisWidget.spikeScopeWidget.plot(self.clusterData['t'], meanWave, pen=pen)
             self.clusterMeanItems[clusterLabel] = item
         else:
             item = self.clusterMeanItems.pop(clusterLabel, None)
             if item is not None:
-                self.signalAnalysisWidget.spikeScopeWidget.removeItem(item)
+                self.spikeAnalysisWidget.spikeScopeWidget.removeItem(item)
 
-class nSignalAnalysisWidget(QWidget):
->>>>>>> a20cfca4b59961175abeba94be435a8f505333a0
+class nSpikeAnalysisWidget(QWidget):
     def __init__(self, parent=None, nData=NData()):
         super().__init__()
         self.setParent(parent)
@@ -1395,7 +1389,6 @@ class nComboScope(QWidget):
     def comboBox_channelName_currentIndexChanged(self, idx):
         self.currentChannel = idx+1
 
-<<<<<<< HEAD
 class nFrequencyAnalysisWidget(QWidget):
     def __init__(self, parent, nData = NData()):
         super().__init__()
@@ -1404,7 +1397,14 @@ class nFrequencyAnalysisWidget(QWidget):
         
         self.plotWidget_psd = pg.PlotWidget()
         self.plotWidget_psdBand = pg.PlotWidget()
+        
         self.plotWidget_spectrogram = nSingleChannelWidget(self, nData)
+        self.image_item = pg.ImageItem()
+        self.plotWidget_spectrogram.plotWidget.addItem(self.image_item)
+        
+        self.colorbar = pg.ColorBarItem(colorMap='viridis')
+        self.colorbar.setImageItem(self.image_item)
+        self.plotWidget_spectrogram.plotWidget.plotItem.layout.addItem(self.colorbar, 2, 2)
         
         self.setUI()
     
@@ -1420,8 +1420,7 @@ class nFrequencyAnalysisWidget(QWidget):
         layout.addWidget(self.plotWidget_spectrogram)
         
         self.setLayout(layout)
-            
-=======
+
 class nClusteringWidget(QWidget):
     sigClusterToggled = Signal(int, bool)
 
@@ -1497,7 +1496,6 @@ class nClusteringWidget(QWidget):
     def _fmt(value):
         return "n/a" if value is None or np.isnan(value) else f"{value:.2f}"
 
->>>>>>> a20cfca4b59961175abeba94be435a8f505333a0
 class QHLine(QFrame):
     def __init__(self):
         super(QHLine, self).__init__()
