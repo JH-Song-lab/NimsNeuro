@@ -6,13 +6,23 @@ Created on Fri Jun 19 11:08:06 2026
 """
 
 from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QListWidget, QApplication
-from PySide6.QtWidgets import QFileDialog, QMessageBox, QMenuBar, QMenu, QScrollBar, QLabel
-from PySide6.QtGui import QAction, QImage, QPixmap
-from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QMenuBar, QMenu, QScrollBar, QLabel, QTabWidget, QFrame, QCheckBox, QLineEdit
+from PySide6.QtWidgets import QScrollArea, QGridLayout, QComboBox, QGraphicsRectItem
+from PySide6.QtGui import QAction, QImage, QPixmap, QIcon, QIntValidator, QPen, QBrush, QColor
+from PySide6.QtCore import Qt, Slot, Signal
 import pyqtgraph as pg
 from readExtensions import readNsx, readRhs
-import re, sys, os
+import re, sys
 import numpy as np
+from scipy import signal
+
+class NData:
+    def __init__(self, name='', channels=[], data=[], t=[], sampling_rate=0):
+        self.name = name
+        self.channels = channels
+        self.data = data
+        self.t = t
+        self.sampling_rate = sampling_rate
 
 class MainWindow(QMainWindow):
 
@@ -21,14 +31,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("NimsNeuro")        
         self.ui_menubar()
         self.ui_mainWindow()
-        
-        self.t = []
-        self.channels = []
-        self.data = []
-        self.sampling_rate = 0
-        
+        self.tabs = []
         self.interval_chan2chan = 10000
-        
     
     def ui_menubar(self):
         menubar = QMenuBar(self)
@@ -65,27 +69,9 @@ class MainWindow(QMainWindow):
         self.setMenuBar(menubar)
     
     def ui_mainWindow(self):
-        central = QWidget()
-        self.setCentralWidget(central)
-        
-        self.plotWidget = nPlotWidget(self)
-        
-        self.scrollbar_v = QScrollBar(Qt.Orientation.Vertical,self)
-        self.scrollbar_v.valueChanged.connect(self.scrollbar_v_valueChanged)
-        
-        self.scrollbar_h = QScrollBar(Qt.Orientation.Horizontal,self)
-        self.scrollbar_h.valueChanged.connect(self.scrollbar_h_valueChanged)
-        
-        layout = QVBoxLayout()
-        
-        col1 = QHBoxLayout()
-        col1.addWidget(self.plotWidget)
-        col1.addWidget(self.scrollbar_v)
-        
-        layout.addLayout(col1)
-        layout.addWidget(self.scrollbar_h)
-        
-        central.setLayout(layout)
+        self.centralWidget = QTabWidget()
+        self.setCentralWidget(self.centralWidget)
+        self.setWindowIcon(QIcon("/assets/sig.png"))
     
     def action_file_open_triggered(self):
         file_name, isOpened = QFileDialog.getOpenFileName(
@@ -101,40 +87,31 @@ class MainWindow(QMainWindow):
             if re.compile('ns\\d').match(filetype):
                 nsx = readNsx(file_name)
     
-                self.channels = nsx['elec_ids']
-                self.data = np.array(nsx['data'][0],dtype=np.float32)
-                self.sampling_rate = nsx['samp_per_s']
+                channels = nsx['elec_ids']
+                data = np.array(nsx['data'][0],dtype=np.float32)
+                sampling_rate = nsx['samp_per_s']
                 
                 numpoints = nsx['data_headers'][0]['NumDataPoints']   
-                tick = 1/self.sampling_rate
-                self.t = np.linspace(0,tick*numpoints,numpoints)
+                tick = 1/sampling_rate
+                t = np.linspace(0,tick*numpoints,numpoints)
                 
-                """
-                print(self.channels)
-                print(self.data)
-                print(self.sampling_rate)
-                print(self.t)
-                """
-                
-                self.plotWidget.updatePlot()
+                nData = NData(file_name.split('/')[-1], channels, data, t, sampling_rate)
+                newWidget = nSignalWidget(self, nData, self.interval_chan2chan)
+                self.tabs.append(newWidget)
+                self.centralWidget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
             
             elif filetype == "rhs":
                 rhs = readRhs(file_name)
                 
-                self.channels = [i+1 for i in range(len(rhs['amplifier_channels']))]
-                print(self.channels)
-                self.t = rhs['t']
-                self.data = rhs['amplifier_data']
-                self.sampling_rate = rhs['frequency_parameters']['amplifier_sample_rate']
+                channels = [i+1 for i in range(len(rhs['amplifier_channels']))]
+                t = rhs['t']
+                data = rhs['amplifier_data']
+                sampling_rate = rhs['frequency_parameters']['amplifier_sample_rate']
                 
-                """
-                print(self.channels)
-                print(self.data)
-                print(self.sampling_rate)
-                print(self.t)
-                """
-                
-                self.plotWidget.updatePlot()
+                nData = NData(file_name.split('/')[-1], channels, data, t, sampling_rate)
+                newWidget = nSignalWidget(self, nData, self.interval_chan2chan)
+                self.tabs.append(newWidget)
+                self.centralWidget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
                 
             else: 
                 QMessageBox.warning(self, "Unsupported datafile", "Failed to open file.")
@@ -145,29 +122,995 @@ class MainWindow(QMainWindow):
     def action_file_save_triggered(self):
         print("File save triggered")
     
-    def scrollbar_h_valueChanged(self,value=0):
-        print(f"h value changed: {value}")
-    
-    def scrollbar_v_valueChanged(self,value=0):
-        print(f"v value changed: {value}")
-
-class nPlotWidget(pg.PlotWidget):
-    def __init__(self, parent=None):
-        self.mainWindow = parent
+class nPlotWidget(QWidget):
+    def __init__(self, parent=None, nData=NData(), interval_chan2chan=10000):
         super().__init__(parent)
+        self.nData = nData
+        self.interval_chan2chan = interval_chan2chan
+    
+        self.plotWidget = pg.PlotWidget()
+        
+        self.viewBox = self.plotWidget.plotItem.getViewBox()
+        self.xMin = 0
+        self.xMax = nData.t[-1]
+        self.yMin = (-len(nData.channels)-2)*self.interval_chan2chan
+        self.yMax = self.interval_chan2chan*3
+        self.viewBox.setLimits(xMin=self.xMin,xMax=self.xMax, 
+                               yMin=self.yMin, yMax=self.yMax)
+        
+        self.scroll_Scale = 1000
+        
+        self.scrollbar_v = QScrollBar(Qt.Orientation.Vertical,self)
+        self.scrollbar_v.valueChanged.connect(self.scrollbar_v_valueChanged)
+        self.scrollbar_v.setInvertedAppearance(True)
+        
+        self.scrollbar_h = QScrollBar(Qt.Orientation.Horizontal,self)
+        self.scrollbar_h.valueChanged.connect(self.scrollbar_h_valueChanged)
+
+        self.setUI()
+        
+    
+    def setUI(self):
+        layout = QVBoxLayout()
+        
+        col1 = QHBoxLayout()
+        col1.addWidget(self.plotWidget)
+        col1.addWidget(self.scrollbar_v)
+        
+        layout.addLayout(col1)
+        layout.addWidget(self.scrollbar_h)
+        
+        self.setLayout(layout)
+        
+        self.plotWidget.plotItem.setDownsampling(ds=True, auto=True, mode='peak')
+        self.plotWidget.plotItem.setClipToView(True)
+        self.scrollbar_h.setRange(0, self.nData.t[-1])
+        
+        self.plotWidget.plotItem.sigXRangeChanged.connect(self.xRangeChanged)
+        self.plotWidget.plotItem.sigYRangeChanged.connect(self.yRangeChanged)
+        
+        self.plotWidget.setXRange(0,10)
+        
+            
+    @Slot()
+    def scrollbar_h_valueChanged(self,value):
+        x_min = value/self.scroll_Scale
+        view_span = self.scrollbar_h.pageStep()/self.scroll_Scale
+        
+        self.viewBox.setXRange(x_min, x_min+view_span, padding=0)
+    
+    @Slot()
+    def scrollbar_v_valueChanged(self,value):
+        y_min = value/self.scroll_Scale
+        view_span = self.scrollbar_v.pageStep()/self.scroll_Scale
+        
+        self.viewBox.setYRange(y_min, y_min+view_span, padding=0)
+    
+    @Slot()
+    def xRangeChanged(self, viewbox, range_x):
+        x_min, x_max = range_x
+        view_span = x_max - x_min
+        
+        self.scrollbar_h.blockSignals(True)
+        self.scrollbar_h.setPageStep(int(view_span*self.scroll_Scale))
+        self.scrollbar_h.setRange(self.xMin*self.scroll_Scale, (self.xMax - view_span)*self.scroll_Scale)
+        self.scrollbar_h.setValue(x_min*self.scroll_Scale)
+        self.scrollbar_h.blockSignals(False)
+        
+    @Slot()
+    def yRangeChanged(self, viewbox, range_y):
+        y_min, y_max = range_y
+        view_span = y_max - y_min
+        
+        self.scrollbar_v.blockSignals(True)
+        self.scrollbar_v.setPageStep(int(view_span*self.scroll_Scale))
+        self.scrollbar_v.setRange(self.yMin*self.scroll_Scale, (self.yMax - view_span)*self.scroll_Scale)
+        self.scrollbar_v.setValue(y_min*self.scroll_Scale)
+        self.scrollbar_v.blockSignals(False)
+               
+class nFilterWidget(QFrame):
+    def __init__(self, parent=None):
+        super().__init__()
+        self.setParent(parent)
+        self.checkBox_notch = QCheckBox()
+        self.checkBox_highpass = QCheckBox()
+        self.checkBox_lowpass = QCheckBox()
+        self.checkBox_car = QCheckBox()
+        self.checkBox_cmr = QCheckBox()
+        
+        self.lineEdit_notch = QIntLineEdit("60")
+        self.lineEdit_highpass = QIntLineEdit("200")
+        self.lineEdit_lowpass = QIntLineEdit("2000")
+        self.lineEdit_car = QIntLineEdit()
+        self.lineEdit_cmr = QIntLineEdit()
+        
+        self.comboBox_highOrder = QComboBox()
+        self.comboBox_highOrder.addItems(["1","2","3","4","5","6","7","8"])
+        self.comboBox_lowOrder = QComboBox()
+        self.comboBox_lowOrder.addItems(["1","2","3","4","5","6","7","8"])
+        
+        self.setFrameShape(QFrame.Shape.Box)
+        
+        self.setUI()
+        
+    def setUI(self):
+        layout = QVBoxLayout()
+        
+        layout.addWidget(QLabel("Filters"))
+        layout.addWidget(QHLine())
+        
+        inputLayout = QGridLayout()
+        
+        inputLayout.addWidget(QLabel("Notch"), 0, 0,)
+        inputLayout.addWidget(self.checkBox_notch, 0, 1)
+        inputLayout.addWidget(self.lineEdit_notch, 0, 4)
+        inputLayout.addWidget(QLabel("Hz"), 0, 5)
+        
+        inputLayout.addWidget(QLabel("Highpass"), 1, 0)
+        inputLayout.addWidget(self.checkBox_highpass, 1, 1)
+        inputLayout.addWidget(QLabel("Order"), 1, 2)
+        inputLayout.addWidget(self.comboBox_highOrder, 1, 3)
+        inputLayout.addWidget(self.lineEdit_highpass, 1, 4)
+        inputLayout.addWidget(QLabel("Hz"), 1, 5)
+        
+        inputLayout.addWidget(QLabel("Lowpass"), 2, 0)
+        inputLayout.addWidget(self.checkBox_lowpass, 2, 1)
+        inputLayout.addWidget(QLabel("Order"), 2, 2)
+        inputLayout.addWidget(self.comboBox_lowOrder, 2, 3)
+        inputLayout.addWidget(self.lineEdit_lowpass, 2, 4)
+        inputLayout.addWidget(QLabel("Hz"), 2, 5)
+        
+        inputLayout.addWidget(QLabel("CAR"), 3, 0)
+        inputLayout.addWidget(self.checkBox_car, 3, 1)
+        inputLayout.addWidget(QLabel("Exclude"), 3, 3)
+        inputLayout.addWidget(self.lineEdit_car, 3, 4)
+        inputLayout.addWidget(QLabel("CH"), 3, 5)
+        
+        inputLayout.addWidget(QLabel("CMR"), 4, 0)
+        inputLayout.addWidget(self.checkBox_cmr, 4, 1)
+        inputLayout.addWidget(QLabel("Exclude"), 4, 3)
+        inputLayout.addWidget(self.lineEdit_cmr, 4, 4)
+        inputLayout.addWidget(QLabel("CH"), 4, 5)
+        
+        layout.addLayout(inputLayout)
+        
+        self.setLayout(layout)
+
+class nSpikeDetectWidget(QFrame):
+    def __init__(self, parent=None):
+        super().__init__()
+        self.setParent(parent)
+        self.setFrameShape(QFrame.Shape.Box)
+        
+        self.checkBox_upThreshold = QCheckBox()
+        self.checkBox_dnThreshold = QCheckBox()
+        self.checkBox_allChannels = QCheckBox()
+        self.lineEdit_upThreshold = QIntLineEdit()
+        self.lineEdit_dnThreshold = QIntLineEdit()
+        self.lineEdit_preInterval = QIntLineEdit("5")
+        self.lineEdit_postInterval = QIntLineEdit("5")
+        self.pushButton_runDetection = QPushButton()
+        self.pushButton_runDetection.setText("Run Detection")
+        
+        self.setUI()
+        
+    def setUI(self):
+        layout = QVBoxLayout()
+        
+        layout.addWidget(QLabel("Spike Detection "))
+        layout.addWidget(QHLine())
+        
+        inputLayout = QGridLayout()
+        
+        inputLayout.addWidget(QLabel("High Threshold"), 0, 0, Qt.AlignmentFlag.AlignLeft)
+        inputLayout.addWidget(self.checkBox_upThreshold, 0, 1, Qt.AlignmentFlag.AlignLeft)
+        inputLayout.addWidget(QLabel("μV"), 0, 3, Qt.AlignmentFlag.AlignRight)
+        inputLayout.addWidget(self.lineEdit_upThreshold, 0, 2, Qt.AlignmentFlag.AlignRight)
+
+        inputLayout.addWidget(QLabel("Low Threshold"), 1, 0, Qt.AlignmentFlag.AlignLeft)
+        inputLayout.addWidget(self.checkBox_dnThreshold, 1, 1, Qt.AlignmentFlag.AlignLeft)
+        inputLayout.addWidget(self.lineEdit_dnThreshold, 1, 2, Qt.AlignmentFlag.AlignRight)
+        inputLayout.addWidget(QLabel("μV"), 1, 3, Qt.AlignmentFlag.AlignRight)
+        
+        inputLayout.addWidget(QLabel("Pre Interval"), 2, 0, Qt.AlignmentFlag.AlignLeft)
+        inputLayout.addWidget(self.lineEdit_preInterval, 2, 2, Qt.AlignmentFlag.AlignRight)
+        inputLayout.addWidget(QLabel("ms"), 2, 3, Qt.AlignmentFlag.AlignRight)
+        
+        inputLayout.addWidget(QLabel("Post Interval"), 3, 0, Qt.AlignmentFlag.AlignLeft)
+        inputLayout.addWidget(self.lineEdit_postInterval, 3, 2, Qt.AlignmentFlag.AlignRight)
+        inputLayout.addWidget(QLabel("ms"), 3, 3, Qt.AlignmentFlag.AlignRight)
+        
+        inputLayout.addWidget(QLabel("Apply to All Channels"), 4, 2, Qt.AlignmentFlag.AlignRight)
+        inputLayout.addWidget(self.checkBox_allChannels, 4, 3, Qt.AlignmentFlag.AlignRight)
+        
+        layout.addLayout(inputLayout)
+        layout.addWidget(self.pushButton_runDetection)
+        
+        self.setLayout(layout) 
+    
+class nDisplayWidget(QFrame):
+    def __init__(self, parent=None):
+        super().__init__()
+        self.setParent(parent)
+
+class nInspectorWidget(QFrame):
+    def __init__(self, parent=None, channels=[]):
+        super().__init__()
+        self.setParent(parent)
+        
+        self.comboBox_channelName = QComboBox()
+        for channel in channels:
+            self.comboBox_channelName.addItem(f"{channel}")
+        
+        self.lineEdit_impedance = QIntLineEdit()
+        self.setFrameShape(QFrame.Shape.Box)
+        self.currentChannel = None;
+        self.setUI()
+        
+    def setUI(self):
+        layout = QVBoxLayout()
+        
+        layout.addWidget(QLabel("Channel Information"))
+        layout.addWidget(QHLine())
+        
+        row_1 = QHBoxLayout()
+        row_1.addWidget(QLabel("Selected Channel:"))
+        row_1.addWidget(self.comboBox_channelName)
+        
+        row_2 = QHBoxLayout()
+        row_2.addWidget(QLabel("Impedance: "))
+        row_2.addWidget(self.lineEdit_impedance)
+        row_2.addWidget(QLabel("Ohm"))
+        
+        layout.addLayout(row_1)
+        layout.addLayout(row_2)
+        
+        self.setLayout(layout)
+        
+class nSignalWidget(QWidget):
+    def __init__(self, parent=None, nData=None, interval_chan2chan=12000):
+        super().__init__()
+        self.nData = nData
+
+        self.interval_chan2chan = interval_chan2chan
+        
+        self.currentChannel = 1
+        
+        self.scrollArea_left = FixedWidthScrollArea()
+        self.scrollWidget = QWidget()
+        
+        self.inspectorWidget = nInspectorWidget(self, nData.channels)
+        self.inspectorWidget.comboBox_channelName.currentIndexChanged.connect(self.comboBox_channelName_currentIndexChanged)
+        
+        self.filterWidget = nFilterWidget(self)
+        
+        self.isNotch = False
+        self.freqNotch = 60
+        self.notchQfactor = 30
+        self.isLowPass = False
+        self.ordLowPass = 1
+        self.freqLowPass = 20
+        self.isHighPass = False
+        self.ordHighPass = 1
+        self.freqHighPass = 250
+        self.isCar = False
+        self.exChannels_car = []
+        self.isCmr = False
+        self.exChannels_car = []
+        
+        self.spikeDetectWidget = nSpikeDetectWidget(self)
+        self.spikeDetectWidget.lineEdit_upThreshold.editingFinished.connect(self.lineEdit_upThreshold_editingFinished)
+        self.spikeDetectWidget.lineEdit_dnThreshold.editingFinished.connect(self.lineEdit_dnThreshold_editingFinished)
+        self.isUpThreshold = False
+        self.spikeDetectWidget.checkBox_upThreshold.checkStateChanged.connect(self.checkBox_upThreshold_checkStateChanged)
+        self.isDnThreshold = False
+        self.spikeDetectWidget.checkBox_dnThreshold.checkStateChanged.connect(self.checkBox_dnThreshold_checkStateChanged)
+        self.isDetectAllChannels = False
+        self.spikeDetectWidget.checkBox_allChannels.checkStateChanged.connect(self.checkBox_allChannels_checkStateChanged)
+        self.upThresholdLine = ThresholdLine(self)
+        self.upThresholdLine.sigPositionChanged.connect(self.upThresholdLine_positionChanged)
+        self.dnThresholdLine = ThresholdLine(self)
+        self.dnThresholdLine.sigPositionChanged.connect(self.dnThresholdLine_positionChanged)
+        self.spikeDetectWidget.pushButton_runDetection.pressed.connect(self.pushButton_runDetection_pressed)
+        self.spikeRegionItems1 = [[] for i in nData.channels]
+        self.spikeRegionItems2 = [[] for i in nData.channels]
+        self.spikeData = [[] for i in nData.channels]
+        self.threshold_types = ['low' for i in nData.channels]
+        self.upThresholdValues = [0 for i in nData.channels]
+        self.dnThresholdValues = [0 for i in nData.channels]
+        
+        self.pushButton_updatePlot = QPushButton()
+        self.pushButton_updatePlot.setText("Update Plot")
+        self.pushButton_updatePlot.pressed.connect(self.pushButton_updatePlot_pressed)
+        
+        self.tabWidget_right = QTabWidget()
+        
+        self.plottingWidget = nPlotWidget(self, nData, interval_chan2chan)
+        self.plotDataItems = []
+        self.channelRegionItems = []
+        for channel in self.nData.channels:
+            centerline = self.interval_chan2chan*(channel-1)
+            channelRegionItem = ChannelRegionItem(self, channel,-centerline-self.interval_chan2chan/2, -centerline+self.interval_chan2chan/2)
+            self.channelRegionItems.append(channelRegionItem)
+        for channelRegionItem in self.channelRegionItems:
+            channelRegionItem.sigChannelSelected.connect(self.channelSelected)
+        
+        
+        self.signalAnalysisWidget = nSignalAnalysisWidget(self, nData)
+        self.signalAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.sigChannelSelected.connect(self.channelSelected)
+        
+        self.upThresholdLine_single = ThresholdLine(self)
+        self.upThresholdLine_single.sigPositionChanged.connect(self.upThresholdLine_single_positionChanged)
+        self.dnThresholdLine_single = ThresholdLine(self)
+        self.dnThresholdLine_single.sigPositionChanged.connect(self.dnThresholdLine_single_positionChanged)
+        
+        self.setUI()
+        
+        self.updatePlots()
+        
+    def setUI(self):
+        layout = QHBoxLayout()
+        
+        layout_scroll = QVBoxLayout()
+        layout_scroll.addWidget(self.inspectorWidget)
+        layout_scroll.addWidget(self.filterWidget)
+        layout_scroll.addWidget(self.spikeDetectWidget)
+        layout_scroll.addWidget(self.pushButton_updatePlot)
+        
+        self.scrollWidget.setLayout(layout_scroll)
+        self.scrollArea_left.setWidget(self.scrollWidget)
+        self.scrollArea_left.adjustSize()
+        
+        self.tabWidget_right.addTab(self.plottingWidget, QIcon("/assets/sig.png"), "Signal viewer")
+        self.tabWidget_right.addTab(self.signalAnalysisWidget, QIcon("/assets/sig.png"), "Analysis")
+        
+        layout.addWidget(self.scrollArea_left)
+        layout.addWidget(QVLine())
+        
+        layout.addWidget(self.tabWidget_right)
+
+        self.setLayout(layout)
+    
+    def updatePlots(self):
+        self.plottingWidget.plotWidget.plotItem.clear()
+        self.plotDataItems = []
+        
+        ds = []
+        for channel in self.nData.channels:
+            d = self.nData.data[channel-1]
+            if self.isNotch:
+                d = self.notchFilter(d)
+            if self.isHighPass:
+                d = self.butter_highpass(d)
+            if self.isLowPass:
+                d = self.butter_lowpass(d)
+            ds.append(d)
+        
+        ds = np.array(ds)
+        if self.isCar:
+            ds = self.carFilter(ds)
+        elif self.isCmr:
+            ds = self.cmrFilter(ds)
+        
+        for channel in self.nData.channels:
+            d = ds[channel-1]
+    
+            centerline = self.interval_chan2chan*(channel-1)
+            
+            self.plottingWidget.plotWidget.addItem(self.channelRegionItems[channel-1])
+            pdi = self.plottingWidget.plotWidget.plot(self.nData.t, d - centerline, pen=(channel-1,len(self.nData.channels)))
+            self.plotDataItems.append(pdi)
+        
+        self.signalAnalysisWidget.singleChannelWidget.plotWidget.plotItem.clear()
+        xd, yd = self.plotDataItems[self.currentChannel-1].getOriginalDataset()
+        centerline = self.interval_chan2chan*(self.currentChannel-1)
+        yd = yd + centerline
+        self.signalAnalysisWidget.singleChannelWidget.plotWidget.plot(xd, yd, pen=(self.currentChannel-1,len(self.nData.channels)))
+        
+        if self.isUpThreshold:
+            self.plottingWidget.plotWidget.addItem(self.upThresholdLine)
+            self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.upThresholdLine_single)
+        
+        if self.isDnThreshold:
+            self.plottingWidget.plotWidget.addItem(self.dnThresholdLine)
+            self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.dnThresholdLine_single)
+    
+    def runSpikeDetection(self, channel):
+        if channel != None:
+            spikeRegions = []
+            spikeTicks = []
+            spikeData = []
+            
+            _, data = self.plotDataItems[channel-1].getOriginalDataset()
+            centerline = self.interval_chan2chan*(channel-1)
+            data = data + centerline
+            
+            if self.isUpThreshold and self.isDnThreshold: 
+                pass
+            
+            elif self.isUpThreshold and not self.isDnThreshold:
+                self.threshold_types[channel-1] = 'high'
+                threshold = float(self.spikeDetectWidget.lineEdit_upThreshold.text())
+                print(f'Threshold {threshold}')
+                preInterval = int(self.spikeDetectWidget.lineEdit_preInterval.text())/1000
+                postInterval = int(self.spikeDetectWidget.lineEdit_postInterval.text())/1000
+                spikeRegions, spikeTicks = self.spikeDetect_highThreshold(threshold, data, self.nData.t, preInterval, postInterval, self.nData.sampling_rate)
+            
+            elif self.isDnThreshold and not self.isUpThreshold:
+                self.threshold_types[channel-1] = 'low'
+                threshold = float(self.spikeDetectWidget.lineEdit_dnThreshold.text())
+                print(f'Threshold {threshold}')
+                preInterval = int(self.spikeDetectWidget.lineEdit_preInterval.text())/1000
+                postInterval = int(self.spikeDetectWidget.lineEdit_postInterval.text())/1000
+                spikeRegions, spikeTicks = self.spikeDetect_lowThreshold(threshold, data, self.nData.t, preInterval, postInterval, self.nData.sampling_rate)
+            
+            for item in self.spikeRegionItems1[channel-1]:
+                self.plottingWidget.plotWidget.removeItem(item)
+            
+            if channel == self.currentChannel:
+                for item in self.spikeRegionItems2[channel-1]:
+                    self.signalAnalysisWidget.singleChannelWidget.plotWidget.removeItem(item) 
+
+            self.spikeRegionItems1[channel-1] = []
+            self.spikeRegionItems2[channel-1] = []
+            
+            for region in spikeRegions:
+                spikeRegionItem1 = SpikeRegionItem(self, channel, region[0], region[1], self.interval_chan2chan)
+                spikeRegionItem2 = SpikeRegionItem(self, 1, region[0], region[1], self.interval_chan2chan)
+                self.spikeRegionItems1[channel-1].append(spikeRegionItem1)
+                self.spikeRegionItems2[channel-1].append(spikeRegionItem2)
+                self.plottingWidget.plotWidget.addItem(spikeRegionItem1)
+                
+            for item in self.spikeRegionItems2[self.currentChannel-1]:
+                self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(item)
+            
+            for ticks in spikeTicks:
+                start, end = ticks
+                y = data[start:end]
+                spikeData.append(y)
+                
+            self.spikeData[channel-1] = spikeData
+    
+    def updateSpikeScope(self, channel, threshold_type):
+        if len(self.spikeData[channel-1]) > 0:
+            self.signalAnalysisWidget.spikeScopeWidget.plotItem.clear()
+            self.signalAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.plotItem.clear()
+            
+            initial_spike = self.spikeData[channel-1][1]
+            if threshold_type == 'high':
+                center = np.argmax(initial_spike)
+            elif threshold_type == 'low':
+                center = np.argmin(initial_spike)
+            else:
+                pass
+            
+            t = [(i-center)*(1/self.nData.sampling_rate) for i in range(len(initial_spike))]
+            
+            for spike in self.spikeData[channel-1]:
+                color = pg.intColor(channel-1, hues=len(self.nData.channels), alpha=60)
+                nPen = pg.mkPen(color)
+                self.signalAnalysisWidget.spikeScopeWidget.plot(t,spike,pen=nPen)
+                self.signalAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.plot(t,spike,pen=nPen)
+            
+            mean = np.mean(self.spikeData[channel-1], axis=0).tolist()
+            self.signalAnalysisWidget.spikeScopeWidget.plot(t,mean,pen=(255,255,255))
+            self.signalAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.plot(t,mean,pen=(255,255,255))
+            self.signalAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.setYRange(-self.interval_chan2chan/2,self.interval_chan2chan*0.8)
+    
+    def updatePlot_single(self, channel):
+        self.signalAnalysisWidget.singleChannelWidget.plotWidget.plotItem.clear()
+        xd, yd = self.plotDataItems[channel-1].getOriginalDataset()
+        centerline = self.interval_chan2chan*(channel-1)
+        yd = yd + centerline
+        self.signalAnalysisWidget.singleChannelWidget.plotWidget.plot(xd, yd, pen=(channel-1,len(self.nData.channels)))
+        
+        if self.isUpThreshold:
+            self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.upThresholdLine_single)
+        
+        if self.isDnThreshold:
+            self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.dnThresholdLine_single)
+        
+    def spikeDetect_highThreshold(self, threshold, data, t, preInterval, postInterval, sampling_rate):
+        spikeRegions = []
+        spikeTicks = []
+        preTicks = round(preInterval*sampling_rate)
+        postTicks = round(postInterval*sampling_rate)
+        mergeTicks = round((preTicks+postTicks)/4)
+        
+        #Threshold scan
+        ThresPoints = [] 
+        for i, value in enumerate(data):
+            if value > threshold:
+                ThresPoints.append(i)
+        
+        if len(ThresPoints) > 0:
+            #Group scanned points 
+            grouped_list = []
+            current_group = [ThresPoints[0]]
+            for p in ThresPoints[1:]:
+                if p - current_group[-1] <= mergeTicks:
+                    current_group.append(p)
+                else:
+                    grouped_list.append(current_group)
+                    current_group = [p]
+                    
+            grouped_list.append(current_group)
+            
+            #Positive peak detect
+            peaks = []
+            for group in grouped_list:
+                list_val = [data[p] for p in group]
+                idx_peak = list_val.index(max(list_val))
+                peaks.append(group[idx_peak])
+            
+            for peak in peaks:
+                if peak-preTicks > 0 and peak+postTicks < len(t)-1:
+                    spikeRegions.append([(peak-preTicks)/sampling_rate, (peak+postTicks)/sampling_rate])
+                    spikeTicks.append([peak-preTicks, peak+postTicks])
+        
+        return spikeRegions, spikeTicks
+
+    def spikeDetect_lowThreshold(self, threshold, data, t, preInterval, postInterval, sampling_rate):
+        spikeRegions = []
+        spikeTicks = []
+        preTicks = round(preInterval*sampling_rate)
+        postTicks = round(postInterval*sampling_rate)
+        mergeTicks = round((preTicks+postTicks)/4)
+        
+        #Threshold scan
+        ThresPoints = [] 
+        for i, value in enumerate(data):
+            if value < threshold:
+                ThresPoints.append(i)
+        
+        if len(ThresPoints) > 0:
+            #Group scanned points
+            grouped_list = []
+            current_group = [ThresPoints[0]]
+            for p in ThresPoints[1:]:
+                if p - current_group[-1] <= mergeTicks:
+                    current_group.append(p)
+                else:
+                    grouped_list.append(current_group)
+                    current_group = [p]
+                    
+            grouped_list.append(current_group)
+            
+            #Positive peak detect
+            peaks = []
+            for group in grouped_list:
+                list_val = [data[p] for p in group]
+                idx_peak = list_val.index(min(list_val))
+                peaks.append(group[idx_peak])
+            
+            for peak in peaks:
+                if peak-preTicks > 0 and peak+postTicks < len(t)-1:
+                    spikeRegions.append([(peak-preTicks)/sampling_rate, (peak+postTicks)/sampling_rate])
+                    spikeTicks.append([peak-preTicks, peak+postTicks])
+            
+            return spikeRegions, spikeTicks
+    
+    def notchFilter(self, data):
+        b, a = signal.iirnotch(self.freqNotch, self.notchQfactor, self.nData.sampling_rate)
+        data_filtered = signal.lfilter(b, a, data)
+        return data_filtered
+    
+    def butter_highpass(self, data):
+        b, a = signal.butter(self.ordHighPass, self.freqHighPass, 'high', fs = self.nData.sampling_rate)
+        data_filtered = signal.lfilter(b, a, data)
+        return data_filtered
+    
+    def butter_lowpass(self, data):
+        b, a = signal.butter(self.ordLowPass, self.freqLowPass, 'low', fs = self.nData.sampling_rate)
+        data_filtered = signal.lfilter(b, a, data)
+        return data_filtered
+    
+    def carFilter(self, datas=[], exclude_channels=[]):
+        if len(datas) > 0:
+            good_channels = [ch for ch in range(len(datas)) if ch not in exclude_channels]
+            common_avearge = np.mean(datas[good_channels, :], axis=0, keepdims=True)
+            datas_filtered = datas - common_avearge
+            return datas_filtered
+        else: return []
+    
+    def cmrFilter(self, datas=[], exclude_channels=[]):
+        if len(datas) > 0:
+            good_channels = [ch for ch in range(len(datas)) if ch not in exclude_channels]
+            common_avearge = np.median(datas[good_channels, :], axis=0, keepdims=True)
+            datas_filtered = datas - common_avearge
+            return datas_filtered
+        else: return []
+    
+    @Slot()
+    def lineEdit_upThreshold_editingFinished(self):
+        value = int(self.spikeDetectWidget.lineEdit_upThreshold.text())
+        centerline = self.interval_chan2chan*(self.currentChannel-1)
+        self.upThresholdLine.setValue(value - centerline)
+        self.upThresholdLine_single.setValue(value)
+    
+    @Slot()
+    def lineEdit_dnThreshold_editingFinished(self):
+        value = int(self.spikeDetectWidget.lineEdit_dnThreshold.text())
+        centerline = self.interval_chan2chan*(self.currentChannel-1)
+        self.dnThresholdLine.setValue(value - centerline)
+        self.dnThresholdLine_single.setValue(value)
+    
+    @Slot()
+    def pushButton_updatePlot_pressed(self):
+        self.isNotch = self.filterWidget.checkBox_notch.isChecked()
+        self.isHighPass = self.filterWidget.checkBox_highpass.isChecked()
+        self.isLowPass = self.filterWidget.checkBox_lowpass.isChecked()
+        self.ordHighPass = int(self.filterWidget.comboBox_highOrder.currentText())
+        self.ordLowPass = int(self.filterWidget.comboBox_lowOrder.currentText())
+        self.freqNotch = int(self.filterWidget.lineEdit_notch.text())
+        self.freqHighPass = int(self.filterWidget.lineEdit_highpass.text())
+        self.freqLowPass = int(self.filterWidget.lineEdit_lowpass.text())
+        self.isCar = self.filterWidget.checkBox_car.isChecked()
+        self.isCmr = self.filterWidget.checkBox_cmr.isChecked()
+        
+        self.updatePlots()
+    
+    @Slot()
+    def comboBox_channelName_currentIndexChanged(self, idx):
+        self.channelSelected(idx+1)
+    
+    @Slot()
+    def channelSelected(self, channel = None):
+        if self.currentChannel != None:
+            self.channelRegionItems[self.currentChannel-1].unselect()
+        self.currentChannel = channel
+        self.channelRegionItems[channel-1].select()
+        
+        self.inspectorWidget.comboBox_channelName.blockSignals(True) 
+        self.inspectorWidget.comboBox_channelName.setCurrentIndex(channel-1)
+        self.inspectorWidget.comboBox_channelName.blockSignals(False)
+        
+        self.updatePlot_single(self.currentChannel)
+        self.updateSpikeScope(self.currentChannel, self.threshold_types[self.currentChannel-1])
+    
+    @Slot()
+    def checkBox_upThreshold_checkStateChanged(self, state):
+        if state == Qt.Unchecked:
+            self.isUpThreshold = False
+            self.plottingWidget.plotWidget.removeItem(self.upThresholdLine)
+            self.signalAnalysisWidget.singleChannelWidget.plotWidget.removeItem(self.upThresholdLine_single)
+        elif state == Qt.Checked:
+            self.isUpThreshold = True
+            self.plottingWidget.plotWidget.addItem(self.upThresholdLine)
+            self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.upThresholdLine_single)
+    
+    @Slot()
+    def checkBox_dnThreshold_checkStateChanged(self, state):
+        if state == Qt.Unchecked:
+            self.isDnThreshold = False
+            self.plottingWidget.plotWidget.removeItem(self.dnThresholdLine)
+            self.signalAnalysisWidget.singleChannelWidget.plotWidget.removeItem(self.dnThresholdLine_single)
+        elif state == Qt.Checked:
+            self.isDnThreshold = True
+            self.plottingWidget.plotWidget.addItem(self.dnThresholdLine)
+            self.signalAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.dnThresholdLine_single)
+    
+    @Slot()
+    def checkBox_allChannels_checkStateChanged(self, state):
+        if state == Qt.Unchecked:
+            self.isDetectAllChannels = False
+        elif state == Qt.Checked:
+            self.isDetectAllChannels = True
+    
+    @Slot()
+    def upThresholdLine_positionChanged(self):
+        if self.currentChannel != None:
+            centerLine = -self.interval_chan2chan * (self.currentChannel-1)
+            thresVal = self.upThresholdLine.value() - centerLine
+            self.spikeDetectWidget.lineEdit_upThreshold.setText(f'{thresVal}')
+            
+    @Slot()
+    def dnThresholdLine_positionChanged(self):
+        if self.currentChannel != None:
+            centerLine = -self.interval_chan2chan * (self.currentChannel-1)
+            thresVal = self.dnThresholdLine.value() - centerLine
+            self.spikeDetectWidget.lineEdit_dnThreshold.setText(f'{thresVal}')
+    
+    @Slot()
+    def upThresholdLine_single_positionChanged(self):
+        if self.currentChannel != None:
+            thresVal = self.upThresholdLine_single.value()
+            self.spikeDetectWidget.lineEdit_upThreshold.setText(f'{thresVal}')
+    
+    @Slot()
+    def dnThresholdLine_single_positionChanged(self):
+        if self.currentChannel != None:
+            thresVal = self.dnThresholdLine_single.value()
+            self.spikeDetectWidget.lineEdit_dnThreshold.setText(f'{thresVal}')
+    
+    @Slot()
+    def pushButton_runDetection_pressed(self):
+        if self.isDetectAllChannels:
+            for channel in self.nData.channels:
+                self.runSpikeDetection(channel)
+                
+                if self.isUpThreshold and self.isDnThreshold:
+                    pass
+                elif self.isUpThreshold:
+                    self.updateSpikeScope(channel,'high')
+                elif self.isDnThreshold:
+                    self.updateSpikeScope(channel,'low')
+        
+        else:
+            self.runSpikeDetection(self.currentChannel)
+            
+            if self.isUpThreshold and self.isDnThreshold:
+                pass
+            elif self.isUpThreshold:
+                self.updateSpikeScope(self.currentChannel,'high')
+            elif self.isDnThreshold:
+                self.updateSpikeScope(self.currentChannel,'low')
+                 
+class nSignalAnalysisWidget(QWidget):
+    def __init__(self, parent=None, nData=NData()):
+        super().__init__()
+        self.setParent(parent)
+        self.singleChannelWidget = nSingleChannelWidget(self, nData)
+        self.spikeScopeWidget = nSpikeScopeWidget(self)
+        self.geometrySignalWidget = nGeometrySignalWidget(self)
+        
+        self.setUI()
+        
+    def setUI(self):
+        layout = QHBoxLayout()
+        
+        col_1 = QVBoxLayout()
+        col_1.addWidget(self.singleChannelWidget)
+        col_1.addWidget(self.spikeScopeWidget)
+        
+        layout.addLayout(col_1)
+        layout.addWidget(self.geometrySignalWidget)
+        
+        self.setLayout(layout)
+        
+class nSingleChannelWidget(QWidget):
+    def __init__(self, parent=None, nData=NData()):
+        super().__init__()
+        self.setParent(parent)
+        self.nData = nData
+        
+        self.plotWidget = pg.PlotWidget()
+        self.plotWidget.plotItem.setDownsampling(ds=True, auto=True, mode='peak')
+        self.plotWidget.plotItem.setClipToView(True)
+        self.viewBox = self.plotWidget.plotItem.getViewBox()
+        self.plotWidget.plotItem.sigXRangeChanged.connect(self.xRangeChanged)
+        
+        self.scrollbar_h = QScrollBar(Qt.Orientation.Horizontal,self)
+        self.scrollbar_h.valueChanged.connect(self.scrollbar_h_valueChanged)
+        self.scroll_Scale = 1000
+        
+        self.xMin = 0
+        self.xMax = nData.t[-1]
+        
+        self.viewBox.setXRange(0,10)
+        
+        self.setUI()
+        
+    def setUI(self):
+        layout = QVBoxLayout()
+        
+        layout.addWidget(self.plotWidget)
+        layout.addWidget(self.scrollbar_h)
+        
+        self.setLayout(layout)    
+    
+    @Slot()
+    def xRangeChanged(self, viewbox, range_x):
+        x_min, x_max = range_x
+        view_span = x_max - x_min
+        
+        self.scrollbar_h.blockSignals(True)
+        self.scrollbar_h.setPageStep(int(view_span*self.scroll_Scale))
+        self.scrollbar_h.setRange(self.xMin*self.scroll_Scale, (self.xMax - view_span)*self.scroll_Scale)
+        self.scrollbar_h.setValue(x_min*self.scroll_Scale)
+        self.scrollbar_h.blockSignals(False)
+    
+    @Slot()
+    def scrollbar_h_valueChanged(self,value):
+        x_min = value/self.scroll_Scale
+        view_span = self.scrollbar_h.pageStep()/self.scroll_Scale
+        
+        self.viewBox.setXRange(x_min, x_min+view_span, padding=0)
+
+class nSpikeScopeWidget(pg.PlotWidget):
+    def __init__(self, parent=None):
+        super().__init__()
+        self.setParent(parent)
         self.plotItem.setDownsampling(ds=True, auto=True, mode='peak')
         self.plotItem.setClipToView(True)
-        self.setXRange(0,10)
+
+class nGeometrySignalWidget(QTabWidget):
+    def __init__(self, parent=None, nData=NData()):
+        super().__init__()
+        self.setParent(parent)
+        self.nData = nData
+        self.geometrySpikeWidget = nGeometrySpikeWidget(self, nData.channels)
         
-    def updatePlot(self):
-        self.plotItem.clear()
-        for channel in self.mainWindow.channels:
-            self.plot(self.mainWindow.t,
-                      self.mainWindow.data[channel-1] - self.mainWindow.interval_chan2chan*(channel-1), 
-                      pen=(channel-1,len(self.mainWindow.channels))
-                      )
+        self.setUI()
+        self.setMaximumWidth(800)
     
+    def setUI(self):
+        self.addTab(self.geometrySpikeWidget, QIcon("/assets/sig.png"), "Geometric Spikes")
+
+class nGeometrySpikeWidget(QWidget):
+    sigChannelSelected = Signal(int)
+    def __init__(self, parent=None, channels=[], rows=8, columns=4):
+        super().__init__()
+        self.setParent(parent)
+        self.channels = channels
+        self.rows = rows
+        self.columns = columns
+        self.scopes = []
+    
+        self.geometry = [26,24,23,21,
+                        27,25,22,20,
+                        29,28,19,18,
+                        31,30,17,16,
+                        6,7,8,9,
+                        4,5,10,11,
+                        2,3,12,13,
+                        0,1,14,15]
+        self.setUI()
+    
+    def setUI(self):
+        layout = QGridLayout() 
+        layout.setSpacing(0)
         
+        count = 1
+        for row in range(self.rows):
+            for col in range(self.columns):
+                newScope = nComboScope(self,self.channels)
+                newScope.currentChannel = count
+                newScope.sigSelected.connect(self.scopeSelected)
+                self.scopes.append(newScope)
+                count = count+1
+        
+        ordered_list = []
+        for order in self.geometry:
+            ordered_list.append(self.scopes[order])
+        
+        count = 0
+        for row in range(self.rows):
+            for col in range(self.columns):
+                layout.addWidget(ordered_list[count], row, col)
+                count = count+1
+        
+        self.setLayout(layout)
+    
+    @Slot()
+    def scopeSelected(self, channel):
+        self.sigChannelSelected.emit(channel)
+
+class nComboScope(QWidget):
+    sigSelected = Signal(int)
+    def __init__(self, parent=None, channels=[]):
+        super().__init__()
+        self.setParent(parent)           
+        
+        self.comboBox_channelName = QComboBox()
+        self.comboBox_channelName.addItems(channels)
+        self.comboBox_channelName.currentIndexChanged.connect(self.comboBox_channelName_currentIndexChanged)
+        
+        self.plotWidget = nSpikeScopeWidget()
+        
+        self.currentChannel = 1
+        
+        self.setUI()
+    
+    def setUI(self):
+        layout = QVBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        #layout.addWidget(self.comboBox_channelName)
+        layout.addWidget(self.plotWidget)
+        
+        self.setLayout(layout)
+    
+    # Mouse press event override
+    def mousePressEvent(self, event):
+        if event.button() == event.button().LeftButton:
+            self.sigSelected.emit(self.currentChannel)
+        
+        super().mousePressEvent(event)
+    
+    @Slot()
+    def comboBox_channelName_currentIndexChanged(self, idx):
+        self.currentChannel = idx+1
+
+class QHLine(QFrame):
+    def __init__(self):
+        super(QHLine, self).__init__()
+        self.setFrameShape(QFrame.HLine)
+        self.setFrameShadow(QFrame.Sunken)
+
+class QVLine(QFrame):
+    def __init__(self):
+        super(QVLine, self).__init__()
+        self.setFrameShape(QFrame.VLine)
+        self.setFrameShadow(QFrame.Sunken)
+
+class FixedWidthScrollArea(QScrollArea):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+
+    def setWidget(self, widget):
+        super().setWidget(widget)
+        if widget:
+            self.update_minimum_width()
+
+    def update_minimum_width(self):
+        if self.widget():
+            content_width = self.widget().sizeHint().width()
+            
+            scrollbar_width = self.verticalScrollBar().sizeHint().width()
+            
+            total_width = content_width + scrollbar_width + (self.frameWidth() * 2)
+            
+            self.setMinimumWidth(total_width)
+            self.setMaximumWidth(total_width)
+        
+class QIntLineEdit(QLineEdit):
+    def __init__(self, text="0", bottom=0, up=100000):
+        super().__init__()
+        self.setText(text)
+        intValidator = QIntValidator(bottom, up)
+        self.setValidator(intValidator)
+        self.setMaxLength(5)       
+        self.setCursorPosition(0)
+        self.setAlignment(Qt.AlignRight)
+        self.setFixedWidth(self.fontMetrics().horizontalAdvance("0" * 8)) 
+
+class ChannelRegionItem (pg.LinearRegionItem):
+    sigChannelSelected = Signal(int)
+    def __init__(self, parent = None, channelNumber = 1, minimum = 0, maximum = 1000):
+        super().__init__()
+        self.setParent(parent)
+        self.setMovable(True)
+        self.channelNumber = channelNumber
+        self.orientation = 'horizontal'
+        self.setRegion([minimum, maximum])
+        
+        self.setHoverBrush(QColor(128,128,128,50))
+        self.setBrush(QColor(0,0,0,1))
+    
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.sigChannelSelected.emit(self.channelNumber)
+        
+        super().mousePressEvent(event)
+    
+    def select(self):
+        self.setBrush(QColor(128,128,128,50))
+        self.update()
+    
+    def unselect(self):
+        self.setBrush(QColor(0,0,0,1))
+        self.update()
+
+class ThresholdLine(pg.InfiniteLine):
+    def __init__(self, parent):
+        super().__init__()
+        self.setParent(parent)
+        self.setAngle(0)
+        self.setPen(QColor(255,255,255,70))
+        self.setHoverPen(QColor(255,255,255))
+        self.setMovable(True)
+
+class SpikeRegionItem(QGraphicsRectItem):
+    def __init__(self, parent, channel, start, end, interval_chan2chan):
+        self.setParent = parent
+        y = -interval_chan2chan*(channel-1)-interval_chan2chan/2
+        super().__init__(start, y, end-start, interval_chan2chan)
+        self.setBrush(QColor(0,100,255,80))
+        self.setPen(QColor(0,0,0,1))
 
 app = QApplication.instance()
 if not app:
