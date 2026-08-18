@@ -5,16 +5,16 @@ Created on Fri Jun 19 11:08:06 2026
 @author: WoojaeButterworth
 """
 
-from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QListWidget, QApplication
+from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QListWidget, QApplication, QSpacerItem
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QMenuBar, QMenu, QScrollBar, QLabel, QTabWidget, QFrame, QCheckBox, QLineEdit
-from PySide6.QtWidgets import QScrollArea, QGridLayout, QComboBox, QGraphicsRectItem
+from PySide6.QtWidgets import QScrollArea, QGridLayout, QComboBox, QGraphicsRectItem, QSizePolicy
 from PySide6.QtGui import QAction, QImage, QPixmap, QIcon, QIntValidator, QPen, QBrush, QColor
-from PySide6.QtCore import Qt, Slot, Signal
+from PySide6.QtCore import Qt, Slot, Signal, QPoint
 import pyqtgraph as pg
 from readExtensions import readNsx, readRhs
 import re, sys
 import numpy as np
-from scipy import signal
+from scipy import signal, integrate
 
 class NData:
     def __init__(self, name='', channels=[], data=[], t=[], sampling_rate=0):
@@ -29,10 +29,16 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("NimsNeuro")        
+
+        self.tab_widget = QTabWidget()
+        tabBar = self.tab_widget.tabBar()
+        tabBar.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        tabBar.customContextMenuRequested.connect(self.show_tab_context_menu)
+    
         self.ui_menubar()
         self.ui_mainWindow()
         self.tabs = []
-        self.interval_chan2chan = 10000
+        self.interval_chan2chan = 12000
     
     def ui_menubar(self):
         menubar = QMenuBar(self)
@@ -69,8 +75,7 @@ class MainWindow(QMainWindow):
         self.setMenuBar(menubar)
     
     def ui_mainWindow(self):
-        self.centralWidget = QTabWidget()
-        self.setCentralWidget(self.centralWidget)
+        self.setCentralWidget(self.tab_widget)
         self.setWindowIcon(QIcon("/assets/sig.png"))
     
     def action_file_open_triggered(self):
@@ -111,13 +116,37 @@ class MainWindow(QMainWindow):
                 nData = NData(file_name.split('/')[-1], channels, data, t, sampling_rate)
                 newWidget = nSignalWidget(self, nData, self.interval_chan2chan)
                 self.tabs.append(newWidget)
-                self.centralWidget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
+                self.tab_widget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
                 
             else: 
                 QMessageBox.warning(self, "Unsupported datafile", "Failed to open file.")
                 
         else:
             QMessageBox.warning(self, "Load failure", "Failed to open file.")
+    
+    def show_tab_context_menu(self, point: QPoint):
+        tab_bar = self.tab_widget.tabBar()
+        
+        tab_index = tab_bar.tabAt(point)
+
+        # 탭 위가 아닌 빈 공간을 우클릭한 경우 메뉴를 띄우지 않음 (-1 반환됨)
+        if tab_index == -1:
+            return
+
+        # QMenu 생성
+        menu = QMenu(self)
+
+        # Close 메뉴 액션 추가 (QAction)
+        close_action = QAction("Close Tab", self)
+
+        # 클릭 시 실행할 동작 연결 (해당 인덱스의 탭 삭제)
+        close_action.triggered.connect(
+            lambda: self.tab_widget.removeTab(tab_index)
+        )
+        menu.addAction(close_action)
+
+        # 마우스 커서의 현재 글로벌 위치에 메뉴 표시
+        menu.exec(tab_bar.mapToGlobal(point))
     
     def action_file_save_triggered(self):
         print("File save triggered")
@@ -229,6 +258,9 @@ class nFilterWidget(QFrame):
         self.comboBox_lowOrder = QComboBox()
         self.comboBox_lowOrder.addItems(["1","2","3","4","5","6","7","8"])
         
+        self.pushButton_applyFilters = QPushButton()
+        self.pushButton_applyFilters.setText("Apply Filter")
+        
         self.setFrameShape(QFrame.Shape.Box)
         
         self.setUI()
@@ -273,6 +305,8 @@ class nFilterWidget(QFrame):
         inputLayout.addWidget(QLabel("CH"), 4, 5)
         
         layout.addLayout(inputLayout)
+        
+        layout.addWidget(self.pushButton_applyFilters)
         
         self.setLayout(layout)
 
@@ -366,9 +400,51 @@ class nInspectorWidget(QFrame):
         layout.addLayout(row_2)
         
         self.setLayout(layout)
+
+class nFrequencyAnalysisPanel(QFrame):
+    def __init__(self, parent=None):
+        super().__init__()
+        self.comboBox_psd_dataType = QComboBox()
+        self.comboBox_psd_dataType.addItems(["Raw data","Filtered data"])
+        self.comboBox_spectrogram_dataType = QComboBox()
+        self.comboBox_spectrogram_dataType.addItems(["Raw data","Filtered data"])
+        self.pushButton_runPSD = QPushButton("Run Power Spectrum Density")
+        self.pushButton_runSpectrogram = QPushButton("Run Spectrogram")
+        self.lineEdit_spectrogram_windowSize = QIntLineEdit("256")
+        self.lineEdit_spectrogram_overlap = QIntLineEdit("50",0,100)
+        self.setFrameShape(QFrame.Shape.Box)
+        
+        self.setUI()
+    
+    def setUI(self):
+        layout = QVBoxLayout()
+        
+        layout.addWidget(QLabel("Frequency Analysis"))
+        layout.addWidget(QHLine())
+        
+        inputLayout = QGridLayout()
+        inputLayout.addWidget(QLabel("Power Spectrum Density"), 0, 0)
+        inputLayout.addWidget(self.comboBox_psd_dataType, 0, 1, 1, 2)
+        inputLayout.addWidget(self.pushButton_runPSD, 1, 0, 1, 3)
+        
+        inputLayout.addWidget(QLabel("Spectrogram"), 2, 0)
+        inputLayout.addWidget(self.comboBox_spectrogram_dataType, 2, 1, 1, 2)
+        inputLayout.addWidget(QLabel("Window size"), 3, 0)
+        inputLayout.addWidget(self.lineEdit_spectrogram_windowSize, 3, 1, Qt.AlignmentFlag.AlignRight)
+        inputLayout.addWidget(QLabel("Pts"), 3, 2, Qt.AlignmentFlag.AlignRight)
+        
+        inputLayout.addWidget(QLabel("Overlap"), 4, 0)
+        inputLayout.addWidget(self.lineEdit_spectrogram_overlap, 4, 1, Qt.AlignmentFlag.AlignRight)
+        inputLayout.addWidget(QLabel("%"), 4, 2, Qt.AlignmentFlag.AlignRight)
+        
+        inputLayout.addWidget(self.pushButton_runSpectrogram, 5, 0, 1, 3)
+        
+        layout.addLayout(inputLayout)
+        
+        self.setLayout(layout)
         
 class nSignalWidget(QWidget):
-    def __init__(self, parent=None, nData=None, interval_chan2chan=12000):
+    def __init__(self, parent=None, nData=NData(), interval_chan2chan=12000):
         super().__init__()
         self.nData = nData
 
@@ -397,6 +473,7 @@ class nSignalWidget(QWidget):
         self.exChannels_car = []
         self.isCmr = False
         self.exChannels_car = []
+        self.filterWidget.pushButton_applyFilters.pressed.connect(self.pushButton_applyFilter_pressed)
         
         self.spikeDetectWidget = nSpikeDetectWidget(self)
         self.spikeDetectWidget.lineEdit_upThreshold.editingFinished.connect(self.lineEdit_upThreshold_editingFinished)
@@ -419,9 +496,11 @@ class nSignalWidget(QWidget):
         self.upThresholdValues = [0 for i in nData.channels]
         self.dnThresholdValues = [0 for i in nData.channels]
         
-        self.pushButton_updatePlot = QPushButton()
-        self.pushButton_updatePlot.setText("Update Plot")
-        self.pushButton_updatePlot.pressed.connect(self.pushButton_updatePlot_pressed)
+        self.freqeuncyAnalysisPanel = nFrequencyAnalysisPanel()
+        self.freqeuncyAnalysisPanel.pushButton_runPSD.pressed.connect(self.pushButton_runPSD_pressed)
+        self.freqeuncyAnalysisPanel.pushButton_runSpectrogram.pressed.connect(self.pushButton_runSpectrogram_pressed)
+        self.psdData = [[] for i in nData.channels]
+        self.spectrogramData = [[] for i in nData.channels]
         
         self.tabWidget_right = QTabWidget()
         
@@ -436,13 +515,15 @@ class nSignalWidget(QWidget):
             channelRegionItem.sigChannelSelected.connect(self.channelSelected)
         
         
-        self.signalAnalysisWidget = nSignalAnalysisWidget(self, nData)
+        self.signalAnalysisWidget = nSpikeAnalysisWidget(self, nData)
         self.signalAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.sigChannelSelected.connect(self.channelSelected)
         
         self.upThresholdLine_single = ThresholdLine(self)
         self.upThresholdLine_single.sigPositionChanged.connect(self.upThresholdLine_single_positionChanged)
         self.dnThresholdLine_single = ThresholdLine(self)
         self.dnThresholdLine_single.sigPositionChanged.connect(self.dnThresholdLine_single_positionChanged)
+        
+        self.frequencyAnalysisWidget = nFrequencyAnalysisWidget(self, nData)
         
         self.setUI()
         
@@ -455,14 +536,15 @@ class nSignalWidget(QWidget):
         layout_scroll.addWidget(self.inspectorWidget)
         layout_scroll.addWidget(self.filterWidget)
         layout_scroll.addWidget(self.spikeDetectWidget)
-        layout_scroll.addWidget(self.pushButton_updatePlot)
+        layout_scroll.addWidget(self.freqeuncyAnalysisPanel)
         
         self.scrollWidget.setLayout(layout_scroll)
         self.scrollArea_left.setWidget(self.scrollWidget)
         self.scrollArea_left.adjustSize()
         
         self.tabWidget_right.addTab(self.plottingWidget, QIcon("/assets/sig.png"), "Signal viewer")
-        self.tabWidget_right.addTab(self.signalAnalysisWidget, QIcon("/assets/sig.png"), "Analysis")
+        self.tabWidget_right.addTab(self.signalAnalysisWidget, QIcon("/assets/sig.png"), "Spike analysis")
+        self.tabWidget_right.addTab(self.frequencyAnalysisWidget, QIcon("/assets/sig.png"), "Frequency analysis")
         
         layout.addWidget(self.scrollArea_left)
         layout.addWidget(QVLine())
@@ -690,6 +772,86 @@ class nSignalWidget(QWidget):
             
             return spikeRegions, spikeTicks
     
+    def plotPSD(self, channel=1, freqRange=[0,2000]):
+        freqs, psd_result = self.psdData[channel-1]
+        self.frequencyAnalysisWidget.plotWidget_psd.plotItem.clear()
+        pen = pg.mkPen(channel,len(self.nData.channels), width=2)
+        self.frequencyAnalysisWidget.plotWidget_psd.plot(freqs, psd_result, pen=pen)
+        self.frequencyAnalysisWidget.plotWidget_psd.setXRange(freqRange[0],freqRange[1])
+        
+        delta_power = self.get_band_power(freqs, psd_result, 0.5, 4)
+        theta_power = self.get_band_power(freqs, psd_result, 4, 8)
+        alpha_power = self.get_band_power(freqs, psd_result, 8, 13)
+        beta_power = self.get_band_power(freqs, psd_result, 13, 30)
+        gamma_power = self.get_band_power(freqs, psd_result, 30, 80)
+        highgamma_power = self.get_band_power(freqs, psd_result, 80, 150)
+        
+        win = self.frequencyAnalysisWidget.plotWidget_psdBand
+        win.plotItem.clear()
+        bands = ['Delta', 'Theta', 'Alpha', 'Beta', 'Gamma', 'High Gamma']
+        powers = [delta_power, theta_power, alpha_power, beta_power, gamma_power, highgamma_power]
+        
+        win.setYRange(0, max(powers) * 1.2)
+        
+        x_indices = np.arange(len(bands))
+
+        x_axis = win.getAxis('bottom')
+        x_axis.setTicks([list(zip(x_indices, bands))])
+    
+        legend = win.addLegend(offset=(10, 10),)
+    
+        bar_width = 0.5
+    
+        for i, (band_name, power) in enumerate(zip(bands, powers)):
+            bg_item = pg.BarGraphItem(
+                x=[x_indices[i]], 
+                height=[power], 
+                width=bar_width, 
+                brush=pg.mkBrush(i,len(bands)), 
+                pen=pg.mkPen('k', width=0.8) 
+            )
+            win.addItem(bg_item)
+    
+            sample = pg.ItemSample(bg_item)
+            legend.addItem(sample, f"{band_name} ({power:.1f})")
+        
+    
+    def plotSpectrogram(self, channel=1, freqRange=[0,2000]):
+        f, times, Sxx = self.spectrogramData[channel-1]
+        self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget.plotItem.clear()
+        Sxx_db = 10*np.log10(Sxx + 1e-10)
+        self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget.setYRange(freqRange[0],freqRange[1])
+        img = pg.ImageItem()
+        self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget.addItem(img)
+        
+        img.setImage(Sxx_db.T)
+        
+        x_min, x_max = times[0], times[-1]
+        y_min, y_max = f[0], f[-1]
+        
+        img.setRect(pg.QtCore.QRectF(x_min, y_min, x_max - x_min, y_max - y_min))
+    
+        # 'viridis', 'plasma', 'inferno', 'turbo' 등 다양한 컬러맵 선택 가능
+        cmap = pg.colormap.get('viridis')
+        img.setColorMap(cmap)
+    
+        colorbar = pg.ColorBarItem(values=(np.percentile(Sxx_db, 5), np.percentile(Sxx_db, 98)), colorMap=cmap)
+        colorbar.setImageItem(img, insert_in=self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget.getPlotItem())
+        
+    def spectrogram(self, data, windowSize, overlap):
+        noverlap = int(windowSize*overlap)
+        f, times, Sxx = signal.spectrogram(data, fs=self.nData.sampling_rate, nperseg=windowSize, noverlap=noverlap)
+        return [f, times, Sxx]
+    
+    def psd(self, data):
+        freqs, psd_result = signal.welch(data, fs=self.nData.sampling_rate, nperseg=int(self.nData.sampling_rate*2))
+        return [freqs, psd_result]
+    
+    def get_band_power(self, freqs, psd, low_freq, high_freq):
+        idx_band = np.logical_and(freqs >= low_freq, freqs <= high_freq)
+        band_power = integrate.simpson(psd[idx_band], x=freqs[idx_band])
+        return band_power
+    
     def notchFilter(self, data):
         b, a = signal.iirnotch(self.freqNotch, self.notchQfactor, self.nData.sampling_rate)
         data_filtered = signal.lfilter(b, a, data)
@@ -721,6 +883,12 @@ class nSignalWidget(QWidget):
             return datas_filtered
         else: return []
     
+    def getFilteredData(self, channel):
+        xd, yd = self.plotDataItems[channel-1].getOriginalDataset()
+        centerline = self.interval_chan2chan*(channel-1)
+        yd = yd + centerline
+        return yd
+    
     @Slot()
     def lineEdit_upThreshold_editingFinished(self):
         value = int(self.spikeDetectWidget.lineEdit_upThreshold.text())
@@ -736,7 +904,7 @@ class nSignalWidget(QWidget):
         self.dnThresholdLine_single.setValue(value)
     
     @Slot()
-    def pushButton_updatePlot_pressed(self):
+    def pushButton_applyFilter_pressed(self):
         self.isNotch = self.filterWidget.checkBox_notch.isChecked()
         self.isHighPass = self.filterWidget.checkBox_highpass.isChecked()
         self.isLowPass = self.filterWidget.checkBox_lowpass.isChecked()
@@ -749,6 +917,26 @@ class nSignalWidget(QWidget):
         self.isCmr = self.filterWidget.checkBox_cmr.isChecked()
         
         self.updatePlots()
+    
+    @Slot()
+    def pushButton_runPSD_pressed(self):
+        if self.freqeuncyAnalysisPanel.comboBox_psd_dataType.currentText() == "Raw Data":
+            self.psdData[self.currentChannel-1] = self.psd(self.nData.data[self.currentChannel-1])
+        elif self.freqeuncyAnalysisPanel.comboBox_psd_dataType.currentText() == "Filtered Data":
+            data = self.getFilteredData(self.currentChannel)
+            self.psdData[self.currentChannel-1] = self.psd(data)
+        self.plotPSD(self.currentChannel)
+    
+    @Slot()
+    def pushButton_runSpectrogram_pressed(self):
+        winSize = int(self.freqeuncyAnalysisPanel.lineEdit_spectrogram_windowSize.text())
+        overlap = int(self.freqeuncyAnalysisPanel.lineEdit_spectrogram_overlap.text())*0.01
+        if self.freqeuncyAnalysisPanel.comboBox_spectrogram_dataType.currentText() == "Raw Data":
+            self.spectrogramData[self.currentChannel-1] = self.spectrogram(self.nData.data[self.currentChannel-1],winSize,overlap)
+        elif self.freqeuncyAnalysisPanel.comboBox_spectrogram_dataType.currentText() == "Filtered Data":
+            data = self.getFilteredData(self.currentChannel)
+            self.spectrogramData[self.currentChannel-1] = self.spectrogram(data,winSize,overlap)
+        self.plotSpectrogram(self.currentChannel)
     
     @Slot()
     def comboBox_channelName_currentIndexChanged(self, idx):
@@ -846,11 +1034,12 @@ class nSignalWidget(QWidget):
             elif self.isDnThreshold:
                 self.updateSpikeScope(self.currentChannel,'low')
                  
-class nSignalAnalysisWidget(QWidget):
+class nSpikeAnalysisWidget(QWidget):
     def __init__(self, parent=None, nData=NData()):
         super().__init__()
         self.setParent(parent)
         self.singleChannelWidget = nSingleChannelWidget(self, nData)
+        self.singleChannelWidget.plotWidget.plotItem.setLabel('left', "Amplitude (μV)")
         self.spikeScopeWidget = nSpikeScopeWidget(self)
         self.geometrySignalWidget = nGeometrySignalWidget(self)
         
@@ -893,6 +1082,7 @@ class nSingleChannelWidget(QWidget):
         
     def setUI(self):
         layout = QVBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
         
         layout.addWidget(self.plotWidget)
         layout.addWidget(self.scrollbar_h)
@@ -1022,6 +1212,31 @@ class nComboScope(QWidget):
     def comboBox_channelName_currentIndexChanged(self, idx):
         self.currentChannel = idx+1
 
+class nFrequencyAnalysisWidget(QWidget):
+    def __init__(self, parent, nData = NData()):
+        super().__init__()
+        self.setParent(parent)
+        self.nData = nData
+        
+        self.plotWidget_psd = pg.PlotWidget()
+        self.plotWidget_psdBand = pg.PlotWidget()
+        self.plotWidget_spectrogram = nSingleChannelWidget(self, nData)
+        
+        self.setUI()
+    
+    def setUI(self):
+        layout = QVBoxLayout()
+        
+        row_1 = QHBoxLayout()
+        row_1.addWidget(self.plotWidget_psd)
+        row_1.addWidget(self.plotWidget_psdBand)
+        
+        layout.addLayout(row_1)
+        layout.addWidget(QHLine())
+        layout.addWidget(self.plotWidget_spectrogram)
+        
+        self.setLayout(layout)
+            
 class QHLine(QFrame):
     def __init__(self):
         super(QHLine, self).__init__()
@@ -1062,11 +1277,11 @@ class QIntLineEdit(QLineEdit):
         super().__init__()
         self.setText(text)
         intValidator = QIntValidator(bottom, up)
-        self.setValidator(intValidator)
-        self.setMaxLength(5)       
+        self.setValidator(intValidator)    
         self.setCursorPosition(0)
         self.setAlignment(Qt.AlignRight)
-        self.setFixedWidth(self.fontMetrics().horizontalAdvance("0" * 8)) 
+        self.setMaximumWidth(self.fontMetrics().horizontalAdvance("0" * 8))
+        self.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Fixed)
 
 class ChannelRegionItem (pg.LinearRegionItem):
     sigChannelSelected = Signal(int)
