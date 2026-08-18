@@ -7,7 +7,6 @@ Created on Fri Jun 19 17:33:00 2026
 
 from brpylib import NsxFile
 import importrhsutilities
-import numpy as np
 
 class readExtensions():
     
@@ -27,29 +26,3 @@ def readRhs(path=""):
     cont_data, isLoaded = importrhsutilities.load_file(path)
     if isLoaded:
         return cont_data
-
-def readSmr(path="", channels=None):
-    from neo.rawio import Spike2RawIO
-
-    r = Spike2RawIO(filename=path, try_signal_grouping=False)
-    r.parse_header()
-    sig = r.header['signal_channels']
-
-    if channels is None:
-        channels = [i + 1 for i in range(len(sig))]
-
-    n = int(r.get_signal_size(0, 0, stream_index=channels[0] - 1))
-    data = np.empty((len(channels), n), np.float32)
-    sampling_rate = float(r.get_signal_sampling_rate(stream_index=channels[0] - 1))
-
-    for j, c in enumerate(channels):
-        gain = float(sig[c - 1]['gain'])
-        buf = np.empty(n, np.float32)
-        for a in range(0, n, 2_000_000):
-            b = min(a + 2_000_000, n)
-            buf[a:b] = r.get_analogsignal_chunk(0, 0, a, b, stream_index=c - 1).ravel() * gain
-        data[j] = buf
-
-    t = np.arange(n, dtype=np.float64) / sampling_rate
-
-    return dict(channels=channels, data=data, sampling_rate=sampling_rate, t=t)
