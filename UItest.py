@@ -1288,6 +1288,23 @@ class nSpikeScopeWidget(pg.PlotWidget):
         self.setParent(parent)
         self.plotItem.setDownsampling(ds=True, auto=True, mode='peak')
         self.plotItem.setClipToView(True)
+        
+        self.textItem = pg.TextItem("0 μV", color=(255,255,255), anchor=(1,1))
+        self.textItem.setParentItem(self.plotItem.getViewBox())
+        
+        self.plotItem.getViewBox().sigResized.connect(self.update_text_position)
+        
+        self.textMargin = [10, 10]
+        
+        self.update_text_position()
+    
+    def update_text_position(self):
+        view_rect = self.plotItem.getViewBox().rect()
+        self.textItem.setPos(view_rect.width() - self.textMargin[0], view_rect.height() - self.textMargin[1])
+    
+    def setTextMargin(self, margin):
+        self.textMargin = margin
+        self.update_text_position()
 
 class nGeometrySignalWidget(QTabWidget):
     def __init__(self, parent=None, nData=NData()):
