@@ -295,25 +295,37 @@ class nFilterWidget(QFrame):
         self.checkBox_lowpass = QCheckBox()
         self.checkBox_car = QCheckBox()
         self.checkBox_cmr = QCheckBox()
-        
+        self.checkBox_smooth = QCheckBox()
+
         self.lineEdit_notch = QIntLineEdit("60")
         self.lineEdit_harmonics = QIntLineEdit("1", bottom=1, up=20)
         self.lineEdit_highpass = QIntLineEdit("200")
         self.lineEdit_lowpass = QIntLineEdit("2000")
         self.lineEdit_car = QIntLineEdit()
         self.lineEdit_cmr = QIntLineEdit()
-        
+
         self.comboBox_highOrder = QComboBox()
         self.comboBox_highOrder.addItems(["1","2","3","4","5","6","7","8"])
         self.comboBox_lowOrder = QComboBox()
         self.comboBox_lowOrder.addItems(["1","2","3","4","5","6","7","8"])
-        
+
+        self.comboBox_smoothMethod = QComboBox()
+        self.comboBox_smoothMethod.addItems(["Median", "Gaussian", "Savitzky-Golay"])
+        self.comboBox_smoothMethod.currentTextChanged.connect(self.comboBox_smoothMethod_currentTextChanged)
+        self.lineEdit_smoothWindow = QIntLineEdit("5", bottom=1, up=1001)
+        self.lineEdit_smoothOrder = QIntLineEdit("3", bottom=0, up=10)
+        self.lineEdit_smoothSigma = QIntLineEdit("2", bottom=1, up=1000)
+        self.label_smoothWindow = QLabel("Window")
+        self.label_smoothOrder = QLabel("Order")
+        self.label_smoothSigma = QLabel("Sigma")
+
         self.pushButton_applyFilters = QPushButton()
         self.pushButton_applyFilters.setText("Apply Filter")
-        
+
         self.setFrameShape(QFrame.Shape.Box)
-        
+
         self.setUI()
+        self.comboBox_smoothMethod_currentTextChanged(self.comboBox_smoothMethod.currentText())
         
     def setUI(self):
         layout = QVBoxLayout()
@@ -356,12 +368,40 @@ class nFilterWidget(QFrame):
         inputLayout.addWidget(QLabel("Exclude"), 5, 3)
         inputLayout.addWidget(self.lineEdit_cmr, 5, 4)
         inputLayout.addWidget(QLabel("CH"), 5, 5)
-        
+
+        inputLayout.addWidget(QLabel("Smoothing"), 6, 0)
+        inputLayout.addWidget(self.checkBox_smooth, 6, 1)
+        inputLayout.addWidget(self.comboBox_smoothMethod, 6, 2, 1, 4)
+
+        inputLayout.addWidget(self.label_smoothWindow, 7, 0)
+        inputLayout.addWidget(self.lineEdit_smoothWindow, 7, 4)
+        inputLayout.addWidget(QLabel("pts"), 7, 5)
+
+        inputLayout.addWidget(self.label_smoothOrder, 8, 0)
+        inputLayout.addWidget(self.lineEdit_smoothOrder, 8, 4)
+
+        inputLayout.addWidget(self.label_smoothSigma, 9, 0)
+        inputLayout.addWidget(self.lineEdit_smoothSigma, 9, 4)
+        inputLayout.addWidget(QLabel("pts"), 9, 5)
+
         layout.addLayout(inputLayout)
         
         layout.addWidget(self.pushButton_applyFilters)
-        
+
         self.setLayout(layout)
+
+    @Slot()
+    def comboBox_smoothMethod_currentTextChanged(self, method):
+        useWindow = method in ("Median", "Savitzky-Golay")
+        useOrder = method == "Savitzky-Golay"
+        useSigma = method == "Gaussian"
+
+        self.label_smoothWindow.setEnabled(useWindow)
+        self.lineEdit_smoothWindow.setEnabled(useWindow)
+        self.label_smoothOrder.setEnabled(useOrder)
+        self.lineEdit_smoothOrder.setEnabled(useOrder)
+        self.label_smoothSigma.setEnabled(useSigma)
+        self.lineEdit_smoothSigma.setEnabled(useSigma)
 
 class nSpikeDetectWidget(QFrame):
     def __init__(self, parent=None):
@@ -527,6 +567,11 @@ class nSignalWidget(QWidget):
         self.exChannels_car = []
         self.isCmr = False
         self.exChannels_car = []
+        self.isSmooth = False
+        self.smoothMethod = "Median"
+        self.smoothWindow = 5
+        self.smoothOrder = 3
+        self.smoothSigma = 2
         self.filterWidget.pushButton_applyFilters.pressed.connect(self.pushButton_applyFilter_pressed)
         
         self.spikeDetectWidget = nSpikeDetectWidget(self)
@@ -594,16 +639,16 @@ class nSignalWidget(QWidget):
         layout_scroll = QVBoxLayout()
         layout_scroll.addWidget(self.inspectorWidget)
         layout_scroll.addWidget(self.filterWidget)
-        layout_scroll.addWidget(self.spikeDetectWidget)
         layout_scroll.addWidget(self.freqeuncyAnalysisPanel)
+        layout_scroll.addWidget(self.spikeDetectWidget)
         
         self.scrollWidget.setLayout(layout_scroll)
         self.scrollArea_left.setWidget(self.scrollWidget)
         self.scrollArea_left.adjustSize()
         
         self.tabWidget_right.addTab(self.plottingWidget, QIcon("/assets/sig.png"), "Signal viewer")
-        self.tabWidget_right.addTab(self.spikeAnalysisWidget, QIcon("/assets/sig.png"), "Spike analysis")
         self.tabWidget_right.addTab(self.frequencyAnalysisWidget, QIcon("/assets/sig.png"), "Frequency analysis")
+        self.tabWidget_right.addTab(self.spikeAnalysisWidget, QIcon("/assets/sig.png"), "Spike analysis")
         
         layout.addWidget(self.scrollArea_left)
         layout.addWidget(QVLine())
@@ -625,6 +670,8 @@ class nSignalWidget(QWidget):
                 d = self.butter_highpass(d)
             if self.isLowPass:
                 d = self.butter_lowpass(d)
+            if self.isSmooth:
+                d = self.smoothFilter(d)
             ds.append(d)
         
         ds = np.array(ds)
@@ -935,7 +982,30 @@ class nSignalWidget(QWidget):
             b, a = signal.iirnotch(freq, self.notchQfactor, self.nData.sampling_rate)
             data_filtered = signal.lfilter(b, a, data_filtered)
         return data_filtered
-    
+
+    def smoothFilter(self, data):
+        if self.smoothMethod == "Median":
+            window = self.smoothWindow
+            if window % 2 == 0:
+                window += 1
+            window = min(window, len(data) if len(data) % 2 == 1 else len(data)-1)
+            window = max(window, 1)
+            return signal.medfilt(data, kernel_size=window)
+
+        elif self.smoothMethod == "Gaussian":
+            from scipy.ndimage import gaussian_filter1d
+            return gaussian_filter1d(data, sigma=self.smoothSigma)
+
+        elif self.smoothMethod == "Savitzky-Golay":
+            window = self.smoothWindow
+            if window % 2 == 0:
+                window += 1
+            window = min(window, len(data) if len(data) % 2 == 1 else len(data)-1)
+            order = min(self.smoothOrder, window-1)
+            return signal.savgol_filter(data, window_length=window, polyorder=order)
+
+        return data
+
     def butter_highpass(self, data):
         b, a = signal.butter(self.ordHighPass, self.freqHighPass, 'high', fs = self.nData.sampling_rate)
         data_filtered = signal.lfilter(b, a, data)
@@ -995,7 +1065,12 @@ class nSignalWidget(QWidget):
         self.freqLowPass = int(self.filterWidget.lineEdit_lowpass.text())
         self.isCar = self.filterWidget.checkBox_car.isChecked()
         self.isCmr = self.filterWidget.checkBox_cmr.isChecked()
-        
+        self.isSmooth = self.filterWidget.checkBox_smooth.isChecked()
+        self.smoothMethod = self.filterWidget.comboBox_smoothMethod.currentText()
+        self.smoothWindow = int(self.filterWidget.lineEdit_smoothWindow.text())
+        self.smoothOrder = int(self.filterWidget.lineEdit_smoothOrder.text())
+        self.smoothSigma = int(self.filterWidget.lineEdit_smoothSigma.text())
+
         self.updatePlots()
     
     @Slot()
