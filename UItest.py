@@ -297,6 +297,7 @@ class nFilterWidget(QFrame):
         self.checkBox_cmr = QCheckBox()
         
         self.lineEdit_notch = QIntLineEdit("60")
+        self.lineEdit_harmonics = QIntLineEdit("1", bottom=1, up=20)
         self.lineEdit_highpass = QIntLineEdit("200")
         self.lineEdit_lowpass = QIntLineEdit("2000")
         self.lineEdit_car = QIntLineEdit()
@@ -326,32 +327,35 @@ class nFilterWidget(QFrame):
         inputLayout.addWidget(self.checkBox_notch, 0, 1)
         inputLayout.addWidget(self.lineEdit_notch, 0, 4)
         inputLayout.addWidget(QLabel("Hz"), 0, 5)
-        
-        inputLayout.addWidget(QLabel("Highpass"), 1, 0)
-        inputLayout.addWidget(self.checkBox_highpass, 1, 1)
-        inputLayout.addWidget(QLabel("Order"), 1, 2)
-        inputLayout.addWidget(self.comboBox_highOrder, 1, 3)
-        inputLayout.addWidget(self.lineEdit_highpass, 1, 4)
-        inputLayout.addWidget(QLabel("Hz"), 1, 5)
-        
-        inputLayout.addWidget(QLabel("Lowpass"), 2, 0)
-        inputLayout.addWidget(self.checkBox_lowpass, 2, 1)
+
+        inputLayout.addWidget(QLabel("Harmonics"), 1, 0)
+        inputLayout.addWidget(self.lineEdit_harmonics, 1, 4)
+
+        inputLayout.addWidget(QLabel("Highpass"), 2, 0)
+        inputLayout.addWidget(self.checkBox_highpass, 2, 1)
         inputLayout.addWidget(QLabel("Order"), 2, 2)
-        inputLayout.addWidget(self.comboBox_lowOrder, 2, 3)
-        inputLayout.addWidget(self.lineEdit_lowpass, 2, 4)
+        inputLayout.addWidget(self.comboBox_highOrder, 2, 3)
+        inputLayout.addWidget(self.lineEdit_highpass, 2, 4)
         inputLayout.addWidget(QLabel("Hz"), 2, 5)
-        
-        inputLayout.addWidget(QLabel("CAR"), 3, 0)
-        inputLayout.addWidget(self.checkBox_car, 3, 1)
-        inputLayout.addWidget(QLabel("Exclude"), 3, 3)
-        inputLayout.addWidget(self.lineEdit_car, 3, 4)
-        inputLayout.addWidget(QLabel("CH"), 3, 5)
-        
-        inputLayout.addWidget(QLabel("CMR"), 4, 0)
-        inputLayout.addWidget(self.checkBox_cmr, 4, 1)
+
+        inputLayout.addWidget(QLabel("Lowpass"), 3, 0)
+        inputLayout.addWidget(self.checkBox_lowpass, 3, 1)
+        inputLayout.addWidget(QLabel("Order"), 3, 2)
+        inputLayout.addWidget(self.comboBox_lowOrder, 3, 3)
+        inputLayout.addWidget(self.lineEdit_lowpass, 3, 4)
+        inputLayout.addWidget(QLabel("Hz"), 3, 5)
+
+        inputLayout.addWidget(QLabel("CAR"), 4, 0)
+        inputLayout.addWidget(self.checkBox_car, 4, 1)
         inputLayout.addWidget(QLabel("Exclude"), 4, 3)
-        inputLayout.addWidget(self.lineEdit_cmr, 4, 4)
+        inputLayout.addWidget(self.lineEdit_car, 4, 4)
         inputLayout.addWidget(QLabel("CH"), 4, 5)
+
+        inputLayout.addWidget(QLabel("CMR"), 5, 0)
+        inputLayout.addWidget(self.checkBox_cmr, 5, 1)
+        inputLayout.addWidget(QLabel("Exclude"), 5, 3)
+        inputLayout.addWidget(self.lineEdit_cmr, 5, 4)
+        inputLayout.addWidget(QLabel("CH"), 5, 5)
         
         layout.addLayout(inputLayout)
         
@@ -512,6 +516,7 @@ class nSignalWidget(QWidget):
         self.isNotch = False
         self.freqNotch = 60
         self.notchQfactor = 30
+        self.numHarmonics = 1
         self.isLowPass = False
         self.ordLowPass = 1
         self.freqLowPass = 20
@@ -921,8 +926,14 @@ class nSignalWidget(QWidget):
         return band_power
     
     def notchFilter(self, data):
-        b, a = signal.iirnotch(self.freqNotch, self.notchQfactor, self.nData.sampling_rate)
-        data_filtered = signal.lfilter(b, a, data)
+        nyquist = self.nData.sampling_rate/2
+        data_filtered = data
+        for h in range(1, self.numHarmonics+1):
+            freq = self.freqNotch*h
+            if freq >= nyquist:
+                break
+            b, a = signal.iirnotch(freq, self.notchQfactor, self.nData.sampling_rate)
+            data_filtered = signal.lfilter(b, a, data_filtered)
         return data_filtered
     
     def butter_highpass(self, data):
@@ -979,6 +990,7 @@ class nSignalWidget(QWidget):
         self.ordHighPass = int(self.filterWidget.comboBox_highOrder.currentText())
         self.ordLowPass = int(self.filterWidget.comboBox_lowOrder.currentText())
         self.freqNotch = int(self.filterWidget.lineEdit_notch.text())
+        self.numHarmonics = int(self.filterWidget.lineEdit_harmonics.text())
         self.freqHighPass = int(self.filterWidget.lineEdit_highpass.text())
         self.freqLowPass = int(self.filterWidget.lineEdit_lowpass.text())
         self.isCar = self.filterWidget.checkBox_car.isChecked()
