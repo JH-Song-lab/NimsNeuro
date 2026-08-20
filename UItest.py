@@ -568,7 +568,7 @@ class nSignalWidget(QWidget):
         self.spikeAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.sigChannelSelected.connect(self.channelSelected)
         self.spikeAnalysisWidget.geometrySignalWidget.clusteringWidget.pushButton_runClustering.pressed.connect(self.pushButton_runClustering_pressed)
         self.spikeAnalysisWidget.geometrySignalWidget.clusteringWidget.sigClusterToggled.connect(self.clusterToggled)
-        self.clusterData = None
+        self.clusterData = [None for i in nData.channels]
         self.clusterMeanItems = {}
         self.clusterScatterItems = {}
         
@@ -653,12 +653,12 @@ class nSignalWidget(QWidget):
     
     def runSpikeDetection(self, channel):
         if channel != None:
-            if self.clusterData is not None and self.clusterData.get('channel') == channel:
+            if self.clusterData[channel-1] is not None and self.clusterData[channel-1].get('channel') == channel:
                 for item in self.clusterMeanItems.values():
                     self.spikeAnalysisWidget.spikeScopeWidget.removeItem(item)
                 self.clusterMeanItems = {}
                 self.clusterScatterItems = {}
-                self.clusterData = None
+                self.clusterData[channel-1] = None
                 clusteringWidget = self.spikeAnalysisWidget.geometrySignalWidget.clusteringWidget
                 clusteringWidget.plotWidget.plotItem.clear()
                 clusteringWidget.setResults([])
@@ -677,7 +677,6 @@ class nSignalWidget(QWidget):
             elif self.isUpThreshold and not self.isDnThreshold:
                 self.threshold_types[channel-1] = 'high'
                 threshold = float(self.spikeDetectWidget.lineEdit_upThreshold.text())
-                print(f'Threshold {threshold}')
                 preInterval = int(self.spikeDetectWidget.lineEdit_preInterval.text())/1000
                 postInterval = int(self.spikeDetectWidget.lineEdit_postInterval.text())/1000
                 spikeRegions, spikeTicks = self.spikeDetect_highThreshold(threshold, data, self.nData.t, preInterval, postInterval, self.nData.sampling_rate)
@@ -685,7 +684,6 @@ class nSignalWidget(QWidget):
             elif self.isDnThreshold and not self.isUpThreshold:
                 self.threshold_types[channel-1] = 'low'
                 threshold = float(self.spikeDetectWidget.lineEdit_dnThreshold.text())
-                print(f'Threshold {threshold}')
                 preInterval = int(self.spikeDetectWidget.lineEdit_preInterval.text())/1000
                 postInterval = int(self.spikeDetectWidget.lineEdit_postInterval.text())/1000
                 spikeRegions, spikeTicks = self.spikeDetect_lowThreshold(threshold, data, self.nData.t, preInterval, postInterval, self.nData.sampling_rate)
@@ -719,8 +717,11 @@ class nSignalWidget(QWidget):
     
     def updateSpikeScope(self, channel, threshold_type):
         if len(self.spikeData[channel-1]) > 0:
-            self.spikeAnalysisWidget.spikeScopeWidget.plotItem.clear()
-            self.spikeAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.plotItem.clear()
+            mainScope = self.spikeAnalysisWidget.spikeScopeWidget
+            geometryScope = self.spikeAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget
+            
+            mainScope.plotItem.clear()
+            geometryScope.plotItem.clear()
             
             initial_spike = self.spikeData[channel-1][1]
             if threshold_type == 'high':
@@ -732,16 +733,25 @@ class nSignalWidget(QWidget):
             
             t = [(i-center)*(1/self.nData.sampling_rate) for i in range(len(initial_spike))]
             
+            #Spike 개별 Plotting
             for spike in self.spikeData[channel-1]:
                 color = pg.intColor(channel-1, hues=len(self.nData.channels), alpha=60)
                 nPen = pg.mkPen(color)
-                self.spikeAnalysisWidget.spikeScopeWidget.plot(t,spike,pen=nPen)
-                self.spikeAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.plot(t,spike,pen=nPen)
+                mainScope.plot(t,spike,pen=nPen)
+                geometryScope.plot(t,spike,pen=nPen)
             
+            #Average Spike Plotting
             mean = np.mean(self.spikeData[channel-1], axis=0).tolist()
-            self.spikeAnalysisWidget.spikeScopeWidget.plot(t,mean,pen=(255,255,255))
-            self.spikeAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.plot(t,mean,pen=(255,255,255))
-            self.spikeAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget.setYRange(-self.interval_chan2chan/2,self.interval_chan2chan*0.8)
+            mainScope.plot(t,mean,pen=(255,255,255))
+            geometryScope.plot(t,mean,pen=(255,255,255))
+            geometryScope.setYRange(-self.interval_chan2chan/2,self.interval_chan2chan*0.8)
+    
+            #Average Spike Peak to Peak 표시
+            p2p = max(mean) - min(mean)
+            p2p = round(p2p, 2)
+            mainScope.setText(f"Peak to peak: {p2p} μV")
+            geometryScope.setText(f"{p2p} μV")
+            
     
     def updatePlot_single(self, channel):
         self.spikeAnalysisWidget.singleChannelWidget.plotWidget.plotItem.clear()
@@ -1117,7 +1127,7 @@ class nSignalWidget(QWidget):
             self.spikeAnalysisWidget.spikeScopeWidget.removeItem(item)
         self.clusterMeanItems = {}
         self.clusterScatterItems = {}
-        self.clusterData = None
+        self.clusterData[self.currentChannel-1] = None
 
         channel = self.currentChannel
         spikes = self.spikeData[channel-1]
@@ -1159,6 +1169,7 @@ class nSignalWidget(QWidget):
             color = pg.intColor(k, hues=n_clusters)
             scatterItem = clusteringWidget.plotWidget.plot(pcs[mask, 0], pcs[mask, 1], pen=None,
                                              symbol='o', symbolBrush=color, symbolPen=None, symbolSize=7)
+            meanWave = X[mask].mean(axis=0)
             self.clusterScatterItems[int(k)] = scatterItem
             clustersInfo.append(dict(
                 label=int(k),
@@ -1166,6 +1177,7 @@ class nSignalWidget(QWidget):
                 iso=isolation_distance(pcs, labels, k),
                 lratio=l_ratio(pcs, labels, k),
                 sil=float(silhouette[mask].mean()) if mask.any() else float('nan'),
+                p2p=round(max(meanWave)-min(meanWave),2)
             ))
 
         for i, k in enumerate(labels):
@@ -1177,13 +1189,13 @@ class nSignalWidget(QWidget):
             if i < len(self.spikeRegionItems2[channel-1]):
                 self.spikeRegionItems2[channel-1][i].setBrush(color)
                 self.spikeRegionItems2[channel-1][i].update()
-
-        self.clusterData = dict(channel=channel, labels=labels, waveforms=X, t=t, n_clusters=n_clusters)
+        
+        self.clusterData[self.currentChannel-1] = dict(channel=channel, labels=labels, waveforms=X, t=t, n_clusters=n_clusters)
         clusteringWidget.setResults(clustersInfo)
 
     @Slot()
     def clusterToggled(self, clusterLabel, checked):
-        if self.clusterData is None:
+        if self.clusterData[self.currentChannel-1] is None:
             return
 
         scatterItem = self.clusterScatterItems.get(clusterLabel)
@@ -1196,13 +1208,13 @@ class nSignalWidget(QWidget):
                 scatterItem.setSymbolSize(7)
 
         if checked:
-            mask = self.clusterData['labels'] == clusterLabel
+            mask = self.clusterData[self.currentChannel-1]['labels'] == clusterLabel
             if not np.any(mask):
                 return
-            meanWave = self.clusterData['waveforms'][mask].mean(axis=0)
-            color = pg.intColor(clusterLabel, hues=self.clusterData['n_clusters'])
+            meanWave = self.clusterData[self.currentChannel-1]['waveforms'][mask].mean(axis=0)
+            color = pg.intColor(clusterLabel, hues=self.clusterData[self.currentChannel-1]['n_clusters'])
             pen = pg.mkPen(color, width=3)
-            item = self.spikeAnalysisWidget.spikeScopeWidget.plot(self.clusterData['t'], meanWave, pen=pen)
+            item = self.spikeAnalysisWidget.spikeScopeWidget.plot(self.clusterData[self.currentChannel-1]['t'], meanWave, pen=pen)
             self.clusterMeanItems[clusterLabel] = item
         else:
             item = self.clusterMeanItems.pop(clusterLabel, None)
@@ -1301,6 +1313,9 @@ class nSpikeScopeWidget(pg.PlotWidget):
     def update_text_position(self):
         view_rect = self.plotItem.getViewBox().rect()
         self.textItem.setPos(view_rect.width() - self.textMargin[0], view_rect.height() - self.textMargin[1])
+    
+    def setText(self, text):
+        self.textItem.setText(text)
     
     def setTextMargin(self, margin):
         self.textMargin = margin
@@ -1495,8 +1510,9 @@ class nClusteringWidget(QWidget):
                 w.deleteLater()
 
         self.resultsLayout.addWidget(QLabel("Cluster"), 0, 0)
-        self.resultsLayout.addWidget(QLabel("Isolation Dist."), 0, 1)
-        self.resultsLayout.addWidget(QLabel("L-ratio"), 0, 2)
+        self.resultsLayout.addWidget(QLabel("Peak to peak"), 0, 1)
+        self.resultsLayout.addWidget(QLabel("Isolation Dist."), 0, 2)
+        self.resultsLayout.addWidget(QLabel("L-ratio"), 0, 3)
         self.resultsLayout.addWidget(QLabel("Silhouette"), 0, 3)
 
         for row, c in enumerate(clusters, start=1):
@@ -1505,9 +1521,10 @@ class nClusteringWidget(QWidget):
             self.checkBoxes.append(checkBox)
 
             self.resultsLayout.addWidget(checkBox, row, 0)
-            self.resultsLayout.addWidget(QLabel(self._fmt(c['iso'])), row, 1)
-            self.resultsLayout.addWidget(QLabel(self._fmt(c['lratio'])), row, 2)
-            self.resultsLayout.addWidget(QLabel(self._fmt(c['sil'])), row, 3)
+            self.resultsLayout.addWidget(QLabel(self._fmt(c['p2p'])), row, 1)
+            self.resultsLayout.addWidget(QLabel(self._fmt(c['iso'])), row, 2)
+            self.resultsLayout.addWidget(QLabel(self._fmt(c['lratio'])), row, 3)
+            self.resultsLayout.addWidget(QLabel(self._fmt(c['sil'])), row, 4)
 
     @staticmethod
     def _fmt(value):
