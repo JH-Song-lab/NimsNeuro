@@ -8,11 +8,12 @@ Created on Fri Jun 19 11:08:06 2026
 from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QListWidget, QApplication, QSpacerItem
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QMenuBar, QMenu, QScrollBar, QLabel, QTabWidget, QFrame, QCheckBox, QLineEdit
 from PySide6.QtWidgets import QScrollArea, QGridLayout, QComboBox, QGraphicsRectItem, QSizePolicy
-from PySide6.QtGui import QAction, QImage, QPixmap, QIcon, QIntValidator, QPen, QBrush, QColor
+from PySide6.QtGui import QAction, QImage, QPixmap, QIcon, QIntValidator, QPen, QBrush, QColor, QSurfaceFormat
 from PySide6.QtCore import Qt, Slot, Signal, QPoint
 import pyqtgraph as pg
-from readExtensions import readNsx, readRhs, readSmr
-import re, sys
+import pyqtgraph.opengl as gl
+from readExtensions import readNsx, readRhs, readSmr, readTDT
+import re, sys, os
 import numpy as np
 from scipy import signal, integrate
 
@@ -73,7 +74,7 @@ class MainWindow(QMainWindow):
         self.ui_menubar()
         self.ui_mainWindow()
         self.tabs = []
-        self.interval_chan2chan = 12000
+        self.interval_chan2chan = 500
     
     def ui_menubar(self):
         menubar = QMenuBar(self)
@@ -162,6 +163,25 @@ class MainWindow(QMainWindow):
                 t = smr['t']
                 sampling_rate = smr['sampling_rate']
 
+                nData = NData(file_name.split('/')[-1], channels, data, t, sampling_rate)
+                newWidget = nSignalWidget(self, nData, self.interval_chan2chan)
+                self.tabs.append(newWidget)
+                self.tab_widget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
+            
+            elif filetype in ['tsq','tev','Tbk']:
+                block_folder = os.path.dirname(file_name)
+                tdt = readTDT(block_folder)
+                
+                stream = tdt.streams['rawa']
+                
+                data = stream.data*1000000
+                sampling_rate = stream.fs
+                channels = [i+1 for i in range(len(data))]
+                print(channels)
+                print(f'data length: {len(data[0])}')
+                print(f'sampling rate: {sampling_rate}')
+                t = np.linspace(0, len(data[0]), len(data[0]))/sampling_rate
+                
                 nData = NData(file_name.split('/')[-1], channels, data, t, sampling_rate)
                 newWidget = nSignalWidget(self, nData, self.interval_chan2chan)
                 self.tabs.append(newWidget)
@@ -536,6 +556,42 @@ class nFrequencyAnalysisPanel(QFrame):
         
         self.setLayout(layout)
         
+class nSpatialSignalPanel(QFrame):
+    def __init__(self, parent=None):
+        super().__init__()
+        self.setParent(parent)
+        
+        self.lineEdit_fps = QIntLineEdit()
+        self.lineEdit_time_start = QIntLineEdit()
+        self.lineEdit_time_end = QIntLineEdit()
+        self.pushButton_runSpatialPlot = QPushButton("Run Spatial Plot")
+        
+        self.setFrameShape(QFrame.Shape.Box)
+        
+        self.setUI()
+    
+    def setUI(self):
+        layout = QVBoxLayout()
+        
+        layout.addWidget(QLabel("Spatial Signal Plotting"))
+        layout.addWidget(QHLine())
+        
+        inputLayout = QGridLayout()
+        inputLayout.addWidget(QLabel("FPS"), 0, 0)
+        inputLayout.addWidget(self.lineEdit_fps, 0, 3)
+        inputLayout.addWidget(QLabel("Time range"), 1, 0)
+        inputLayout.addWidget(self.lineEdit_time_start, 1, 1)
+        inputLayout.addWidget(QLabel("-"), 1, 2)
+        inputLayout.addWidget(self.lineEdit_time_end, 1, 3)
+        inputLayout.addWidget(QLabel("s"),1, 4)
+        
+        layout.addLayout(inputLayout)
+        
+        layout.addWidget(self.pushButton_runSpatialPlot)
+        
+        self.setLayout(layout)
+    
+
 class nSignalWidget(QWidget):
     def __init__(self, parent=None, nData=NData(), interval_chan2chan=12000):
         super().__init__()
@@ -572,6 +628,7 @@ class nSignalWidget(QWidget):
         self.smoothWindow = 5
         self.smoothOrder = 3
         self.smoothSigma = 2
+        
         self.filterWidget.pushButton_applyFilters.pressed.connect(self.pushButton_applyFilter_pressed)
         
         self.spikeDetectWidget = nSpikeDetectWidget(self)
@@ -629,6 +686,20 @@ class nSignalWidget(QWidget):
         
         self.frequencyAnalysisWidget = nFrequencyAnalysisWidget(self, nData)
         
+        self.spatialSignalWidget = nSpatialSignalWidget(self)
+        self.spatialSignalPanel = nSpatialSignalPanel(self)
+        self.spatialSignalPanel.pushButton_runSpatialPlot.pressed.connect(self.pushButton_runSpatialPlot_pressed)
+        #Geomtry 임시로 코드로 입력, 추후 GUI에서 수정 가능하도록 기능 추가 예정
+        self.grid_map = np.array(
+            [[26,24,23,21],
+             [27,25,22,20],
+             [29,28,19,18],
+             [31,30,17,16],
+             [6,7,8,9],
+             [4,5,10,11],
+             [2,3,12,13],
+             [0,1,14,15]])
+        
         self.setUI()
         
         self.updatePlots()
@@ -641,6 +712,7 @@ class nSignalWidget(QWidget):
         layout_scroll.addWidget(self.filterWidget)
         layout_scroll.addWidget(self.freqeuncyAnalysisPanel)
         layout_scroll.addWidget(self.spikeDetectWidget)
+        layout_scroll.addWidget(self.spatialSignalPanel)
         
         self.scrollWidget.setLayout(layout_scroll)
         self.scrollArea_left.setWidget(self.scrollWidget)
@@ -649,6 +721,7 @@ class nSignalWidget(QWidget):
         self.tabWidget_right.addTab(self.plottingWidget, QIcon("/assets/sig.png"), "Signal viewer")
         self.tabWidget_right.addTab(self.frequencyAnalysisWidget, QIcon("/assets/sig.png"), "Frequency analysis")
         self.tabWidget_right.addTab(self.spikeAnalysisWidget, QIcon("/assets/sig.png"), "Spike analysis")
+        self.tabWidget_right.addTab(self.spatialSignalWidget, QIcon("/assets/sig.png"), "Spatial Signal")
         
         layout.addWidget(self.scrollArea_left)
         layout.addWidget(QVLine())
@@ -1102,6 +1175,23 @@ class nSignalWidget(QWidget):
             data = self.getFilteredData(self.currentChannel)
             self.spectrogramData[self.currentChannel-1] = self.spectrogram(data,winSize,overlap)
         self.plotSpectrogram(self.currentChannel)
+    
+    @Slot()
+    def pushButton_runSpatialPlot_pressed(self):
+        t_start = float(self.spatialSignalPanel.lineEdit_time_start.text())
+        t_end = float(self.spatialSignalPanel.lineEdit_time_end.text())
+        print(f"{t_start} - {t_end}")
+        
+        idx_start = int(t_start*self.nData.sampling_rate)
+        idx_end = int(t_end*self.nData.sampling_rate)
+        
+        filtered_datas = [self.getFilteredData(ch) for ch in self.nData.channels]
+        
+        t_sliced = self.nData.t[idx_start:idx_end]
+        data_sliced = [ch[idx_start:idx_end] for ch in filtered_datas]
+        
+        data_sliced = np.array(data_sliced)
+        self.spatialSignalWidget.setView(self.grid_map, t_sliced, data_sliced, grid_size_x=8, grid_size_y=4)
     
     @Slot()
     def comboBox_channelName_currentIndexChanged(self, idx):
@@ -1600,7 +1690,7 @@ class nClusteringWidget(QWidget):
         self.resultsLayout.addWidget(QLabel("Peak to peak"), 0, 1)
         self.resultsLayout.addWidget(QLabel("Isolation Dist."), 0, 2)
         self.resultsLayout.addWidget(QLabel("L-ratio"), 0, 3)
-        self.resultsLayout.addWidget(QLabel("Silhouette"), 0, 3)
+        self.resultsLayout.addWidget(QLabel("Silhouette"), 0, 4)
 
         for row, c in enumerate(clusters, start=1):
             checkBox = QCheckBox(f"Cluster {c['label']} (n={c['n']})")
@@ -1616,6 +1706,97 @@ class nClusteringWidget(QWidget):
     @staticmethod
     def _fmt(value):
         return "n/a" if value is None or np.isnan(value) else f"{value:.2f}"
+
+class nSpatialSignalWidget(QWidget):
+    def __init__(self, parent=None):
+        super().__init__()
+        self.setParent(parent)
+        self.glViewWidget = gl.GLViewWidget()
+        
+        self.gridItem = gl.GLGridItem()
+        self.gridItem.setSize(x=10, y= 10, z=0)
+        self.glViewWidget.addItem(self.gridItem)
+        
+        self.scrollbar_h = QScrollBar(Qt.Orientation.Horizontal,self)
+        self.scrollbar_h.valueChanged.connect(self.scrollbar_h_valueChanged)
+        
+        self.viewData = None    
+        self.surface = None
+        self.grid_size_x = 4
+        self.grid_size_y = 8
+        
+        self.currentFrame = 0
+        
+        self.downScale = 100
+        
+        self.setUI()
+        
+    
+    def setUI(self):
+        layout = QVBoxLayout()
+        
+        layout.addWidget(self.glViewWidget)
+        layout.addWidget(self.scrollbar_h)
+        
+        self.setLayout(layout)
+    
+    def setView(self, grid_map, t, data, grid_size_x, grid_size_y):
+        #Surface 초기화
+        self.grid_map = grid_map
+        
+        if self.surface != None:
+            self.glViewWidget.removeItem(self.surface)
+        
+        self.grid_size_x = grid_size_x
+        self.grid_size_y = grid_size_y
+        
+        self.viewData = data
+        
+        self.max_data = data.max()
+        self.min_data = data.min()
+        
+        grid_data = data[grid_map,0]/self.downScale
+        
+        x = np.linspace(-grid_size_x, grid_size_x, grid_size_x)
+        y = np.linspace(-grid_size_y, grid_size_y, grid_size_y)
+        X, Y = np.meshgrid(x, y)
+        
+        #Surface 생성
+        surface = gl.GLSurfacePlotItem(
+                x=x, y=y, 
+                z=grid_data,
+                colors=self.get_colors(grid_data),
+                shader=None,
+                smooth=True
+                )
+        
+        self.surface = surface
+        
+        self.glViewWidget.addItem(surface)
+        
+        self.currentFrame = 0
+        
+        self.scrollbar_h.setRange(0, len(t))
+    
+    def update_frame(self, frame):
+        self.currentFrame = frame
+        
+        z_frame = self.viewData[self.grid_map, frame]/self.downScale
+        self.surface.setData(z=z_frame, colors=self.get_colors(z_frame))
+        
+    def get_colors(self, z_data):
+        norm_z = (z_data - self.min_data) / (self.max_data - self.min_data + 1e-6)
+        colors = np.zeros((self.grid_size_x, self.grid_size_y, 4))
+        colors[..., 0] = norm_z        # Red
+        colors[..., 1] = norm_z * 0.5  # Green
+        colors[..., 2] = 1.0 - norm_z  # Blue
+        colors[..., 3] = 0.8          # Alpha
+        return colors
+    
+    @Slot()
+    def scrollbar_h_valueChanged(self, value):
+        if type(self.viewData) != type(None):
+            self.update_frame(value)
 
 class QHLine(QFrame):
     def __init__(self):
@@ -1706,6 +1887,12 @@ class SpikeRegionItem(QGraphicsRectItem):
         super().__init__(start, y, end-start, interval_chan2chan)
         self.setBrush(QColor(0,100,255,80))
         self.setPen(QColor(0,0,0,1))
+
+
+fmt = QSurfaceFormat()
+fmt.setVersion(3, 3)
+fmt.setProfile(QSurfaceFormat.OpenGLContextProfile.CompatibilityProfile)
+QSurfaceFormat.setDefaultFormat(fmt)
 
 app = QApplication.instance()
 if not app:

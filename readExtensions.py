@@ -5,16 +5,28 @@ Created on Fri Jun 19 17:33:00 2026
 @author: WoojaeButterworth
 """
 
-from brpylib import NsxFile
-import importrhsutilities
+
+
 import numpy as np
 
 class readExtensions():
     
     def __init__(self):
         pass
+
+def readTDT(path=""):
+    from tdt import read_block
+    data = None
+    try:
+        data = read_block(path)
+    except Exception as e:
+        print(f'Error reading TDT data: {e}')
     
+    return data
+
 def readNsx(path="", elec_ids="all", start_time_s=0):
+    from brpylib import NsxFile
+    
     fileOpened = open(path,"rb")
     nsx_file = NsxFile(fileOpened)
     cont_data = nsx_file.getdata(elec_ids, start_time_s)
@@ -24,6 +36,8 @@ def readNsx(path="", elec_ids="all", start_time_s=0):
     return cont_data
 
 def readRhs(path=""):
+    import importrhsutilities
+    
     cont_data, isLoaded = importrhsutilities.load_file(path)
     if isLoaded:
         return cont_data
