@@ -8,7 +8,7 @@ Created on Fri Jun 19 11:08:06 2026
 from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QListWidget, QApplication, QSpacerItem
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QMenuBar, QMenu, QScrollBar, QLabel, QTabWidget, QFrame, QCheckBox, QLineEdit
 from PySide6.QtWidgets import QScrollArea, QGridLayout, QComboBox, QGraphicsRectItem, QSizePolicy
-from PySide6.QtGui import QAction, QImage, QPixmap, QIcon, QIntValidator, QPen, QBrush, QColor, QSurfaceFormat
+from PySide6.QtGui import QAction, QImage, QPixmap, QIcon, QIntValidator, QDoubleValidator, QPen, QBrush, QColor, QSurfaceFormat
 from PySide6.QtCore import Qt, Slot, Signal, QPoint
 import pyqtgraph as pg
 import pyqtgraph.opengl as gl
@@ -16,6 +16,8 @@ from readExtensions import readNsx, readRhs, readSmr, readTDT
 import re, sys, os
 import numpy as np
 from scipy import signal, integrate
+import matplotlib.pyplot as plt
+
 
 def _cluster_cov_inv(in_cluster):
     cov = np.atleast_2d(np.cov(in_cluster, rowvar=False))
@@ -433,9 +435,9 @@ class nSpikeDetectWidget(QFrame):
         self.checkBox_dnThreshold = QCheckBox()
         self.checkBox_allChannels = QCheckBox()
         self.lineEdit_upThreshold = QIntLineEdit()
-        self.lineEdit_dnThreshold = QIntLineEdit(bottom=-100000)
-        self.lineEdit_preInterval = QIntLineEdit("5")
-        self.lineEdit_postInterval = QIntLineEdit("5")
+        self.lineEdit_dnThreshold = QDoubleLineEdit(bottom=-100000)
+        self.lineEdit_preInterval = QIntLineEdit("2")
+        self.lineEdit_postInterval = QIntLineEdit("2")
         self.pushButton_runDetection = QPushButton()
         self.pushButton_runDetection.setText("Run Detection")
         
@@ -462,7 +464,7 @@ class nSpikeDetectWidget(QFrame):
         inputLayout.addWidget(QLabel("Pre Interval"), 2, 0, Qt.AlignmentFlag.AlignLeft)
         inputLayout.addWidget(self.lineEdit_preInterval, 2, 2, Qt.AlignmentFlag.AlignRight)
         inputLayout.addWidget(QLabel("ms"), 2, 3, Qt.AlignmentFlag.AlignRight)
-        
+         
         inputLayout.addWidget(QLabel("Post Interval"), 3, 0, Qt.AlignmentFlag.AlignLeft)
         inputLayout.addWidget(self.lineEdit_postInterval, 3, 2, Qt.AlignmentFlag.AlignRight)
         inputLayout.addWidget(QLabel("ms"), 3, 3, Qt.AlignmentFlag.AlignRight)
@@ -562,8 +564,8 @@ class nSpatialSignalPanel(QFrame):
         self.setParent(parent)
         
         self.lineEdit_fps = QIntLineEdit()
-        self.lineEdit_time_start = QIntLineEdit()
-        self.lineEdit_time_end = QIntLineEdit()
+        self.lineEdit_time_start = QDoubleLineEdit()
+        self.lineEdit_time_end = QDoubleLineEdit()
         self.pushButton_runSpatialPlot = QPushButton("Run Spatial Plot")
         
         self.setFrameShape(QFrame.Shape.Box)
@@ -973,9 +975,10 @@ class nSignalWidget(QWidget):
     
     def plotPSD(self, channel=1, freqRange=[0,2000]):
         freqs, psd_result = self.psdData[channel-1]
+        psd_result_db = 10*np.log10(psd_result)
         self.frequencyAnalysisWidget.plotWidget_psd.plotItem.clear()
-        pen = pg.mkPen(channel,len(self.nData.channels), width=2)
-        self.frequencyAnalysisWidget.plotWidget_psd.plot(freqs, psd_result, pen=pen)
+        pen = pg.mkPen(channel-1,len(self.nData.channels), width=2)
+        self.frequencyAnalysisWidget.plotWidget_psd.plot(freqs, psd_result_db, pen=pen)
         self.frequencyAnalysisWidget.plotWidget_psd.setXRange(freqRange[0],freqRange[1])
         
         delta_power = self.get_band_power(freqs, psd_result, 0.5, 4)
@@ -1047,7 +1050,7 @@ class nSignalWidget(QWidget):
         return [f, times, Sxx]
     
     def psd(self, data):
-        freqs, psd_result = signal.welch(data, fs=self.nData.sampling_rate, nperseg=int(self.nData.sampling_rate*2))
+        freqs, psd_result = signal.welch(data, fs=self.nData.sampling_rate, nperseg=int(self.nData.sampling_rate*10))
         return [freqs, psd_result]
     
     def get_band_power(self, freqs, psd, low_freq, high_freq):
@@ -1605,6 +1608,7 @@ class nFrequencyAnalysisWidget(QWidget):
         self.nData = nData
         
         self.plotWidget_psd = pg.PlotWidget()
+        self.plotWidget_psd.getPlotItem().setLabel('left', 'Power', units='dB/Hz')
         self.plotWidget_psdBand = pg.PlotWidget()
         
         self.plotWidget_spectrogram = nSingleChannelWidget(self, nData)
@@ -1727,7 +1731,7 @@ class nSpatialSignalWidget(QWidget):
         
         self.currentFrame = 0
         
-        self.downScale = 100
+        self.downScale = 30
         
         self.setUI()
         
@@ -1741,21 +1745,26 @@ class nSpatialSignalWidget(QWidget):
         self.setLayout(layout)
     
     def setView(self, grid_map, t, data, grid_size_x, grid_size_y):
-        #Surface 초기화
         self.grid_map = grid_map
-        
+        #Surface 초기화
         if self.surface != None:
             self.glViewWidget.removeItem(self.surface)
         
         self.grid_size_x = grid_size_x
         self.grid_size_y = grid_size_y
         
+        data = data/self.downScale
         self.viewData = data
         
         self.max_data = data.max()
         self.min_data = data.min()
         
-        grid_data = data[grid_map,0]/self.downScale
+        self.GLOBAL_MIN = np.percentile(data, 5)
+        self.GLOBAL_MAX = np.percentile(data, 95)
+        
+        self.cmap = plt.get_cmap('jet')
+        
+        grid_data = data[grid_map,0]
         
         x = np.linspace(-grid_size_x, grid_size_x, grid_size_x)
         y = np.linspace(-grid_size_y, grid_size_y, grid_size_y)
@@ -1785,12 +1794,18 @@ class nSpatialSignalWidget(QWidget):
         self.surface.setData(z=z_frame, colors=self.get_colors(z_frame))
         
     def get_colors(self, z_data):
-        norm_z = (z_data - self.min_data) / (self.max_data - self.min_data + 1e-6)
-        colors = np.zeros((self.grid_size_x, self.grid_size_y, 4))
-        colors[..., 0] = norm_z        # Red
-        colors[..., 1] = norm_z * 0.5  # Green
-        colors[..., 2] = 1.0 - norm_z  # Blue
-        colors[..., 3] = 0.8          # Alpha
+        # 정규화 (0.0 ~ 1.0)
+        norm_z = (z_data - self.GLOBAL_MIN) / (self.GLOBAL_MAX - self.GLOBAL_MIN)
+        #norm_z = (z_data - self.min_data) / (self.max_data - self.min_data)
+        norm_z = np.clip(norm_z, 0.0, 1.0)
+        
+        # Matplotlib Colormap을 통과시켜 RGBA 값(0~1) 추출
+        # cmap(norm_z) 결과 shape -> (grid_x, grid_y, 4)
+        colors = self.cmap(norm_z)
+        
+        # 투명도(Alpha) 약간 조절 (필요시)
+        colors[..., 3] = 0.9
+        
         return colors
     
     @Slot()
@@ -1843,6 +1858,18 @@ class QIntLineEdit(QLineEdit):
         self.setAlignment(Qt.AlignRight)
         self.setMaximumWidth(self.fontMetrics().horizontalAdvance("0" * 8))
         self.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Fixed)
+
+class QDoubleLineEdit(QLineEdit):
+    def __init__(self, text="0", bottom=0, up=100000):
+        super().__init__()
+        self.setText(text)
+        doubleValidator = QDoubleValidator(bottom, up, 2)
+        self.setValidator(doubleValidator)    
+        self.setCursorPosition(0)
+        self.setAlignment(Qt.AlignRight)
+        self.setMaximumWidth(self.fontMetrics().horizontalAdvance("0" * 8))
+        self.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Fixed)
+
 
 class ChannelRegionItem (pg.LinearRegionItem):
     sigChannelSelected = Signal(int)
