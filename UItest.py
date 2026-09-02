@@ -686,7 +686,8 @@ class nSignalWidget(QWidget):
         
         self.frequencyAnalysisWidget = nFrequencyAnalysisWidget(self, nData)
         
-        self.spatialSignalWidget = nSpatialSignalWidget(self)
+        self.spatialSignalWidget = nSpatialSignalPlaceholder(self)
+        self.spatialSignalGLReady = False
         self.spatialSignalPanel = nSpatialSignalPanel(self)
         self.spatialSignalPanel.pushButton_runSpatialPlot.pressed.connect(self.pushButton_runSpatialPlot_pressed)
         #Geomtry 임시로 코드로 입력, 추후 GUI에서 수정 가능하도록 기능 추가 예정
@@ -721,7 +722,8 @@ class nSignalWidget(QWidget):
         self.tabWidget_right.addTab(self.plottingWidget, QIcon("/assets/sig.png"), "Signal viewer")
         self.tabWidget_right.addTab(self.frequencyAnalysisWidget, QIcon("/assets/sig.png"), "Frequency analysis")
         self.tabWidget_right.addTab(self.spikeAnalysisWidget, QIcon("/assets/sig.png"), "Spike analysis")
-        self.tabWidget_right.addTab(self.spatialSignalWidget, QIcon("/assets/sig.png"), "Spatial Signal")
+        self.spatialSignalTabIndex = self.tabWidget_right.addTab(self.spatialSignalWidget, QIcon("/assets/sig.png"), "Spatial Signal")
+        self.tabWidget_right.currentChanged.connect(self.tabWidget_right_currentChanged)
         
         layout.addWidget(self.scrollArea_left)
         layout.addWidget(QVLine())
@@ -1176,8 +1178,26 @@ class nSignalWidget(QWidget):
             self.spectrogramData[self.currentChannel-1] = self.spectrogram(data,winSize,overlap)
         self.plotSpectrogram(self.currentChannel)
     
+    def ensureSpatialSignalWidget(self):
+        """Lazily builds the real GLViewWidget-backed nSpatialSignalWidget on first
+        use, instead of on every file open, so a broken OpenGL context can't corrupt
+        the rest of the UI before the user ever visits this tab."""
+        if self.spatialSignalGLReady:
+            return
+        self.spatialSignalGLReady = True
+        realWidget = nSpatialSignalWidget(self)
+        self.tabWidget_right.removeTab(self.spatialSignalTabIndex)
+        self.tabWidget_right.insertTab(self.spatialSignalTabIndex, realWidget, QIcon("/assets/sig.png"), "Spatial Signal")
+        self.spatialSignalWidget = realWidget
+
+    @Slot(int)
+    def tabWidget_right_currentChanged(self, index):
+        if index == self.spatialSignalTabIndex:
+            self.ensureSpatialSignalWidget()
+
     @Slot()
     def pushButton_runSpatialPlot_pressed(self):
+        self.ensureSpatialSignalWidget()
         t_start = float(self.spatialSignalPanel.lineEdit_time_start.text())
         t_end = float(self.spatialSignalPanel.lineEdit_time_end.text())
         print(f"{t_start} - {t_end}")
@@ -1317,15 +1337,22 @@ class nSignalWidget(QWidget):
         U, S, _ = np.linalg.svd(Xc, full_matrices=False)
         pcs = U[:, :2] * S[:2]
 
-        n_clusters = int(clusteringWidget.lineEdit_numClusters.text())
-        n_clusters = max(1, min(n_clusters, len(spikes)))
+        algorithm = clusteringWidget.comboBox_algorithm.currentText()
 
-        if clusteringWidget.comboBox_algorithm.currentText() == "GMM":
-            from sklearn.mixture import GaussianMixture
-            labels = GaussianMixture(n_components=n_clusters, random_state=0).fit_predict(pcs)
+        if algorithm == "Isosplit":
+            from isosplit6 import isosplit6
+            labels = isosplit6(pcs)
+            n_clusters = len(set(labels.tolist()))
         else:
-            from sklearn.cluster import KMeans
-            labels = KMeans(n_clusters=n_clusters, n_init=10, random_state=0).fit_predict(pcs)
+            n_clusters = int(clusteringWidget.lineEdit_numClusters.text())
+            n_clusters = max(1, min(n_clusters, len(spikes)))
+
+            if algorithm == "GMM":
+                from sklearn.mixture import GaussianMixture
+                labels = GaussianMixture(n_components=n_clusters, random_state=0).fit_predict(pcs)
+            else:
+                from sklearn.cluster import KMeans
+                labels = KMeans(n_clusters=n_clusters, n_init=10, random_state=0).fit_predict(pcs)
 
         if n_clusters > 1:
             from sklearn.metrics import silhouette_samples
@@ -1638,7 +1665,8 @@ class nClusteringWidget(QWidget):
         self.setParent(parent)
 
         self.comboBox_algorithm = QComboBox()
-        self.comboBox_algorithm.addItems(["KMeans", "GMM"])
+        self.comboBox_algorithm.addItems(["KMeans", "GMM", "Isosplit"])
+        self.comboBox_algorithm.currentTextChanged.connect(self.comboBox_algorithm_currentTextChanged)
 
         self.lineEdit_numClusters = QIntLineEdit("3", bottom=1, up=20)
 
@@ -1677,6 +1705,11 @@ class nClusteringWidget(QWidget):
 
         self.setLayout(layout)
 
+    @Slot(str)
+    def comboBox_algorithm_currentTextChanged(self, text):
+        # Isosplit determines the number of clusters automatically
+        self.lineEdit_numClusters.setEnabled(text != "Isosplit")
+
     def setResults(self, clusters):
         self.checkBoxes = []
 
@@ -1706,6 +1739,19 @@ class nClusteringWidget(QWidget):
     @staticmethod
     def _fmt(value):
         return "n/a" if value is None or np.isnan(value) else f"{value:.2f}"
+
+class nSpatialSignalPlaceholder(QWidget):
+    """Shown in the Spatial Signal tab until it's first opened, so the
+    GLViewWidget/OpenGL context isn't created for every file that's loaded."""
+    def __init__(self, parent=None):
+        super().__init__()
+        self.setParent(parent)
+        layout = QVBoxLayout()
+        layout.addWidget(QLabel("Loading..."))
+        self.setLayout(layout)
+
+    def setView(self, *args, **kwargs):
+        pass
 
 class nSpatialSignalWidget(QWidget):
     def __init__(self, parent=None):
