@@ -306,6 +306,57 @@ class nPlotWidget(QWidget):
         self.scrollbar_v.setValue(y_min*self.scroll_Scale)
         self.scrollbar_v.blockSignals(False)
                
+def collapsibleSection(title, contentWidget, expanded=False):
+    """Creates a header row with the title on the left (styled to match the
+    plain QLabel + QHLine title used by nInspectorWidget's "Channel
+    Information" panel) and a small triangle button on the right (▼ closed /
+    ▲ open) that toggles contentWidget's visibility. A divider line (exposed
+    as `.divider`) is shown below the header only while expanded, matching
+    the always-visible QHLine under "Channel Information". The returned
+    header also exposes `.toggleButton` so callers can drive it
+    programmatically (e.g. to measure the fully-expanded size)."""
+    header = QWidget()
+    headerLayout = QHBoxLayout()
+    headerLayout.setContentsMargins(0, 0, 0, 0)
+
+    titleLabel = QLabel(title)
+
+    toggleButton = QPushButton("▲" if expanded else "▼")
+    toggleButton.setCheckable(True)
+    toggleButton.setChecked(expanded)
+    toggleButton.setFixedSize(16, 16)
+    toggleButton.setStyleSheet("QPushButton { padding: 0px; font-size: 9px; }")
+
+    headerLayout.addWidget(titleLabel)
+    headerLayout.addStretch()
+    headerLayout.addWidget(toggleButton)
+    header.setLayout(headerLayout)
+
+    divider = QHLine()
+    divider.setVisible(expanded)
+
+    contentWidget.setVisible(expanded)
+
+    def _onToggled(checked):
+        toggleButton.setText("▲" if checked else "▼")
+        contentWidget.setVisible(checked)
+        divider.setVisible(checked)
+        # Force the enclosing frame to re-fit its height to the new state
+        # (just the header when closed, full content when open) instead of
+        # keeping a stale cached size from before the toggle.
+        frame = contentWidget.parentWidget()
+        if frame is not None and frame.layout() is not None:
+            frame.layout().invalidate()
+            frame.layout().activate()
+            frame.updateGeometry()
+            frame.adjustSize()
+    toggleButton.toggled.connect(_onToggled)
+
+    header.divider = divider
+
+    header.toggleButton = toggleButton
+    return header
+
 class nFilterWidget(QFrame):
     def __init__(self, parent=None):
         super().__init__()
@@ -319,8 +370,8 @@ class nFilterWidget(QFrame):
 
         self.lineEdit_notch = QIntLineEdit("60")
         self.lineEdit_harmonics = QIntLineEdit("1", bottom=1, up=20)
-        self.lineEdit_highpass = QIntLineEdit("200")
-        self.lineEdit_lowpass = QIntLineEdit("2000")
+        self.lineEdit_highpass = QIntLineEdit("300")
+        self.lineEdit_lowpass = QIntLineEdit("3000")
         self.lineEdit_car = QIntLineEdit()
         self.lineEdit_cmr = QIntLineEdit()
 
@@ -349,12 +400,13 @@ class nFilterWidget(QFrame):
         
     def setUI(self):
         layout = QVBoxLayout()
-        
-        layout.addWidget(QLabel("Filters"))
-        layout.addWidget(QHLine())
-        
+
+        content = QWidget()
+        contentLayout = QVBoxLayout()
+        contentLayout.setContentsMargins(0, 0, 0, 0)
+
         inputLayout = QGridLayout()
-        
+
         inputLayout.addWidget(QLabel("Notch"), 0, 0,)
         inputLayout.addWidget(self.checkBox_notch, 0, 1)
         inputLayout.addWidget(self.lineEdit_notch, 0, 4)
@@ -404,9 +456,15 @@ class nFilterWidget(QFrame):
         inputLayout.addWidget(self.lineEdit_smoothSigma, 9, 4)
         inputLayout.addWidget(QLabel("pts"), 9, 5)
 
-        layout.addLayout(inputLayout)
-        
-        layout.addWidget(self.pushButton_applyFilters)
+        contentLayout.addLayout(inputLayout)
+        contentLayout.addWidget(self.pushButton_applyFilters)
+        content.setLayout(contentLayout)
+
+        header = collapsibleSection("Filters", content)
+        self.collapseButton = header.toggleButton
+        layout.addWidget(header)
+        layout.addWidget(header.divider)
+        layout.addWidget(content)
 
         self.setLayout(layout)
 
@@ -434,6 +492,7 @@ class nSpikeDetectWidget(QFrame):
         self.checkBox_allChannels = QCheckBox()
         self.lineEdit_upThreshold = QIntLineEdit()
         self.lineEdit_dnThreshold = QIntLineEdit(bottom=-100000)
+        self.lineEdit_mergeWindow = QIntLineEdit("3", bottom=0)
         self.lineEdit_preInterval = QIntLineEdit("5")
         self.lineEdit_postInterval = QIntLineEdit("5")
         self.pushButton_runDetection = QPushButton()
@@ -443,12 +502,13 @@ class nSpikeDetectWidget(QFrame):
         
     def setUI(self):
         layout = QVBoxLayout()
-        
-        layout.addWidget(QLabel("Spike Detection "))
-        layout.addWidget(QHLine())
-        
+
+        content = QWidget()
+        contentLayout = QVBoxLayout()
+        contentLayout.setContentsMargins(0, 0, 0, 0)
+
         inputLayout = QGridLayout()
-        
+
         inputLayout.addWidget(QLabel("High Threshold"), 0, 0, Qt.AlignmentFlag.AlignLeft)
         inputLayout.addWidget(self.checkBox_upThreshold, 0, 1, Qt.AlignmentFlag.AlignLeft)
         inputLayout.addWidget(QLabel("μV"), 0, 3, Qt.AlignmentFlag.AlignRight)
@@ -458,23 +518,34 @@ class nSpikeDetectWidget(QFrame):
         inputLayout.addWidget(self.checkBox_dnThreshold, 1, 1, Qt.AlignmentFlag.AlignLeft)
         inputLayout.addWidget(self.lineEdit_dnThreshold, 1, 2, Qt.AlignmentFlag.AlignRight)
         inputLayout.addWidget(QLabel("μV"), 1, 3, Qt.AlignmentFlag.AlignRight)
-        
-        inputLayout.addWidget(QLabel("Pre Interval"), 2, 0, Qt.AlignmentFlag.AlignLeft)
-        inputLayout.addWidget(self.lineEdit_preInterval, 2, 2, Qt.AlignmentFlag.AlignRight)
+
+        inputLayout.addWidget(QLabel("Merge Window"), 2, 0, Qt.AlignmentFlag.AlignLeft)
+        inputLayout.addWidget(self.lineEdit_mergeWindow, 2, 2, Qt.AlignmentFlag.AlignRight)
         inputLayout.addWidget(QLabel("ms"), 2, 3, Qt.AlignmentFlag.AlignRight)
-        
-        inputLayout.addWidget(QLabel("Post Interval"), 3, 0, Qt.AlignmentFlag.AlignLeft)
-        inputLayout.addWidget(self.lineEdit_postInterval, 3, 2, Qt.AlignmentFlag.AlignRight)
+
+        inputLayout.addWidget(QLabel("Pre Interval"), 3, 0, Qt.AlignmentFlag.AlignLeft)
+        inputLayout.addWidget(self.lineEdit_preInterval, 3, 2, Qt.AlignmentFlag.AlignRight)
         inputLayout.addWidget(QLabel("ms"), 3, 3, Qt.AlignmentFlag.AlignRight)
+
+        inputLayout.addWidget(QLabel("Post Interval"), 4, 0, Qt.AlignmentFlag.AlignLeft)
+        inputLayout.addWidget(self.lineEdit_postInterval, 4, 2, Qt.AlignmentFlag.AlignRight)
+        inputLayout.addWidget(QLabel("ms"), 4, 3, Qt.AlignmentFlag.AlignRight)
+
+        inputLayout.addWidget(QLabel("Apply to All Channels"), 5, 2, Qt.AlignmentFlag.AlignRight)
+        inputLayout.addWidget(self.checkBox_allChannels, 5, 3, Qt.AlignmentFlag.AlignRight)
         
-        inputLayout.addWidget(QLabel("Apply to All Channels"), 4, 2, Qt.AlignmentFlag.AlignRight)
-        inputLayout.addWidget(self.checkBox_allChannels, 4, 3, Qt.AlignmentFlag.AlignRight)
-        
-        layout.addLayout(inputLayout)
-        layout.addWidget(self.pushButton_runDetection)
-        
-        self.setLayout(layout) 
-    
+        contentLayout.addLayout(inputLayout)
+        contentLayout.addWidget(self.pushButton_runDetection)
+        content.setLayout(contentLayout)
+
+        header = collapsibleSection("Spike Detection", content)
+        self.collapseButton = header.toggleButton
+        layout.addWidget(header)
+        layout.addWidget(header.divider)
+        layout.addWidget(content)
+
+        self.setLayout(layout)
+
 class nDisplayWidget(QFrame):
     def __init__(self, parent=None):
         super().__init__()
@@ -531,29 +602,37 @@ class nFrequencyAnalysisPanel(QFrame):
     
     def setUI(self):
         layout = QVBoxLayout()
-        
-        layout.addWidget(QLabel("Frequency Analysis"))
-        layout.addWidget(QHLine())
-        
+
+        content = QWidget()
+        contentLayout = QVBoxLayout()
+        contentLayout.setContentsMargins(0, 0, 0, 0)
+
         inputLayout = QGridLayout()
         inputLayout.addWidget(QLabel("Power Spectrum Density"), 0, 0)
         inputLayout.addWidget(self.comboBox_psd_dataType, 0, 1, 1, 2)
         inputLayout.addWidget(self.pushButton_runPSD, 1, 0, 1, 3)
-        
+
         inputLayout.addWidget(QLabel("Spectrogram"), 2, 0)
         inputLayout.addWidget(self.comboBox_spectrogram_dataType, 2, 1, 1, 2)
         inputLayout.addWidget(QLabel("Window size"), 3, 0)
         inputLayout.addWidget(self.lineEdit_spectrogram_windowSize, 3, 1, Qt.AlignmentFlag.AlignRight)
         inputLayout.addWidget(QLabel("Pts"), 3, 2, Qt.AlignmentFlag.AlignRight)
-        
+
         inputLayout.addWidget(QLabel("Overlap"), 4, 0)
         inputLayout.addWidget(self.lineEdit_spectrogram_overlap, 4, 1, Qt.AlignmentFlag.AlignRight)
         inputLayout.addWidget(QLabel("%"), 4, 2, Qt.AlignmentFlag.AlignRight)
-        
+
         inputLayout.addWidget(self.pushButton_runSpectrogram, 5, 0, 1, 3)
-        
-        layout.addLayout(inputLayout)
-        
+
+        contentLayout.addLayout(inputLayout)
+        content.setLayout(contentLayout)
+
+        header = collapsibleSection("Frequency Analysis", content)
+        self.collapseButton = header.toggleButton
+        layout.addWidget(header)
+        layout.addWidget(header.divider)
+        layout.addWidget(content)
+
         self.setLayout(layout)
         
 class nSpatialSignalPanel(QFrame):
@@ -572,10 +651,11 @@ class nSpatialSignalPanel(QFrame):
     
     def setUI(self):
         layout = QVBoxLayout()
-        
-        layout.addWidget(QLabel("Spatial Signal Plotting"))
-        layout.addWidget(QHLine())
-        
+
+        content = QWidget()
+        contentLayout = QVBoxLayout()
+        contentLayout.setContentsMargins(0, 0, 0, 0)
+
         inputLayout = QGridLayout()
         inputLayout.addWidget(QLabel("FPS"), 0, 0)
         inputLayout.addWidget(self.lineEdit_fps, 0, 3)
@@ -584,11 +664,17 @@ class nSpatialSignalPanel(QFrame):
         inputLayout.addWidget(QLabel("-"), 1, 2)
         inputLayout.addWidget(self.lineEdit_time_end, 1, 3)
         inputLayout.addWidget(QLabel("s"),1, 4)
-        
-        layout.addLayout(inputLayout)
-        
-        layout.addWidget(self.pushButton_runSpatialPlot)
-        
+
+        contentLayout.addLayout(inputLayout)
+        contentLayout.addWidget(self.pushButton_runSpatialPlot)
+        content.setLayout(contentLayout)
+
+        header = collapsibleSection("Spatial Signal Plotting", content)
+        self.collapseButton = header.toggleButton
+        layout.addWidget(header)
+        layout.addWidget(header.divider)
+        layout.addWidget(content)
+
         self.setLayout(layout)
     
 
@@ -714,10 +800,24 @@ class nSignalWidget(QWidget):
         layout_scroll.addWidget(self.freqeuncyAnalysisPanel)
         layout_scroll.addWidget(self.spikeDetectWidget)
         layout_scroll.addWidget(self.spatialSignalPanel)
-        
+        layout_scroll.addStretch()
+
         self.scrollWidget.setLayout(layout_scroll)
+
+        # Measure the sidebar's fixed width with every collapsible panel expanded
+        # (hidden widgets contribute no width to layout size hints), then collapse
+        # them back to the default closed state. This way the width never changes
+        # again when a panel is opened later, and panel content isn't squeezed
+        # into a too-narrow fixed width.
+        collapsiblePanels = [self.filterWidget, self.freqeuncyAnalysisPanel, self.spikeDetectWidget, self.spatialSignalPanel]
+        for panel in collapsiblePanels:
+            panel.collapseButton.setChecked(True)
+
         self.scrollArea_left.setWidget(self.scrollWidget)
         self.scrollArea_left.adjustSize()
+
+        for panel in collapsiblePanels:
+            panel.collapseButton.setChecked(False)
         
         self.tabWidget_right.addTab(self.plottingWidget, QIcon("/assets/sig.png"), "Signal viewer")
         self.tabWidget_right.addTab(self.frequencyAnalysisWidget, QIcon("/assets/sig.png"), "Frequency analysis")
@@ -798,9 +898,15 @@ class nSignalWidget(QWidget):
             centerline = self.interval_chan2chan*(channel-1)
             data = data + centerline
             
-            if self.isUpThreshold and self.isDnThreshold: 
-                pass
-            
+            if self.isUpThreshold and self.isDnThreshold:
+                self.threshold_types[channel-1] = 'both'
+                highThreshold = float(self.spikeDetectWidget.lineEdit_upThreshold.text())
+                lowThreshold = float(self.spikeDetectWidget.lineEdit_dnThreshold.text())
+                mergeWindow = int(self.spikeDetectWidget.lineEdit_mergeWindow.text())/1000
+                preInterval = int(self.spikeDetectWidget.lineEdit_preInterval.text())/1000
+                postInterval = int(self.spikeDetectWidget.lineEdit_postInterval.text())/1000
+                spikeRegions, spikeTicks = self.spikeDetect_bothThreshold(highThreshold, lowThreshold, mergeWindow, data, self.nData.t, preInterval, postInterval, self.nData.sampling_rate)
+
             elif self.isUpThreshold and not self.isDnThreshold:
                 self.threshold_types[channel-1] = 'high'
                 threshold = float(self.spikeDetectWidget.lineEdit_upThreshold.text())
@@ -842,7 +948,7 @@ class nSignalWidget(QWidget):
                 
             self.spikeData[channel-1] = spikeData
     
-    def updateSpikeScope(self, channel, threshold_type):
+    def updateSpikeScope(self, channel):
         if len(self.spikeData[channel-1]) > 0:
             mainScope = self.spikeAnalysisWidget.spikeScopeWidget
             geometryScope = self.spikeAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.scopes[channel-1].plotWidget
@@ -851,13 +957,8 @@ class nSignalWidget(QWidget):
             geometryScope.plotItem.clear()
             
             initial_spike = self.spikeData[channel-1][1]
-            if threshold_type == 'high':
-                center = np.argmax(initial_spike)
-            elif threshold_type == 'low':
-                center = np.argmin(initial_spike)
-            else:
-                pass
-            
+            center = int(np.argmax(initial_spike)) if abs(max(initial_spike)) >= abs(min(initial_spike)) else int(np.argmin(initial_spike))
+
             t = [(i-center)*(1/self.nData.sampling_rate) for i in range(len(initial_spike))]
             
             #Spike 개별 Plotting
@@ -972,7 +1073,46 @@ class nSignalWidget(QWidget):
                     spikeTicks.append([peak-preTicks, peak+postTicks])
 
         return spikeRegions, spikeTicks
-    
+
+    def spikeDetect_bothThreshold(self, highThreshold, lowThreshold, mergeWindow, data, t, preInterval, postInterval, sampling_rate):
+        spikeRegions = []
+        spikeTicks = []
+        preTicks = round(preInterval*sampling_rate)
+        postTicks = round(postInterval*sampling_rate)
+        mergeTicks = round(mergeWindow*sampling_rate)
+
+        #Threshold scan (either direction)
+        ThresPoints = []
+        for i, value in enumerate(data):
+            if value > highThreshold or value < lowThreshold:
+                ThresPoints.append(i)
+
+        if len(ThresPoints) > 0:
+            #Group scanned points
+            grouped_list = []
+            current_group = [ThresPoints[0]]
+            for p in ThresPoints[1:]:
+                if p - current_group[-1] <= mergeTicks:
+                    current_group.append(p)
+                else:
+                    grouped_list.append(current_group)
+                    current_group = [p]
+
+            grouped_list.append(current_group)
+
+            #Most prominent deflection per group (peak or trough, whichever is larger in magnitude)
+            peaks = []
+            for group in grouped_list:
+                idx_peak = max(group, key=lambda p: abs(data[p]))
+                peaks.append(idx_peak)
+
+            for peak in peaks:
+                if peak-preTicks > 0 and peak+postTicks < len(t)-1:
+                    spikeRegions.append([(peak-preTicks)/sampling_rate, (peak+postTicks)/sampling_rate])
+                    spikeTicks.append([peak-preTicks, peak+postTicks])
+
+        return spikeRegions, spikeTicks
+
     def plotPSD(self, channel=1, freqRange=[0,2000]):
         freqs, psd_result = self.psdData[channel-1]
         self.frequencyAnalysisWidget.plotWidget_psd.plotItem.clear()
@@ -1231,7 +1371,7 @@ class nSignalWidget(QWidget):
         self.inspectorWidget.comboBox_channelName.blockSignals(False)
         
         self.updatePlot_single(self.currentChannel)
-        self.updateSpikeScope(self.currentChannel, self.threshold_types[self.currentChannel-1])
+        self.updateSpikeScope(self.currentChannel)
     
     @Slot()
     def checkBox_upThreshold_checkStateChanged(self, state):
@@ -1243,8 +1383,6 @@ class nSignalWidget(QWidget):
             self.isUpThreshold = True
             self.plottingWidget.plotWidget.addItem(self.upThresholdLine)
             self.spikeAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.upThresholdLine_single)
-            if self.isDnThreshold:
-                self.spikeDetectWidget.checkBox_dnThreshold.setChecked(False)
 
     @Slot()
     def checkBox_dnThreshold_checkStateChanged(self, state):
@@ -1256,8 +1394,6 @@ class nSignalWidget(QWidget):
             self.isDnThreshold = True
             self.plottingWidget.plotWidget.addItem(self.dnThresholdLine)
             self.spikeAnalysisWidget.singleChannelWidget.plotWidget.addItem(self.dnThresholdLine_single)
-            if self.isUpThreshold:
-                self.spikeDetectWidget.checkBox_upThreshold.setChecked(False)
 
     @Slot()
     def checkBox_allChannels_checkStateChanged(self, state):
@@ -1297,23 +1433,15 @@ class nSignalWidget(QWidget):
         if self.isDetectAllChannels:
             for channel in self.nData.channels:
                 self.runSpikeDetection(channel)
-                
-                if self.isUpThreshold and self.isDnThreshold:
-                    pass
-                elif self.isUpThreshold:
-                    self.updateSpikeScope(channel,'high')
-                elif self.isDnThreshold:
-                    self.updateSpikeScope(channel,'low')
-        
+
+                if self.isUpThreshold or self.isDnThreshold:
+                    self.updateSpikeScope(channel)
+
         else:
             self.runSpikeDetection(self.currentChannel)
-            
-            if self.isUpThreshold and self.isDnThreshold:
-                pass
-            elif self.isUpThreshold:
-                self.updateSpikeScope(self.currentChannel,'high')
-            elif self.isDnThreshold:
-                self.updateSpikeScope(self.currentChannel,'low')
+
+            if self.isUpThreshold or self.isDnThreshold:
+                self.updateSpikeScope(self.currentChannel)
     
     @Slot()
     def pushButton_runClustering_pressed(self):
@@ -1360,11 +1488,7 @@ class nSignalWidget(QWidget):
         else:
             silhouette = np.full(len(labels), float('nan'))
 
-        threshold_type = self.threshold_types[channel-1]
-        if threshold_type == 'high':
-            center = int(np.argmax(spikes[0]))
-        else:
-            center = int(np.argmin(spikes[0]))
+        center = int(np.argmax(spikes[0])) if abs(max(spikes[0])) >= abs(min(spikes[0])) else int(np.argmin(spikes[0]))
         t = [(i-center)*(1/self.nData.sampling_rate) for i in range(len(spikes[0]))]
 
         clustersInfo = []
@@ -1862,6 +1986,10 @@ class FixedWidthScrollArea(QScrollArea):
         
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        # Without this, QScrollArea only ever sizes its widget once (when
+        # setWidget() is called) and never again, so collapsing/expanding a
+        # panel afterward wouldn't shrink or grow the visible area.
+        self.setWidgetResizable(True)
 
     def setWidget(self, widget):
         super().setWidget(widget)
