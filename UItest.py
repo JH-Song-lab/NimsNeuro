@@ -9,13 +9,33 @@ from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QP
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QMenuBar, QMenu, QScrollBar, QLabel, QTabWidget, QFrame, QCheckBox, QLineEdit
 from PySide6.QtWidgets import QScrollArea, QGridLayout, QComboBox, QGraphicsRectItem, QSizePolicy
 from PySide6.QtGui import QAction, QImage, QPixmap, QIcon, QIntValidator, QPen, QBrush, QColor, QSurfaceFormat
-from PySide6.QtCore import Qt, Slot, Signal, QPoint
+from PySide6.QtCore import Qt, Slot, Signal, QPoint, QCoreApplication
 import pyqtgraph as pg
 import pyqtgraph.opengl as gl
 from readExtensions import readNsx, readRhs, readSmr, readTDT
 import re, sys, os
 import numpy as np
 from scipy import signal, integrate
+
+# On Windows, Qt's default QOpenGLWidget backend is often ANGLE (GL ES), so
+# request desktop GL as early as possible (only effective if no QApplication
+# has been created yet).
+QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_UseDesktopOpenGL, True)
+
+def _glCompatFormat():
+    """Core-profile OpenGL 3.3 QSurfaceFormat for pyqtgraph.opengl.
+
+    pyqtgraph's GLViewWidget only creates/binds the VAO its shader-based
+    items (GLLinePlotItem, GLMeshItem, ...) need via glVertexAttribPointer
+    when the negotiated profile is Core (see its initializeGL()). Requesting
+    Compatibility profile skips that VAO setup and glVertexAttribPointer
+    fails with GL_INVALID_OPERATION on drivers that don't provide a default
+    VAO, which is what caused a fully black GLViewWidget here.
+    """
+    fmt = QSurfaceFormat()
+    fmt.setVersion(3, 3)
+    fmt.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
+    return fmt
 
 def _cluster_cov_inv(in_cluster):
     cov = np.atleast_2d(np.cov(in_cluster, rowvar=False))
@@ -1882,7 +1902,8 @@ class nSpatialSignalWidget(QWidget):
         super().__init__()
         self.setParent(parent)
         self.glViewWidget = gl.GLViewWidget()
-        
+        self.glViewWidget.setFormat(_glCompatFormat())
+
         self.gridItem = gl.GLGridItem()
         self.gridItem.setSize(x=10, y= 10, z=0)
         self.glViewWidget.addItem(self.gridItem)
@@ -2063,10 +2084,7 @@ class SpikeRegionItem(QGraphicsRectItem):
         self.setPen(QColor(0,0,0,1))
 
 
-fmt = QSurfaceFormat()
-fmt.setVersion(3, 3)
-fmt.setProfile(QSurfaceFormat.OpenGLContextProfile.CompatibilityProfile)
-QSurfaceFormat.setDefaultFormat(fmt)
+QSurfaceFormat.setDefaultFormat(_glCompatFormat())
 
 app = QApplication.instance()
 if not app:
