@@ -131,6 +131,7 @@ class MainWindow(QMainWindow):
                 nsx = readNsx(file_name)
     
                 channels = nsx['elec_ids']
+                channels = [i+1 for i in range(len(channels))]
                 data = np.array(nsx['data'][0],dtype=np.float32)
                 sampling_rate = nsx['samp_per_s']
                 
@@ -141,7 +142,7 @@ class MainWindow(QMainWindow):
                 nData = NData(file_name.split('/')[-1], channels, data, t, sampling_rate)
                 newWidget = nSignalWidget(self, nData, self.interval_chan2chan)
                 self.tabs.append(newWidget)
-                self.centralWidget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
+                self.tab_widget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
             
             elif filetype == "rhs":
                 rhs = readRhs(file_name)
@@ -527,6 +528,8 @@ class nFrequencyAnalysisPanel(QFrame):
         self.pushButton_runSpectrogram = QPushButton("Run Spectrogram")
         self.lineEdit_spectrogram_windowSize = QIntLineEdit("256")
         self.lineEdit_spectrogram_overlap = QIntLineEdit("50",0,100)
+        self.checkbox_psd_averaging = QCheckBox()
+    
         self.setFrameShape(QFrame.Shape.Box)
         
         self.setUI()
@@ -540,19 +543,21 @@ class nFrequencyAnalysisPanel(QFrame):
         inputLayout = QGridLayout()
         inputLayout.addWidget(QLabel("Power Spectrum Density"), 0, 0)
         inputLayout.addWidget(self.comboBox_psd_dataType, 0, 1, 1, 2)
-        inputLayout.addWidget(self.pushButton_runPSD, 1, 0, 1, 3)
+        inputLayout.addWidget(QLabel("Averaging"), 1, 0, 1, 1)
+        inputLayout.addWidget(self.checkbox_psd_averaging, 1, 2, 1, 1)
+        inputLayout.addWidget(self.pushButton_runPSD, 2, 0, 1, 3)
         
-        inputLayout.addWidget(QLabel("Spectrogram"), 2, 0)
-        inputLayout.addWidget(self.comboBox_spectrogram_dataType, 2, 1, 1, 2)
-        inputLayout.addWidget(QLabel("Window size"), 3, 0)
-        inputLayout.addWidget(self.lineEdit_spectrogram_windowSize, 3, 1, Qt.AlignmentFlag.AlignRight)
-        inputLayout.addWidget(QLabel("Pts"), 3, 2, Qt.AlignmentFlag.AlignRight)
+        inputLayout.addWidget(QLabel("Spectrogram"), 3, 0)
+        inputLayout.addWidget(self.comboBox_spectrogram_dataType, 3, 1, 1, 2)
+        inputLayout.addWidget(QLabel("Window size"), 4, 0)
+        inputLayout.addWidget(self.lineEdit_spectrogram_windowSize, 4, 1, Qt.AlignmentFlag.AlignRight)
+        inputLayout.addWidget(QLabel("Pts"), 4, 2, Qt.AlignmentFlag.AlignRight)
         
-        inputLayout.addWidget(QLabel("Overlap"), 4, 0)
-        inputLayout.addWidget(self.lineEdit_spectrogram_overlap, 4, 1, Qt.AlignmentFlag.AlignRight)
-        inputLayout.addWidget(QLabel("%"), 4, 2, Qt.AlignmentFlag.AlignRight)
+        inputLayout.addWidget(QLabel("Overlap"), 5, 0)
+        inputLayout.addWidget(self.lineEdit_spectrogram_overlap, 5, 1, Qt.AlignmentFlag.AlignRight)
+        inputLayout.addWidget(QLabel("%"), 5, 2, Qt.AlignmentFlag.AlignRight)
         
-        inputLayout.addWidget(self.pushButton_runSpectrogram, 5, 0, 1, 3)
+        inputLayout.addWidget(self.pushButton_runSpectrogram, 6, 0, 1, 3)
         
         layout.addLayout(inputLayout)
         
@@ -973,8 +978,8 @@ class nSignalWidget(QWidget):
 
         return spikeRegions, spikeTicks
     
-    def plotPSD(self, channel=1, freqRange=[0,2000]):
-        freqs, psd_result = self.psdData[channel-1]
+    def plotPSD(self, channel=1, psdData=[], freqRange=[0,2000]):
+        freqs, psd_result = psdData
         psd_result_db = 10*np.log10(psd_result)
         self.frequencyAnalysisWidget.plotWidget_psd.plotItem.clear()
         pen = pg.mkPen(channel-1,len(self.nData.channels), width=2)
@@ -1161,12 +1166,24 @@ class nSignalWidget(QWidget):
     
     @Slot()
     def pushButton_runPSD_pressed(self):
-        if self.freqeuncyAnalysisPanel.comboBox_psd_dataType.currentText() == "Raw data":
-            self.psdData[self.currentChannel-1] = self.psd(self.nData.data[self.currentChannel-1])
-        elif self.freqeuncyAnalysisPanel.comboBox_psd_dataType.currentText() == "Filtered data":
-            data = self.getFilteredData(self.currentChannel)
-            self.psdData[self.currentChannel-1] = self.psd(data)
-        self.plotPSD(self.currentChannel)
+        if self.freqeuncyAnalysisPanel.checkbox_psd_averaging.isChecked() :
+            for channel in self.nData.channels:
+                if self.freqeuncyAnalysisPanel.comboBox_psd_dataType.currentText() == "Raw data":
+                    self.psdData[channel-1] = self.psd(self.nData.data[channel-1])
+                    
+                elif self.freqeuncyAnalysisPanel.comboBox_psd_dataType.currentText() == "Filtered data":
+                    data = self.getFilteredData(channel)
+                    self.psdData[channel-1] = self.psd(data)
+            avg_psd = np.mean(self.psdData, axis=0)
+            self.plotPSD(1, avg_psd)
+        
+        else:
+            if self.freqeuncyAnalysisPanel.comboBox_psd_dataType.currentText() == "Raw data":
+                self.psdData[self.currentChannel-1] = self.psd(self.nData.data[self.currentChannel-1])
+            elif self.freqeuncyAnalysisPanel.comboBox_psd_dataType.currentText() == "Filtered data":
+                data = self.getFilteredData(self.currentChannel)
+                self.psdData[self.currentChannel-1] = self.psd(data)
+            self.plotPSD(self.currentChannel, self.psdData[self.currentChannel-1])
     
     @Slot()
     def pushButton_runSpectrogram_pressed(self):
