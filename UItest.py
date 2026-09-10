@@ -598,6 +598,139 @@ class nSpatialSignalPanel(QFrame):
         
         self.setLayout(layout)
     
+class nIdvPlotWidget(QWidget):
+    def __init__(self, parent=None, name = "Channel", channel_num=1, data=[], t=[], pen=QPen(QColor('k'))):
+        super().__init__()        
+        self.data = data 
+        self.t = t
+        self.pen = pen
+        
+        self.xMin = t[0]
+        self.xMax = t[-1]
+        
+        self.plotWidget = pg.PlotWidget()
+        self.plotWidget.setBackground('w')
+#        self.plotWidget.setConfigOption('foreground', 'k')
+        self.plotWidget.plot(t, data, pen=pg.mkPen('k'))
+        
+        self.plotWidget.plotItem.getAxis('bottom').setTextPen('k')
+        self.plotWidget.plotItem.getAxis('left').setTextPen('k')
+        
+        self.viewBox = self.plotWidget.plotItem.getViewBox()
+        
+        self.scroll_Scale = 1000
+        
+        self.scrollbar_h = QScrollBar(Qt.Orientation.Horizontal,self)
+        self.scrollbar_h.valueChanged.connect(self.scrollbar_h_valueChanged)
+
+        self.setMinimumHeight(40)
+        self.setFixedHeight(80) # 초기 높이
+        
+        # 마우스 트래킹 활성화 (하단 접근 시 커서 변경용)
+        self.setMouseTracking(True)
+
+        self.dragging = False
+        self.drag_start_y = 0
+        self.start_height = 80
+        
+        self.setUI()
+
+    def setUI(self):
+        layout = QVBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 6)
+        
+        col1 = QHBoxLayout()
+        col1.addWidget(self.plotWidget)
+        
+        layout.addLayout(col1)
+        layout.addWidget(self.scrollbar_h)
+        
+        self.setLayout(layout)
+        
+        self.plotWidget.plotItem.setDownsampling(ds=True, auto=True, mode='peak')
+        self.plotWidget.plotItem.setClipToView(True)
+        self.scrollbar_h.setRange(0, int(self.t[-1]))
+        
+        self.plotWidget.plotItem.sigXRangeChanged.connect(self.xRangeChanged)
+        
+        self.plotWidget.setXRange(0,10)
+
+    def mousePressEvent(self, event):
+        # 위젯의 맨 아래 10픽셀 영역을 클릭했을 때만 드래그 시작
+        if event.button() == Qt.LeftButton and event.position().toPoint().y() >= self.height() - 10:
+            self.dragging = True
+            self.drag_start_y = event.globalPosition().toPoint().y()
+            self.start_height = self.height()
+            self.grabMouse()
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self.dragging:
+            current_global_y = event.globalPosition().toPoint().y()
+            diff = current_global_y - self.drag_start_y
+            
+            # 위로 끌면 줄어들고, 아래로 끌면 늘어남
+            new_height = self.start_height + diff
+            self.setFixedHeight(new_height)
+            event.accept()
+        else:
+            # 하단 경계에 마우스가 올라가면 상하 크기 조절 커서로 변경
+            if event.position().toPoint().y() >= self.height() - 10:
+                self.setCursor(Qt.SizeVerCursor)
+            else:
+                self.setCursor(Qt.ArrowCursor)
+            super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton and self.dragging:
+            self.dragging = False
+            self.releaseMouse()
+            event.accept()
+        else:
+            super().mouseReleaseEvent(event)        
+            
+    @Slot()
+    def scrollbar_h_valueChanged(self,value):
+        x_min = value/self.scroll_Scale
+        view_span = self.scrollbar_h.pageStep()/self.scroll_Scale
+        
+        self.viewBox.setXRange(x_min, x_min+view_span, padding=0)
+    
+    @Slot()
+    def xRangeChanged(self, viewbox, range_x):
+        x_min, x_max = range_x
+        view_span = x_max - x_min
+        
+        self.scrollbar_h.blockSignals(True)
+        self.scrollbar_h.setPageStep(int(view_span*self.scroll_Scale))
+        self.scrollbar_h.setRange(self.xMin*self.scroll_Scale, (self.xMax - view_span)*self.scroll_Scale)
+        self.scrollbar_h.setValue(x_min*self.scroll_Scale)
+        self.scrollbar_h.blockSignals(False)
+        
+
+class nIdvSignalWidget(QScrollArea):
+    def __init__(self, parent):
+        super().__init__()
+        self.setParent(parent)
+        self.setWidgetResizable(True)
+
+        container = QWidget()
+        self.setWidget(container)
+
+        self.container_layout = QVBoxLayout(container)
+        self.container_layout.setContentsMargins(5, 5, 5, 5)
+        self.container_layout.setSpacing(10)
+
+        self.container_layout.addStretch()
+        
+        self.idvPlots = []
+    
+    def addChannel(self, name, channel_num, data, t, pen):
+        newChannel = nIdvPlotWidget(self, name, channel_num, data, t, pen)
+        self.idvPlots.append(newChannel)
+        self.container_layout.addWidget(newChannel)
 
 class nSignalWidget(QWidget):
     def __init__(self, parent=None, nData=NData(), interval_chan2chan=12000):
@@ -677,6 +810,9 @@ class nSignalWidget(QWidget):
         for channelRegionItem in self.channelRegionItems:
             channelRegionItem.sigChannelSelected.connect(self.channelSelected)
         
+        self.idvSignalWidget = nIdvSignalWidget(self)
+        for i, data in enumerate(self.nData.data):
+            self.idvSignalWidget.addChannel(f"Channel {i+1}", i, data, self.nData.t, pg.mkPen(i,len(self.nData.channels),width=2))
         
         self.spikeAnalysisWidget = nSpikeAnalysisWidget(self, nData)
         self.spikeAnalysisWidget.geometrySignalWidget.geometrySpikeWidget.sigChannelSelected.connect(self.channelSelected)
@@ -725,7 +861,8 @@ class nSignalWidget(QWidget):
         self.scrollArea_left.setWidget(self.scrollWidget)
         self.scrollArea_left.adjustSize()
         
-        self.tabWidget_right.addTab(self.plottingWidget, QIcon("/assets/sig.png"), "Signal viewer")
+        self.tabWidget_right.addTab(self.plottingWidget, QIcon("/assets/sig.png"), "All Channels")
+        self.tabWidget_right.addTab(self.idvSignalWidget, QIcon("/assets/sig.png"), "Idv Channels")
         self.tabWidget_right.addTab(self.frequencyAnalysisWidget, QIcon("/assets/sig.png"), "Frequency analysis")
         self.tabWidget_right.addTab(self.spikeAnalysisWidget, QIcon("/assets/sig.png"), "Spike analysis")
         self.tabWidget_right.addTab(self.spatialSignalWidget, QIcon("/assets/sig.png"), "Spatial Signal")
@@ -1948,4 +2085,4 @@ window.show()
 
 # 3. Only trigger sys.exit if you own the primary execution sequence
 # (Avoid sys.exit inside environments like Jupyter Notebooks or plugin hosts)
-app.exec()
+sys.exit(app.exec())

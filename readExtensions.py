@@ -5,8 +5,6 @@ Created on Fri Jun 19 17:33:00 2026
 @author: WoojaeButterworth
 """
 
-
-
 import numpy as np
 
 class readExtensions():
