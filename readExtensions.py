@@ -40,6 +40,12 @@ def readRhs(path=""):
     if isLoaded:
         return cont_data
 
+def readCsv(path=""):
+    import pandas as pd
+    
+    data = pd.read_csv(path)
+    return data
+
 def readSmr(path="", channels=None):
     from neo.rawio import Spike2RawIO
 

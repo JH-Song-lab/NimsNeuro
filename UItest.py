@@ -8,11 +8,11 @@ Created on Fri Jun 19 11:08:06 2026
 from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QListWidget, QApplication, QSpacerItem
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QMenuBar, QMenu, QScrollBar, QLabel, QTabWidget, QFrame, QCheckBox, QLineEdit
 from PySide6.QtWidgets import QScrollArea, QGridLayout, QComboBox, QGraphicsRectItem, QSizePolicy
-from PySide6.QtGui import QAction, QImage, QPixmap, QIcon, QIntValidator, QDoubleValidator, QPen, QBrush, QColor, QSurfaceFormat
-from PySide6.QtCore import Qt, Slot, Signal, QPoint
+from PySide6.QtGui import QAction, QImage, QPixmap, QIcon, QIntValidator, QDoubleValidator, QPen, QBrush, QColor, QSurfaceFormat, QKeyEvent
+from PySide6.QtCore import Qt, Slot, Signal, QPoint, QEvent, QObject
 import pyqtgraph as pg
 import pyqtgraph.opengl as gl
-from readExtensions import readNsx, readRhs, readSmr, readTDT
+from readExtensions import readNsx, readRhs, readSmr, readTDT, readCsv
 import re, sys, os
 import numpy as np
 from scipy import signal, integrate
@@ -61,6 +61,20 @@ class NData:
         self.data = data
         self.t = t
         self.sampling_rate = sampling_rate
+        
+class nEventFilter(QObject):
+    sigKeyPlusPressed = Signal()
+    sigKeyMinusPressed = Signal()
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.KeyPress:
+            if event.key() == Qt.Key.Key_Minus:
+                self.sigKeyMinusPressed.emit()
+                return True
+            elif event.key() == Qt.Key.Key_Plus:
+                self.sigKeyPlusPressed.emit()
+                return True
+        
+        return super().eventFilter(watched, event)
 
 class MainWindow(QMainWindow):
 
@@ -189,7 +203,34 @@ class MainWindow(QMainWindow):
                 newWidget = nSignalWidget(self, nData, self.interval_chan2chan)
                 self.tabs.append(newWidget)
                 self.tab_widget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
-
+            
+            elif filetype == "csv":
+                csvData = readCsv(file_name)
+                channel_names = []
+                for head in csvData.head(1):
+                    if re.compile('ch\d*').match(str(head)):
+                        channel_names.append(str(head))
+            
+                data = []
+                for col_name in channel_names:
+                    col = csvData[col_name]
+                    col = col - col.mean()
+                    data.append(np.array(col.tolist()))
+                
+                channels = [i+1 for i in range(len(channel_names))]
+                
+                numpoints = len(data[0])
+                
+                sampling_rate = 1000
+                tick = 1/sampling_rate
+                t = np.linspace(0,tick*numpoints,numpoints)
+                
+                nData = NData(file_name.split('/')[-1], channels, data, t, sampling_rate)
+                
+                newWidget = nSignalWidget(self, nData, self.interval_chan2chan)
+                self.tabs.append(newWidget)
+                self.tab_widget.addTab(newWidget, QIcon("/assets/sig.png"), f"{file_name.split('/')[-1]}")
+                
             else:
                 QMessageBox.warning(self, "Unsupported datafile", "Failed to open file.")
                 
@@ -224,6 +265,8 @@ class MainWindow(QMainWindow):
         print("File save triggered")
     
 class nPlotWidget(QWidget):
+    sigKeyPlusPressed = Signal()
+    sigKeyMinusePressed = Signal()
     def __init__(self, parent=None, nData=NData(), interval_chan2chan=10000):
         super().__init__(parent)
         self.nData = nData
@@ -247,6 +290,8 @@ class nPlotWidget(QWidget):
         
         self.scrollbar_h = QScrollBar(Qt.Orientation.Horizontal,self)
         self.scrollbar_h.valueChanged.connect(self.scrollbar_h_valueChanged)
+        
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         self.setUI()
         
@@ -271,7 +316,14 @@ class nPlotWidget(QWidget):
         self.plotWidget.plotItem.sigYRangeChanged.connect(self.yRangeChanged)
         
         self.plotWidget.setXRange(0,10)
-        
+    
+    def adjustLimits(self):
+        self.xMin = 0
+        self.xMax = self.nData.t[-1]
+        self.yMin = (-len(self.nData.channels)-2)*self.interval_chan2chan
+        self.yMax = self.interval_chan2chan*3
+        self.viewBox.setLimits(xMin=self.xMin,xMax=self.xMax, 
+                               yMin=self.yMin, yMax=self.yMax)
             
     @Slot()
     def scrollbar_h_valueChanged(self,value):
@@ -610,8 +662,9 @@ class nIdvPlotWidget(QWidget):
         
         self.plotWidget = pg.PlotWidget()
         self.plotWidget.setBackground('w')
-#        self.plotWidget.setConfigOption('foreground', 'k')
-        self.plotWidget.plot(t, data, pen=pg.mkPen('k'))
+        
+        self.plotWidget.plotItem.setDownsampling(ds=True, auto=True, mode='peak')
+        self.plotWidget.plotItem.setClipToView(True)
         
         self.plotWidget.plotItem.getAxis('bottom').setTextPen('k')
         self.plotWidget.plotItem.getAxis('left').setTextPen('k')
@@ -624,7 +677,7 @@ class nIdvPlotWidget(QWidget):
         self.scrollbar_h.valueChanged.connect(self.scrollbar_h_valueChanged)
 
         self.setMinimumHeight(40)
-        self.setFixedHeight(80) # 초기 높이
+        self.setFixedHeight(200) # 초기 높이
         
         # 마우스 트래킹 활성화 (하단 접근 시 커서 변경용)
         self.setMouseTracking(True)
@@ -709,7 +762,6 @@ class nIdvPlotWidget(QWidget):
         self.scrollbar_h.setValue(x_min*self.scroll_Scale)
         self.scrollbar_h.blockSignals(False)
         
-
 class nIdvSignalWidget(QScrollArea):
     def __init__(self, parent):
         super().__init__()
@@ -801,6 +853,13 @@ class nSignalWidget(QWidget):
         self.tabWidget_right = QTabWidget()
         
         self.plottingWidget = nPlotWidget(self, nData, interval_chan2chan)
+        
+        self.minIntervalChange = 500
+        self.evFilterAllChannels = nEventFilter()
+        self.evFilterAllChannels.sigKeyPlusPressed.connect(self.keyPlusPressed)
+        self.evFilterAllChannels.sigKeyMinusPressed.connect(self.keyMinusPressed)
+        self.plottingWidget.plotWidget.installEventFilter(self.evFilterAllChannels)
+        
         self.plotDataItems = []
         self.channelRegionItems = []
         for channel in self.nData.channels:
@@ -874,6 +933,21 @@ class nSignalWidget(QWidget):
 
         self.setLayout(layout)
     
+    def adjustChan2Chan(self, value):
+        interval_new = self.interval_chan2chan + value
+        if interval_new > 0:
+            for channel in self.nData.channels:
+                d = self.getFilteredData(channel)
+                centerline = interval_new*(channel-1)
+                
+                self.plotDataItems[channel-1].setData(self.nData.t,d-centerline)
+                
+                self.channelRegionItems[channel-1].setRegion([-centerline-interval_new/2, -centerline+interval_new/2])
+            
+            self.interval_chan2chan = interval_new
+            self.plottingWidget.interval_chan2chan = interval_new
+            self.plottingWidget.adjustLimits()
+    
     def updatePlots(self):
         self.plottingWidget.plotWidget.plotItem.clear()
         self.plotDataItems = []
@@ -897,7 +971,7 @@ class nSignalWidget(QWidget):
         elif self.isCmr:
             ds = self.cmrFilter(ds)
         
-        for channel in self.nData.channels:
+        for i, channel in enumerate(self.nData.channels):
             d = ds[channel-1]
     
             centerline = self.interval_chan2chan*(channel-1)
@@ -905,6 +979,9 @@ class nSignalWidget(QWidget):
             self.plottingWidget.plotWidget.addItem(self.channelRegionItems[channel-1])
             pdi = self.plottingWidget.plotWidget.plot(self.nData.t, d - centerline, pen=(channel-1,len(self.nData.channels)))
             self.plotDataItems.append(pdi)
+            
+            self.idvSignalWidget.idvPlots[i].plotWidget.plotItem.clear()
+            self.idvSignalWidget.idvPlots[i].plotWidget.plotItem.plot(self.nData.t, d, pen=pg.mkPen('k'))
         
         self.spikeAnalysisWidget.singleChannelWidget.plotWidget.plotItem.clear()
         xd, yd = self.plotDataItems[self.currentChannel-1].getOriginalDataset()
@@ -1116,75 +1193,83 @@ class nSignalWidget(QWidget):
         return spikeRegions, spikeTicks
     
     def plotPSD(self, channel=1, psdData=[], freqRange=[0,2000]):
-        freqs, psd_result = psdData
-        psd_result_db = 10*np.log10(psd_result)
-        self.frequencyAnalysisWidget.plotWidget_psd.plotItem.clear()
-        pen = pg.mkPen(channel-1,len(self.nData.channels), width=2)
-        self.frequencyAnalysisWidget.plotWidget_psd.plot(freqs, psd_result_db, pen=pen)
-        self.frequencyAnalysisWidget.plotWidget_psd.setXRange(freqRange[0],freqRange[1])
-        
-        delta_power = self.get_band_power(freqs, psd_result, 0.5, 4)
-        theta_power = self.get_band_power(freqs, psd_result, 4, 8)
-        alpha_power = self.get_band_power(freqs, psd_result, 8, 13)
-        beta_power = self.get_band_power(freqs, psd_result, 13, 30)
-        gamma_power = self.get_band_power(freqs, psd_result, 30, 80)
-        highgamma_power = self.get_band_power(freqs, psd_result, 80, 150)
-        
-        win = self.frequencyAnalysisWidget.plotWidget_psdBand
-        win.plotItem.clear()
-        bands = ['Delta', 'Theta', 'Alpha', 'Beta', 'Gamma', 'High Gamma']
-        powers = [delta_power, theta_power, alpha_power, beta_power, gamma_power, highgamma_power]
-        
-        win.setYRange(0, max(powers) * 1.2)
-        
-        x_indices = np.arange(len(bands))
+        try:
+            freqs, psd_result = psdData
+            psd_result_db = 10*np.log10(psd_result)
+            self.frequencyAnalysisWidget.plotWidget_psd.plotItem.clear()
+            pen = pg.mkPen(channel-1,len(self.nData.channels), width=2)
+            self.frequencyAnalysisWidget.plotWidget_psd.plot(freqs, psd_result_db, pen=pen)
+            self.frequencyAnalysisWidget.plotWidget_psd.setXRange(freqRange[0],freqRange[1])
+            
+            delta_power = self.get_band_power(freqs, psd_result, 0.5, 4)
+            theta_power = self.get_band_power(freqs, psd_result, 4, 8)
+            alpha_power = self.get_band_power(freqs, psd_result, 8, 13)
+            beta_power = self.get_band_power(freqs, psd_result, 13, 30)
+            gamma_power = self.get_band_power(freqs, psd_result, 30, 80)
+            highgamma_power = self.get_band_power(freqs, psd_result, 80, 150)
+            
+            win = self.frequencyAnalysisWidget.plotWidget_psdBand
+            win.plotItem.clear()
+            bands = ['Delta', 'Theta', 'Alpha', 'Beta', 'Gamma', 'High Gamma']
+            powers = [delta_power, theta_power, alpha_power, beta_power, gamma_power, highgamma_power]
+            
+            win.setYRange(0, max(powers) * 1.2)
+            
+            x_indices = np.arange(len(bands))
 
-        x_axis = win.getAxis('bottom')
-        x_axis.setTicks([list(zip(x_indices, bands))])
-    
-        legend = win.addLegend(offset=(10, 10),)
-    
-        bar_width = 0.5
-    
-        for i, (band_name, power) in enumerate(zip(bands, powers)):
-            bg_item = pg.BarGraphItem(
-                x=[x_indices[i]], 
-                height=[power], 
-                width=bar_width, 
-                brush=pg.mkBrush(i,len(bands)), 
-                pen=pg.mkPen('k', width=0.8) 
-            )
-            win.addItem(bg_item)
-    
-            sample = pg.ItemSample(bg_item)
-            legend.addItem(sample, f"{band_name} ({power:.1f})")
+            x_axis = win.getAxis('bottom')
+            x_axis.setTicks([list(zip(x_indices, bands))])
         
+            legend = win.addLegend(offset=(10, 10),)
+        
+            bar_width = 0.5
+        
+            for i, (band_name, power) in enumerate(zip(bands, powers)):
+                bg_item = pg.BarGraphItem(
+                    x=[x_indices[i]], 
+                    height=[power], 
+                    width=bar_width, 
+                    brush=pg.mkBrush(i,len(bands)), 
+                    pen=pg.mkPen('k', width=0.8) 
+                )
+                win.addItem(bg_item)
+        
+                sample = pg.ItemSample(bg_item)
+                legend.addItem(sample, f"{band_name} ({power:.1f})")
+                
+        except Exception:
+            self.frequencyAnalysisWidget.plotWidget_psd.plotItem.clear()
+            self.frequencyAnalysisWidget.plotWidget_psdBand.plotItem.clear()    
     
     def plotSpectrogram(self, channel=1, freqRange=[0,2000]):
         win = self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget
-        img = self.frequencyAnalysisWidget.image_item
-        colorbar = self.frequencyAnalysisWidget.colorbar
+        win.plotItem.clear()
+        try:
+            img = self.frequencyAnalysisWidget.image_item
+            colorbar = self.frequencyAnalysisWidget.colorbar
+            
+            f, times, Sxx = self.spectrogramData[channel-1]
+            Sxx_db = 10*np.log10(Sxx + 1e-10)
+            
+            win.setYRange(freqRange[0],freqRange[1])
+            
+            img.setImage(Sxx_db.T)
+            
+            x_min, x_max = times[0], times[-1]
+            y_min, y_max = f[0], f[-1]
+            
+            img.setRect(pg.QtCore.QRectF(x_min, y_min, x_max - x_min, y_max - y_min))
         
-        f, times, Sxx = self.spectrogramData[channel-1]
-        Sxx_db = 10*np.log10(Sxx + 1e-10)
+            # 'viridis', 'plasma', 'inferno', 'turbo' 등 다양한 컬러맵 선택 가능
+            cmap = pg.colormap.get('viridis')
+            img.setColorMap(cmap)
         
-        win.setYRange(freqRange[0],freqRange[1])
-        
-        img.setImage(Sxx_db.T)
-        
-        x_min, x_max = times[0], times[-1]
-        y_min, y_max = f[0], f[-1]
-        
-        img.setRect(pg.QtCore.QRectF(x_min, y_min, x_max - x_min, y_max - y_min))
-    
-        # 'viridis', 'plasma', 'inferno', 'turbo' 등 다양한 컬러맵 선택 가능
-        cmap = pg.colormap.get('viridis')
-        img.setColorMap(cmap)
-    
-        colorbar.setLevels(values=(Sxx_db.min(), Sxx_db.max()))
-        
-        #colorbar = pg.ColorBarItem(values=(np.percentile(Sxx_db, 5), np.percentile(Sxx_db, 98)), colorMap=cmap)
-        #colorbar.setImageItem(img, insert_in=self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget.getPlotItem())
+            colorbar.setLevels(values=(Sxx_db.min(), Sxx_db.max()))
+            
+            #colorbar = pg.ColorBarItem(values=(np.percentile(Sxx_db, 5), np.percentile(Sxx_db, 98)), colorMap=cmap)
+            #colorbar.setImageItem(img, insert_in=self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget.getPlotItem())
+        except Exception:
+            pass
         
     def spectrogram(self, data, windowSize, overlap):
         noverlap = int(windowSize*overlap)
@@ -1369,6 +1454,9 @@ class nSignalWidget(QWidget):
         
         self.updatePlot_single(self.currentChannel)
         self.updateSpikeScope(self.currentChannel, self.threshold_types[self.currentChannel-1])
+        
+        self.plotPSD(channel,self.psdData[channel-1])
+        self.plotSpectrogram(channel)
     
     @Slot()
     def checkBox_upThreshold_checkStateChanged(self, state):
@@ -1554,6 +1642,14 @@ class nSignalWidget(QWidget):
             item = self.clusterMeanItems.pop(clusterLabel, None)
             if item is not None:
                 self.spikeAnalysisWidget.spikeScopeWidget.removeItem(item)
+        
+    @Slot()
+    def keyPlusPressed(self):
+        self.adjustChan2Chan(self.minIntervalChange)
+    
+    @Slot()
+    def keyMinusPressed(self):
+        self.adjustChan2Chan(-self.minIntervalChange)
 
 class nSpikeAnalysisWidget(QWidget):
     def __init__(self, parent=None, nData=NData()):
@@ -1763,6 +1859,9 @@ class nFrequencyAnalysisWidget(QWidget):
         
         self.plotWidget_psd = pg.PlotWidget()
         self.plotWidget_psd.getPlotItem().setLabel('left', 'Power', units='dB/Hz')
+        self.plotWidget_psd.plotItem.setDownsampling(ds=True, auto=True, mode='peak')
+        self.plotWidget_psd.plotItem.setClipToView(True)
+        
         self.plotWidget_psdBand = pg.PlotWidget()
         
         self.plotWidget_spectrogram = nSingleChannelWidget(self, nData)
