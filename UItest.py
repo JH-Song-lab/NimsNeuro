@@ -274,9 +274,7 @@ class MainWindow(QMainWindow):
         close_action = QAction("Close Tab", self)
 
         # 클릭 시 실행할 동작 연결 (해당 인덱스의 탭 삭제)
-        close_action.triggered.connect(
-            lambda: self.tab_widget.removeTab(tab_index)
-        )
+        close_action.triggered.connect(self.deleteTabWidget)
         menu.addAction(close_action)
 
         # 마우스 커서의 현재 글로벌 위치에 메뉴 표시
@@ -284,6 +282,12 @@ class MainWindow(QMainWindow):
     
     def action_file_save_triggered(self):
         print("File save triggered")
+    
+    def deleteTabWidget(self, tab_index):
+        widget_to_remove = self.tab_widget.widget(tab_index)
+        self.tab_widget.removeTab(tab_index)
+        if widget_to_remove is not None:
+            widget_to_remove.deleteLater()
     
 class nPlotWidget(QWidget):
     sigKeyPlusPressed = Signal()
@@ -446,8 +450,8 @@ class nFilterWidget(QFrame):
 
         self.lineEdit_notch = QIntLineEdit("60")
         self.lineEdit_harmonics = QIntLineEdit("1", bottom=1, up=20)
-        self.lineEdit_highpass = QIntLineEdit("300")
-        self.lineEdit_lowpass = QIntLineEdit("3000")
+        self.lineEdit_highpass = QIntLineEdit("200")
+        self.lineEdit_lowpass = QIntLineEdit("2000")
         self.lineEdit_car = QIntLineEdit()
         self.lineEdit_cmr = QIntLineEdit()
 
@@ -1356,12 +1360,13 @@ class nSignalWidget(QWidget):
 
         return spikeRegions, spikeTicks
 
-    def plotPSD(self, channel=1, freqRange=[0,2000]):
+    def plotPSD(self, channel=1, psdData=[], freqRange=[0,2000]):
         try:
-            freqs, psd_result = self.psdData[channel-1]
+            freqs, psd_result = psdData
+            psd_result_db = 10*np.log10(psd_result)
             self.frequencyAnalysisWidget.plotWidget_psd.plotItem.clear()
             pen = pg.mkPen(channel,len(self.nData.channels), width=2)
-            self.frequencyAnalysisWidget.plotWidget_psd.plot(freqs, psd_result, pen=pen)
+            self.frequencyAnalysisWidget.plotWidget_psd.plot(freqs, psd_result_db, pen=pen)
             self.frequencyAnalysisWidget.plotWidget_psd.setXRange(freqRange[0],freqRange[1])
             
             delta_power = self.get_band_power(freqs, psd_result, 0.5, 4)
@@ -1399,9 +1404,10 @@ class nSignalWidget(QWidget):
                 sample = pg.ItemSample(bg_item)
                 legend.addItem(sample, f"{band_name} ({power:.1f})")
                 
-        except Exception:
+        except Exception as e:
             self.frequencyAnalysisWidget.plotWidget_psd.plotItem.clear()
             self.frequencyAnalysisWidget.plotWidget_psdBand.plotItem.clear()    
+            print(e)
     
     def plotSpectrogram(self, channel=1, freqRange=[0,2000]):
         win = self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget
@@ -1430,8 +1436,8 @@ class nSignalWidget(QWidget):
             
             #colorbar = pg.ColorBarItem(values=(np.percentile(Sxx_db, 5), np.percentile(Sxx_db, 98)), colorMap=cmap)
             #colorbar.setImageItem(img, insert_in=self.frequencyAnalysisWidget.plotWidget_spectrogram.plotWidget.getPlotItem())
-        except Exception:
-            pass
+        except Exception as e:
+            print(e)
         
     def spectrogram(self, data, windowSize, overlap):
         noverlap = int(windowSize*overlap)
