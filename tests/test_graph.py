@@ -283,3 +283,21 @@ def test_pack_unpack():
         assert g2.nodes[n["save"].id].state == DONE
         errs = Engine(log=lambda *_: None).run(g2)
         assert errs == []
+
+
+def test_pack_includes_companion_files():
+    import json
+    import zipfile
+    from nims.graph.package import companions
+    with tempfile.TemporaryDirectory() as tmp:
+        dat = os.path.join(tmp, "rec.dat")
+        open(dat, "wb").write(b"\0" * 8)
+        json.dump({"sampling_frequency": 1000}, open(os.path.join(tmp, "rec.json"), "w"))
+        assert companions(dat) == [os.path.join(tmp, "rec.json")]
+        g = Graph()
+        g.add_node(DataNode(path=dat))
+        ws = Workspace(g, os.path.join(tmp, "w.nimsws"))
+        pkg = os.path.join(tmp, "p.nimspkg")
+        pack(ws, pkg, log=lambda *_: None)
+        names = zipfile.ZipFile(pkg).namelist()
+        assert "data/rec/rec.dat" in names and "data/rec/rec.json" in names

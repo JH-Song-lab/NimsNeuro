@@ -45,8 +45,22 @@ class SpectrogramScope(QWidget):
         lay.addWidget(self.view)
         self.show_row(0)
 
+    def update_data(self, data: SpectrogramData):
+        """Live update: keep the selected channel, colour map, frequency limit and time window."""
+        self.data = data
+        t = data.times
+        if len(t):
+            self.view.set_bounds(float(t[0]), float(t[-1]))
+        fmax = float(data.freqs[-1]) if len(data.freqs) else 1.0
+        self.f_hi.blockSignals(True)
+        self.f_hi.setMaximum(fmax)
+        self.f_hi.blockSignals(False)
+        self.show_row(max(self.picker.set_data(data), 0))
+
     def show_row(self, row: int):
         d = self.data
+        if row < 0 or row >= len(d.sxx):
+            return
         sxx_db = 10 * np.log10(d.sxx[row].astype(np.float64) + 1e-10)
         self.image.setImage(sxx_db.T, autoLevels=False)
         if len(d.times) > 1 and len(d.freqs) > 1:

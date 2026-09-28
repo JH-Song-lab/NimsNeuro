@@ -41,10 +41,7 @@ class TracesScope(QWidget):
         self.plot.setLabel("bottom", "Time", units="s")
         self.plot.setLabel("left", "Channel")
         self.items = []
-        n = data.n_channels
-        for i in range(n):
-            item = self.plot.plot(self.t, data.data[i], pen=pg.mkPen((i, max(n, 1))))
-            self.items.append(item)
+        self._make_items()
 
         self.spin = QDoubleSpinBox()
         self.spin.setRange(1, 1e7)
@@ -75,6 +72,24 @@ class TracesScope(QWidget):
         self.set_spacing(self.spacing)
         t0, t1 = (self.t[0], self.t[-1]) if len(self.t) else (0, 1)
         self.plot.setXRange(t0, min(t1, t0 + 10), padding=0)
+
+    def _make_items(self):
+        for item in self.items:
+            self.plot.removeItem(item)
+        n = self.data.n_channels
+        self.items = [self.plot.plot(self.t, self.data.data[i], pen=pg.mkPen((i, max(n, 1)))) for i in range(n)]
+
+    def update_data(self, data: SignalData):
+        """Live update: new samples in place; spacing and the visible range are kept."""
+        same = data.n_channels == self.data.n_channels
+        self.data = data
+        self.t = data.time()
+        if same:
+            for i, item in enumerate(self.items):
+                item.setData(self.t, data.data[i])
+        else:
+            self._make_items()
+        self.set_spacing(self.spacing)
 
     # spacing ----------------------------------------------------------------
     def set_spacing(self, value: float):

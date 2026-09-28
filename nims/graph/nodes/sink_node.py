@@ -1,4 +1,9 @@
-"""Result block: RAM (keep in memory) or Save (also write a .npz file)."""
+"""Result block: RAM (keep in memory) or Save (also write a file in a chosen format).
+
+The Save block is also the format converter: Data block -> Save(format="NWB") writes the
+recording as NWB. Formats come from the writer registry (nims/io/writers); the file is read back
+through the reader registry, so a saved block can feed the next pipeline in any format.
+"""
 from __future__ import annotations
 
 import os
@@ -7,19 +12,20 @@ from nims.data import DataObject
 
 from .base import DONE, ERROR, IDLE, MISSING, STALE, Node
 
+DEFAULT_FORMAT = "NIMS .npz"
+
 
 class SinkNode(Node):
-    """RAM: keep the result in memory. SAVE: also write it to `path` (.npz)."""
+    """RAM: keep the result in memory. SAVE: also write it to `path` with the writer `format`."""
 
     type_name = "sink"
     RAM, SAVE = "ram", "save"
 
-    def __init__(self, mode: str = "ram", path: str = "", **kw):
+    def __init__(self, mode: str = "ram", path: str = "", format: str = DEFAULT_FORMAT, **kw):
         super().__init__(**kw)
-        self.mode = mode
-        self.path = path
-        self.result: DataObject | None = None
         self.result_fp: str | None = None   # fingerprint of the pipeline that produced `result`/the file
+        self._mode, self._path, self._format = mode, path, format or DEFAULT_FORMAT
+        self.result: DataObject | None = None
         self.cached_summary: dict = {}
         if not self.title:
             self.title = "RAM" if mode == self.RAM else (os.path.basename(path) or "Save")
@@ -33,29 +39,55 @@ class SinkNode(Node):
             t = self.graph.upstream_type(self, "in")
         return {"out": t or DataObject}
 
+    # changing where/how the file is written means the next run must write it again
+    def _set_output(self, attr: str, value):
+        if getattr(self, attr) != value:
+            self.result_fp = None
+        setattr(self, attr, value)
+
+    mode = property(lambda self: self._mode, lambda self, v: self._set_output("_mode", v))
+    path = property(lambda self: self._path, lambda self, v: self._set_output("_path", v))
+    format = property(lambda self: self._format, lambda self, v: self._set_output("_format", v or DEFAULT_FORMAT))
+
     @property
     def has_file(self) -> bool:
         return self.mode == self.SAVE and bool(self.path) and os.path.exists(self.path)
+
+    def writer_spec(self):
+        from nims.io.writers import find_writer
+        spec = find_writer(self.format)
+        if spec is None:
+            raise ValueError(f"Unknown save format {self.format!r}.")
+        return spec
 
     def invalidate(self):
         if self.result is not None or self.has_file or self.state in (DONE, ERROR):
             self.set_state(STALE)
 
     def store(self, result: DataObject, fp: str | None = None):
-        self.result = result
-        self.result_fp = fp
-        self.cached_summary = result.summary()
         if self.mode == self.SAVE:
             if not self.path:
                 raise ValueError("Save block has no file path.")
-            if not self.path.lower().endswith(".npz"):
-                self.path += ".npz"
-            os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
-            result.save(self.path)
+            spec = self.writer_spec()
+            spec.check(result)  # clear error before anything changes
+            self.path = spec.write(result, self.path)
+        self.result = result
+        self.result_fp = fp
+        self.cached_summary = result.summary()
         self.set_state(DONE)
 
     def load_saved(self) -> DataObject:
-        self.result = DataObject.load(self.path)
+        from nims.core.registry import find_reader, import_all
+        spec = find_reader(self.path)
+        if spec is None:
+            import_all("nims.io.readers")
+            spec = find_reader(self.path)
+        if spec is None:
+            if not self.path.lower().endswith(".npz"):
+                raise ValueError(f"No reader for {self.path}")
+            self.result = DataObject.load(self.path)
+        else:
+            self.result = spec.func(self.path)
         self.cached_summary = self.result.summary()
         return self.result
 
@@ -71,16 +103,17 @@ class SinkNode(Node):
 
     def details(self):
         d = self.result.details() if self.result is not None else self.summary()
-        return {"mode": self.mode, "path": self.path or "-", **d}
+        extra = {"file format": self.format} if self.mode == self.SAVE else {}
+        return {"mode": self.mode, "path": self.path or "-", **extra, **d}
 
     def to_dict(self):
-        return dict(super().to_dict(), mode=self.mode, path=self.path, summary=self.cached_summary,
-                    saved=self.mode == self.SAVE and self.state == DONE,
+        return dict(super().to_dict(), mode=self.mode, path=self.path, format=self.format,
+                    summary=self.cached_summary, saved=self.mode == self.SAVE and self.state == DONE,
                     result_fp=self.result_fp if self.mode == self.SAVE else None)
 
     @classmethod
     def from_dict(cls, d):
-        n = cls(mode=d.get("mode", "ram"), path=d.get("path", ""))
+        n = cls(mode=d.get("mode", "ram"), path=d.get("path", ""), format=d.get("format") or DEFAULT_FORMAT)
         n._load_common(d)
         n.cached_summary = d.get("summary", {})
         n.result_fp = d.get("result_fp")

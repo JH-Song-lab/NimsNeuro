@@ -56,7 +56,24 @@ class SpikeGeometryScope(QWidget):
         lay.addLayout(controls_row("Probe layout", self.layout_box, self.shared_y))
         lay.addLayout(body)
         self.scopes: list[_MiniScope] = []
+        self.selected = None
         self.build()
+
+    def update_data(self, data: SpikeData):
+        """Live update: same probe layout choice and the enlarged channel are kept."""
+        same_channels = list(data.channels) == list(self.data.channels)
+        self.data = data
+        if not same_channels:
+            name = self.layout_box.currentText()
+            self.layouts = layouts_for(data.channels)
+            self.layout_box.blockSignals(True)
+            self.layout_box.clear()
+            self.layout_box.addItems([l.name for l in self.layouts])
+            self.layout_box.setCurrentIndex(max(0, self.layout_box.findText(name)))
+            self.layout_box.blockSignals(False)
+        self.build()
+        if self.selected is not None and self.selected in data.channels:
+            self.select(self.selected)
 
     def _y_range(self):
         """Shared range from all channel means (legacy used a fixed range from the trace spacing)."""
@@ -95,6 +112,7 @@ class SpikeGeometryScope(QWidget):
                 self.scopes.append(scope)
 
     def select(self, channel_id):
+        self.selected = channel_id
         self.big.show_channel(self.data, channel_id)
         n = int(self.data.mask(channel_id).sum())
         self.big_label.setText(f"Channel {channel_id}  —  {n} spikes")

@@ -1,11 +1,16 @@
-"""Scene that mirrors one Graph (the workspace root or a group's inner graph)."""
+"""Scene that mirrors one Graph (the workspace root or a group's inner graph).
+
+Blocks carry inline parameter editors (QGraphicsProxyWidget children): while one of them has
+keyboard focus, keys go to the editor (Delete/Backspace do not delete blocks), and clicking
+elsewhere on the canvas ends the edit (commits it).
+"""
 from __future__ import annotations
 
 import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPen
-from PySide6.QtWidgets import QGraphicsScene
+from PySide6.QtWidgets import QGraphicsProxyWidget, QGraphicsScene
 
 from nims.graph import model as M
 
@@ -29,12 +34,14 @@ class GraphScene(QGraphicsScene):
         self.node_items: dict[str, NodeItem] = {}
         self.link_items: dict[str, LinkItem] = {}
         self.busy = False
+        self.show_params = True   # inline parameter editors on processor / viewer blocks
         self._drag: DragLinkItem | None = None
         self._moving = False
         self.setSceneRect(QRectF(-5000, -5000, 10000, 10000))
 
     # graph <-> items ----------------------------------------------------------
     def set_graph(self, graph: M.Graph):
+        self.end_editing()  # commit a pending inline edit before its block item goes away
         self.clear()
         self.node_items.clear()
         self.link_items.clear()
@@ -49,7 +56,28 @@ class GraphScene(QGraphicsScene):
         item = make_item(node)
         self.addItem(item)
         self.node_items[node.id] = item
+        item.refresh()  # layout may depend on scene settings (show_params)
         return item
+
+    def set_show_params(self, on: bool):
+        """Show / hide the inline parameter editors on every block."""
+        self.show_params = bool(on)
+        if not on:
+            self.end_editing()
+        for item in self.node_items.values():
+            item.refresh()
+
+    def end_editing(self):
+        """Commit and leave an inline editor that has keyboard focus."""
+        focus = self.focusItem()
+        if isinstance(focus, QGraphicsProxyWidget):
+            panel = focus.widget()
+            if hasattr(panel, "commit"):
+                panel.commit()  # do not wait for the debounce
+            w = panel.focusWidget() if panel is not None else None
+            if w is not None:
+                w.clearFocus()
+            self.setFocusItem(None)
 
     def _add_link_item(self, link: M.Link):
         s, d = self.node_items.get(link.src), self.node_items.get(link.dst)
@@ -159,7 +187,16 @@ class GraphScene(QGraphicsScene):
                 return it
         return None
 
+    def _proxy_at(self, pos: QPointF) -> QGraphicsProxyWidget | None:
+        for it in self.items(pos):
+            if isinstance(it, QGraphicsProxyWidget):
+                return it
+        return None
+
     def mousePressEvent(self, e):
+        focus = self.focusItem()
+        if isinstance(focus, QGraphicsProxyWidget) and self._proxy_at(e.scenePos()) is not focus:
+            self.end_editing()  # clicking elsewhere finishes the inline edit
         if e.button() == Qt.LeftButton and not self.busy:
             port = self._port_at(e.scenePos())
             if port is not None:
@@ -246,6 +283,9 @@ class GraphScene(QGraphicsScene):
         e.accept()
 
     def keyPressEvent(self, e):
+        if isinstance(self.focusItem(), QGraphicsProxyWidget):  # typing into an inline editor
+            super().keyPressEvent(e)
+            return
         if e.key() in (Qt.Key_Delete, Qt.Key_Backspace) and not self.busy:
             self.deleteRequested.emit()
             e.accept()

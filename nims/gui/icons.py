@@ -219,3 +219,61 @@ def fit():
         for (x, y, dx, dy) in [(8, 8, 1, 1), (56, 8, -1, 1), (8, 56, 1, -1), (56, 56, -1, -1)]:
             p.drawLine(x, y, x + 14 * dx, y); p.drawLine(x, y, x, y + 14 * dy)
     return _icon(d)
+
+
+def live():
+    """Live mode: a pulse inside a ring (recompute while editing)."""
+    def d(p):
+        p.setPen(_pen(ACCENT, 4)); p.setBrush(QColor("#e3f2fd"))
+        p.drawEllipse(QRectF(6, 6, 52, 52))
+        p.setPen(_pen(RED, 4.5)); p.setBrush(Qt.NoBrush)
+        path = QPainterPath(QPointF(12, 34))
+        for x, y in ((22, 34), (27, 20), (34, 46), (40, 28), (44, 34), (52, 34)):
+            path.lineTo(x, y)
+        p.drawPath(path)
+    return _icon(d)
+
+
+def viewer():
+    """Viewer block: a small monitor."""
+    def d(p):
+        p.setPen(_pen(INK, 4)); p.setBrush(QColor("#37474f"))
+        p.drawRoundedRect(QRectF(6, 8, 52, 38), 5, 5)
+        p.setPen(Qt.NoPen); p.setBrush(QColor("#1c313a")); p.drawRect(QRectF(11, 13, 42, 28))
+        p.setBrush(INK); p.drawPolygon(QPolygonF([QPointF(26, 46), QPointF(38, 46), QPointF(44, 58), QPointF(20, 58)]))
+        p.setPen(_pen(QColor("#76ff03"), 3)); p.setBrush(Qt.NoBrush)
+        path = QPainterPath(QPointF(14, 28))
+        for i, y in enumerate([28, 20, 36, 22, 32, 27]):
+            path.lineTo(14 + i * 7, y)
+        p.drawPath(path)
+    return _icon(d)
+
+
+def data_editor():
+    """Data editor block: triangle with a pencil."""
+    def d(p):
+        p.setPen(_pen(QColor("#8e24aa"))); p.setBrush(QColor("#f3e5f5"))
+        p.drawPolygon(QPolygonF([QPointF(6, 8), QPointF(48, 32), QPointF(6, 56)]))
+        p.setPen(_pen(INK, 6)); p.drawLine(34, 56, 58, 30)
+        p.setPen(_pen(ORANGE, 4)); p.drawLine(36, 54, 56, 32)
+    return _icon(d)
+
+
+def params():
+    """Inline parameters: form rows with value boxes."""
+    def d(p):
+        p.setPen(_pen(INK, 3)); p.setBrush(Qt.white)
+        for y in (8, 26, 44):
+            p.drawLine(6, y + 6, 22, y + 6)
+            p.drawRoundedRect(QRectF(28, y, 30, 12), 2, 2)
+        p.setPen(_pen(ACCENT, 3)); p.drawLine(34, 30, 34, 34)
+    return _icon(d)
+
+
+def clear_cache():
+    def d(p):
+        p.setPen(_pen(ACCENT, 4)); p.setBrush(QColor("#e3f2fd"))
+        p.drawEllipse(QRectF(8, 6, 40, 14)); p.drawLine(8, 13, 8, 44); p.drawLine(48, 13, 48, 44)
+        p.drawArc(QRectF(8, 37, 40, 14), 180 * 16, 180 * 16)
+        p.setPen(_pen(RED, 5)); p.drawLine(40, 38, 58, 56); p.drawLine(58, 38, 40, 56)
+    return _icon(d)

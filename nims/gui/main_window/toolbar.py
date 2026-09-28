@@ -12,6 +12,12 @@ from ..widgets.tool_section import ToolSection, vline
 
 
 class ToolbarMixin:
+    def _sync_live_action(self, on: bool):
+        if self.a_live.isChecked() != on:
+            self.a_live.blockSignals(True)
+            self.a_live.setChecked(on)
+            self.a_live.blockSignals(False)
+
     def _build_toolbar(self):
         tb = QToolBar("Tools", self)
         tb.setMovable(False)
@@ -30,16 +36,31 @@ class ToolbarMixin:
         ws.add(self._act("Pack", icons.pack(), self.pack_workspace, None,
                          "Package the workspace with all linked files (.nimspkg)"))
         ws.add(self._act("Unpack", icons.unpack(), self.unpack_package, None, "Unpack a .nimspkg and open it"))
+        ws.add(self._act("Convert", icons.save_block(), self.convert_files, None,
+                         "Convert recording files to another format (NWB recommended)"))
         sections.append(ws)
 
         # Blocks --------------------------------------------------------------
         nodes = ToolSection("Blocks")
         nodes.add(self._act("Load data", icons.load_data(), lambda: self.load_data_dialog(), "Ctrl+L",
                             "Load recording files as data blocks"))
-        a_proc = QAction(icons.processor(), "Processor", self)
-        a_proc.setToolTip("Add a processing block (connects after the selected block)")
-        self.proc_button = nodes.add(a_proc, self._processor_menu(lambda name: self.add_processor(name)),
-                                     instant=True)
+        self.block_menus = {}
+        for kind, text, icon, tip in (
+                ("processor", "Processor", icons.processor(), "Add a processing block (connects after the selected block)"),
+                ("viewer", "Viewer", icons.viewer(), "Add a viewer block: a live window on its inputs "
+                                                    "(connects after the selected block)"),
+                ("editor", "Editor", icons.data_editor(), "Add a data editor block: split / stitch / edit "
+                                                               "channels and time (connects after the selected block)")):
+            action = QAction(icon, text, self)
+            action.setToolTip(tip)
+            menu = QMenu(self)
+            menu.aboutToShow.connect(lambda m=menu, k=kind: self._fill_block_menu(m, lambda name: self.add_processor(name),
+                                                                                  kind=k))
+            self._fill_block_menu(menu, lambda name: self.add_processor(name), kind=kind)
+            button = nodes.add(action, menu, instant=True)
+            self.block_menus[kind] = menu
+            if kind == "processor":
+                self.proc_button = button
         nodes.add(self._act("RAM", icons.ram(), lambda: self.add_sink(M.SinkNode.RAM), None,
                             "Add a RAM result block (keeps the result in memory)"))
         nodes.add(self._act("Save", icons.save_block(), lambda: self.add_sink(M.SinkNode.SAVE), None,
@@ -72,12 +93,20 @@ class ToolbarMixin:
                                  "Free memory: drop results held by RAM blocks (Save files stay)")
         for a in (self.a_run, self.a_run_sel, self.a_step, self.a_stop, self.a_clear):
             run.add(a)
+        self.a_live = QAction(icons.live(), "Live", self)
+        self.a_live.setCheckable(True)
+        self.a_live.setChecked(self.live.live)
+        self.a_live.setToolTip("Live mode: open viewers and scopes recompute whenever a parameter changes\n"
+                               "(preview only — Run writes RAM / Save blocks)")
+        self.a_live.toggled.connect(self.live.set_live)
+        self.live.liveChanged.connect(self._sync_live_action)
+        run.add(self.a_live)
         sections.append(run)
 
         # Visualize -----------------------------------------------------------
         viz = ToolSection("Visualize")
         a_scope = QAction(icons.scope(), "Scope", self)
-        a_scope.setToolTip("View the selected block's data")
+        a_scope.setToolTip("Open a live scope on an output of the selected block (updates as parameters change)")
         self.scope_menu = QMenu(self)
         self.scope_menu.aboutToShow.connect(self._fill_scope_menu)
         viz.add(a_scope, self.scope_menu, instant=True)
@@ -86,6 +115,12 @@ class ToolbarMixin:
         # View ------------------------------------------------------------------
         view = ToolSection("View")
         view.add(self._act("Fit", icons.fit(), self.view.fit_all, "Ctrl+0", "Fit all blocks in view"))
+        self.a_params = QAction(icons.params(), "Params", self)
+        self.a_params.setCheckable(True)
+        self.a_params.setChecked(self.scene.show_params)
+        self.a_params.setToolTip("Show parameter editors on the blocks (type values directly)")
+        self.a_params.toggled.connect(self.scene.set_show_params)
+        view.add(self.a_params)
         log_act = self.log_dock.toggleViewAction()
         log_act.setText("Log")
         log_act.setIcon(icons.log())

@@ -24,8 +24,9 @@ class ChannelPlot(QWidget):
         self.plot.setBackground("w")
         for ax in ("bottom", "left"):
             self.plot.plotItem.getAxis(ax).setTextPen("k")
-        self.plot.plot(t, y, pen=pg.mkPen("k"))
+        self.curve = self.plot.plot(t, y, pen=pg.mkPen("k"))
         label = QLabel(title)
+        self.label = label
         label.setStyleSheet("font-weight:bold; color:#37474f;")
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 6)
@@ -36,6 +37,12 @@ class ChannelPlot(QWidget):
         self.setFixedHeight(180)
         self.setMouseTracking(True)
         self._drag = None
+
+    def set_data(self, title: str, t, y):
+        self.label.setText(title)
+        self.curve.setData(t, y)
+        if len(t):
+            self.view.set_bounds(float(t[0]), float(t[-1]))
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton and e.position().y() >= self.height() - 10:
@@ -66,25 +73,45 @@ class ChannelPlot(QWidget):
 class ChannelsScope(QWidget):
     def __init__(self, data: SignalData, parent=None):
         super().__init__(parent)
-        t = data.time()
-        self.plots = [ChannelPlot(f"Channel {data.channel_label(i)}", t, data.data[i]) for i in range(data.n_channels)]
+        self.data = data
+        self.plots: list[ChannelPlot] = []
         self.link = QCheckBox("Link time axes")
         self.link.setChecked(True)
         self.link.toggled.connect(self._link)
         container = QWidget()
-        col = QVBoxLayout(container)
-        col.setContentsMargins(5, 5, 5, 5)
-        col.setSpacing(10)
-        for p in self.plots:
-            col.addWidget(p)
-        col.addStretch()
+        self.col = QVBoxLayout(container)
+        self.col.setContentsMargins(5, 5, 5, 5)
+        self.col.setSpacing(10)
+        self.col.addStretch()
         area = QScrollArea()
         area.setWidgetResizable(True)
         area.setWidget(container)
         lay = QVBoxLayout(self)
         lay.addLayout(controls_row(self.link, "Drag a plot's bottom edge to resize it"))
         lay.addWidget(area)
-        self._link(True)
+        self._fill(data)
+
+    def _fill(self, data: SignalData):
+        for p in self.plots:
+            self.col.removeWidget(p)
+            p.setParent(None)
+            p.deleteLater()
+        t = data.time()
+        self.plots = [ChannelPlot(f"Channel {data.channel_label(i)}", t, data.data[i]) for i in range(data.n_channels)]
+        for i, p in enumerate(self.plots):
+            self.col.insertWidget(i, p)
+        self._link(self.link.isChecked())
+
+    def update_data(self, data: SignalData):
+        """Live update: same channel count → curves updated in place (heights and zoom kept)."""
+        if data.n_channels != self.data.n_channels:
+            self.data = data
+            self._fill(data)
+            return
+        self.data = data
+        t = data.time()
+        for i, p in enumerate(self.plots):
+            p.set_data(f"Channel {data.channel_label(i)}", t, data.data[i])
 
     def _link(self, on: bool):
         first = self.plots[0].plot if self.plots else None

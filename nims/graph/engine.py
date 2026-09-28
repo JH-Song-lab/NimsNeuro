@@ -41,8 +41,9 @@ def _hash(*parts) -> str:
 def params_key(params) -> str:
     if params is None:
         return ""
-    # normalise through the schema so 3 and 3.0 (int vs float field) give the same key
-    norm = P.to_dict(P.from_dict(type(params), P.to_dict(params)))
+    # normalise through the schema so 3 and 3.0 (int vs float field) give the same key;
+    # view-only parameters (display settings) are not part of the key
+    norm = P.result_dict(P.from_dict(type(params), P.to_dict(params)))
     return json.dumps(norm, sort_keys=True, default=str)
 
 

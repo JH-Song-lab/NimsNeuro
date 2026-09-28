@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import dataclasses
 
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
-                               QLabel, QLineEdit, QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
 from nims.core import params as P
 from nims.graph import model as M
+
+from ..widgets.param_editors import make_editor, read_editor, set_editor
 
 
 class ParamDialog(QDialog):
@@ -32,7 +33,7 @@ class ParamDialog(QDialog):
             lay.addWidget(doc)
         if spec:
             ports = QLabel(f"in: {', '.join(f'{k} ({v.__name__})' for k, v in spec.inputs.items()) or '-'}   →   "
-                           f"out: {', '.join(f'{k} ({v.__name__})' for k, v in spec.outputs.items()) or '-'}")
+                           f"out: {', '.join(f'{k} ({v.__name__})' for k, v in node.outputs().items()) or '-'}")
             ports.setStyleSheet("color: #90a4ae; font-size: 8pt;")
             lay.addWidget(ports)
 
@@ -41,8 +42,6 @@ class ParamDialog(QDialog):
         self.editors: dict[str, QWidget] = {}
         for f in self.fields:
             w = self._editor(f, getattr(node.params, f.name))
-            if f.help:
-                w.setToolTip(f.help)
             self.editors[f.name] = w
             label = QLabel(f.label)
             if f.help:
@@ -59,58 +58,14 @@ class ParamDialog(QDialog):
         lay.addWidget(buttons)
 
     def _editor(self, f: P.ParamField, value):
-        if f.choices:
-            w = QComboBox()
-            w.addItems([str(c) for c in f.choices])
-            if f.type is not str:
-                w.setEditable(True)
-            w.setCurrentText(str(value))
-            return w
-        if f.type is bool:
-            w = QCheckBox()
-            w.setChecked(bool(value))
-            return w
-        if f.type is int:
-            w = QSpinBox()
-            w.setRange(int(f.min if f.min is not None else -10**9), int(f.max if f.max is not None else 10**9))
-            if f.step:
-                w.setSingleStep(int(f.step))
-            w.setValue(int(value))
-            return w
-        if f.type is float:
-            w = QDoubleSpinBox()
-            w.setDecimals(f.decimals if f.decimals is not None else 3)
-            w.setRange(float(f.min if f.min is not None else -1e12), float(f.max if f.max is not None else 1e12))
-            if f.step:
-                w.setSingleStep(float(f.step))
-            w.setValue(float(value))
-            return w
-        w = QLineEdit(str(value))
-        return w
+        return make_editor(f, value)
 
     def _read(self, f: P.ParamField):
-        w = self.editors[f.name]
-        if isinstance(w, QComboBox):
-            t = w.currentText()
-            return f.type(t) if f.type in (int, float) else t
-        if isinstance(w, QCheckBox):
-            return w.isChecked()
-        if isinstance(w, (QSpinBox, QDoubleSpinBox)):
-            return w.value()
-        return w.text()
+        return read_editor(f, self.editors[f.name])
 
     def _defaults(self):
         for f in self.fields:
-            w = self.editors[f.name]
-            v = f.default
-            if isinstance(w, QComboBox):
-                w.setCurrentText(str(v))
-            elif isinstance(w, QCheckBox):
-                w.setChecked(bool(v))
-            elif isinstance(w, (QSpinBox, QDoubleSpinBox)):
-                w.setValue(v)
-            else:
-                w.setText(str(v))
+            set_editor(self.editors[f.name], f.default)
 
     def result_params(self):
         """New params instance (raises ValueError on invalid input)."""

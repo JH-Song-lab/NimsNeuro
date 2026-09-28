@@ -12,6 +12,11 @@ from nims.graph import model as M
 from .. import icons
 
 
+def _accepts(t: type):
+    """Filter: blocks with at least one input that can take data of type t."""
+    return lambda spec: any(types_compatible(t, it) for it in spec.inputs.values())
+
+
 class ContextMenus:
     def on_link_dropped_on_empty(self, node: M.Node, port: str, is_output: bool, pos: QPointF):
         """Dragging a link into empty space offers the blocks that can take it."""
@@ -19,11 +24,7 @@ class ContextMenus:
             return
         t = node.outputs().get(port) or DataObject
         menu = QMenu(self)
-        procs = self._processor_menu(lambda name: self.add_processor(name, pos, node, port),
-                                     accept=lambda s: any(types_compatible(t, it) for it in s.inputs.values()),
-                                     parent=menu)
-        procs.setTitle("Processor")
-        menu.addMenu(procs)
+        self._block_menus(menu, lambda name: self.add_processor(name, pos, node, port), accept=_accepts(t))
         menu.addAction(icons.ram(), "RAM", lambda: self.add_sink(M.SinkNode.RAM, pos, node, port))
         menu.addAction(icons.save_block(), "Save…", lambda: self.add_sink(M.SinkNode.SAVE, pos, node, port))
         if len(self.stack) > 1:
@@ -47,10 +48,7 @@ class ContextMenus:
 
     def _empty_menu(self, menu: QMenu, pos: QPointF):
         menu.addAction(icons.load_data(), "Load data…", lambda: self.load_data_dialog(pos))
-        procs = self._processor_menu(lambda name: self.add_processor(name, pos), parent=menu)
-        procs.setTitle("Processor")
-        procs.setIcon(icons.processor())
-        menu.addMenu(procs)
+        self._block_menus(menu, lambda name: self.add_processor(name, pos))
         menu.addAction(icons.ram(), "RAM block", lambda: self.add_sink(M.SinkNode.RAM, pos))
         menu.addAction(icons.save_block(), "Save block…", lambda: self.add_sink(M.SinkNode.SAVE, pos))
         menu.addAction(icons.template_load(), "Pipeline template…", lambda: self.load_template_dialog(pos))
@@ -76,12 +74,8 @@ class ContextMenus:
             return
         port = next(iter(outs))
         t = outs[port]
-        procs = self._processor_menu(lambda name: self.add_processor(name, None, node, port),
-                                     accept=lambda s: any(types_compatible(t, it) for it in s.inputs.values()),
-                                     parent=menu)
-        procs.setTitle("Add processor →")
-        procs.setIcon(icons.processor())
-        menu.addMenu(procs)
+        self._block_menus(menu, lambda name: self.add_processor(name, None, node, port), accept=_accepts(t),
+                          prefix="Add ", suffix=" →")
         menu.addAction(icons.ram(), "Add RAM →", lambda: self.add_sink(M.SinkNode.RAM, None, node, port))
         menu.addAction(icons.save_block(), "Add Save →", lambda: self.add_sink(M.SinkNode.SAVE, None, node, port))
 
@@ -89,19 +83,24 @@ class ContextMenus:
         if isinstance(node, M.DataNode):
             menu.addAction("Details…", lambda: self.show_data_details(node))
             if node.data is None:
-                menu.addAction("Load", lambda: self.run_targets([node], "loading"))
+                menu.addAction("Load into memory", lambda: self.run_targets([node], "loading"))
             else:
                 menu.addAction("Unload from memory", node.unload)
+            if not node.cached_summary and node.state != M.MISSING:
+                menu.addAction("Read metadata", node.probe)
             menu.addAction("Locate file…", lambda: self.relink(node))
             menu.addSeparator()
             menu.addAction(icons.processor(), "Add Select → (channels / time)",
                            lambda: self.add_processor("Select", None, node, "out"))
             self._add_after_menu(menu, node)
-            self._scope_menu(menu, node, node.data)
+            self._scope_menu(menu, node)
         elif isinstance(node, M.ProcessorNode):
+            if node.is_viewer:
+                menu.addAction(icons.viewer(), "Open viewer window", lambda: self.open_viewer(node))
             menu.addAction("Parameters…", lambda: self.edit_params(node))
             menu.addSeparator()
             self._add_after_menu(menu, node)
+            self._scope_menu(menu, node)
         elif isinstance(node, M.SinkNode):
             menu.addAction(icons.run_selected(), "Run this output", lambda: self.run_targets([node]))
             menu.addAction("Details…", lambda: self.show_sink_details(node))
@@ -110,7 +109,7 @@ class ContextMenus:
                 menu.addAction("Clear from memory", node.clear)
             menu.addSeparator()
             self._add_after_menu(menu, node)
-            self._scope_menu(menu, node, self._block_data(node))
+            self._scope_menu(menu, node)
         elif isinstance(node, M.GroupNode):
             menu.addAction("Open group", lambda: self.enter_group(node))
             menu.addAction(icons.run_selected(), "Run group", lambda: self.run_targets([node]))
@@ -118,6 +117,7 @@ class ContextMenus:
             menu.addAction(icons.ungroup(), "Ungroup", lambda: grouping.ungroup(self.graph, node))
             menu.addSeparator()
             self._add_after_menu(menu, node)
+            self._scope_menu(menu, node)
         menu.addSeparator()
         menu.addAction("Rename…", lambda: self.rename(node))
         if not isinstance(node, (M.GroupInputNode, M.GroupOutputNode)):

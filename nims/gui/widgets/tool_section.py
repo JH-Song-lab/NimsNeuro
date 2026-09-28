@@ -29,7 +29,7 @@ class ToolSection(QWidget):
         b.setAutoRaise(True)
         b.setIconSize(ICON)
         b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-        b.setMinimumWidth(52)
+        b.setMinimumWidth(46)
         self.row.addWidget(b)
         return b
 
@@ -40,6 +40,7 @@ class ToolSection(QWidget):
         if menu is not None:
             b.setMenu(menu)
             b.setPopupMode(QToolButton.InstantPopup if instant else QToolButton.MenuButtonPopup)
+        b.setMinimumWidth(max(46, b.sizeHint().width()))  # never elide the caption
         return b
 
 

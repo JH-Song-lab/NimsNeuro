@@ -19,7 +19,7 @@ for fn in sorted(os.listdir(HERE)):
     if len(sys.argv) > 1 and not any(a.replace(".py", "") in fn for a in sys.argv[1:]):
         continue
     mod = importlib.import_module(fn[:-3])
-    for name, test in vars(mod).items():
+    for name, test in list(vars(mod).items()):
         if not (name.startswith("test_") and callable(test)):
             continue
         total += 1

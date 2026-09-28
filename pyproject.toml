@@ -7,16 +7,19 @@ dependencies = [
     "PySide6>=6.5",
     "numpy",
     "scipy",
-    "pyqtgraph",       # scopes
+    "pyqtgraph",       # scopes / viewers
     "scikit-learn",    # Spike Cluster (KMeans / GMM, silhouette)
+    "pynwb", "h5py",   # NWB (recommended format)
+    "neo",             # Spike2, TDT fallback, many other formats
+    "mne",             # EDF/BDF/BrainVision/FIF, NSx fallback
+    "pandas",          # CSV
 ]
 
 [project.optional-dependencies]
-# file formats (readers import these lazily)
+# optional native readers (MNE / neo fallbacks exist)
 blackrock = ["brpylib"]
-spike2 = ["neo"]
 tdt = ["tdt"]
-csv = ["pandas"]
+smrx = ["sonpy"]
 # optional analysis / views
 isosplit = ["isosplit6"]              # Spike Cluster: Isosplit algorithm
 spatial3d = ["PyOpenGL", "matplotlib"]  # Spatial 3D scope

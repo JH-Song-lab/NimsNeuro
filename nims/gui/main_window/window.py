@@ -13,6 +13,7 @@ from nims.graph.serialize import Workspace
 from ..canvas.scene import GraphScene
 from ..canvas.view import GraphView
 from ..live_controller import LiveController
+from ..widgets.live_status import LiveStatus
 
 from .common import APP_NAME, _snap
 from .toolbar import ToolbarMixin
@@ -34,7 +35,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
         load_plugins()
         load_scopes()
         load_windows()
-        self.resize(1400, 860)
+        self.resize(1600, 900)
         self.ws = Workspace()
         self.stack: list[M.Graph] = []
         self.dirty = False
@@ -59,6 +60,8 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
 
         self._build_log()
         self._build_toolbar()
+        self.live_status = LiveStatus(self.live, self)
+        self.statusBar().addPermanentWidget(self.live_status)
         self.statusBar().showMessage("Load data (toolbar or drag files onto the canvas) to start.")
         self._set_workspace(Workspace())
 

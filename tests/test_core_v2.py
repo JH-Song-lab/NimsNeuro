@@ -260,3 +260,39 @@ def test_optional_inputs():
     assert Engine(log=lambda *_: None).run(g) == [] and ram.result is x.data
     g.connect(y, "out", o, "extra")
     assert Engine(log=lambda *_: None).run(g) == [] and ram.result is y.data
+
+
+@dataclass
+class ViewParams:
+    k: float = param(2.0)
+    color: str = param("red", view=True)
+    ch: str = param("", view=lambda p: p.k > 0)
+
+
+@processor("_ViewTest", inputs={"in": SignalData}, outputs={"out": SignalData}, params=ViewParams, category="_test")
+def _view_test(p, **inputs):
+    CALLS.append(("view", p.k))
+    return inputs["in"]
+
+
+def test_view_only_params_do_not_invalidate_or_recompute():
+    g = Graph()
+    x = g.add_node(DataNode())
+    x.data = sig()
+    v = g.add_node(ProcessorNode("_ViewTest"))
+    ram = g.add_node(SinkNode("ram"))
+    g.connect(x, "out", v, "in")
+    g.connect(v, "out", ram, "in")
+    eng = Engine(log=lambda *_: None, cache=OutputCache())
+    eng.run(g)
+    CALLS.clear()
+    v.set_params(ViewParams(color="blue", ch="5"))       # display only (k > 0 → ch is view-only)
+    assert ram.state == DONE
+    eng.run(g)
+    assert CALLS == []
+    v.set_params(ViewParams(k=-1, color="blue", ch="5"))  # k changes → real change
+    assert ram.state == STALE
+    eng.run(g)
+    CALLS.clear()
+    v.set_params(ViewParams(k=-1, color="blue", ch="7"))  # k <= 0 → ch now affects results
+    assert ram.state == STALE

@@ -73,6 +73,24 @@ class Spatial3DScope(QWidget):
         lay.addWidget(self.scroll)
         self.build()
 
+    def update_data(self, data: SignalData):
+        """Live update: keep the probe layout, z scale and the current time position."""
+        same_channels = list(data.channels) == list(self.data.channels)
+        self.data = data
+        self.t = data.time()
+        if not same_channels:
+            name = self.layout_box.currentText()
+            self.layouts = layouts_for(data.channels)
+            self.layout_box.blockSignals(True)
+            self.layout_box.clear()
+            self.layout_box.addItems([l.name for l in self.layouts])
+            self.layout_box.setCurrentIndex(max(0, self.layout_box.findText(name)))
+            self.layout_box.blockSignals(False)
+        self.scroll.blockSignals(True)
+        self.scroll.setRange(0, max(0, data.n_samples - 1))
+        self.scroll.blockSignals(False)
+        self.build()
+
     def build(self):
         layout = self.layouts[self.layout_box.currentIndex()]
         self.rows = row_grid(layout, self.data.channels)

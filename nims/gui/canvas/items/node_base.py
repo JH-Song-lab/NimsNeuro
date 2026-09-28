@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen
+from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QGraphicsItem
 
 from nims.graph import model as M
@@ -53,10 +53,19 @@ class NodeItem(QGraphicsItem):
         self.prepareGeometryChange()
         self._sync_ports()
         self.layout()
-        tip = self.node.error or ""
-        self.setToolTip(tip)
+        self.setToolTip(self.tooltip_text())
         self.update()
         self.update_links()
+
+    def tooltip_text(self) -> str:
+        """Error first, then the warnings of the last run."""
+        parts = []
+        if self.node.error:
+            parts.append(self.node.error)
+        warnings = list(getattr(self.node, "warnings", []) or [])
+        if warnings:
+            parts.append("Warnings:\n" + "\n".join(f"⚠ {w}" for w in warnings))
+        return "\n\n".join(parts)
 
     def update_links(self):
         for port in list(self.in_ports.values()) + list(self.out_ports.values()):
@@ -69,7 +78,7 @@ class NodeItem(QGraphicsItem):
 
     def boundingRect(self):
         r = self.body.united(self.extra) if not self.extra.isNull() else QRectF(self.body)
-        return r.adjusted(-PORT_R - 4, -18, PORT_R + 4, 4)
+        return r.adjusted(-PORT_R - 4, -18, PORT_R + 24, 4)
 
     # painting -------------------------------------------------------------
     def state_color(self) -> QColor:
@@ -91,6 +100,29 @@ class NodeItem(QGraphicsItem):
             p.setPen(self.state_color())
             p.drawText(QRectF(self.body.left(), self.body.top() - 16, self.body.width() + 40, 14),
                        Qt.AlignLeft | Qt.AlignVCenter, badge)
+        if getattr(self.node, "warnings", None):
+            self.draw_warning_badge(p)
+
+    def warning_badge_rect(self) -> QRectF:
+        return QRectF(self.body.right() - 9, self.body.top() - 15, 18, 16)
+
+    def draw_warning_badge(self, p: QPainter):
+        """Amber triangle with '!' (+ count) at the top-right corner; details in the tooltip."""
+        r = self.warning_badge_rect()
+        p.setPen(QPen(QColor("#e65100"), 1.2))
+        p.setBrush(QColor("#ffca28"))
+        p.drawPolygon(QPolygonF([QPointF(r.center().x(), r.top()), r.bottomRight(), r.bottomLeft()]))
+        p.setPen(QColor("#3e2723"))
+        p.setFont(_font(7.5, bold=True))
+        p.drawText(r.adjusted(0, 4, 0, 0), Qt.AlignCenter, "!")
+        n = len(self.node.warnings)
+        if n > 1:
+            p.setPen(QColor("#e65100"))
+            p.drawText(QRectF(r.right() + 1, r.top(), 20, r.height()), Qt.AlignLeft | Qt.AlignVCenter, str(n))
+
+    def hoverEnterEvent(self, e):
+        self.setToolTip(self.tooltip_text())  # warnings may have changed since the last refresh
+        super().hoverEnterEvent(e)
 
     def draw_body(self, p: QPainter):
         p.setPen(self.outline_pen())

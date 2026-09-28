@@ -14,6 +14,21 @@ from .serialize import WS_FORMAT, WS_VERSION, Workspace, iter_paths, map_paths
 PKG_EXT = ".nimspkg"
 PKG_WS_NAME = "workspace.nimsws"
 
+# files that must sit next to a data file (same stem unless noted) for it to be readable
+COMPANIONS = {".dat": [".json", "params.py"], ".vhdr": [".eeg", ".vmrk"], ".set": [".fdt"],
+              ".bin": [".meta"]}
+
+
+def companions(path: str) -> list[str]:
+    """Existing companion files of `path` (e.g. the .json sidecar of a .dat)."""
+    stem, ext = os.path.splitext(path)
+    out = []
+    for c in COMPANIONS.get(ext.lower(), []):
+        cand = os.path.join(os.path.dirname(path), c) if not c.startswith(".") else stem + c
+        if os.path.isfile(cand):
+            out.append(cand)
+    return out
+
 
 def pack(ws: Workspace, out_path: str, log=print) -> dict:
     """Write a package. Returns {"files": n, "missing": [paths]}."""
@@ -24,6 +39,13 @@ def pack(ws: Workspace, out_path: str, log=print) -> dict:
 
     def arc_name(path: str) -> str:
         base = os.path.basename(os.path.normpath(path)) or "data"
+        if companions(path):  # own folder, so companion names (referenced inside headers) stay valid
+            stem = os.path.splitext(base)[0]
+            folder, k = stem, 1
+            while f"{folder}/".lower() in used_names:
+                folder, k = f"{stem}_{k}", k + 1
+            used_names.add(f"{folder}/".lower())
+            return f"data/{folder}/{base}"
         name, k = base, 1
         while name.lower() in used_names:
             stem, ext = os.path.splitext(base)
@@ -49,6 +71,9 @@ def pack(ws: Workspace, out_path: str, log=print) -> dict:
             elif os.path.isfile(src):
                 z.write(src, arc)
                 n_files += 1
+                for comp in companions(src):
+                    z.write(comp, f"{os.path.dirname(arc)}/{os.path.basename(comp)}")
+                    n_files += 1
             else:  # e.g. a Save block that was never run: keep the slot, no file
                 missing.append(src)
         rewritten = map_paths(graph_dict, lambda p: mapping.get(os.path.normpath(p), p))

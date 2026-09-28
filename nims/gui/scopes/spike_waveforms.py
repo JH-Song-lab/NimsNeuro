@@ -14,11 +14,10 @@ class SpikeWaveformsScope(QWidget):
     def __init__(self, data: SpikeData, parent=None):
         super().__init__(parent)
         self.data = data
-        counts = data.counts()
-        rows = [i for i, c in enumerate(data.channels) if counts.get(c, 0) > 0] or list(range(data.n_channels))
+        rows, labels = self._rows(data)
         self.picker = ChannelPicker(data, lambda r: self.refresh(), rows=rows)
-        for i, r in enumerate(rows):
-            self.picker.combo.setItemText(i, f"{data.channel_label(r)}  (n={counts.get(data.channels[r], 0)})")
+        for i, text in enumerate(labels):
+            self.picker.combo.setItemText(i, text)
         self.max_spikes = QSpinBox()
         self.max_spikes.setRange(10, 1_000_000)
         self.max_spikes.setValue(5000)
@@ -28,6 +27,19 @@ class SpikeWaveformsScope(QWidget):
         lay = QVBoxLayout(self)
         lay.addLayout(controls_row(self.picker, "Max drawn", self.max_spikes))
         lay.addWidget(self.plot)
+        self.refresh()
+
+    @staticmethod
+    def _rows(data: SpikeData):
+        counts = data.counts()
+        rows = [i for i, c in enumerate(data.channels) if counts.get(c, 0) > 0] or list(range(data.n_channels))
+        return rows, [f"{data.channel_label(r)}  (n={counts.get(data.channels[r], 0)})" for r in rows]
+
+    def update_data(self, data: SpikeData):
+        """Live update: keep the selected channel (if it still has spikes) and the zoom."""
+        self.data = data
+        rows, labels = self._rows(data)
+        self.picker.set_data(data, rows, labels)
         self.refresh()
 
     def refresh(self):

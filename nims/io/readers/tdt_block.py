@@ -1,4 +1,8 @@
-"""Reader: TDT tank block (a folder). Needs tdt."""
+"""Reader: TDT tank block (a folder). Uses tdt when installed, else neo (TdtRawIO).
+
+Stream: "rawa" when present (the one the legacy app used), else the largest. Values are volts in
+the block and become µV. The probe parses the block index with neo (no samples are read).
+"""
 import os
 
 import numpy as np
@@ -9,11 +13,49 @@ from nims.data import SignalData
 from ._common import source_info
 
 
+def _folder(path: str) -> str:
+    return path if os.path.isdir(path) else os.path.dirname(path)
+
+
+def _neo(folder: str):
+    from neo.rawio import TdtRawIO
+    r = TdtRawIO(dirname=folder)
+    r.parse_header()
+    return r
+
+
+def _neo_stream(r) -> int:
+    streams = r.header["signal_streams"]
+    if len(streams) == 0:
+        raise ValueError("The TDT block has no continuous streams.")
+    names = [str(s["name"]).lower() for s in streams]
+    if "rawa" in names:
+        return names.index("rawa")
+    sig = r.header["signal_channels"]
+
+    def size(i):
+        n_ch = int(np.sum(sig["stream_id"] == streams[i]["id"]))
+        return n_ch * int(r.get_signal_size(block_index=0, seg_index=0, stream_index=i))
+    return max(range(len(streams)), key=size)
+
+
+def probe_tdt(path: str) -> dict:
+    from .neo_generic import neo_probe
+    r = _neo(_folder(path))
+    return neo_probe(r, "tdt", _neo_stream(r))
+
+
 @reader("TDT block", extensions=["tsq", "tev", "tbk"], folder=True,
-        description="TDT tank block (select any file inside the block folder)")
+        description="TDT tank block (select any file inside the block folder)", probe=probe_tdt)
 def read_tdt(path: str) -> SignalData:
-    from tdt import read_block
-    folder = path if os.path.isdir(path) else os.path.dirname(path)
+    folder = _folder(path)
+    try:
+        from tdt import read_block
+    except ImportError:
+        from .neo_generic import neo_read
+        r = _neo(folder)
+        # neo labels TDT streams "uV" but the stored floats are volts (as with the tdt package)
+        return neo_read(r, folder, "tdt", _neo_stream(r), scale=1e6)
     blk = read_block(folder)
     streams = blk.streams
     if "rawa" in streams.keys():  # the stream the legacy app used

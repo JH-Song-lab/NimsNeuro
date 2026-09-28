@@ -1,4 +1,5 @@
-"""Blocks section: load data, add processor / RAM / Save, edit, rename, delete, double-click."""
+"""Blocks section: load data, add processor / viewer / data editor / RAM / Save, edit, rename,
+delete, double-click."""
 from __future__ import annotations
 
 import os
@@ -14,27 +15,76 @@ from nims.graph.template import PIPE_EXT
 
 from ..dialogs import DetailsDialog, ParamDialog, SinkDialog
 
+from .. import icons
 from .common import APP_NAME, _snap
+
+EDITOR_CATEGORY = "Data Editor"
+KIND_LABEL = {"processor": "Processor", "viewer": "Viewer", "editor": "Data Editor"}
+
+
+def block_kind(spec) -> str:
+    """Palette group of a registered block: "viewer", "editor" (Data Editor category) or "processor"."""
+    if spec.kind == "viewer":
+        return "viewer"
+    if spec.category == EDITOR_CATEGORY:
+        return "editor"
+    return "processor"
+
+
+def in_palette(spec, kind: str) -> bool:
+    """Palette membership; a viewer of the Data Editor category (e.g. manual artifact marking) is in both."""
+    if kind == "editor":
+        return spec.category == EDITOR_CATEGORY
+    return block_kind(spec) == kind
 
 
 class BlockActions:
-    def _processor_menu(self, on_pick, accept=None, parent=None) -> QMenu:
-        """Menu of processors grouped by category. accept(spec) filters entries."""
+    def _processor_menu(self, on_pick, accept=None, parent=None, kind: str | None = "processor") -> QMenu:
+        """Menu of blocks grouped by category. kind: "processor" / "viewer" / "editor" / None (all);
+        accept(spec) filters entries further."""
         menu = QMenu(parent or self)
+        self._fill_block_menu(menu, on_pick, accept, kind)
+        return menu
+
+    def _fill_block_menu(self, menu: QMenu, on_pick, accept=None, kind: str | None = "processor"):
+        menu.clear()
         by_cat = defaultdict(list)
         for spec in PROCESSORS.values():
+            if spec.category.startswith("_"):  # test / hidden blocks
+                continue
+            if kind is not None and not in_palette(spec, kind):
+                continue
             if accept is None or accept(spec):
                 by_cat[spec.category].append(spec)
-        for cat in sorted(by_cat):
-            sub = menu.addMenu(cat)
-            for spec in sorted(by_cat[cat], key=lambda s: s.name):
-                a = sub.addAction(spec.name)
-                a.setToolTip(spec.doc)
-                a.triggered.connect(lambda _=False, n=spec.name: on_pick(n))
+
+        def add(target, spec):
+            a = target.addAction(spec.name)
+            a.setToolTip(spec.doc)
+            a.triggered.connect(lambda _=False, n=spec.name: on_pick(n))
+
+        if len(by_cat) == 1:  # a single category (e.g. all viewers): no sub-menu
+            for spec in sorted(next(iter(by_cat.values())), key=lambda s: s.name):
+                add(menu, spec)
+        else:
+            for cat in sorted(by_cat):
+                sub = menu.addMenu(cat)
+                sub.setToolTipsVisible(True)
+                for spec in sorted(by_cat[cat], key=lambda s: s.name):
+                    add(sub, spec)
         if menu.isEmpty():
-            menu.addAction("(no matching processors)").setEnabled(False)
+            menu.addAction(f"(no matching {KIND_LABEL.get(kind, 'block').lower()} blocks)").setEnabled(False)
         menu.setToolTipsVisible(True)
-        return menu
+
+    def _block_menus(self, menu: QMenu, on_pick, accept=None, prefix: str = "", suffix: str = ""):
+        """Processor / Viewer / Data Editor sub-menus (only those that have entries)."""
+        for kind, icon in (("processor", icons.processor()), ("editor", icons.data_editor()),
+                           ("viewer", icons.viewer())):
+            sub = self._processor_menu(on_pick, accept, parent=menu, kind=kind)
+            if all(not a.isEnabled() for a in sub.actions()):
+                continue
+            sub.setTitle(f"{prefix}{KIND_LABEL[kind]}{suffix}")
+            sub.setIcon(icon)
+            menu.addMenu(sub)
 
     def _add(self, node: M.Node, pos: QPointF | None = None, connect_from: M.Node | None = None,
              from_port: str | None = None) -> M.Node:
@@ -245,9 +295,13 @@ class BlockActions:
         dlg = SinkDialog(node, self.ws.base_dir, self)
         if not dlg.exec():
             return
+        old_format = getattr(node, "format", None)
         mode, path, title = dlg.values()
-        changed = (mode, path) != (node.mode, node.path)
+        fmt = dlg.format() if hasattr(dlg, "format") else old_format
+        changed = (mode, path, fmt) != (node.mode, node.path, old_format)
         node.mode, node.path = mode, path
+        if fmt is not None:
+            node.format = fmt
         node.title = title or ("RAM" if mode == M.SinkNode.RAM else os.path.basename(path))
         node.graph.emit("node_changed", node=node)
         if changed and node.state == M.DONE:

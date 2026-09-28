@@ -32,6 +32,7 @@ class ProcessorNode(Node):
             self.params = P.from_dict(spec.params_cls, params)
         else:
             self.params = params
+        self._last_result = self._result_snapshot()
 
     @property
     def spec(self):
@@ -68,14 +69,25 @@ class ProcessorNode(Node):
     def outputs(self):
         return self.spec.outputs_for(self.params) if self.spec else {}
 
+    def _result_snapshot(self):
+        return P.result_dict(self.params) if self.params is not None else None
+
     def set_params(self, params):
+        before = getattr(self, "_last_result", None)
         self.params = params
         if self.graph is not None:  # drop links from outputs that no longer exist
             outs = self.outputs()
             for l in self.graph.output_links(self):
                 if l.src_port not in outs:
                     self.graph.disconnect(l)
-        self.changed()
+        # compare with a snapshot: callers may have mutated the same params object in place
+        self._last_result = self._result_snapshot()
+        view_only = before is not None and self._last_result == before
+        if view_only and self.graph is not None:
+            # only display settings changed: refresh windows/editors, results downstream stay valid
+            self.graph.emit("node_changed", node=self)
+        else:
+            self.changed()
 
     def summary(self):
         if self.params is None:

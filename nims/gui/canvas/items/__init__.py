@@ -9,6 +9,7 @@ from .port import PortItem
 from .processor_item import ProcessorItem
 from .sink_item import SinkItem
 from .style import PORT_R
+from .viewer_item import ViewerItem
 
 
 ITEM_FOR = {
@@ -18,4 +19,6 @@ ITEM_FOR = {
 
 
 def make_item(node: M.Node) -> NodeItem:
+    if isinstance(node, M.ProcessorNode) and node.is_viewer:
+        return ViewerItem(node)
     return ITEM_FOR.get(type(node), NodeItem)(node)

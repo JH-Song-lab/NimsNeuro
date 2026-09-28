@@ -1,10 +1,10 @@
-"""Workspace section: new / open / save / save as / pack / unpack."""
+"""Workspace section: new / open / save / save as / pack / unpack / convert files."""
 from __future__ import annotations
 
 import os
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
 
 from nims.graph import model as M
 from nims.graph.package import PKG_EXT, pack, unpack
@@ -30,9 +30,23 @@ class WorkspaceActions:
         except Exception as e:
             QMessageBox.critical(self, APP_NAME, f"Could not open workspace:\n{e}")
             return
+        self.probe_data_blocks()
         missing = [n for n in self.ws.graph.iter_all() if n.state == M.MISSING]
         if missing:
             self.log(f"{len(missing)} linked file(s) missing: " + ", ".join(n.title for n in missing))
+
+    def probe_data_blocks(self):
+        """Read metadata (not samples) of data blocks saved without a summary, so they show it."""
+        n = 0
+        for node in self.ws.graph.iter_all():
+            if (isinstance(node, M.DataNode) and not node.cached_summary and node.data is None
+                    and node.state != M.MISSING and os.path.exists(node.path)):
+                node.probe()
+                n += 1
+        if n:
+            self.dirty = False  # reading metadata is not an edit
+            self._update_title()
+            self.log(f"read metadata of {n} data block(s)")
 
     def save_workspace(self) -> bool:
         if not self.ws.path:
@@ -106,3 +120,41 @@ class WorkspaceActions:
             QApplication.restoreOverrideCursor()
         self.dirty = False
         self.open_workspace(ws_path)
+
+    def convert_files(self):
+        """Batch format conversion (nims.io.convert): source files -> format -> output folder."""
+        from nims.io.convert import RECOMMENDED, convert
+        from nims.io.writers import WRITERS, load_writers
+        load_writers()
+        paths, _ = QFileDialog.getOpenFileNames(self, "Convert files", self.ws.base_dir, self._reader_filter())
+        if not paths:
+            return
+        names = list(WRITERS)
+        if RECOMMENDED in names:  # recommended format first
+            names.remove(RECOMMENDED)
+            names.insert(0, RECOMMENDED)
+        labels = [f"{n}  ({WRITERS[n].extension})" + ("  — recommended" if n == RECOMMENDED else "") for n in names]
+        label, ok = QInputDialog.getItem(self, "Convert", "Target format:", labels, 0, False)
+        if not ok:
+            return
+        fmt = names[labels.index(label)]
+        out_dir = QFileDialog.getExistingDirectory(self, "Output folder", os.path.dirname(paths[0]))
+        if not out_dir:
+            return
+        done, failed = [], []
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            for p in paths:
+                stem = os.path.splitext(os.path.basename(os.path.normpath(p)))[0]
+                try:
+                    done.append(convert(p, os.path.join(out_dir, stem), format=fmt))
+                    self.log(f"converted {p} -> {done[-1]}")
+                except Exception as e:  # keep converting the others
+                    failed.append(f"{os.path.basename(p)}: {type(e).__name__}: {e}")
+                QApplication.processEvents()
+        finally:
+            QApplication.restoreOverrideCursor()
+        msg = f"Converted {len(done)} file(s) to {fmt} in\n{out_dir}"
+        if failed:
+            msg += "\n\nFailed:\n" + "\n".join(failed[:10])
+        (QMessageBox.warning if failed else QMessageBox.information)(self, APP_NAME, msg)

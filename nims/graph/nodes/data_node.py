@@ -126,7 +126,8 @@ class DataNode(Node):
             st = os.stat(self.path)
             return (self.path, self.reader, st.st_size, st.st_mtime_ns)
         except OSError:
-            return (self.path, self.reader, None, None)
+            # no file (e.g. data set in memory by a script): identity of this block and its data object
+            return ("memory", self.id, id(self.data))
 
     def to_dict(self):
         return dict(super().to_dict(), path=self.path, reader=self.reader, summary=self.cached_summary,

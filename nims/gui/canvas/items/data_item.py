@@ -48,5 +48,5 @@ class DataItem(NodeItem):
         else:
             p.setFont(_font(8.5, italic=True))
             p.setPen(SUBTEXT)
-            p.drawText(body, Qt.AlignLeft | Qt.AlignTop, "not loaded — double-click to load" if
+            p.drawText(body, Qt.AlignLeft | Qt.AlignTop, "on disk — right-click → Load / Read metadata" if
                        self.node.state != M.MISSING else os.path.basename(self.node.path))

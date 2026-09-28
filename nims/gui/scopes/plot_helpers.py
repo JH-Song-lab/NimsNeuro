@@ -51,6 +51,17 @@ class ScrollPlot(QWidget):
         self.plot.setLimits(xMin=x_min, xMax=x_max)
         self.plot.setXRange(x_min, min(x_max, x_min + window), padding=0)
 
+    def set_bounds(self, x_min: float, x_max: float):
+        """New data extent (live update): keep the visible window where possible."""
+        if (x_min, x_max) == (self.x_min, self.x_max):
+            return
+        self.x_min, self.x_max = x_min, x_max
+        self.plot.setLimits(xMin=x_min, xMax=x_max)
+        a, b = self.plot.plotItem.getViewBox().viewRange()[0]
+        span = min(b - a, x_max - x_min) if x_max > x_min else 1.0
+        a = min(max(a, x_min), max(x_min, x_max - span))
+        self.plot.setXRange(a, a + span, padding=0)
+
     def _x_changed(self, _vb, rng):
         a, b = rng
         span = b - a
@@ -72,6 +83,7 @@ class ChannelPicker(QWidget):
     def __init__(self, data: ChannelData, on_change, label="Channel", parent=None, rows=None):
         super().__init__(parent)
         self.rows = list(range(data.n_channels)) if rows is None else list(rows)
+        self.channels = list(data.channels)
         self.combo = QComboBox()
         self.combo.addItems([data.channel_label(r) for r in self.rows])
         lay = QHBoxLayout(self)
@@ -87,6 +99,27 @@ class ChannelPicker(QWidget):
     def set_row(self, row: int):
         if row in self.rows:
             self.combo.setCurrentIndex(self.rows.index(row))
+
+    def current_channel(self):
+        row = self.current_row()
+        return self.channels[row] if 0 <= row < len(self.channels) else None
+
+    def set_data(self, data: ChannelData, rows=None, labels=None) -> int:
+        """New data (live update): refill the list, keep the selected channel id if it still exists.
+
+        Does not emit the change callback; returns the selected data row."""
+        keep = self.current_channel()
+        self.rows = list(range(data.n_channels)) if rows is None else list(rows)
+        self.channels = list(data.channels)
+        self.combo.blockSignals(True)
+        self.combo.clear()
+        self.combo.addItems(labels if labels is not None else [data.channel_label(r) for r in self.rows])
+        idx = 0
+        if keep in self.channels and self.channels.index(keep) in self.rows:
+            idx = self.rows.index(self.channels.index(keep))
+        self.combo.setCurrentIndex(idx if self.rows else -1)
+        self.combo.blockSignals(False)
+        return self.current_row()
 
 
 def controls_row(*widgets) -> QHBoxLayout:

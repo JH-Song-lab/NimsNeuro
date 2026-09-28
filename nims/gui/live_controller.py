@@ -6,6 +6,7 @@
   Live mode OFF -> tell the windows they are out of date (they show a Refresh button).
 - Values are computed in preview mode through the shared fingerprint cache, so only blocks
   whose inputs/parameters changed are recomputed.
+- `busy` / busyChanged: a recompute is running or queued (status bar indicator).
 """
 from __future__ import annotations
 
@@ -48,6 +49,7 @@ class LiveController(QObject):
         self.log = log
         self.session: LiveSession | None = None
         self.live = True
+        self.busy = False
         self._pending: dict[int, Subscription] = {}
         self._worker: _Worker | None = None
         self._timer = QTimer(self)
@@ -127,18 +129,25 @@ class LiveController(QObject):
         subs = list(self._pending.values())
         self._pending.clear()
         if not subs or self.session is None:
+            self._set_busy(False)
             return
         self._worker = _Worker(self.session, subs)
         self._worker.result.connect(self._deliver)
         self._worker.error.connect(self._fail)
         self._worker.finished.connect(self._finished)
-        self.busyChanged.emit(True)
+        self._set_busy(True)
         self._worker.start()
 
     def _finished(self):
-        self.busyChanged.emit(False)
         if self._pending:
             self._timer.start(0)
+        else:
+            self._set_busy(False)
+
+    def _set_busy(self, busy: bool):
+        if busy != self.busy:
+            self.busy = busy
+            self.busyChanged.emit(busy)
 
     def _deliver(self, sub_id: int, result: dict):
         sub = self.session.subs.get(sub_id) if self.session else None
@@ -149,6 +158,13 @@ class LiveController(QObject):
         sub = self.session.subs.get(sub_id) if self.session else None
         if sub is not None:
             sub.on_error(message)
+
+    def subscriptions(self) -> list:
+        return list(self.session.subs.values()) if self.session else []
+
+    def clear_cache(self):
+        """Drop every cached block result (values are recomputed when needed)."""
+        self.cache.clear()
 
     def wait(self, ms: int = 5000):
         if self._worker is not None:

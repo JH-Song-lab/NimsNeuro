@@ -25,9 +25,7 @@ class ClustersScope(QWidget):
     def __init__(self, data: ClusterData, parent=None):
         super().__init__(parent)
         self.data = data
-        clustered = {m["channel"] for m in data.metrics}
-        rows = [i for i, c in enumerate(data.channels) if c in clustered] or list(range(data.n_channels))
-        self.picker = ChannelPicker(data, lambda r: self.show_row(r), rows=rows)
+        self.picker = ChannelPicker(data, lambda r: self.show_row(r), rows=self._rows(data))
 
         self.scatter = pg.PlotWidget()
         self.scatter.setLabel("bottom", "PC1")
@@ -51,6 +49,21 @@ class ClustersScope(QWidget):
         rec.setStyleSheet("color:#607d8b;")
         lay.addWidget(rec)
         self.show_row(self.picker.current_row())
+
+    @staticmethod
+    def _rows(data: ClusterData):
+        clustered = {m["channel"] for m in data.metrics}
+        return [i for i, c in enumerate(data.channels) if c in clustered] or list(range(data.n_channels))
+
+    def update_data(self, data: ClusterData):
+        """Live update: keep the selected channel and the ticked clusters (when they still exist)."""
+        ticked = [k for k, box in self.checks.items() if box.isChecked()]
+        self.data = data
+        row = self.picker.set_data(data, self._rows(data))
+        self.show_row(row)
+        for k in ticked:
+            if k in self.checks:
+                self.checks[k].setChecked(True)
 
     def show_row(self, row: int):
         if row < 0:

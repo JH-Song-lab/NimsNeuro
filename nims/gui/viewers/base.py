@@ -51,7 +51,7 @@ class ViewerWindow(QWidget):
         self.link_box.setChecked(True)
         self.link_box.setToolTip("Follow / broadcast the selected channel with other linked windows")
         head = QHBoxLayout()
-        head.setContentsMargins(6, 4, 6, 0)
+        head.setContentsMargins(6, 6, 6, 2)
         head.addWidget(self._status, 1)
         head.addWidget(self.link_box)
         head.addWidget(self._refresh)

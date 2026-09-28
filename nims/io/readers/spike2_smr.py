@@ -1,17 +1,35 @@
-"""Reader: CED Spike2 (.smr). Needs neo; reads in chunks to limit memory."""
+"""Reader: CED Spike2 (.smr). Needs neo; reads in chunks to limit memory.
+
+The probe parses the file header and block index only (neo parse_header), not the samples.
+"""
 import numpy as np
 
 from nims.core.registry import reader
 from nims.data import SignalData
 
 from ._common import source_info
+from ._probe import signal_probe
 
 
-@reader("Spike2 SMR", extensions=["smr"], description="CED Spike2 (.smr)")
-def read_smr(path: str) -> SignalData:
+def _open(path: str):
     from neo.rawio import Spike2RawIO
     r = Spike2RawIO(filename=path, try_signal_grouping=False)
     r.parse_header()
+    return r
+
+
+def probe_smr(path: str) -> dict:
+    r = _open(path)
+    sig = r.header["signal_channels"]
+    n = int(r.get_signal_size(0, 0, stream_index=0)) if len(sig) else 0
+    fs = float(r.get_signal_sampling_rate(stream_index=0)) if len(sig) else None
+    return signal_probe("smr", len(sig), n, fs, {"channel_names": [str(s["name"]) for s in sig],
+                                                   "units": sorted({str(s["units"]) for s in sig})})
+
+
+@reader("Spike2 SMR", extensions=["smr"], description="CED Spike2 (.smr)", probe=probe_smr)
+def read_smr(path: str) -> SignalData:
+    r = _open(path)
     sig = r.header["signal_channels"]
     n_ch = len(sig)
     n = int(r.get_signal_size(0, 0, stream_index=0))

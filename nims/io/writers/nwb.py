@@ -1,0 +1,168 @@
+"""Writer: NWB 2 (Neurodata Without Borders, .nwb) — the canonical exchange format. Needs pynwb.
+
+Continuous  -> ElectricalSeries (time x channels, float as stored, conversion=1e-6 so values
+               stay µV on disk and read back in volts by any NWB tool). Raw data goes to
+               /acquisition, processed data (non-empty history) to processing/ecephys/FilteredEphys.
+Channels    -> electrodes table (+ columns channel_id, channel_name, bad_channel).
+Bad intervals -> the standard "invalid_times" intervals table.
+Spikes / Clusters -> the standard units table (spike times, electrode, mean waveform in volts,
+               cluster label and quality metrics); one unit per channel (Spikes) or per
+               channel x cluster (Clusters, label -1 = unclustered is left out of the table).
+The exact NIMS object (per-spike waveforms, features, history, header) is kept in /scratch
+(nims_meta JSON + nims_<array>) so the NWB reader restores it losslessly.
+"""
+from __future__ import annotations
+
+import os
+import uuid
+import warnings
+from datetime import datetime
+
+import numpy as np
+
+from nims.data import ClusterData, SignalData, SpikeData
+
+from . import writer
+from ._meta import META_KEY, meta_json
+
+
+def _is_int_ids(ids) -> bool:
+    return all(isinstance(c, (int, np.integer)) and not isinstance(c, (bool, np.bool_)) for c in ids)
+
+
+def _add_electrodes(nwb, obj):
+    device = nwb.create_device(name="NIMS", description="exported by NIMS")
+    group = nwb.create_electrode_group(name="electrodes", description="all channels", location="unknown",
+                                       device=device)
+    nwb.add_electrode_column(name="channel_id", description="NIMS channel id")
+    nwb.add_electrode_column(name="channel_name", description="channel name")
+    nwb.add_electrode_column(name="bad_channel", description="channel marked bad in NIMS")
+    int_ids = _is_int_ids(obj.channels)
+    bad = set(obj.bad_channels)
+    for i, cid in enumerate(obj.channels):
+        name = str(obj.channel_names[i]) if i < len(obj.channel_names) else ""
+        nwb.add_electrode(group=group, location="unknown", channel_id=int(cid) if int_ids else str(cid),
+                          channel_name=name, bad_channel=cid in bad)
+
+
+def _signal_iterator(data: np.ndarray):
+    """Stream (channels, samples) data to NWB as (samples, channels) without a transposed copy."""
+    from hdmf.data_utils import GenericDataChunkIterator
+
+    class _Transposed(GenericDataChunkIterator):
+        def __init__(self, x, **kw):
+            self._x = x
+            super().__init__(**kw)
+
+        def _get_data(self, selection):
+            return np.ascontiguousarray(self._x[selection[1], selection[0]].T)
+
+        def _get_maxshape(self):
+            return (self._x.shape[1], self._x.shape[0])
+
+        def _get_dtype(self):
+            return self._x.dtype
+
+    n_ch, n = data.shape
+    rows = int(min(n, max(1, 2 ** 20 // max(1, n_ch * data.dtype.itemsize))))  # ~1 MB time chunks
+    return _Transposed(data, chunk_shape=(rows, n_ch), buffer_gb=0.25, display_progress=False)
+
+
+def _add_signal(nwb, obj: SignalData, compression):
+    from hdmf.backends.hdf5.h5_utils import H5DataIO
+    from pynwb.ecephys import ElectricalSeries, FilteredEphys
+    data = np.asarray(obj.data)
+    if data.ndim != 2 or data.shape[1] == 0:
+        raise ValueError("NWB: the signal is empty.")
+    if not np.issubdtype(data.dtype, np.floating):
+        data = data.astype(np.float32)
+    region = nwb.create_electrode_table_region(region=list(range(obj.n_channels)), description="all channels")
+    steps = [str(h.get("op", h)) if isinstance(h, dict) else str(h) for h in obj.history]
+    es = ElectricalSeries(name="ElectricalSeries", data=H5DataIO(_signal_iterator(data), compression=compression),
+                          electrodes=region, starting_time=float(obj.t0), rate=float(obj.fs), conversion=1e-6,
+                          filtering="; ".join(steps) or None,
+                          description=f"{obj.source.get('name', 'NIMS signal')} (stored in uV, conversion=1e-6)")
+    if obj.history:
+        mod = nwb.create_processing_module(name="ecephys", description="processed by NIMS")
+        with warnings.catch_warnings():  # the region links to nwb.electrodes, which is fine
+            warnings.filterwarnings("ignore", message=".*does not share an ancestor.*")
+            mod.add(FilteredEphys(electrical_series=es))
+    else:
+        nwb.add_acquisition(es)
+
+
+def _unit_groups(obj: SpikeData):
+    """[(channel id, cluster label or None, spike mask)] for the units table."""
+    groups = []
+    labels = obj.labels if isinstance(obj, ClusterData) and len(obj.labels) == obj.n_spikes else None
+    for cid in (v.item() for v in np.unique(obj.spike_channel)):
+        m = obj.mask(cid)
+        if labels is None:
+            groups.append((cid, None, m))
+        else:
+            for k in sorted(int(v) for v in np.unique(labels[m]) if v >= 0):
+                groups.append((cid, k, m & (labels == k)))
+    return groups
+
+
+def _add_units(nwb, obj: SpikeData):
+    from pynwb.misc import Units
+    if not _unit_groups(obj):
+        return  # no spikes: an empty units table cannot be typed; the arrays are still in /scratch
+    nwb.units = Units(name="units", description="spikes exported by NIMS", electrode_table=nwb.electrodes,
+                      waveform_rate=float(obj.fs), waveform_unit="volts", resolution=1.0 / float(obj.fs))
+    nwb.add_unit_column(name="channel_id", description="NIMS channel id of the unit")
+    clusters = isinstance(obj, ClusterData)
+    metric_keys = []
+    if clusters:
+        nwb.add_unit_column(name="cluster", description="cluster label within the channel")
+        metric_keys = sorted({k for m in obj.metrics for k, v in m.items()
+                              if k not in ("channel", "label") and isinstance(v, (int, float, np.number))})
+        for k in metric_keys:
+            nwb.add_unit_column(name=f"metric_{k}", description=f"NIMS quality metric {k}")
+    metrics = {(m.get("channel"), m.get("label")): m for m in obj.metrics} if clusters else {}
+    int_ids = _is_int_ids(obj.channels)
+    times = obj.peak_times
+    has_wf = obj.waveforms.ndim == 2 and obj.waveforms.shape[1] > 0
+    for cid, label, m in _unit_groups(obj):
+        kw = dict(spike_times=np.asarray(times[m], float), electrodes=[obj.row_of(cid)],
+                  channel_id=int(cid) if int_ids else str(cid))
+        if has_wf:
+            kw["waveform_mean"] = obj.waveforms[m].mean(axis=0).astype(np.float64) * 1e-6
+        if clusters:
+            kw["cluster"] = int(label)
+            met = metrics.get((cid, label), {})
+            for k in metric_keys:
+                v = met.get(k)
+                kw[f"metric_{k}"] = float(v) if isinstance(v, (int, float, np.number)) else float("nan")
+        nwb.add_unit(**kw)
+
+
+@writer("NWB", extension="nwb", data_types=(SignalData, SpikeData),
+        description="Neurodata Without Borders (.nwb)",
+        options={"compression": None, "session_description": "", "session_start_time": None})
+def write_nwb(obj, path: str, compression=None, session_description: str = "", session_start_time=None):
+    from pynwb import NWBHDF5IO, NWBFile
+    start = session_start_time or datetime.now().astimezone()
+    name = obj.source.get("name", "") or os.path.splitext(os.path.basename(path))[0]
+    nwb = NWBFile(session_description=session_description or f"NIMS export of {name}",
+                  identifier=str(uuid.uuid4()), session_start_time=start,
+                  source_script="NIMS", source_script_file_name="nims")
+    _add_electrodes(nwb, obj)
+    for a, b in obj.bad_intervals:
+        nwb.add_invalid_time_interval(start_time=float(a), stop_time=float(b))
+    if isinstance(obj, SignalData):
+        _add_signal(nwb, obj, compression)
+        extra_arrays = {}
+    else:
+        _add_units(nwb, obj)
+        extra_arrays = obj._arrays()
+    # lossless NIMS restore: metadata + the arrays not already stored in standard containers
+    nwb.add_scratch(meta_json(obj, arrays=sorted(extra_arrays)), name=META_KEY,
+                    description="NIMS metadata (JSON) to restore the exact data object")
+    for key, arr in extra_arrays.items():
+        arr = np.asarray(arr)
+        nwb.add_scratch(arr if arr.size else np.zeros(arr.shape, arr.dtype), name=f"nims_{key}",
+                        description=f"NIMS array {key}")
+    with NWBHDF5IO(path, "w") as io:
+        io.write(nwb)

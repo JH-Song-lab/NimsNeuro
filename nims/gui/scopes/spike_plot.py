@@ -6,7 +6,7 @@ import pyqtgraph as pg
 
 from nims.data import ClusterData, SpikeData
 
-from .plot_helpers import channel_color, fast_plot, snippets_path
+from .plot_helpers import channel_color, snippets_path
 
 
 class SpikePlot(pg.PlotWidget):
@@ -14,7 +14,10 @@ class SpikePlot(pg.PlotWidget):
 
     def __init__(self, compact: bool = False, parent=None):
         super().__init__(parent=parent)
-        fast_plot(self)
+        # no fast_plot(): clip-to-view and peak downsampling assume increasing x, but overlaid snippets
+        # repeat the same time axis thousands of times (they would be clipped away)
+        self.plotItem.setDownsampling(ds=1, auto=False)
+        self.plotItem.setClipToView(False)
         self.compact = compact
         self.text = pg.TextItem("", color=(255, 255, 255), anchor=(1, 1))
         self.text.setParentItem(self.plotItem.getViewBox())

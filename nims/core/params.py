@@ -8,6 +8,13 @@ A processor declares its parameters as a dataclass. Each field may carry metadat
         low: float = param(300.0, label="Low cut (Hz)", min=0)
         high: float = param(6000.0, label="High cut (Hz)", min=0)
         zero_phase: bool = param(True, label="Zero phase (filtfilt)")
+
+View-only parameters (`view=True`, or a function of the params) only change how a viewer shows
+its data, not its results. They are left out of the cache fingerprint, so changing them does not
+make downstream blocks out of date:
+
+        colormap: str = param("viridis", choices=[...], view=True)
+        channel: str = param("", view=lambda p: p.all_channels)   # view-only only in this mode
 """
 from __future__ import annotations
 
@@ -17,9 +24,9 @@ from typing import Any
 
 
 def param(default, *, label: str | None = None, min=None, max=None, step=None,
-          choices: list | None = None, help: str = "", decimals: int | None = None):
+          choices: list | None = None, help: str = "", decimals: int | None = None, view=None):
     meta = {k: v for k, v in dict(label=label, min=min, max=max, step=step, choices=choices,
-                                  help=help, decimals=decimals).items() if v not in (None, "")}
+                                  help=help, decimals=decimals, view=view).items() if v not in (None, "")}
     if isinstance(default, (list, dict)):
         return field(default_factory=lambda: type(default)(default), metadata=meta)
     return field(default=default, metadata=meta)
@@ -37,6 +44,7 @@ class ParamField:
     choices: list | None = None
     help: str = ""
     decimals: int | None = None
+    view: Any = None  # bool or callable(params) -> bool: display-only (not part of the fingerprint)
 
 
 @dataclass
@@ -55,9 +63,28 @@ def describe(params_cls) -> list[ParamField]:
         out.append(ParamField(
             name=f.name, type=hints.get(f.name, type(default)), default=default,
             label=m.get("label", f.name), min=m.get("min"), max=m.get("max"), step=m.get("step"),
-            choices=m.get("choices"), help=m.get("help", ""), decimals=m.get("decimals"),
+            choices=m.get("choices"), help=m.get("help", ""), decimals=m.get("decimals"), view=m.get("view"),
         ))
     return out
+
+
+def is_view_only(params, name: str) -> bool:
+    """True if field `name` currently only affects display (see module docstring)."""
+    for f in dataclasses.fields(type(params)):
+        if f.name == name:
+            v = f.metadata.get("view")
+            if callable(v):
+                try:
+                    return bool(v(params))
+                except Exception:
+                    return False
+            return bool(v)
+    return False
+
+
+def result_dict(params) -> dict:
+    """Parameters that determine a block's results (view-only ones removed)."""
+    return {k: v for k, v in to_dict(params).items() if not is_view_only(params, k)}
 
 
 def _resolved_types(params_cls) -> dict[str, type]:

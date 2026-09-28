@@ -41,10 +41,23 @@ class SpectrumScope(QWidget):
         lay.addLayout(row)
         self.show_row(0)
 
+    def update_data(self, data: SpectrumData):
+        """Live update: keep the selected channel and the frequency range."""
+        self.data = data
+        row = self.picker.set_data(data)
+        fmax = float(data.freqs[-1]) if len(data.freqs) else 1.0
+        for w in (self.f_lo, self.f_hi):
+            w.blockSignals(True)
+            w.setMaximum(fmax)
+            w.blockSignals(False)
+        self.show_row(max(row, 0))
+
     def _range(self):
         self.psd_plot.setXRange(self.f_lo.value(), self.f_hi.value())
 
     def show_row(self, row: int):
+        if row < 0 or row >= len(self.data.psd):
+            return
         freqs, pxx = self.data.freqs, self.data.psd[row]
         n = max(self.data.n_channels, 1)
         self.psd_plot.plotItem.clear()
