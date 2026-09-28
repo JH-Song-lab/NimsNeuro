@@ -17,6 +17,7 @@ import hashlib
 import json
 
 from nims.core import params as P
+from nims.core.warnings import collect
 
 from .cache import OutputCache
 from .model import (DONE, ERROR, IDLE, RUNNING, DataNode, Graph, GroupInputNode, GroupNode, GroupOutputNode, Node,
@@ -260,20 +261,26 @@ class Engine:
         if fp is not None:
             hit = self.cache.get(fp)
             if hit is not None:
+                out, warnings = hit
+                node.warnings = list(warnings)
                 if node.state != DONE:
                     node.set_state(DONE)
-                return hit
+                return out
         inputs = {port: ctx.input(node, port) for port in spec.fixed_inputs()}
         for base in spec.variadic():
             inputs[base] = [ctx.input(node, p) for p in node.variadic_ports(base)]
         node.set_state(RUNNING)
         self.log(f"running {node.title}")
-        out = spec.run(node.params, inputs)
+        with collect() as w:
+            out = spec.run(node.params, inputs)
+        node.warnings = list(w.messages)
+        for msg in w.messages:
+            self.log(f"[warning] {node.title}: {msg}")
         missing = set(node.outputs()) - set(out)
         if missing:
             raise ValueError(f"processor did not return outputs {sorted(missing)}")
         if fp is not None:
-            self.cache.put(fp, out)
+            self.cache.put(fp, (out, list(node.warnings)))
         node.set_state(DONE)
         return out
 

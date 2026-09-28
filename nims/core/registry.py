@@ -171,6 +171,7 @@ def load_plugins(extra_dirs: list[str] | None = None):
     import_all("nims.io.readers")
     import_all("nims.processing")
     import_all("nims.viewers")
+    import_all("nims.io.writers")
 
     dirs = list(extra_dirs or [])
     env = os.environ.get("NIMS_PLUGIN_PATH")

@@ -216,3 +216,28 @@ def test_live_session_affects_and_preview_does_not_commit():
     # preview on a RAM block does not store into it
     session.compute(session.subscribe(Subscription(node=ram, on_result=got.append)))
     assert ram.result is None
+
+
+@processor("_Warns", inputs={"in": SignalData}, outputs={"out": SignalData}, category="_test")
+def _warns(p, **inputs):
+    from nims.core.warnings import warn
+    warn("something odd")
+    return inputs["in"]
+
+
+def test_block_warnings_are_collected_and_survive_cache():
+    g = Graph()
+    x = g.add_node(DataNode())
+    x.data = sig()
+    wn = g.add_node(ProcessorNode("_Warns"))
+    ram = g.add_node(SinkNode("ram"))
+    g.connect(x, "out", wn, "in")
+    g.connect(wn, "out", ram, "in")
+    log = []
+    eng = Engine(log=log.append, cache=OutputCache())
+    eng.run(g)
+    assert wn.warnings == ["something odd"] and any("[warning]" in m for m in log)
+    wn.warnings = []
+    ram.clear()
+    eng.run(g)  # served from cache: warnings restored
+    assert wn.warnings == ["something odd"]

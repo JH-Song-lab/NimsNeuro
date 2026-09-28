@@ -1,4 +1,8 @@
-"""Minimal test runner for environments without pytest: python tests/run_tests.py"""
+"""Minimal test runner for environments without pytest.
+
+    python tests/run_tests.py                 # all tests
+    python tests/run_tests.py test_editor     # only files whose name contains "test_editor"
+"""
 import importlib
 import os
 import sys
@@ -11,6 +15,8 @@ sys.path.insert(0, HERE)
 failed = total = 0
 for fn in sorted(os.listdir(HERE)):
     if not (fn.startswith("test_") and fn.endswith(".py")):
+        continue
+    if len(sys.argv) > 1 and not any(a.replace(".py", "") in fn for a in sys.argv[1:]):
         continue
     mod = importlib.import_module(fn[:-3])
     for name, test in vars(mod).items():

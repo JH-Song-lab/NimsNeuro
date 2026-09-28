@@ -24,6 +24,7 @@ class Node:
         self.pos = tuple(pos)
         self.state = IDLE
         self.error = ""
+        self.warnings: list[str] = []  # non-fatal messages from the last run (nims.core.warnings)
         self.graph: Graph | None = None
 
     # ports ----------------------------------------------------------------
