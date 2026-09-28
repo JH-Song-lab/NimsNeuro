@@ -32,7 +32,7 @@ class SignalData(ChannelData):
 
     def summary(self) -> dict:
         return {"type": self.label, "format": self.source.get("format", "-"), "channels": self.n_channels,
-                "length": format_duration(self.duration), "fs": f"{self.fs:g} Hz"}
+                "length": format_duration(self.duration), "fs": f"{self.fs:g} Hz", **self.annotation_summary()}
 
     def details(self) -> dict:
         d = self._common_details()

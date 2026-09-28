@@ -1,0 +1,72 @@
+"""Result cache keyed by pipeline fingerprints, with a memory budget (least recently used first out).
+
+A block's fingerprint = its kind + parameters + the fingerprints of everything upstream
+(files: path + size + modification time). Same fingerprint => same result, so changing one
+parameter only recomputes that block and what is downstream of it.
+"""
+from __future__ import annotations
+
+import threading
+from collections import OrderedDict
+
+import numpy as np
+
+DEFAULT_BUDGET = 2 * 1024 ** 3  # bytes
+
+
+def estimate_bytes(obj, _depth=0) -> int:
+    """Rough size of a DataObject (sum of its numpy arrays)."""
+    if isinstance(obj, np.ndarray):
+        return int(obj.nbytes)
+    if _depth > 3:
+        return 0
+    if isinstance(obj, dict):
+        return sum(estimate_bytes(v, _depth + 1) for v in obj.values())
+    if isinstance(obj, (list, tuple)):
+        return sum(estimate_bytes(v, _depth + 1) for v in obj)
+    d = getattr(obj, "__dict__", None)
+    return sum(estimate_bytes(v, _depth + 1) for v in d.values()) if d else 0
+
+
+class OutputCache:
+    def __init__(self, budget_bytes: int = DEFAULT_BUDGET):
+        self.budget = budget_bytes
+        self._items: OrderedDict[str, tuple[dict, int]] = OrderedDict()
+        self._used = 0
+        self._lock = threading.Lock()
+        self.hits = self.misses = 0
+
+    def get(self, fp: str):
+        with self._lock:
+            item = self._items.get(fp)
+            if item is None:
+                self.misses += 1
+                return None
+            self._items.move_to_end(fp)
+            self.hits += 1
+            return item[0]
+
+    def put(self, fp: str, outputs: dict):
+        size = estimate_bytes(outputs)
+        if size > self.budget:
+            return  # too big to keep
+        with self._lock:
+            if fp in self._items:
+                self._used -= self._items.pop(fp)[1]
+            self._items[fp] = (outputs, size)
+            self._used += size
+            while self._used > self.budget and self._items:
+                _, (_, s) = self._items.popitem(last=False)
+                self._used -= s
+
+    def clear(self):
+        with self._lock:
+            self._items.clear()
+            self._used = 0
+
+    @property
+    def used_bytes(self) -> int:
+        return self._used
+
+    def __len__(self):
+        return len(self._items)

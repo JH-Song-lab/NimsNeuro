@@ -20,11 +20,11 @@ class RunThread(QThread):
     log = Signal(str)
     done = Signal(list)
 
-    def __init__(self, graph: M.Graph, targets=None):
+    def __init__(self, graph: M.Graph, targets=None, cache=None):
         super().__init__()
         self.graph = graph
         self.targets = targets
-        self.engine = Engine(log=self.log.emit)
+        self.engine = Engine(log=self.log.emit, cache=cache)
 
     def run(self):
         errors = self.engine.run(self.graph, self.targets)

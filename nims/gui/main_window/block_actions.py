@@ -113,9 +113,10 @@ class BlockActions:
                 continue
             node.pos = _snap(start + QPointF(0, i * 160))
             self.graph.add_node(node)
+            node.probe()  # metadata only; samples load when a block or viewer needs them
             nodes.append(node)
         if nodes:
-            self.run_targets(nodes, "loading")
+            self.log(f"placed {len(nodes)} data block(s) (metadata only)")
 
     def on_files_dropped(self, paths: list[str], pos: QPointF):
         if not self._guard():
@@ -186,7 +187,9 @@ class BlockActions:
         outer.emit("node_changed", node=group)
 
     def on_double_click(self, node: M.Node):
-        if isinstance(node, M.ProcessorNode):
+        if isinstance(node, M.ProcessorNode) and node.is_viewer:
+            self.open_viewer(node)
+        elif isinstance(node, M.ProcessorNode):
             self.edit_params(node)
         elif isinstance(node, M.DataNode):
             self.show_data_details(node)

@@ -19,6 +19,7 @@ class SinkNode(Node):
         self.mode = mode
         self.path = path
         self.result: DataObject | None = None
+        self.result_fp: str | None = None   # fingerprint of the pipeline that produced `result`/the file
         self.cached_summary: dict = {}
         if not self.title:
             self.title = "RAM" if mode == self.RAM else (os.path.basename(path) or "Save")
@@ -40,8 +41,9 @@ class SinkNode(Node):
         if self.result is not None or self.has_file or self.state in (DONE, ERROR):
             self.set_state(STALE)
 
-    def store(self, result: DataObject):
+    def store(self, result: DataObject, fp: str | None = None):
         self.result = result
+        self.result_fp = fp
         self.cached_summary = result.summary()
         if self.mode == self.SAVE:
             if not self.path:
@@ -73,13 +75,15 @@ class SinkNode(Node):
 
     def to_dict(self):
         return dict(super().to_dict(), mode=self.mode, path=self.path, summary=self.cached_summary,
-                    saved=self.mode == self.SAVE and self.state == DONE)
+                    saved=self.mode == self.SAVE and self.state == DONE,
+                    result_fp=self.result_fp if self.mode == self.SAVE else None)
 
     @classmethod
     def from_dict(cls, d):
         n = cls(mode=d.get("mode", "ram"), path=d.get("path", ""))
         n._load_common(d)
         n.cached_summary = d.get("summary", {})
+        n.result_fp = d.get("result_fp")
         if n.mode == cls.SAVE and n.path:
             if not os.path.exists(n.path):
                 n.state, n.error = MISSING, "Output file missing; run again to regenerate."

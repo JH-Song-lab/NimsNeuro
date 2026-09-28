@@ -12,6 +12,30 @@ from .common import APP_NAME
 
 
 class VisualizeActions:
+    def open_viewer(self, node: M.ProcessorNode):
+        """Open (or raise) the live window of a viewer block."""
+        from ..viewers import window_for
+        open_windows = getattr(self, "_viewer_windows", {})
+        self._viewer_windows = open_windows
+        w = open_windows.get(node.id)
+        if w is not None:
+            try:
+                w.show()
+                w.raise_()
+                w.activateWindow()
+                return w
+            except RuntimeError:  # already deleted
+                pass
+        cls = window_for(node.spec)
+        if cls is None:
+            QMessageBox.information(self, APP_NAME, f"No window registered for viewer '{node.spec.window}'.")
+            return None
+        w = cls(node, self.live, self)
+        w.destroyed.connect(lambda *_, nid=node.id: open_windows.pop(nid, None))
+        open_windows[node.id] = w
+        w.show()
+        return w
+
     def _block_data(self, node: M.Node):
         """Data held by a data/result block; a Save block that is only on disk is read from its file."""
         if isinstance(node, M.DataNode):

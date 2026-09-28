@@ -12,6 +12,7 @@ from nims.graph.serialize import Workspace
 
 from ..canvas.scene import GraphScene
 from ..canvas.view import GraphView
+from ..live_controller import LiveController
 
 from .common import APP_NAME, _snap
 from .toolbar import ToolbarMixin
@@ -29,8 +30,10 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
         super().__init__()
         from nims.core.registry import load_plugins
         from ..scopes import load_scopes
+        from ..viewers import load_windows
         load_plugins()
         load_scopes()
+        load_windows()
         self.resize(1400, 860)
         self.ws = Workspace()
         self.stack: list[M.Graph] = []
@@ -40,6 +43,8 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
 
         self.bridge = GraphBridge()
         self.bridge.event.connect(self._on_graph_event)
+        # live windows (viewers / scopes); its cache is shared with Run
+        self.live = LiveController(log=lambda m: None, parent=self)
         self.scene = GraphScene(self)
         self.view = GraphView(self.scene, self)
         self.setCentralWidget(self.view)
@@ -88,6 +93,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
             self.ws.graph.listeners.remove(self.bridge)
         self.ws = ws
         ws.graph.listeners.append(self.bridge)
+        self.live.set_root(ws.graph)
         self.stack = [ws.graph]
         self.scene.set_graph(ws.graph)
         self.dirty = False
@@ -108,6 +114,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
 
     def _on_graph_event(self, event: str, kw: dict):
         self.scene.on_graph_event(event, kw)
+        self.live.on_graph_event(event, kw)
         if event in ("node_added", "node_removed", "link_added", "link_removed", "node_changed"):
             self._mark_dirty()
 
@@ -132,6 +139,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
             if self.runner:
                 self.runner.wait(5000)
         if self._confirm_discard():
+            self.live.wait(5000)
             e.accept()
         else:
             e.ignore()

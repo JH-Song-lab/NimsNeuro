@@ -10,6 +10,16 @@ decorated function:
 Inputs are passed as keyword arguments named after the input ports ("in" is a Python
 keyword, hence **inputs). A single-output processor returns the object; multi-output
 returns a dict.
+
+Ports
+  * Variadic inputs: a key ending in "*" (e.g. {"in*": SignalData}) shows ports in1, in2, ...
+    with one free port more than connected; the function receives inputs["in"] = [values in
+    port-number order].
+  * Parameter-dependent outputs: pass outputs_fn=lambda params: {...}. Links from outputs that
+    disappear are removed; outputs nobody connects to are simply dropped.
+
+Viewer blocks (@viewer): same as a processor (optional outputs), but the block opens a live
+window (registered in nims.gui.viewers) that shows its inputs/outputs and edits its params.
 """
 from __future__ import annotations
 
@@ -29,19 +39,37 @@ from .params import NoParams
 @dataclass
 class ProcessorSpec:
     name: str
-    func: Callable
+    func: Callable | None
     params_cls: type
     inputs: dict[str, type]
     outputs: dict[str, type]
     category: str = "General"
     doc: str = ""
     shape: str = "triangle"
+    kind: str = "processor"                  # "processor" or "viewer"
+    window: str | None = None                # viewer: name of the GUI window class (default: block name)
+    outputs_fn: Callable | None = None       # params -> {port: type}; overrides `outputs`
 
-    def run(self, params, inputs: dict[str, DataObject]) -> dict[str, DataObject]:
+    def variadic(self) -> dict[str, type]:
+        """Variadic input bases: {"in": SignalData} for an input key "in*"."""
+        return {k[:-1]: t for k, t in self.inputs.items() if k.endswith("*")}
+
+    def fixed_inputs(self) -> dict[str, type]:
+        return {k: t for k, t in self.inputs.items() if not k.endswith("*")}
+
+    def outputs_for(self, params) -> dict[str, type]:
+        if self.outputs_fn is not None and params is not None:
+            return dict(self.outputs_fn(params))
+        return dict(self.outputs)
+
+    def run(self, params, inputs: dict) -> dict[str, DataObject]:
+        if self.func is None:
+            return {}
         result = self.func(params, **inputs)
-        if len(self.outputs) == 1 and not isinstance(result, dict):
-            return {next(iter(self.outputs)): result}
-        return result
+        outs = self.outputs_for(params)
+        if len(outs) == 1 and not isinstance(result, dict):
+            return {next(iter(outs)): result}
+        return result or {}
 
 
 @dataclass
@@ -52,6 +80,9 @@ class ReaderSpec:
     folder: bool = False           # the data is a whole folder (e.g. TDT block)
     description: str = ""
     matcher: Callable | None = field(default=None)  # optional custom ext matcher
+    # probe(path) -> {"kind": "signal", "summary": {...}, "header": {...}} without loading the data.
+    # Lets a data block show its metadata while the samples stay on disk until a block needs them.
+    probe: Callable | None = field(default=None)
 
     def matches(self, ext: str) -> bool:
         ext = ext.lower().lstrip(".")
@@ -64,21 +95,45 @@ PROCESSORS: dict[str, ProcessorSpec] = {}
 READERS: dict[str, ReaderSpec] = {}
 
 
-def processor(name: str, *, inputs: dict[str, type], outputs: dict[str, type],
-              params: type = NoParams, category: str = "General", shape: str = "triangle"):
+def processor(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | None = None,
+              params: type = NoParams, category: str = "General", shape: str = "triangle",
+              outputs_fn: Callable | None = None):
     def deco(func):
         PROCESSORS[name] = ProcessorSpec(name=name, func=func, params_cls=params, inputs=dict(inputs),
-                                         outputs=dict(outputs), category=category,
-                                         doc=(func.__doc__ or "").strip(), shape=shape)
+                                         outputs=dict(outputs or {}), category=category,
+                                         doc=(func.__doc__ or "").strip(), shape=shape, outputs_fn=outputs_fn)
+        return func
+    return deco
+
+
+def viewer(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | None = None,
+           params: type = NoParams, category: str = "Viewer", window: str | None = None,
+           outputs_fn: Callable | None = None, doc: str = ""):
+    """Register a viewer block. Decorate its compute function (params, **inputs) -> outputs,
+    or call viewer(...)(None) for a pure display block without outputs."""
+    def deco(func):
+        PROCESSORS[name] = ProcessorSpec(name=name, func=func, params_cls=params, inputs=dict(inputs),
+                                         outputs=dict(outputs or {}), category=category,
+                                         doc=doc or ((func.__doc__ or "").strip() if func else ""),
+                                         shape="viewer", kind="viewer", window=window or name,
+                                         outputs_fn=outputs_fn)
         return func
     return deco
 
 
 def reader(name: str, *, extensions: list[str] = (), folder: bool = False, description: str = "",
-           matcher: Callable | None = None):
+           matcher: Callable | None = None, probe: Callable | None = None):
     def deco(func):
         READERS[name] = ReaderSpec(name=name, func=func, extensions=[e.lower() for e in extensions],
-                                   folder=folder, description=description, matcher=matcher)
+                                   folder=folder, description=description, matcher=matcher, probe=probe)
+        return func
+    return deco
+
+
+def reader_probe(name: str):
+    """Attach a metadata-only probe to an already registered reader (put it below the reader)."""
+    def deco(func):
+        READERS[name].probe = func
         return func
     return deco
 
@@ -115,6 +170,7 @@ def load_plugins(extra_dirs: list[str] | None = None):
     _loaded = True
     import_all("nims.io.readers")
     import_all("nims.processing")
+    import_all("nims.viewers")
 
     dirs = list(extra_dirs or [])
     env = os.environ.get("NIMS_PLUGIN_PATH")

@@ -1,5 +1,12 @@
-"""Processor block: one registered processing function (triangle on the canvas)."""
+"""Processor block: one registered processing function (triangle on the canvas).
+
+Also used for viewer blocks (spec.kind == "viewer"), which open a live window.
+Ports can be variadic (in1, in2, ... growing as links are added) and outputs can depend on
+the parameters (e.g. a channel divider with one output per group).
+"""
 from __future__ import annotations
+
+import re
 
 from nims.core import params as P
 from nims.core.registry import PROCESSORS
@@ -30,14 +37,44 @@ class ProcessorNode(Node):
     def spec(self):
         return PROCESSORS.get(self.processor)
 
+    @property
+    def is_viewer(self) -> bool:
+        return bool(self.spec and self.spec.kind == "viewer")
+
+    # ports ----------------------------------------------------------------
+    def variadic_ports(self, base: str) -> list[str]:
+        """Connected ports of a variadic input, in port-number order (e.g. ["in1", "in3"])."""
+        if self.graph is None:
+            return []
+        pat = re.compile(rf"^{re.escape(base)}(\d+)$")
+        found = []
+        for l in self.graph.links.values():
+            m = pat.match(l.dst_port) if l.dst == self.id else None
+            if m:
+                found.append((int(m.group(1)), l.dst_port))
+        return [p for _, p in sorted(found)]
+
     def inputs(self):
-        return dict(self.spec.inputs) if self.spec else {}
+        spec = self.spec
+        if spec is None:
+            return {}
+        ports = dict(spec.fixed_inputs())
+        for base, t in spec.variadic().items():
+            used = [int(p[len(base):]) for p in self.variadic_ports(base)]
+            for i in range(1, max(used, default=0) + 2):  # one free port more than the highest used
+                ports[f"{base}{i}"] = t
+        return ports
 
     def outputs(self):
-        return dict(self.spec.outputs) if self.spec else {}
+        return self.spec.outputs_for(self.params) if self.spec else {}
 
     def set_params(self, params):
         self.params = params
+        if self.graph is not None:  # drop links from outputs that no longer exist
+            outs = self.outputs()
+            for l in self.graph.output_links(self):
+                if l.src_port not in outs:
+                    self.graph.disconnect(l)
         self.changed()
 
     def summary(self):

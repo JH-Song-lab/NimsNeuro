@@ -1,0 +1,218 @@
+"""Core framework v2: lazy data, fingerprint cache, variadic/dynamic ports, annotations, live session."""
+import dataclasses
+import os
+import tempfile
+from dataclasses import dataclass
+
+import numpy as np
+
+from nims.core import load_plugins
+from nims.core.params import param
+from nims.core.registry import PROCESSORS, processor, viewer
+from nims.data import SignalData
+from nims.data.annotations import annotate, good_mask, good_rows, good_segments, in_bad_intervals, merge_intervals
+from nims.graph.cache import OutputCache
+from nims.graph.engine import Engine
+from nims.graph.live import LiveSession, Subscription, affects
+from nims.graph.model import DONE, STALE, DataNode, Graph, ProcessorNode, SinkNode
+from nims.graph.serialize import Workspace
+
+load_plugins()
+FS = 1000.0
+
+
+def sig(n_ch=4, n=5000, seed=0):
+    rng = np.random.default_rng(seed)
+    return SignalData(data=rng.normal(size=(n_ch, n)).astype(np.float32), fs=FS, channels=list(range(1, n_ch + 1)))
+
+
+# --- test-only blocks ---------------------------------------------------------
+CALLS = []
+
+
+@dataclass
+class ScaleParams:
+    k: float = param(2.0)
+
+
+@processor("_Scale", inputs={"in": SignalData}, outputs={"out": SignalData}, params=ScaleParams, category="_test")
+def _scale(p, **inputs):
+    CALLS.append(("scale", p.k))
+    x = inputs["in"]
+    return x.derive(x.data * p.k)
+
+
+@processor("_Concat", inputs={"in*": SignalData}, outputs={"out": SignalData}, category="_test")
+def _concat(p, **inputs):
+    xs = inputs["in"]
+    CALLS.append(("concat", len(xs)))
+    return xs[0].derive(np.concatenate([x.data for x in xs], axis=1))
+
+
+@dataclass
+class SplitParams:
+    parts: int = param(2)
+
+
+@processor("_Split", inputs={"in": SignalData}, params=SplitParams, category="_test",
+           outputs_fn=lambda p: {f"out{i + 1}": SignalData for i in range(p.parts)})
+def _split(p, **inputs):
+    x = inputs["in"]
+    rows = np.array_split(np.arange(x.n_channels), p.parts)
+    return {f"out{i + 1}": x.derive(x.data[r], channels=[x.channels[j] for j in r]) for i, r in enumerate(rows)}
+
+
+@viewer("_Peek", inputs={"in": SignalData}, outputs={"out": SignalData}, params=ScaleParams, category="_test")
+def _peek(p, **inputs):
+    return inputs["in"]
+
+
+# --- tests ----------------------------------------------------------------------
+def test_lazy_data_block_probes_without_loading():
+    with tempfile.TemporaryDirectory() as tmp:
+        p = os.path.join(tmp, "raw.npz")
+        sig().save(p)
+        g = Graph()
+        d = g.add_node(DataNode(path=p))
+        s = d.probe()
+        assert d.data is None and d.kind == "signal"
+        assert s["channels"] == 4 and s["fs"] == "1000 Hz" and "5.000 s" in s["length"]
+        assert d.outputs()["out"] is SignalData  # type known from metadata → type-checked links
+        ram = g.add_node(SinkNode("ram"))
+        g.connect(d, "out", ram, "in")
+        assert d.data is None  # still not loaded until run
+        Engine(log=lambda *_: None).run(g)
+        assert d.data is not None and ram.state == DONE
+
+
+def test_fingerprint_cache_recomputes_only_downstream():
+    with tempfile.TemporaryDirectory() as tmp:
+        p = os.path.join(tmp, "raw.npz")
+        sig().save(p)
+        g = Graph()
+        d = g.add_node(DataNode(path=p))
+        a = g.add_node(ProcessorNode("_Scale", {"k": 2}))
+        b = g.add_node(ProcessorNode("_Scale", {"k": 3}))
+        ram = g.add_node(SinkNode("ram"))
+        g.connect(d, "out", a, "in")
+        g.connect(a, "out", b, "in")
+        g.connect(b, "out", ram, "in")
+        eng = Engine(log=lambda *_: None, cache=OutputCache())
+        CALLS.clear()
+        eng.run(g)
+        assert CALLS == [("scale", 2.0), ("scale", 3.0)]
+        CALLS.clear()
+        b.set_params(ScaleParams(k=5))
+        assert ram.state == STALE
+        eng.run(g)
+        assert CALLS == [("scale", 5.0)]  # 'a' came from the cache
+        first = ram.result.data.copy()
+        CALLS.clear()
+        b.set_params(ScaleParams(k=3))  # back to an earlier value → cache hit, nothing runs
+        eng.run(g)
+        assert CALLS == [] and not np.allclose(first, ram.result.data)
+
+
+def test_save_block_reused_after_reopen_when_pipeline_unchanged():
+    with tempfile.TemporaryDirectory() as tmp:
+        p = os.path.join(tmp, "raw.npz")
+        sig().save(p)
+        g = Graph()
+        d = g.add_node(DataNode(path=p))
+        a = g.add_node(ProcessorNode("_Scale"))
+        sv = g.add_node(SinkNode("save", path=os.path.join(tmp, "a.npz")))
+        g.connect(d, "out", a, "in")
+        g.connect(a, "out", sv, "in")
+        Engine(log=lambda *_: None).run(g)
+        ws = Workspace(g, os.path.join(tmp, "w.nimsws"))
+        ws.save()
+        g2 = Workspace.load(ws.path).graph
+        sv2 = g2.nodes[sv.id]
+        sv2.state = STALE  # even if marked stale, the unchanged fingerprint proves the file is current
+        CALLS.clear()
+        Engine(log=lambda *_: None).run(g2)
+        assert CALLS == [] and sv2.state == DONE
+
+
+def test_variadic_inputs_grow_and_keep_port_order():
+    g = Graph()
+    xs = [g.add_node(DataNode()) for _ in range(3)]
+    for i, x in enumerate(xs):
+        x.data = sig(n=100 * (i + 1), seed=i)
+    c = g.add_node(ProcessorNode("_Concat"))
+    assert list(c.inputs()) == ["in1"]
+    g.connect(xs[0], "out", c, "in1")
+    assert list(c.inputs()) == ["in1", "in2"]
+    g.connect(xs[2], "out", c, "in2")
+    g.connect(xs[1], "out", c, "in3")
+    assert list(c.inputs()) == ["in1", "in2", "in3", "in4"]
+    ram = g.add_node(SinkNode("ram"))
+    g.connect(c, "out", ram, "in")
+    assert Engine(log=lambda *_: None).run(g) == []
+    assert ram.result.n_samples == 100 + 300 + 200  # in1, in2 (=xs[2]), in3 (=xs[1])
+
+
+def test_param_dependent_outputs_prune_links():
+    g = Graph()
+    x = g.add_node(DataNode())
+    x.data = sig()
+    s = g.add_node(ProcessorNode("_Split", {"parts": 3}))
+    assert list(s.outputs()) == ["out1", "out2", "out3"]
+    rams = [g.add_node(SinkNode("ram")) for _ in range(3)]
+    g.connect(x, "out", s, "in")
+    for i, r in enumerate(rams):
+        g.connect(s, f"out{i + 1}", r, "in")
+    s.set_params(SplitParams(parts=2))
+    assert list(s.outputs()) == ["out1", "out2"] and len(g.output_links(s)) == 2
+    assert Engine(log=lambda *_: None).run(g, rams[:2]) == []
+    assert rams[0].result.n_channels == 2 and rams[1].result.n_channels == 2
+
+
+def test_annotations_helpers_and_propagation():
+    x = sig(n_ch=3, n=1000)
+    assert merge_intervals([[0.5, 0.6], [0.1, 0.2], [0.15, 0.3]]) == [[0.1, 0.3], [0.5, 0.6]]
+    y = annotate(x, intervals=[[0.1, 0.2]], channels=[2])
+    y = annotate(y, intervals=[[0.15, 0.3]])
+    assert y.bad_intervals == [[0.1, 0.3]] and y.bad_channels == [2]
+    assert good_rows(y) == [0, 2]
+    m = good_mask(y)
+    assert not m[100:300].any() and m[:100].all() and m[300:].all()
+    assert good_segments(y) == [(0, 100), (300, 1000)]
+    assert list(in_bad_intervals(y, [0.05, 0.2, 0.35])) == [False, True, False]
+    # carried through processing blocks
+    z = PROCESSORS["Highpass"].run(PROCESSORS["Highpass"].params_cls(freq=10), {"in": y})["out"]
+    assert z.bad_intervals == y.bad_intervals and z.bad_channels == [2]
+    sel = PROCESSORS["Select"].run(PROCESSORS["Select"].params_cls(t_start=0.2), {"in": y})["out"]
+    assert sel.bad_intervals == [[0.1, 0.3]]  # absolute time, still valid after the cut
+    with tempfile.TemporaryDirectory() as tmp:
+        y.save(os.path.join(tmp, "y.npz"))
+        from nims.data import DataObject
+        assert DataObject.load(os.path.join(tmp, "y.npz")).bad_intervals == [[0.1, 0.3]]
+
+
+def test_live_session_affects_and_preview_does_not_commit():
+    g = Graph()
+    x = g.add_node(DataNode())
+    x.data = sig()
+    a = g.add_node(ProcessorNode("_Scale"))
+    v = g.add_node(ProcessorNode("_Peek"))
+    other = g.add_node(ProcessorNode("_Scale"))
+    ram = g.add_node(SinkNode("ram"))
+    g.connect(x, "out", a, "in")
+    g.connect(a, "out", v, "in")
+    g.connect(x, "out", other, "in")
+    g.connect(a, "out", ram, "in")
+    assert v.is_viewer and not a.is_viewer
+    assert affects(a, v) and affects(x, v) and not affects(other, v)
+    session = LiveSession(g)
+    got = []
+    sub = session.subscribe(Subscription(node=v, on_result=got.append))
+    assert session.affected(a) == [sub] and session.affected(other) == []
+    res = session.compute(sub)
+    np.testing.assert_allclose(res["inputs"]["in"].data, x.data.data * 2)
+    assert "out" in res["outputs"] and session.is_current(sub)
+    a.set_params(dataclasses.replace(a.params, k=4))
+    assert not session.is_current(sub)
+    # preview on a RAM block does not store into it
+    session.compute(session.subscribe(Subscription(node=ram, on_result=got.append)))
+    assert ram.result is None

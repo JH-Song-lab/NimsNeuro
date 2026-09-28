@@ -50,7 +50,7 @@ class RunActions:
             return
         self._set_busy(True)
         self.log(f"{what}…")
-        self.runner = RunThread(self.ws.graph, targets)
+        self.runner = RunThread(self.ws.graph, targets, cache=self.live.cache)
         self.runner.log.connect(self.log)
         self.runner.done.connect(self._run_done)
         self.runner.start()
