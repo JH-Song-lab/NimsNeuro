@@ -15,6 +15,8 @@ Ports
   * Variadic inputs: a key ending in "*" (e.g. {"in*": SignalData}) shows ports in1, in2, ...
     with one free port more than connected; the function receives inputs["in"] = [values in
     port-number order].
+  * Optional inputs: a key ending in "?" (e.g. {"spikes?": SpikeData}) may stay unconnected;
+    the function then receives inputs["spikes"] = None.
   * Parameter-dependent outputs: pass outputs_fn=lambda params: {...}. Links from outputs that
     disappear are removed; outputs nobody connects to are simply dropped.
 
@@ -55,7 +57,11 @@ class ProcessorSpec:
         return {k[:-1]: t for k, t in self.inputs.items() if k.endswith("*")}
 
     def fixed_inputs(self) -> dict[str, type]:
-        return {k: t for k, t in self.inputs.items() if not k.endswith("*")}
+        """Non-variadic inputs by port name (optional ones without their '?')."""
+        return {k.rstrip("?"): t for k, t in self.inputs.items() if not k.endswith("*")}
+
+    def optional_inputs(self) -> set[str]:
+        return {k[:-1] for k in self.inputs if k.endswith("?")}
 
     def outputs_for(self, params) -> dict[str, type]:
         if self.outputs_fn is not None and params is not None:

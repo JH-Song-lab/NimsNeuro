@@ -266,7 +266,10 @@ class Engine:
                 if node.state != DONE:
                     node.set_state(DONE)
                 return out
-        inputs = {port: ctx.input(node, port) for port in spec.fixed_inputs()}
+        optional = spec.optional_inputs()
+        inputs = {port: (None if port in optional and ctx.graph.input_link(node, port) is None
+                         else ctx.input(node, port))
+                  for port in spec.fixed_inputs()}
         for base in spec.variadic():
             inputs[base] = [ctx.input(node, p) for p in node.variadic_ports(base)]
         node.set_state(RUNNING)

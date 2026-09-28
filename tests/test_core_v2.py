@@ -241,3 +241,22 @@ def test_block_warnings_are_collected_and_survive_cache():
     ram.clear()
     eng.run(g)  # served from cache: warnings restored
     assert wn.warnings == ["something odd"]
+
+
+@processor("_Opt", inputs={"in": SignalData, "extra?": SignalData}, outputs={"out": SignalData}, category="_test")
+def _opt(p, **inputs):
+    return inputs["in"] if inputs["extra"] is None else inputs["extra"]
+
+
+def test_optional_inputs():
+    g = Graph()
+    x, y = g.add_node(DataNode()), g.add_node(DataNode())
+    x.data, y.data = sig(seed=1), sig(seed=2)
+    o = g.add_node(ProcessorNode("_Opt"))
+    assert set(o.inputs()) == {"in", "extra"}
+    ram = g.add_node(SinkNode("ram"))
+    g.connect(x, "out", o, "in")
+    g.connect(o, "out", ram, "in")
+    assert Engine(log=lambda *_: None).run(g) == [] and ram.result is x.data
+    g.connect(y, "out", o, "extra")
+    assert Engine(log=lambda *_: None).run(g) == [] and ram.result is y.data
