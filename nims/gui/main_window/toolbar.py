@@ -1,0 +1,111 @@
+"""Toolbar layout: captioned sections Workspace | Blocks | Pipeline | Run | Visualize | View."""
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtWidgets import QLabel, QMenu, QSizePolicy, QToolBar, QWidget
+
+from nims.graph import model as M
+
+from .. import icons
+from ..widgets.tool_section import ToolSection, vline
+
+
+class ToolbarMixin:
+    def _build_toolbar(self):
+        tb = QToolBar("Tools", self)
+        tb.setMovable(False)
+        tb.setStyleSheet("QToolBar { spacing: 0px; padding: 2px; }")
+        self.addToolBar(Qt.TopToolBarArea, tb)
+        self.toolbar = tb
+        sections = []
+
+        # Workspace ---------------------------------------------------------
+        ws = ToolSection("Workspace")
+        ws.add(self._act("New", icons.new_ws(), self.new_workspace, "Ctrl+N", "New workspace"))
+        ws.add(self._act("Open", icons.open_ws(), self.open_workspace, "Ctrl+O", "Open workspace"))
+        save_menu = QMenu(self)
+        save_menu.addAction(self._act("Save as…", icons.save_ws(), self.save_workspace_as, "Ctrl+Shift+S"))
+        ws.add(self._act("Save", icons.save_ws(), self.save_workspace, "Ctrl+S", "Save workspace"), save_menu)
+        ws.add(self._act("Pack", icons.pack(), self.pack_workspace, None,
+                         "Package the workspace with all linked files (.nimspkg)"))
+        ws.add(self._act("Unpack", icons.unpack(), self.unpack_package, None, "Unpack a .nimspkg and open it"))
+        sections.append(ws)
+
+        # Blocks --------------------------------------------------------------
+        nodes = ToolSection("Blocks")
+        nodes.add(self._act("Load data", icons.load_data(), lambda: self.load_data_dialog(), "Ctrl+L",
+                            "Load recording files as data blocks"))
+        a_proc = QAction(icons.processor(), "Processor", self)
+        a_proc.setToolTip("Add a processing block (connects after the selected block)")
+        self.proc_button = nodes.add(a_proc, self._processor_menu(lambda name: self.add_processor(name)),
+                                     instant=True)
+        nodes.add(self._act("RAM", icons.ram(), lambda: self.add_sink(M.SinkNode.RAM), None,
+                            "Add a RAM result block (keeps the result in memory)"))
+        nodes.add(self._act("Save", icons.save_block(), lambda: self.add_sink(M.SinkNode.SAVE), None,
+                            "Add a Save result block (writes the result to a file)"))
+        sections.append(nodes)
+
+        # Pipeline ------------------------------------------------------------
+        pipe = ToolSection("Pipeline")
+        pipe.add(self._act("Group", icons.group(), self.group_selected, "Ctrl+G",
+                           "Group the selected blocks into a subsystem"))
+        pipe.add(self._act("Ungroup", icons.ungroup(), self.ungroup_selected, "Ctrl+Shift+G"))
+        self.a_up = self._act("Up", icons.up(), self.exit_group, "Alt+Up", "Leave the group")
+        pipe.add(self.a_up)
+        pipe.add(self._act("Save pipe", icons.template_save(), self.save_template_selected, None,
+                           "Save the selected group as a pipeline template (.nimspipe)"))
+        pipe.add(self._act("Load pipe", icons.template_load(), self.load_template_dialog, None,
+                           "Place a pipeline template"))
+        sections.append(pipe)
+
+        # Run -----------------------------------------------------------------
+        run = ToolSection("Run")
+        self.a_run = self._act("Run all", icons.run(), self.run_all, "F5", "Run every result block")
+        self.a_run_sel = self._act("Run sel.", icons.run_selected(), self.run_selected, "Shift+F5",
+                                   "Run the selected result blocks / groups")
+        self.a_step = self._act("Step", icons.step(), self.step_run, "F10",
+                                "Run only the next result block that is not up to date")
+        self.a_stop = self._act("Stop", icons.stop(), self.stop_run, None, "Stop after the current block")
+        self.a_stop.setEnabled(False)
+        self.a_clear = self._act("Clear", icons.clear(), self.clear_results, None,
+                                 "Free memory: drop results held by RAM blocks (Save files stay)")
+        for a in (self.a_run, self.a_run_sel, self.a_step, self.a_stop, self.a_clear):
+            run.add(a)
+        sections.append(run)
+
+        # Visualize -----------------------------------------------------------
+        viz = ToolSection("Visualize")
+        a_scope = QAction(icons.scope(), "Scope", self)
+        a_scope.setToolTip("View the selected block's data")
+        self.scope_menu = QMenu(self)
+        self.scope_menu.aboutToShow.connect(self._fill_scope_menu)
+        viz.add(a_scope, self.scope_menu, instant=True)
+        sections.append(viz)
+
+        # View ------------------------------------------------------------------
+        view = ToolSection("View")
+        view.add(self._act("Fit", icons.fit(), self.view.fit_all, "Ctrl+0", "Fit all blocks in view"))
+        log_act = self.log_dock.toggleViewAction()
+        log_act.setText("Log")
+        log_act.setIcon(icons.log())
+        log_act.setShortcut(QKeySequence("Ctrl+`"))
+        self.addAction(log_act)
+        view.add(log_act)
+        sections.append(view)
+
+        for i, s in enumerate(sections):
+            if i:
+                tb.addWidget(vline())
+            tb.addWidget(s)
+
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        tb.addWidget(spacer)
+        self.crumb = QLabel()
+        self.crumb.setStyleSheet("color:#455a64; padding-right:12px; font-weight:bold;")
+        tb.addWidget(self.crumb)
+
+        # shortcut-only actions (also in context menus)
+        self._act("Duplicate", icons.processor(), self.duplicate_selected, "Ctrl+D")
+        self._act("Select all", icons.fit(), self._select_all, "Ctrl+A")

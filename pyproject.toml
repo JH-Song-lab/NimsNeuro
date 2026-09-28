@@ -1,0 +1,32 @@
+[project]
+name = "nims-neuro"
+version = "0.1.0"
+description = "Universal signal processing tools for DGIST NIMS - block-diagram workspace"
+requires-python = ">=3.10"
+dependencies = [
+    "PySide6>=6.5",
+    "numpy",
+    "scipy",
+    "pyqtgraph",       # scopes
+    "scikit-learn",    # Spike Cluster (KMeans / GMM, silhouette)
+]
+
+[project.optional-dependencies]
+# file formats (readers import these lazily)
+blackrock = ["brpylib"]
+spike2 = ["neo"]
+tdt = ["tdt"]
+csv = ["pandas"]
+# optional analysis / views
+isosplit = ["isosplit6"]              # Spike Cluster: Isosplit algorithm
+spatial3d = ["PyOpenGL", "matplotlib"]  # Spatial 3D scope
+dev = ["pytest", "pyflakes"]
+
+[project.scripts]
+nims = "nims.__main__:main"
+
+[tool.setuptools]
+packages = { find = { include = ["nims*"] } }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

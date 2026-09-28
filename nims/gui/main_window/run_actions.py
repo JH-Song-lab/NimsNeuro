@@ -1,0 +1,79 @@
+"""Run section: run all / selected / step / stop / clear results."""
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+from nims.graph import model as M
+
+from .common import APP_NAME
+from .run_thread import RunThread
+
+
+class RunActions:
+    def run_all(self):
+        self.run_targets(None, "running")
+
+    def run_selected(self):
+        targets = [n for n in self.scene.selected_nodes()
+                   if isinstance(n, (M.SinkNode, M.DataNode, M.GroupNode))]
+        if not targets:
+            self.statusBar().showMessage("Select RAM/Save blocks (or groups) to run.", 4000)
+            return
+        self.run_targets(targets, "running")
+
+    def step_run(self):
+        pending = [n for n in self.ws.graph.output_blocks() if n.state != M.DONE]
+        if not pending:
+            self.statusBar().showMessage("All result blocks are up to date.", 4000)
+            return
+        node = pending[0]
+        item = self.scene.node_items.get(node.id)
+        if item:  # visible in the current view
+            self.scene.clearSelection()
+            item.setSelected(True)
+            self.view.centerOn(item)
+        self.run_targets([node], f"step: {node.title} ({len(pending) - 1} more after this)")
+
+    def clear_results(self):
+        if not self._guard():
+            return
+        n = 0
+        for node in self.ws.graph.iter_all():
+            if isinstance(node, M.SinkNode) and node.result is not None:
+                node.clear()
+                n += 1
+        self.log(f"cleared {n} result(s) from memory")
+
+    def run_targets(self, targets, what="running"):
+        if not self._guard():
+            return
+        self._set_busy(True)
+        self.log(f"{what}…")
+        self.runner = RunThread(self.ws.graph, targets)
+        self.runner.log.connect(self.log)
+        self.runner.done.connect(self._run_done)
+        self.runner.start()
+
+    def stop_run(self):
+        if self.runner:
+            self.runner.engine.cancel()
+
+    def _run_done(self, errors):
+        self._set_busy(False)
+        self.runner = None
+        self._mark_dirty()
+        if errors:
+            msg = "\n".join(str(e) for e in errors[:10])
+            self.log(f"finished with {len(errors)} error(s)")
+            QMessageBox.warning(self, APP_NAME, f"Some blocks failed:\n\n{msg}")
+        else:
+            self.log("done")
+
+    def _set_busy(self, busy: bool):
+        self.busy = busy
+        self.scene.busy = busy
+        for a in (self.a_run, self.a_run_sel, self.a_step, self.a_clear):
+            a.setEnabled(not busy)
+        self.a_stop.setEnabled(busy)
+        QApplication.setOverrideCursor(Qt.BusyCursor) if busy else QApplication.restoreOverrideCursor()

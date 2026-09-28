@@ -1,0 +1,154 @@
+"""Main window shell: canvas + toolbar + log; behaviour comes from one mixin per toolbar section."""
+from __future__ import annotations
+
+import os
+
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtWidgets import QDockWidget, QMainWindow, QMessageBox, QPlainTextEdit
+
+from nims.graph import model as M
+from nims.graph.serialize import Workspace
+
+from ..canvas.scene import GraphScene
+from ..canvas.view import GraphView
+
+from .common import APP_NAME, _snap
+from .toolbar import ToolbarMixin
+from .workspace_actions import WorkspaceActions
+from .block_actions import BlockActions
+from .pipeline_actions import PipelineActions
+from .run_actions import RunActions
+from .visualize_actions import VisualizeActions
+from .context_menus import ContextMenus
+from .run_thread import GraphBridge, RunThread
+
+
+class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, RunActions, VisualizeActions, ContextMenus, QMainWindow):
+    def __init__(self):
+        super().__init__()
+        from nims.core.registry import load_plugins
+        from ..scopes import load_scopes
+        load_plugins()
+        load_scopes()
+        self.resize(1400, 860)
+        self.ws = Workspace()
+        self.stack: list[M.Graph] = []
+        self.dirty = False
+        self.busy = False
+        self.runner: RunThread | None = None
+
+        self.bridge = GraphBridge()
+        self.bridge.event.connect(self._on_graph_event)
+        self.scene = GraphScene(self)
+        self.view = GraphView(self.scene, self)
+        self.setCentralWidget(self.view)
+
+        self.scene.nodeDoubleClicked.connect(self.on_double_click)
+        self.scene.contextMenuRequested.connect(self.on_context_menu)
+        self.scene.linkDroppedOnEmpty.connect(self.on_link_dropped_on_empty)
+        self.scene.filesDropped.connect(self.on_files_dropped)
+        self.scene.deleteRequested.connect(self.delete_selected)
+        self.scene.message.connect(lambda m: self.statusBar().showMessage(m, 5000))
+        self.scene.moved.connect(self._mark_dirty)
+
+        self._build_log()
+        self._build_toolbar()
+        self.statusBar().showMessage("Load data (toolbar or drag files onto the canvas) to start.")
+        self._set_workspace(Workspace())
+
+    def _act(self, text, icon, slot, shortcut=None, tip=None):
+        a = QAction(icon, text, self)
+        a.triggered.connect(slot)
+        if shortcut:
+            a.setShortcut(QKeySequence(shortcut))
+        a.setToolTip(f"{tip or text}" + (f"  ({shortcut})" if shortcut else ""))
+        self.addAction(a)
+        return a
+
+    def _build_log(self):
+        self.log_view = QPlainTextEdit()
+        self.log_view.setReadOnly(True)
+        self.log_view.setMaximumBlockCount(5000)
+        self.log_dock = QDockWidget("Log", self)
+        self.log_dock.setWidget(self.log_view)
+        self.addDockWidget(Qt.BottomDockWidgetArea, self.log_dock)
+        self.log_dock.hide()
+
+    def log(self, text: str):
+        self.log_view.appendPlainText(text)
+        self.statusBar().showMessage(text, 4000)
+
+    @property
+    def graph(self) -> M.Graph:
+        return self.stack[-1]
+
+    def _set_workspace(self, ws: Workspace):
+        if self.ws and self.bridge in self.ws.graph.listeners:
+            self.ws.graph.listeners.remove(self.bridge)
+        self.ws = ws
+        ws.graph.listeners.append(self.bridge)
+        self.stack = [ws.graph]
+        self.scene.set_graph(ws.graph)
+        self.dirty = False
+        self._update_title()
+        self.view.fit_all()
+
+    def _update_title(self):
+        name = os.path.basename(self.ws.path) if self.ws.path else "untitled"
+        self.setWindowTitle(f"{name}{' *' if self.dirty else ''} — {APP_NAME}")
+        names = ["Workspace"] + [g.parent.title for g in self.stack[1:]]
+        self.crumb.setText("  ▸  ".join(names))
+        self.a_up.setEnabled(len(self.stack) > 1)
+
+    def _mark_dirty(self):
+        if not self.dirty:
+            self.dirty = True
+            self._update_title()
+
+    def _on_graph_event(self, event: str, kw: dict):
+        self.scene.on_graph_event(event, kw)
+        if event in ("node_added", "node_removed", "link_added", "link_removed", "node_changed"):
+            self._mark_dirty()
+
+    def _confirm_discard(self) -> bool:
+        if not self.dirty:
+            return True
+        r = QMessageBox.question(self, APP_NAME, "Save changes to the current workspace?",
+                                 QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel)
+        if r == QMessageBox.Save:
+            return self.save_workspace()
+        return r == QMessageBox.Discard
+
+    def _guard(self) -> bool:
+        if self.busy:
+            self.statusBar().showMessage("Busy — wait for the run to finish (or Stop).", 4000)
+            return False
+        return True
+
+    def closeEvent(self, e):
+        if self.busy:
+            self.stop_run()
+            if self.runner:
+                self.runner.wait(5000)
+        if self._confirm_discard():
+            e.accept()
+        else:
+            e.ignore()
+
+    def _new_pos(self, pos: QPointF | None, near: M.Node | None = None) -> tuple[float, float]:
+        if pos is not None:
+            return _snap(pos)
+        if near is not None and near.id in self.scene.node_items:
+            item = self.scene.node_items[near.id]
+            r = item.sceneBoundingRect()
+            return _snap(QPointF(r.right() + 80, item.pos().y()))
+        return _snap(self.view.center_scene_pos())
+
+    def _single_selected(self) -> M.Node | None:
+        sel = self.scene.selected_nodes()
+        return sel[0] if len(sel) == 1 else None
+
+    def _select_all(self):
+        for item in self.scene.node_items.values():
+            item.setSelected(True)

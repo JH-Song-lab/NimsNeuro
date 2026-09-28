@@ -1,0 +1,262 @@
+"""Blocks section: load data, add processor / RAM / Save, edit, rename, delete, double-click."""
+from __future__ import annotations
+
+import os
+from collections import defaultdict
+
+from PySide6.QtCore import QPointF
+from PySide6.QtWidgets import QFileDialog, QInputDialog, QMenu, QMessageBox, QPushButton
+
+from nims.core.registry import PROCESSORS, READERS
+from nims.graph import model as M
+from nims.graph.serialize import WS_EXT
+from nims.graph.template import PIPE_EXT
+
+from ..dialogs import DetailsDialog, ParamDialog, SinkDialog
+
+from .common import APP_NAME, _snap
+
+
+class BlockActions:
+    def _processor_menu(self, on_pick, accept=None, parent=None) -> QMenu:
+        """Menu of processors grouped by category. accept(spec) filters entries."""
+        menu = QMenu(parent or self)
+        by_cat = defaultdict(list)
+        for spec in PROCESSORS.values():
+            if accept is None or accept(spec):
+                by_cat[spec.category].append(spec)
+        for cat in sorted(by_cat):
+            sub = menu.addMenu(cat)
+            for spec in sorted(by_cat[cat], key=lambda s: s.name):
+                a = sub.addAction(spec.name)
+                a.setToolTip(spec.doc)
+                a.triggered.connect(lambda _=False, n=spec.name: on_pick(n))
+        if menu.isEmpty():
+            menu.addAction("(no matching processors)").setEnabled(False)
+        menu.setToolTipsVisible(True)
+        return menu
+
+    def _add(self, node: M.Node, pos: QPointF | None = None, connect_from: M.Node | None = None,
+             from_port: str | None = None) -> M.Node:
+        """Add a node; optionally wire it after `connect_from` (first compatible ports)."""
+        node.pos = self._new_pos(pos, connect_from if pos is None else None)
+        self.graph.add_node(node)
+        if connect_from is not None:
+            self._auto_connect(connect_from, node, from_port)
+        self.scene.clearSelection()
+        item = self.scene.node_items.get(node.id)
+        if item:
+            item.setSelected(True)
+        return node
+
+    def _auto_connect(self, src: M.Node, dst: M.Node, src_port: str | None = None):
+        outs = [src_port] if src_port else list(src.outputs())
+        for sp in outs:
+            for dp in dst.inputs():
+                if self.graph.input_link(dst, dp) is None and self.graph.can_connect(src, sp, dst, dp) is None:
+                    self.graph.connect(src, sp, dst, dp)
+                    return True
+        return False
+
+    def add_processor(self, name: str, pos: QPointF | None = None, after: M.Node | None = None,
+                      port: str | None = None):
+        if not self._guard():
+            return
+        after = after if after is not None else (self._single_selected() if pos is None else None)
+        if after is not None and not after.outputs():
+            after = None
+        return self._add(M.ProcessorNode(name), pos, after, port)
+
+    def add_sink(self, mode: str, pos: QPointF | None = None, after: M.Node | None = None,
+                 port: str | None = None):
+        if not self._guard():
+            return
+        node = M.SinkNode(mode)
+        if mode == M.SinkNode.SAVE:
+            dlg = SinkDialog(node, self.ws.base_dir, self)
+            if not dlg.exec():
+                return
+            node.mode, node.path, title = dlg.values()
+            node.title = title or node.title
+        after = after if after is not None else (self._single_selected() if pos is None else None)
+        if after is not None and not after.outputs():
+            after = None
+        return self._add(node, pos, after, port)
+
+    def _reader_filter(self) -> str:
+        exts = []
+        parts = []
+        for spec in READERS.values():
+            pats = [f"*.{e}" for e in spec.extensions] or (["*.ns1 *.ns2 *.ns3 *.ns4 *.ns5 *.ns6"]
+                                                           if spec.matcher else [])
+            exts += pats
+            parts.append(f"{spec.description or spec.name} ({' '.join(pats)})")
+        return ";;".join([f"All supported ({' '.join(exts)})"] + parts + ["All files (*.*)"])
+
+    def load_data_dialog(self, pos: QPointF | None = None):
+        if not self._guard():
+            return
+        paths, _ = QFileDialog.getOpenFileNames(self, "Load data", self.ws.base_dir, self._reader_filter())
+        if paths:
+            self.add_data_files(paths, pos)
+
+    def add_data_files(self, paths: list[str], pos: QPointF | None = None):
+        start = QPointF(*self._new_pos(pos))
+        nodes = []
+        for i, p in enumerate(paths):
+            node = M.DataNode(path=p)
+            if node.reader is None:
+                self.log(f"no reader for {os.path.basename(p)} — skipped")
+                continue
+            if any(isinstance(n, M.DataNode) and n.path == node.path for n in self.graph.nodes.values()):
+                self.log(f"{node.title} is already on the canvas")
+                continue
+            node.pos = _snap(start + QPointF(0, i * 160))
+            self.graph.add_node(node)
+            nodes.append(node)
+        if nodes:
+            self.run_targets(nodes, "loading")
+
+    def on_files_dropped(self, paths: list[str], pos: QPointF):
+        if not self._guard():
+            return
+        ws = [p for p in paths if p.endswith(WS_EXT)]
+        if ws:
+            self.open_workspace(ws[0])
+            return
+        pipes = [p for p in paths if p.endswith(PIPE_EXT)]
+        for p in pipes:
+            self._place_template(p, pos)
+        data = [p for p in paths if p not in pipes]
+        if data:
+            self.add_data_files(data, pos)
+
+    def delete_selected(self):
+        if not self._guard():
+            return
+        for link in self.scene.selected_links():
+            self.graph.disconnect(link)
+        for node in self.scene.selected_nodes():
+            if node.id in self.graph.nodes:
+                self.graph.remove_node(node)
+
+    def duplicate_selected(self):
+        if not self._guard():
+            return
+        new = []
+        for node in self.scene.selected_nodes():
+            d = node.to_dict()
+            d["id"] = M.new_id()
+            d["pos"] = [node.pos[0] + 40, node.pos[1] + 40]
+            if d["type"] == "sink":
+                d["saved"] = False
+                d["summary"] = {}
+                if d.get("path"):
+                    stem, ext = os.path.splitext(d["path"])
+                    d["path"] = f"{stem}_copy{ext}"
+            new.append(self.graph.add_node(M.node_from_dict(d)))
+        self.scene.clearSelection()
+        for n in new:
+            self.scene.node_items[n.id].setSelected(True)
+
+    def rename(self, node: M.Node):
+        text, ok = QInputDialog.getText(self, "Rename block", "Name:", text=node.title)
+        if ok and text.strip():
+            if isinstance(node, (M.GroupInputNode, M.GroupOutputNode)):
+                self._rename_group_port(node, text.strip())
+            else:
+                node.title = text.strip()
+                node.graph.emit("node_changed", node=node)
+
+    def _rename_group_port(self, port: M.Node, new: str):
+        group = port.graph.parent
+        taken = group.inputs() if isinstance(port, M.GroupInputNode) else group.outputs()
+        if new in taken and new != port.name:
+            QMessageBox.warning(self, APP_NAME, f"A port named '{new}' already exists.")
+            return
+        old = port.name
+        outer = group.graph
+        for l in outer.links.values():
+            if isinstance(port, M.GroupInputNode) and l.dst == group.id and l.dst_port == old:
+                l.dst_port = new
+            if isinstance(port, M.GroupOutputNode) and l.src == group.id and l.src_port == old:
+                l.src_port = new
+        port.name = port.title = new
+        port.graph.emit("node_changed", node=port)
+        outer.emit("node_changed", node=group)
+
+    def on_double_click(self, node: M.Node):
+        if isinstance(node, M.ProcessorNode):
+            self.edit_params(node)
+        elif isinstance(node, M.DataNode):
+            self.show_data_details(node)
+        elif isinstance(node, M.SinkNode):
+            self.show_sink_details(node)
+        elif isinstance(node, M.GroupNode):
+            self.enter_group(node)
+        elif isinstance(node, (M.GroupInputNode, M.GroupOutputNode)):
+            self.rename(node)
+
+    def edit_params(self, node: M.ProcessorNode):
+        if not self._guard():
+            return
+        if node.spec is None:
+            QMessageBox.warning(self, APP_NAME, node.error)
+            return
+        dlg = ParamDialog(node, self)
+        if not dlg.exec():
+            return
+        try:
+            params = dlg.result_params()
+        except (TypeError, ValueError) as e:
+            QMessageBox.warning(self, APP_NAME, f"Invalid parameter: {e}")
+            return
+        title = dlg.title_edit.text().strip() or node.title
+        if title != node.title:
+            node.title = title
+            node.graph.emit("node_changed", node=node)
+        if params != node.params:
+            node.set_params(params)
+
+    def show_data_details(self, node: M.DataNode):
+        extra = None
+        if node.data is None:
+            if node.state == M.MISSING:
+                extra = QPushButton("File is missing — locate it…")
+                extra.clicked.connect(lambda: (dlg.reject(), self.relink(node)))
+            else:
+                extra = QPushButton("Not loaded — load now to see the full header")
+                extra.clicked.connect(lambda: (dlg.reject(), self.run_targets([node], "loading")))
+        dlg = DetailsDialog(node.title, node.details(), self, extra)
+        dlg.exec()
+
+    def show_sink_details(self, node: M.SinkNode):
+        btn = QPushButton("Output settings (RAM / Save)…")
+        btn.clicked.connect(lambda: (dlg.reject(), self.sink_settings(node)))
+        dlg = DetailsDialog(node.title, node.details(), self, btn)
+        dlg.exec()
+
+    def sink_settings(self, node: M.SinkNode):
+        if not self._guard():
+            return
+        dlg = SinkDialog(node, self.ws.base_dir, self)
+        if not dlg.exec():
+            return
+        mode, path, title = dlg.values()
+        changed = (mode, path) != (node.mode, node.path)
+        node.mode, node.path = mode, path
+        node.title = title or ("RAM" if mode == M.SinkNode.RAM else os.path.basename(path))
+        node.graph.emit("node_changed", node=node)
+        if changed and node.state == M.DONE:
+            if mode == M.SinkNode.SAVE and node.result is not None:
+                node.set_state(M.STALE)  # needs a run to write the file
+
+    def relink(self, node: M.DataNode):
+        path, _ = QFileDialog.getOpenFileName(self, f"Locate {node.title}", self.ws.base_dir, self._reader_filter())
+        if path:
+            fresh = M.DataNode(path=path)
+            node.path, node.reader = fresh.path, fresh.reader
+            node.data = None
+            node.set_state(M.IDLE)
+            node.changed()
+            self.run_targets([node], "loading")

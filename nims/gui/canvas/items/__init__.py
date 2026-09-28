@@ -1,0 +1,21 @@
+"""Canvas items, one block kind per file. make_item() picks the item class for a node."""
+from nims.graph import model as M
+
+from .data_item import DataItem
+from .group_item import GroupItem, GroupPortItem
+from .link import DragLinkItem, LinkItem
+from .node_base import NodeItem
+from .port import PortItem
+from .processor_item import ProcessorItem
+from .sink_item import SinkItem
+from .style import PORT_R
+
+
+ITEM_FOR = {
+    M.DataNode: DataItem, M.ProcessorNode: ProcessorItem, M.SinkNode: SinkItem,
+    M.GroupNode: GroupItem, M.GroupInputNode: GroupPortItem, M.GroupOutputNode: GroupPortItem,
+}
+
+
+def make_item(node: M.Node) -> NodeItem:
+    return ITEM_FOR.get(type(node), NodeItem)(node)
