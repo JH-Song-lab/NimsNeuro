@@ -15,7 +15,7 @@ DGIST NIMS 신경 신호 분석 도구입니다. 녹음 파일을 **블록 다�
   - 세 창은 채널 선택이 서로 연동되고, 출력 포트로 결과를 다음 블록에 넘길 수 있습니다.
 - **Data Editor 블록**: 파일 이어붙이기(시간/채널), 채널·시간 나누기(순서 정리·이름 붙이기), 다운샘플링, artifact 제거(자동/수동).
 - **Artifact 표시**: 나쁜 구간·나쁜 채널 정보가 데이터와 함께 흘러갑니다. 데이터를 자르지 않고, PSD·스파이크 검출·CAR 등 모든 블록이 알아서 제외합니다.
-- **파일 형식 변환**: NWB(권장), MATLAB, Kilosort용 binary, EDF, FIF, CSV로 저장합니다. 주요 신경생리학 포맷은 대부분 읽을 수 있습니다.
+- **파일 형식 변환**: Save 블록에서 형식을 고르면 됩니다. NWB(권장), MATLAB, Kilosort용 binary, EDF, FIF, CSV로 저장하고, 주요 신경생리학 포맷은 대부분 읽을 수 있습니다.
 - **재현성**: 파이프라인을 그룹으로 묶어 템플릿(`.nimspipe`)으로 저장하고, 워크스페이스를 연결된 파일과 함께 패키지(`.nimspkg`)로 묶어 전달할 수 있습니다.
 
 ## 설치
@@ -52,7 +52,7 @@ pip install -e ".[isosplit,spatial3d]"   # 선택 기능까지
 ```bash
 python -m nims                   # 빈 워크스페이스
 python -m nims 작업.nimsws        # 저장한 워크스페이스 열기
-python -m nims.io.convert rec.rhs rec.nwb   # GUI 없이 파일 변환
+python -m nims.io.convert rec.rhs rec.nwb   # (스크립트용) GUI 없이 여러 파일 일괄 변환
 ```
 
 ## 사용법
@@ -85,7 +85,7 @@ python -m nims.io.convert rec.rhs rec.nwb   # GUI 없이 파일 변환
 ### 4. 결과 저장하기
 
 - **RAM** 블록(초록): 결과를 메모리에 보관합니다.
-- **Save** 블록(주황): 파일로 저장하며, 형식을 고를 수 있습니다(NWB 권장).
+- **Save** 블록(주황): 파일로 저장하며, 형식을 고를 수 있습니다(NWB 권장). 형식 변환도 이 블록으로 합니다. 예: `데이터 블록 → Save(NWB)`, 처리 결과를 바꾸려면 중간에 블록을 끼웁니다.
 - Live는 미리보기만 합니다. RAM/Save에 실제로 기록하는 것은 **Run all**(F5), **Run sel.**(Shift+F5), **Step**(F10)입니다.
 - 이미 결과를 가진 RAM/Save 블록은 앞단이 바뀌지 않았으면 다시 계산하지 않습니다. 워크스페이스를 다시 열어도 마찬가지입니다.
 
@@ -96,7 +96,6 @@ python -m nims.io.convert rec.rhs rec.nwb   # GUI 없이 파일 변환
 | 워크스페이스 저장 | Save (Ctrl+S). 그래프, 파라미터, 파일 경로만 저장 (데이터는 저장 안 함) | `.nimsws` |
 | 파이프라인 템플릿 | 블록 선택 → Group (Ctrl+G) → Save pipe. 다른 데이터에 Load pipe로 같은 처리를 재현 | `.nimspipe` |
 | 패키지 | Pack: 워크스페이스와 연결된 모든 파일(동반 파일 포함)을 하나로 묶음. Unpack: 풀어서 열기 | `.nimspkg` |
-| 파일 변환 | Workspace 섹션 **Convert**: 여러 파일을 한 번에 다른 형식으로 | — |
 
 ### 단축키
 

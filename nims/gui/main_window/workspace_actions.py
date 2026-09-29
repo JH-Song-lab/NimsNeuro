@@ -1,10 +1,10 @@
-"""Workspace section: new / open / save / save as / pack / unpack / convert files."""
+"""Workspace section: new / open / save / save as / pack / unpack."""
 from __future__ import annotations
 
 import os
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from nims.graph import model as M
 from nims.graph.package import PKG_EXT, pack, unpack
@@ -120,41 +120,3 @@ class WorkspaceActions:
             QApplication.restoreOverrideCursor()
         self.dirty = False
         self.open_workspace(ws_path)
-
-    def convert_files(self):
-        """Batch format conversion (nims.io.convert): source files -> format -> output folder."""
-        from nims.io.convert import RECOMMENDED, convert
-        from nims.io.writers import WRITERS, load_writers
-        load_writers()
-        paths, _ = QFileDialog.getOpenFileNames(self, "Convert files", self.ws.base_dir, self._reader_filter())
-        if not paths:
-            return
-        names = list(WRITERS)
-        if RECOMMENDED in names:  # recommended format first
-            names.remove(RECOMMENDED)
-            names.insert(0, RECOMMENDED)
-        labels = [f"{n}  ({WRITERS[n].extension})" + ("  — recommended" if n == RECOMMENDED else "") for n in names]
-        label, ok = QInputDialog.getItem(self, "Convert", "Target format:", labels, 0, False)
-        if not ok:
-            return
-        fmt = names[labels.index(label)]
-        out_dir = QFileDialog.getExistingDirectory(self, "Output folder", os.path.dirname(paths[0]))
-        if not out_dir:
-            return
-        done, failed = [], []
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            for p in paths:
-                stem = os.path.splitext(os.path.basename(os.path.normpath(p)))[0]
-                try:
-                    done.append(convert(p, os.path.join(out_dir, stem), format=fmt))
-                    self.log(f"converted {p} -> {done[-1]}")
-                except Exception as e:  # keep converting the others
-                    failed.append(f"{os.path.basename(p)}: {type(e).__name__}: {e}")
-                QApplication.processEvents()
-        finally:
-            QApplication.restoreOverrideCursor()
-        msg = f"Converted {len(done)} file(s) to {fmt} in\n{out_dir}"
-        if failed:
-            msg += "\n\nFailed:\n" + "\n".join(failed[:10])
-        (QMessageBox.warning if failed else QMessageBox.information)(self, APP_NAME, msg)

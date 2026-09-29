@@ -36,8 +36,6 @@ class ToolbarMixin:
         ws.add(self._act("Pack", icons.pack(), self.pack_workspace, None,
                          "Package the workspace with all linked files (.nimspkg)"))
         ws.add(self._act("Unpack", icons.unpack(), self.unpack_package, None, "Unpack a .nimspkg and open it"))
-        ws.add(self._act("Convert", icons.save_block(), self.convert_files, None,
-                         "Convert recording files to another format (NWB recommended)"))
         sections.append(ws)
 
         # Blocks --------------------------------------------------------------
