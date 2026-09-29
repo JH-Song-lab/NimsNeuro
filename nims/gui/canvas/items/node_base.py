@@ -1,4 +1,9 @@
-"""Base block item: layout, ports, state outline, key/value lines, move/double-click."""
+"""Base block item: layout, ports, state outline, key/value lines, move/double-click.
+
+Every block has two small buttons at its top-right corner: minimise (title only) and expand
+(everything: all parameters / full details). Clicking the active one returns to normal.
+The choice is stored on the node (node.view_mode) and saved with the workspace.
+"""
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
@@ -13,6 +18,9 @@ from .port import PortItem
 
 class NodeItem(QGraphicsItem):
     """Base block item. Subclasses implement `layout()` (size + port positions) and `draw_body()`."""
+
+    HAS_VIEW_CONTROLS = True
+    BTN = 13.0  # size of the minimise / expand buttons
 
     def __init__(self, node: M.Node):
         super().__init__()
@@ -102,9 +110,54 @@ class NodeItem(QGraphicsItem):
                        Qt.AlignLeft | Qt.AlignVCenter, badge)
         if getattr(self.node, "warnings", None):
             self.draw_warning_badge(p)
+        self.draw_view_controls(p)
 
     def warning_badge_rect(self) -> QRectF:
-        return QRectF(self.body.right() - 9, self.body.top() - 15, 18, 16)
+        shift = 2 * self.BTN + 10 if self.HAS_VIEW_CONTROLS else 0
+        return QRectF(self.body.right() - 9 - shift, self.body.top() - 15, 18, 16)
+
+    # minimise / expand ----------------------------------------------------------
+    @property
+    def view_mode(self) -> str:
+        return getattr(self.node, "view_mode", "normal")
+
+    def control_rects(self) -> dict[str, QRectF]:
+        if not self.HAS_VIEW_CONTROLS:
+            return {}
+        s, top, right = self.BTN, self.body.top() - self.BTN - 3, self.body.right()
+        return {"max": QRectF(right - s, top, s, s), "min": QRectF(right - 2 * s - 3, top, s, s)}
+
+    def set_view_mode(self, mode: str):
+        self.node.view_mode = mode
+        self.refresh()
+        sc = self.scene()
+        if sc is not None and hasattr(sc, "moved"):
+            sc.moved.emit()  # marks the workspace as modified
+
+    def toggle_view(self, which: str):
+        self.set_view_mode("normal" if self.view_mode == which else which)
+
+    def draw_view_controls(self, p: QPainter):
+        for which, r in self.control_rects().items():
+            active = self.view_mode == which
+            p.setPen(QPen(QColor("#1e88e5") if active else QColor("#b0bec5"), 1))
+            p.setBrush(QColor("#1e88e5") if active else QColor(255, 255, 255, 220))
+            p.drawRoundedRect(r, 2.5, 2.5)
+            p.setPen(QPen(QColor("white") if active else QColor("#546e7a"), 1.4))
+            p.setBrush(Qt.NoBrush)
+            if which == "min":
+                p.drawLine(QPointF(r.left() + 3.5, r.bottom() - 4), QPointF(r.right() - 3.5, r.bottom() - 4))
+            else:
+                p.drawRect(r.adjusted(3.5, 3.5, -3.5, -3.5))
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            for which, r in self.control_rects().items():
+                if r.adjusted(-2, -2, 2, 2).contains(e.pos()):
+                    self.toggle_view(which)
+                    e.accept()
+                    return
+        super().mousePressEvent(e)
 
     def draw_warning_badge(self, p: QPainter):
         """Amber triangle with '!' (+ count) at the top-right corner; details in the tooltip."""
@@ -123,6 +176,16 @@ class NodeItem(QGraphicsItem):
     def hoverEnterEvent(self, e):
         self.setToolTip(self.tooltip_text())  # warnings may have changed since the last refresh
         super().hoverEnterEvent(e)
+
+    def hoverMoveEvent(self, e):
+        for which, r in self.control_rects().items():
+            if r.contains(e.pos()):
+                self.setToolTip({"min": "Minimise (title only)", "max": "Expand (show everything)"}[which]
+                                + ("  — click again for normal size" if self.view_mode == which else ""))
+                break
+        else:
+            self.setToolTip(self.tooltip_text())
+        super().hoverMoveEvent(e)
 
     def draw_body(self, p: QPainter):
         p.setPen(self.outline_pen())
@@ -161,3 +224,24 @@ class NodeItem(QGraphicsItem):
 
 def _summary_lines(summary: dict, skip=()) -> list[tuple[str, str]]:
     return [(str(k), _fmt(v)) for k, v in summary.items() if k not in skip]
+
+
+def _detail_lines(node, max_len: int = 48) -> list[tuple[str, str]]:
+    """Summary plus the short fields of details() (for the expanded view)."""
+    lines = _summary_lines(node.summary())
+    seen = {k for k, _ in lines}
+    try:
+        details = node.details()
+    except Exception:
+        details = {}
+    for k, v in details.items():
+        if k in seen or k in ("header", "history", "detection", "clustering", "metrics"):
+            continue
+        if isinstance(v, (list, tuple)):
+            text = ", ".join(map(str, v))
+        elif isinstance(v, dict):
+            continue
+        else:
+            text = _fmt(v)
+        lines.append((str(k), text if len(text) <= max_len else text[: max_len - 1] + "…"))
+    return lines

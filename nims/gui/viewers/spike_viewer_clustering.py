@@ -13,7 +13,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSpinBox,
                                QVBoxLayout, QWidget)
 
-from nims.processing.spike.quality import RECOMMENDED
+from nims.analysis.spike.quality import RECOMMENDED
 from nims.viewers.spike_viewer import ALGORITHMS
 
 from ..scopes.plot_helpers import channel_color

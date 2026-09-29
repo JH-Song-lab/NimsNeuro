@@ -72,15 +72,23 @@ class ProcessorItem(NodeItem):
         self.body = QRectF(0, 0, w, h)
         title_fm = QFontMetricsF(_font(9, bold=True))
         title_h = title_fm.height() + 3
+        mode = self.view_mode
         proxy = self._proxy()
-        inline = proxy is not None and self._inline_enabled()
+        inline = proxy is not None and self._inline_enabled() and mode != "min"
         if proxy is not None:
             proxy.setVisible(inline)
             if inline:
+                if mode == "max":  # expanded block: every parameter row
+                    proxy.panel.set_expanded(True)
+                    self._forced_expand = True
+                elif getattr(self, "_forced_expand", False):
+                    proxy.panel.set_expanded(False)
+                    self._forced_expand = False
                 proxy.panel.sync()
                 proxy.panel.adjustSize()
                 proxy.resize(proxy.panel.sizeHint())
-        lines = [] if inline else self._param_lines()
+        lines = [] if inline or mode == "min" else self._param_lines(everything=(mode == "max"))
+        self._lines = lines
         fm = QFontMetricsF(_font(8))
         pw = proxy.size().width() if inline else 0.0
         ph = proxy.size().height() + 4 if inline else 0.0
@@ -96,8 +104,10 @@ class ProcessorItem(NodeItem):
         else:
             self._place_ports_vertical(self.out_ports, w, 0, h)
 
-    def _param_lines(self):
+    def _param_lines(self, everything: bool = False):
         s = self.node.summary()
+        if everything:
+            return _summary_lines(s)
         lines = _summary_lines(s)[: self.MAX_PARAM_LINES]
         if len(s) > self.MAX_PARAM_LINES:
             lines.append(("…", ""))
@@ -162,7 +172,7 @@ class ProcessorItem(NodeItem):
         p.setFont(_font(8))
         p.setPen(SUBTEXT)
         fh = QFontMetricsF(p.font()).height()
-        for i, (k, v) in enumerate(self._param_lines()):
+        for i, (k, v) in enumerate(getattr(self, "_lines", [])):
             text = f"{k}: {v}" if v else k
             p.drawText(QRectF(e.left(), e.top() + th + i * fh, e.width(), fh), Qt.AlignHCenter | Qt.AlignVCenter,
                        text)

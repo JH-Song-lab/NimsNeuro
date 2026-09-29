@@ -36,7 +36,8 @@ from nims.viewers.artifact_manual import (BLOCK_NAME, format_channels, format_in
                                           parse_intervals, resolve_channels)
 
 from ..scopes.plot_helpers import channel_color
-from ..scopes.traces import SPACING_STEP, auto_spacing
+from ..scopes.traces import auto_spacing
+from ..widgets.spacing_spin import SpacingSpinBox, next_spacing
 from .base import ViewerWindow
 from .registry import register_window
 
@@ -180,11 +181,7 @@ class ArtifactManualWindow(ViewerWindow):
         self.win_spin.setSuffix(" s")
         self.win_spin.setToolTip("Length of the visible time window")
         self.win_spin.valueChanged.connect(self.set_window)
-        self.spacing_spin = QDoubleSpinBox()
-        self.spacing_spin.setRange(1, 1e7)
-        self.spacing_spin.setDecimals(0)
-        self.spacing_spin.setSingleStep(SPACING_STEP)
-        self.spacing_spin.setSuffix(" µV")
+        self.spacing_spin = SpacingSpinBox()
         self.spacing_spin.setToolTip("Channel spacing (+ / − keys)")
         self.spacing_spin.valueChanged.connect(self.set_spacing)
         self.mark_btn = QToolButton()
@@ -604,10 +601,9 @@ class ArtifactManualWindow(ViewerWindow):
             lo, hi = self.vb.viewRange()[1]
             self.vb.setYRange(lo + d, hi + d, padding=0)
         elif k in (Qt.Key_Plus, Qt.Key_Equal):
-            self.spacing_spin.setValue(self.spacing + SPACING_STEP)
+            self.spacing_spin.setValue(next_spacing(self.spacing, True))
         elif k == Qt.Key_Minus:
-            if self.spacing > SPACING_STEP:
-                self.spacing_spin.setValue(self.spacing - SPACING_STEP)
+            self.spacing_spin.setValue(next_spacing(self.spacing, False))
         elif k == Qt.Key_M:
             self.set_mark_mode(not self.mark_mode)
         elif k == Qt.Key_N:

@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QFontMetricsF
 from nims.graph import model as M
 
 from .style import SUBTEXT, _font
-from .node_base import NodeItem, _summary_lines
+from .node_base import NodeItem, _detail_lines, _summary_lines
 
 
 class SinkItem(NodeItem):
@@ -18,12 +18,22 @@ class SinkItem(NodeItem):
     W = 190
     HEADER = 22
 
+    def _mode_lines(self):
+        mode = self.view_mode
+        if mode == "min":
+            return []
+        lines = _detail_lines(self.node) if mode == "max" else _summary_lines(self.node.summary())
+        if self.node.mode == M.SinkNode.SAVE and mode != "max":
+            lines = [("file", os.path.basename(self.node.path) or "(not set)")] + lines
+        return lines
+
     def layout(self):
-        lines = _summary_lines(self.node.summary())
+        self._lines = lines = self._mode_lines()
         fm = QFontMetricsF(_font(8.5))
-        n = len(lines) if lines else 1
-        extra_line = 1 if self.node.mode == M.SinkNode.SAVE else 0
-        h = self.HEADER + 8 + (n + extra_line) * fm.height() + 8
+        if self.view_mode == "min":
+            h = float(self.HEADER)
+        else:
+            h = self.HEADER + 8 + max(1, len(lines)) * fm.height() + 8
         self.body = QRectF(0, 0, self.W, h)
         self.extra = QRectF()
         super().layout()
@@ -46,10 +56,10 @@ class SinkItem(NodeItem):
         fm = QFontMetricsF(p.font())
         p.drawText(head.adjusted(8, 0, -8, 0), Qt.AlignVCenter | Qt.AlignLeft,
                    fm.elidedText(label, Qt.ElideMiddle, head.width() - 16))
+        if self.view_mode == "min":
+            return
         rect = QRectF(b.left() + 10, b.top() + self.HEADER + 6, b.width() - 20, b.height())
-        lines = _summary_lines(self.node.summary())
-        if is_save:
-            lines = [("file", os.path.basename(self.node.path) or "(not set)")] + lines
+        lines = self._lines
         if lines:
             self.draw_lines(p, rect, lines)
         else:

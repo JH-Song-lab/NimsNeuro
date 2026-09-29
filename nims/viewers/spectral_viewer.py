@@ -24,8 +24,8 @@ from nims.core.params import param
 from nims.core.registry import viewer
 from nims.core.warnings import warn
 from nims.data import SignalData, SpectrogramData, SpectrumData
-from nims.processing.spectral.psd import compute_psd
-from nims.processing.spectral.spectrogram import compute_spectrogram
+from nims.analysis.spectral.psd import compute_psd
+from nims.analysis.spectral.spectrogram import compute_spectrogram
 
 BLOCK_NAME = "Spectral Viewer"
 FILTERED, RAW = "Filtered data", "Raw data"      # legacy comboBox_psd_dataType items

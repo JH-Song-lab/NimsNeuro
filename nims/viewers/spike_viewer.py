@@ -18,9 +18,9 @@ from dataclasses import dataclass
 from nims.core.params import param
 from nims.core.registry import viewer
 from nims.data import ClusterData, SignalData, SpikeData
-from nims.processing.spike.cluster import cluster_spikes
-from nims.processing.spike.detect import SpikeDetectParams, detect_spikes
-from nims.processing.spike.threshold import BOTH, HIGH, LOW
+from nims.analysis.spike.cluster import cluster_spikes
+from nims.analysis.spike.detect import SpikeDetectParams, detect_spikes
+from nims.analysis.spike.threshold import BOTH, HIGH, LOW
 
 ALGORITHMS = ["KMeans", "GMM", "Isosplit"]
 

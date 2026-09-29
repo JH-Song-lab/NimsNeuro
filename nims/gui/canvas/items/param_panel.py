@@ -87,6 +87,11 @@ class ParamPanel(QWidget):
     def hidden_count(self) -> int:
         return max(0, len(self.fields) - self.MAX_ROWS)
 
+    def set_expanded(self, on: bool):
+        if self.expanded != on:
+            self.expanded = on
+            self._apply_visibility()
+
     def toggle_expanded(self):
         self.expanded = not self.expanded
         self._apply_visibility()

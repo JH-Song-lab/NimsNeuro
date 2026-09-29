@@ -16,7 +16,7 @@ from PySide6.QtCore import QRectF
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
                                QLabel, QSpinBox, QVBoxLayout, QWidget)
 
-from nims.processing.spectral.band_power import band_powers
+from nims.analysis.spectral.band_power import band_powers
 from nims.viewers.spectral_viewer import BLOCK_NAME, COLORMAPS, RAW, SOURCES, channel_row
 
 from ..scopes.plot_helpers import ScrollPlot, fast_plot

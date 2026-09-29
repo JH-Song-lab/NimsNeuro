@@ -25,6 +25,7 @@ class Node:
         self.state = IDLE
         self.error = ""
         self.warnings: list[str] = []  # non-fatal messages from the last run (nims.core.warnings)
+        self.view_mode = "normal"  # canvas display: "min" (title only), "normal", "max" (everything)
         self.graph: Graph | None = None
 
     # ports ----------------------------------------------------------------
@@ -60,9 +61,13 @@ class Node:
 
     # serialization ----------------------------------------------------------
     def to_dict(self) -> dict:
-        return {"type": self.type_name, "id": self.id, "title": self.title, "pos": list(self.pos)}
+        d = {"type": self.type_name, "id": self.id, "title": self.title, "pos": list(self.pos)}
+        if self.view_mode != "normal":
+            d["view"] = self.view_mode
+        return d
 
     def _load_common(self, d: dict):
         self.id = d["id"]
         self.title = d.get("title", self.title)
         self.pos = tuple(d.get("pos", (0, 0)))
+        self.view_mode = d.get("view", "normal") if d.get("view") in ("min", "normal", "max") else "normal"

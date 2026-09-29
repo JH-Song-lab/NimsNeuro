@@ -1,4 +1,4 @@
-"""Block: power spectral density (Welch). Legacy UItest.psd / pushButton_runPSD_pressed.
+"""Analysis: power spectral density (Welch), used by the Spectral Viewer. Legacy UItest.psd / pushButton_runPSD_pressed.
 
 Annotation aware: bad channels are skipped and bad time intervals are left out — Welch runs on
 every clean segment separately and the segment PSDs are averaged, weighted by segment length.
@@ -6,25 +6,14 @@ Without annotations the result is exactly scipy.signal.welch on the whole record
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 
 import numpy as np
 from scipy import signal
 
 from nims.core.channels import select_rows
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import SignalData, SpectrumData
 from nims.data.annotations import good_segments
-
-
-@dataclass
-class PSDParams:
-    segment: float = param(10.0, label="Segment length (s)", min=0.001, decimals=3,
-                           help="Welch nperseg = fs × segment (legacy: 10 s)")
-    channels: str = param("all", label="Channels")
-    average: bool = param(False, label="Average channels", help="Legacy 'averaging': mean PSD of the channels")
 
 
 def drop_bad_rows(x: SignalData, rows: list[int]) -> list[int]:
@@ -82,10 +71,3 @@ def compute_psd(x: SignalData, segment: float, channels: str = "all", average: b
     return SpectrumData(freqs=freqs, psd=pxx, averaged=average,
                         **dict(x.inherit(), channels=chans, channel_names=names,
                                history=list(x.history) + [step]))
-
-
-@processor("PSD", inputs={"in": SignalData}, outputs={"out": SpectrumData}, params=PSDParams, category="Spectral")
-def psd(p: PSDParams, **inputs) -> SpectrumData:
-    """Welch power spectral density per channel (or averaged over channels).
-    Bad channels are skipped; bad intervals are left out (Welch per clean segment)."""
-    return compute_psd(inputs["in"], p.segment, p.channels, p.average, {"op": "PSD", **to_dict(p)})

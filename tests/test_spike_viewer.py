@@ -11,8 +11,8 @@ from nims.core.registry import PROCESSORS
 from nims.data import ClusterData, SignalData, SpikeData
 from nims.data.annotations import annotate
 from nims.graph.model import DataNode, Graph, ProcessorNode
-from nims.processing.spike.cluster import cluster_spikes
-from nims.processing.spike.detect import SpikeDetectParams, detect_spikes
+from nims.analysis.spike.cluster import cluster_spikes
+from nims.analysis.spike.detect import SpikeDetectParams, detect_spikes
 
 load_plugins()
 FS = 20000.0
@@ -51,7 +51,7 @@ def test_block_is_a_spike_viewer_with_param_dependent_outputs():
 def test_spikes_output_matches_spike_detect_block():
     x = spiky_signal()
     out = view(x, mode="Both", high=40, low=-40)
-    ref = PROCESSORS["Spike Detect"].run(SpikeDetectParams(mode="Both", high=40, low=-40), {"in": x})["out"]
+    ref = detect_spikes(x, SpikeDetectParams(mode="Both", high=40, low=-40))
     s = out["spikes"]
     assert "clusters" not in out and s.n_spikes == ref.n_spikes > 0
     np.testing.assert_array_equal(s.peak_index, ref.peak_index)
@@ -140,8 +140,7 @@ def test_cluster_skips_annotated_spikes():
     assert np.all(c.labels[s.spike_channel == 2] == -1) and c.cluster_ids(1) == [0, 1]
     # no annotations: identical to plain clustering
     np.testing.assert_array_equal(cluster_spikes(s, "KMeans", 2, 2).labels,
-                                  PROCESSORS["Spike Cluster"].run(
-                                      PROCESSORS["Spike Cluster"].params_cls(n_clusters=2), {"in": s})["out"].labels)
+                                  cluster_spikes(s, "KMeans", 2, 2, channels=list(s.channels)).labels)
 
 
 # --- live window (offscreen) ----------------------------------------------------------

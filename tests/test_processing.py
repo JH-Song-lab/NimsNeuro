@@ -12,14 +12,18 @@ from scipy.ndimage import gaussian_filter1d
 from nims.core import load_plugins
 from nims.core.registry import PROCESSORS
 from nims.data import ClusterData, DataObject, SignalData, SpectrogramData, SpectrumData, SpikeData
-from nims.processing.spectral.band_power import band_power
-from nims.processing.spike.threshold import detect_peaks, merge_ticks
+from nims.analysis.spectral.band_power import band_power
+from nims.analysis.spike.threshold import detect_peaks, merge_ticks
+
+from analysis_blocks import ANALYSES, run_analysis  # noqa: E402
 
 load_plugins()
 FS = 20000.0
 
 
 def run(name, x, **params):
+    if name in ANALYSES:  # former blocks, now algorithms used by the viewers
+        return run_analysis(name, x, **params)
     spec = PROCESSORS[name]
     p = spec.params_cls(**params)
     return spec.run(p, {"in": x})["out"]

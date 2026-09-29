@@ -1,20 +1,21 @@
 """Scope: all channels stacked with a vertical offset (legacy "All Channels" tab, nPlotWidget).
 
-+ / - keys change the channel spacing by 500 µV like the legacy app; the spacing box sets it directly.
++ / - keys and the spacing box step the channel spacing finely for small values, coarsely for large ones
+(10 µV below 100, 50 below 500, 100 below 1000, 500 below 5000; see nims/gui/widgets/spacing_spin.py).
 """
 from __future__ import annotations
 
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDoubleSpinBox, QScrollBar, QVBoxLayout, QWidget, QHBoxLayout
+from PySide6.QtWidgets import QScrollBar, QVBoxLayout, QWidget, QHBoxLayout
 
 from nims.data import SignalData
 
+from ..widgets.spacing_spin import SpacingSpinBox, next_spacing
+
 from .plot_helpers import controls_row, fast_plot
 from .registry import register_scope
-
-SPACING_STEP = 500.0  # legacy minIntervalChange
 
 
 def auto_spacing(data: np.ndarray) -> float:
@@ -43,11 +44,7 @@ class TracesScope(QWidget):
         self.items = []
         self._make_items()
 
-        self.spin = QDoubleSpinBox()
-        self.spin.setRange(1, 1e7)
-        self.spin.setDecimals(0)
-        self.spin.setSingleStep(SPACING_STEP)
-        self.spin.setSuffix(" µV")
+        self.spin = SpacingSpinBox()
         self.spin.setValue(self.spacing)
         self.spin.valueChanged.connect(self.set_spacing)
 
@@ -109,9 +106,7 @@ class TracesScope(QWidget):
     def _spacing_key(self, e) -> bool:
         if e.key() not in (Qt.Key_Plus, Qt.Key_Equal, Qt.Key_Minus):
             return False
-        step = -SPACING_STEP if e.key() == Qt.Key_Minus else SPACING_STEP
-        if self.spacing + step > 0:
-            self.set_spacing(self.spacing + step)
+        self.set_spacing(next_spacing(self.spacing, e.key() != Qt.Key_Minus))
         return True
 
     def eventFilter(self, obj, e):

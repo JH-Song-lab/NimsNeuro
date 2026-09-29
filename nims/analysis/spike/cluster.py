@@ -1,4 +1,4 @@
-"""Block: spike sorting per channel (PCA + KMeans/GMM/Isosplit) with quality metrics.
+"""Analysis: spike sorting per channel (PCA + KMeans/GMM/Isosplit) with quality metrics, used by the Spike Viewer.
 
 Legacy UItest.pushButton_runClustering_pressed, applied to every channel instead of only
 the selected one.
@@ -8,26 +8,14 @@ s.bad_intervals are left unclustered (label -1). Without annotations nothing cha
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core.channels import select_rows
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
 from nims.data import ClusterData, SpikeData
 from nims.data.annotations import in_bad_intervals
 
 from .pca import pca_scores
 from .quality import isolation_distance, l_ratio, silhouette_per_spike
-
-
-@dataclass
-class ClusterParams:
-    algorithm: str = param("KMeans", label="Algorithm", choices=["KMeans", "GMM", "Isosplit"])
-    n_clusters: int = param(3, label="Clusters", min=1, max=20, help="Ignored by Isosplit (automatic)")
-    n_pcs: int = param(2, label="PCA components", min=1, max=10)
-    channels: str = param("all", label="Channels")
 
 
 def cluster_labels(pcs: np.ndarray, algorithm: str, n_clusters: int) -> np.ndarray:
@@ -80,12 +68,3 @@ def cluster_spikes(s: SpikeData, algorithm: str = "KMeans", n_clusters: int = 3,
     fields = s.spike_fields()
     fields["history"] = list(s.history) + [{"op": op, **clustering}]
     return ClusterData(labels=labels, features=features, metrics=metrics, clustering=clustering, **fields)
-
-
-@processor("Spike Cluster", inputs={"in": SpikeData}, outputs={"out": ClusterData},
-           params=ClusterParams, category="Spike")
-def spike_cluster(p: ClusterParams, **inputs) -> ClusterData:
-    """PCA of each channel's waveforms, clustering, and Isolation distance / L-ratio / Silhouette."""
-    s: SpikeData = inputs["in"]
-    wanted = [s.channels[r] for r in select_rows(s.channels, p.channels)]
-    return cluster_spikes(s, p.algorithm, p.n_clusters, p.n_pcs, channels=wanted, clustering=to_dict(p))

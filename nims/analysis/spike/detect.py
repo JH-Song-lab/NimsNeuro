@@ -1,4 +1,4 @@
-"""Block: threshold spike detection on every selected channel. Legacy UItest.runSpikeDetection.
+"""Analysis: threshold spike detection on every selected channel, used by the Spike Viewer. Legacy UItest.runSpikeDetection.
 
 Artifact annotations are respected: channels in x.bad_channels are skipped and peaks inside
 x.bad_intervals are dropped (without annotations the result is exactly the legacy one).
@@ -11,7 +11,6 @@ import numpy as np
 
 from nims.core.channels import select_rows
 from nims.core.params import param, to_dict
-from nims.core.registry import processor
 from nims.data import SignalData, SpikeData
 from nims.data.annotations import in_bad_intervals
 
@@ -64,10 +63,3 @@ def detect_spikes(x: SignalData, p: SpikeDetectParams, rows: list[int] | None = 
         pre=pre, post=post, t0=t0, detection=to_dict(p),
         **dict(x.inherit(), history=list(x.history) + [{"op": op, **to_dict(p)}]),
     )
-
-
-@processor("Spike Detect", inputs={"in": SignalData}, outputs={"out": SpikeData},
-           params=SpikeDetectParams, category="Spike")
-def spike_detect(p: SpikeDetectParams, **inputs) -> SpikeData:
-    """Detect threshold crossings and cut a waveform around each peak."""
-    return detect_spikes(inputs["in"], p)

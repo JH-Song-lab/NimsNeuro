@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QFontMetricsF, QPainterPath
 from nims.graph import model as M
 
 from .style import SUBTEXT, _font
-from .node_base import NodeItem, _summary_lines
+from .node_base import NodeItem, _detail_lines, _summary_lines
 
 
 class DataItem(NodeItem):
@@ -18,10 +18,19 @@ class DataItem(NodeItem):
     W = 210
     HEADER = 24
 
+    def _mode_lines(self):
+        mode = self.view_mode
+        if mode == "min":
+            return []
+        return _detail_lines(self.node) if mode == "max" else _summary_lines(self.node.summary())
+
     def layout(self):
-        lines = _summary_lines(self.node.summary())
+        self._lines = lines = self._mode_lines()
         fm = QFontMetricsF(_font(8.5))
-        h = self.HEADER + 8 + max(1, len(lines)) * fm.height() + 8
+        if self.view_mode == "min":
+            h = float(self.HEADER)
+        else:
+            h = self.HEADER + 8 + max(1, len(lines)) * fm.height() + 8
         self.body = QRectF(0, 0, self.W, h)
         self.extra = QRectF()
         super().layout()
@@ -41,7 +50,9 @@ class DataItem(NodeItem):
         fm = QFontMetricsF(p.font())
         p.drawText(QRectF(b.left() + 8, b.top(), b.width() - 16, self.HEADER), Qt.AlignVCenter | Qt.AlignLeft,
                    fm.elidedText(self.node.title, Qt.ElideMiddle, b.width() - 16))
-        lines = _summary_lines(self.node.summary())
+        if self.view_mode == "min":
+            return
+        lines = self._lines
         body = QRectF(b.left() + 10, b.top() + self.HEADER + 6, b.width() - 20, b.height())
         if lines:
             self.draw_lines(p, body, lines)

@@ -9,6 +9,7 @@ import numpy as np
 from scipy import signal
 
 from nims.core import load_plugins
+from nims.core.registry import processor
 from nims.data import DataObject, EpochedData, SignalData
 from nims.graph import grouping
 from nims.graph.engine import Engine
@@ -139,9 +140,18 @@ def test_step_order():
         assert set(done) == {n["ram"].id, n["save"].id}
 
 
+@processor("_ToEpochs", inputs={"in": SignalData}, outputs={"out": EpochedData}, category="_test")
+def _to_epochs(p, **inputs):
+    x = inputs["in"]
+    n = int(x.fs * 0.1)
+    k = x.n_samples // n
+    return EpochedData(data=x.data[:, :k * n].reshape(x.n_channels, k, n).transpose(1, 0, 2).copy(),
+                       epoch_onsets=x.t0 + np.arange(k) * 0.1, **x.inherit())
+
+
 def test_type_check_and_cycles():
     g = Graph()
-    a = g.add_node(ProcessorNode("Epoch (fixed)"))
+    a = g.add_node(ProcessorNode("_ToEpochs"))
     b = g.add_node(ProcessorNode("Bandpass"))
     try:
         g.connect(a, "out", b, "in")  # EpochedData -> SignalData
@@ -166,11 +176,11 @@ def test_error_is_reported_on_failing_node_only():
         assert n["bp"].state != ERROR
 
 
-def test_epoch_output_type():
+def test_epoched_data_flows_through_ram():
     with tempfile.TemporaryDirectory() as tmp:
         g = Graph()
         raw = g.add_node(DataNode(path=write_signal(tmp)))
-        ep = g.add_node(ProcessorNode("Epoch (fixed)", {"length": 0.1}))
+        ep = g.add_node(ProcessorNode("_ToEpochs"))
         ram = g.add_node(SinkNode("ram"))
         g.connect(raw, "out", ep, "in")
         g.connect(ep, "out", ram, "in")

@@ -1,7 +1,7 @@
 """Signal Viewer "All Channels" tab: stacked traces that update in place (legacy nPlotWidget).
 
 Legacy behaviour kept:
-  * channel i drawn at -spacing × i; + / - keys change the spacing by 500 µV (adjustChan2Chan)
+  * channel i drawn at -spacing × i; + / - keys step the spacing (fine below 1000 µV, coarse above; legacy adjustChan2Chan)
   * horizontal / vertical scrollbars synced with the view (nPlotWidget.xRangeChanged / yRangeChanged)
   * a clickable band per channel that selects and highlights it (ChannelRegionItem + channelSelected)
   * spike boxes over the traces (SpikeRegionItem): [peak - pre, peak + post] × channel band
@@ -14,12 +14,13 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import QDoubleSpinBox, QHBoxLayout, QLabel, QScrollBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QScrollBar, QVBoxLayout, QWidget
 
 from nims.data import ClusterData, SignalData, SpikeData
 
 from ..scopes.plot_helpers import controls_row, fast_plot
-from ..scopes.traces import SPACING_STEP, auto_spacing
+from ..scopes.traces import auto_spacing
+from ..widgets.spacing_spin import SpacingSpinBox, next_spacing
 
 LEGACY_VIEW_S = 10.0                       # nPlotWidget initial x range
 BAND_BRUSH = QColor(0, 0, 0, 1)            # ChannelRegionItem.unselect
@@ -104,12 +105,7 @@ class StackedTraces(QWidget):
         self.plot = pg.PlotWidget()
         fast_plot(self.plot)
         self.plot.setLabel("bottom", "Time", units="s")
-        self.spin = QDoubleSpinBox()
-        self.spin.setRange(1, 1e7)
-        self.spin.setDecimals(0)
-        self.spin.setSingleStep(SPACING_STEP)
-        self.spin.setSuffix(" µV")
-        self.spin.setKeyboardTracking(False)
+        self.spin = SpacingSpinBox()
         self.spin.valueChanged.connect(self.set_spacing)
         self.info = QLabel()
         self.info.setStyleSheet("color:#607d8b;")
@@ -242,9 +238,7 @@ class StackedTraces(QWidget):
     def _spacing_key(self, e) -> bool:
         if e.key() not in (Qt.Key_Plus, Qt.Key_Equal, Qt.Key_Minus) or self.spacing is None:
             return False
-        step = -SPACING_STEP if e.key() == Qt.Key_Minus else SPACING_STEP
-        if self.spacing + step > 0:
-            self.set_spacing(self.spacing + step)
+        self.set_spacing(next_spacing(self.spacing, e.key() != Qt.Key_Minus))
         return True
 
     def eventFilter(self, obj, e):

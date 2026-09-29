@@ -19,7 +19,10 @@ class GroupItem(NodeItem):
         fm = QFontMetricsF(_font(8.5))
         steps = self.node.summary().get("steps", "")
         text_h = fm.boundingRect(QRectF(0, 0, self.W - 60, 1000), Qt.TextWordWrap, steps).height()
-        h = max(self.HEADER + 16 + text_h, self.HEADER + 24.0 * n + 8)
+        if self.view_mode == "min":
+            h = self.HEADER + 18.0 * n + 4
+        else:
+            h = max(self.HEADER + 16 + text_h, self.HEADER + 24.0 * n + 8)
         self.body = QRectF(0, 0, self.W, h)
         self.extra = QRectF()
         self._place_ports_vertical(self.in_ports, 0, self.HEADER, h)
@@ -42,6 +45,8 @@ class GroupItem(NodeItem):
             p.drawText(QRectF(10, port.pos().y() - 7, 40, 14), Qt.AlignLeft | Qt.AlignVCenter, name)
         for name, port in self.out_ports.items():
             p.drawText(QRectF(b.width() - 50, port.pos().y() - 7, 40, 14), Qt.AlignRight | Qt.AlignVCenter, name)
+        if self.view_mode == "min":
+            return
         p.setFont(_font(8.5))
         p.setPen(TEXT)
         p.drawText(QRectF(b.left() + 30, b.top() + self.HEADER + 4, b.width() - 60, b.height() - self.HEADER - 8),
@@ -50,6 +55,8 @@ class GroupItem(NodeItem):
 
 class GroupPortItem(NodeItem):
     """In/Out port block inside a group (like Simulink In1/Out1)."""
+
+    HAS_VIEW_CONTROLS = False
 
     def layout(self):
         fm = QFontMetricsF(_font(9, bold=True))

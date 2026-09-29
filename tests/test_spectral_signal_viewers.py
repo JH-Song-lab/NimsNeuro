@@ -17,6 +17,8 @@ load_plugins()
 FS = 1000.0
 
 
+from analysis_blocks import run_analysis  # noqa: E402
+
 def tone_signal(n_ch=4, seconds=20.0, seed=3, spikes=False):
     """Noise + a 10 Hz tone on every channel + a 60 Hz tone on odd rows (+ optional spikes)."""
     rng = np.random.default_rng(seed)
@@ -43,7 +45,7 @@ def viewer_params(**kw):
 # --- annotation-aware processing --------------------------------------------------------
 def test_psd_without_annotations_is_plain_welch():
     x = tone_signal()
-    s = run("PSD", PROCESSORS["PSD"].params_cls(segment=2.0), **{"in": x})["out"]
+    s = run_analysis("PSD", x, segment=2.0)
     f, ref = signal.welch(x.data, fs=FS, nperseg=2000, axis=-1)
     np.testing.assert_array_equal(s.freqs, f)
     np.testing.assert_array_equal(s.psd, ref)
@@ -55,7 +57,7 @@ def test_psd_uses_only_clean_segments_and_good_channels():
     dirty.data[:, 8000:10000] += 5000 * np.sign(np.sin(np.arange(2000) * 0.9))  # huge artifact 8–10 s
     y = annotate(dirty, intervals=[[8.0, 10.0]], channels=[2])
     with collect() as w:
-        s = run("PSD", PROCESSORS["PSD"].params_cls(segment=2.0), **{"in": y})["out"]
+        s = run_analysis("PSD", y, segment=2.0)
     assert s.channels == [1, 3, 4] and any("bad channel" in m for m in w.messages)
     rows = [0, 2, 3]
     _, a = signal.welch(y.data[rows, :8000], fs=FS, nperseg=2000, axis=-1)
@@ -67,27 +69,26 @@ def test_psd_uses_only_clean_segments_and_good_channels():
     hi = s.freqs > 100
     assert np.median(np.abs(s.psd[:, hi] / clean[:, hi] - 1)) < 0.2
     assert np.median(naive[:, hi] / clean[:, hi]) > 10
-    avg = run("PSD", PROCESSORS["PSD"].params_cls(segment=2.0, average=True), **{"in": y})["out"]
+    avg = run_analysis("PSD", y, segment=2.0, average=True)
     np.testing.assert_allclose(avg.psd[0], s.psd.mean(axis=0), rtol=1e-5)
 
 
 def test_psd_segment_shorter_than_clean_pieces():
     x = annotate(tone_signal(n_ch=2, seconds=3.0), intervals=[[1.0, 2.2]])
     with collect() as w:
-        s = run("PSD", PROCESSORS["PSD"].params_cls(segment=10.0), **{"in": x})["out"]
+        s = run_analysis("PSD", x, segment=10.0)
     assert len(s.freqs) == 1000 // 2 + 1 and np.all(np.isfinite(s.psd))  # nperseg reduced to 1 s
     assert any("reduced" in m for m in w.messages)
 
 
 def test_spectrogram_frames_over_bad_intervals_are_nan():
     x = tone_signal(n_ch=2, seconds=4.0)
-    p = PROCESSORS["Spectrogram"].params_cls(window=256, overlap=50)
-    plain = run("Spectrogram", p, **{"in": x})["out"]
+    plain = run_analysis("Spectrogram", x, window=256, overlap=50)
     f, t, ref = signal.spectrogram(x.data, fs=FS, nperseg=256, noverlap=128, axis=-1)
     np.testing.assert_allclose(plain.sxx, ref, rtol=1e-5)
     assert not np.isnan(plain.sxx).any()
     y = annotate(x, intervals=[[1.0, 1.5]])
-    s = run("Spectrogram", p, **{"in": y})["out"]
+    s = run_analysis("Spectrogram", y, window=256, overlap=50)
     starts = np.arange(len(t)) * 128
     bad = (starts + 256 > 1000) & (starts < 1500)
     assert bad.any() and (~bad).any()
@@ -172,15 +173,14 @@ def build_pipeline(n_ch=8, seconds=20.0):
     d = g.add_node(DataNode())
     d.data = annotate(tone_signal(n_ch=n_ch, seconds=seconds, spikes=True), intervals=[[4.0, 5.0]], channels=[3])
     hp = g.add_node(ProcessorNode("Highpass", {"freq": 1.0}))
-    det = g.add_node(ProcessorNode("Spike Detect", {"mode": "Low", "low": -100.0}))
-    cl = g.add_node(ProcessorNode("Spike Cluster", {"n_clusters": 2}))
+    spk = g.add_node(ProcessorNode("Spike Viewer", {"mode": "Low", "low": -100.0, "clustering": True,
+                                                     "n_clusters": 2, "cluster_all": True}))
     sv = g.add_node(ProcessorNode("Signal Viewer"))
     fv = g.add_node(ProcessorNode("Spectral Viewer", {"segment": 2.0}))
     g.connect(d, "out", hp, "in")
-    g.connect(hp, "out", det, "in")
-    g.connect(det, "out", cl, "in")
+    g.connect(hp, "out", spk, "in")
     g.connect(hp, "out", sv, "in")
-    g.connect(cl, "out", sv, "spikes")
+    g.connect(spk, "clusters", sv, "spikes")
     g.connect(hp, "out", fv, "in")
     g.connect(d, "out", fv, "raw")
     return app, mw, {"data": d, "hp": hp, "signal": sv, "spectral": fv}

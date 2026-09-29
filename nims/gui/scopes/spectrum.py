@@ -6,7 +6,7 @@ import pyqtgraph as pg
 from PySide6.QtWidgets import QDoubleSpinBox, QHBoxLayout, QVBoxLayout, QWidget
 
 from nims.data import SpectrumData
-from nims.processing.spectral.band_power import band_powers
+from nims.analysis.spectral.band_power import band_powers
 
 from .plot_helpers import ChannelPicker, controls_row, fast_plot
 from .registry import register_scope

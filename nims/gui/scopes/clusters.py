@@ -10,7 +10,7 @@ import pyqtgraph as pg
 from PySide6.QtWidgets import QCheckBox, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from nims.data import ClusterData
-from nims.processing.spike.quality import RECOMMENDED
+from nims.analysis.spike.quality import RECOMMENDED
 
 from .plot_helpers import ChannelPicker, channel_color, controls_row
 from .registry import register_scope
