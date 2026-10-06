@@ -259,6 +259,19 @@ def data_editor():
     return _icon(d)
 
 
+def statistics():
+    """Statistics block: bar chart with error bars."""
+    def d(p):
+        p.setPen(_pen(INK, 4)); p.drawLine(6, 6, 6, 58); p.drawLine(6, 58, 58, 58)
+        p.setPen(_pen(GREEN, 3)); p.setBrush(QColor("#c8e6c9"))
+        for x, top in ((13, 34), (29, 18), (45, 28)):
+            p.drawRect(QRectF(x, top, 10, 58 - top))
+        p.setPen(_pen(INK, 3))
+        for x, top in ((18, 34), (34, 18), (50, 28)):
+            p.drawLine(x, top - 8, x, top); p.drawLine(x - 4, top - 8, x + 4, top - 8)
+    return _icon(d)
+
+
 def params():
     """Inline parameters: form rows with value boxes."""
     def d(p):
@@ -276,4 +289,70 @@ def clear_cache():
         p.drawEllipse(QRectF(8, 6, 40, 14)); p.drawLine(8, 13, 8, 44); p.drawLine(48, 13, 48, 44)
         p.drawArc(QRectF(8, 37, 40, 14), 180 * 16, 180 * 16)
         p.setPen(_pen(RED, 5)); p.drawLine(40, 38, 58, 56); p.drawLine(58, 38, 40, 56)
+    return _icon(d)
+
+
+def _curved_arrow(p, mirror: bool):
+    p.save()
+    if mirror:
+        p.translate(S, 0)
+        p.scale(-1, 1)
+    p.setPen(_pen(INK, 6)); p.setBrush(Qt.NoBrush)
+    path = QPainterPath(QPointF(14, 26))
+    path.cubicTo(QPointF(26, 12), QPointF(52, 14), QPointF(52, 34))
+    path.cubicTo(QPointF(52, 48), QPointF(40, 54), QPointF(30, 54))
+    p.drawPath(path)
+    p.setPen(_pen(ACCENT, 6)); p.drawLine(14, 26, 12, 10); p.drawLine(14, 26, 30, 28)
+    p.restore()
+
+
+def undo():
+    return _icon(lambda p: _curved_arrow(p, False))
+
+
+def redo():
+    return _icon(lambda p: _curved_arrow(p, True))
+
+
+def note():
+    """Sticky note with a folded corner."""
+    def d(p):
+        p.setPen(_pen(QColor("#f9a825"), 3)); p.setBrush(QColor("#fff59d"))
+        p.drawPolygon(QPolygonF([QPointF(8, 8), QPointF(56, 8), QPointF(56, 42), QPointF(42, 56), QPointF(8, 56)]))
+        p.setBrush(QColor("#fbc02d")); p.drawPolygon(QPolygonF([QPointF(56, 42), QPointF(42, 42), QPointF(42, 56)]))
+        p.setPen(_pen(QColor("#8d6e63"), 3))
+        for y in (20, 30, 40):
+            p.drawLine(16, y, 46 if y < 40 else 34, y)
+    return _icon(d)
+
+
+def export_figure():
+    """Picture with an arrow out."""
+    def d(p):
+        p.setPen(_pen(INK, 4)); p.setBrush(Qt.white)
+        p.drawRoundedRect(QRectF(6, 14, 42, 40), 4, 4)
+        p.setPen(_pen(GREEN, 4)); p.setBrush(Qt.NoBrush)
+        path = QPainterPath(QPointF(10, 46))
+        for x, y in ((18, 34), (26, 42), (34, 26), (44, 40)):
+            path.lineTo(x, y)
+        p.drawPath(path)
+        p.setPen(_pen(ACCENT, 5)); p.drawLine(40, 22, 58, 6); p.drawLine(46, 6, 58, 6); p.drawLine(58, 6, 58, 18)
+    return _icon(d)
+
+
+def foreach():
+    """C-shaped loop frame (Scratch-like) with a small block inside and a circular arrow."""
+    def d(p):
+        teal = QColor("#00897b")
+        p.setPen(Qt.NoPen); p.setBrush(teal)
+        path = QPainterPath()
+        path.setFillRule(Qt.WindingFill)
+        path.addRoundedRect(QRectF(4, 6, 56, 13), 4, 4)
+        path.addRect(QRectF(4, 10, 11, 44))
+        path.addRoundedRect(QRectF(4, 46, 56, 12), 4, 4)
+        p.drawPath(path.simplified())
+        p.setPen(_pen(INK, 2.5)); p.setBrush(QColor("#fff3e0"))
+        p.drawPolygon(QPolygonF([QPointF(22, 24), QPointF(38, 32), QPointF(22, 40)]))
+        p.setPen(_pen(QColor("white"), 3)); p.setBrush(Qt.NoBrush)
+        p.drawArc(QRectF(40, 8, 9, 9), 30 * 16, 280 * 16)
     return _icon(d)

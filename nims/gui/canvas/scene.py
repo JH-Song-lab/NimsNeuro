@@ -3,6 +3,14 @@
 Blocks carry inline parameter editors (QGraphicsProxyWidget children): while one of them has
 keyboard focus, keys go to the editor (Delete/Backspace do not delete blocks), and clicking
 elsewhere on the canvas ends the edit (commits it).
+
+For-each frames: the blocks inside a frame (its inner graph) are shown in the same scene as
+ordinary block items drawn over the frame item, so they are edited in place. Block / link items are
+keyed by block id across the shown graphs (ids are unique). Membership follows geometry: after a
+move / resize, `sync_frames()` moves a block whose centre lies inside a frame into that frame's
+inner graph (and out again when it is dragged out); links that would cross the border are removed.
+A link drawn from a block inside a frame to a block outside becomes a Loop output (tables only);
+links into a frame are refused.
 """
 from __future__ import annotations
 
@@ -12,32 +20,38 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPen
 from PySide6.QtWidgets import QGraphicsProxyWidget, QGraphicsScene
 
+from nims.graph import foreach
 from nims.graph import model as M
+from nims.graph.graph import GraphError
 
-from .items import DragLinkItem, LinkItem, NodeItem, PortItem, make_item
+from .items import DragLinkItem, ForEachItem, LinkItem, NodeItem, NoteItem, PortItem, make_item
+from .items.note_item import NoteText
 
 GRID = 20
 
 
 class GraphScene(QGraphicsScene):
     nodeDoubleClicked = Signal(object)                    # Node
-    contextMenuRequested = Signal(object, object, object)  # item (NodeItem|LinkItem|None), scenePos, screenPos
+    contextMenuRequested = Signal(object, object, object)  # item (NodeItem|LinkItem|NoteItem|None), scenePos, screenPos
     linkDroppedOnEmpty = Signal(object, str, bool, object)  # node, port, is_output, scenePos
     filesDropped = Signal(list, object)                   # paths, scenePos
     deleteRequested = Signal()
     message = Signal(str)
     moved = Signal()
+    frameAction = Signal(object, str)                     # ForEachNode, "run"|"stop"|"folder"|"files"|"pattern"
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.graph: M.Graph | None = None
         self.node_items: dict[str, NodeItem] = {}
         self.link_items: dict[str, LinkItem] = {}
+        self.note_items: dict[str, NoteItem] = {}
         self.busy = False
         self.show_params = True   # inline parameter editors on processor / viewer blocks
         self._drag: DragLinkItem | None = None
         self._moving = False
         self.setSceneRect(QRectF(-5000, -5000, 10000, 10000))
+        self.moved.connect(self.sync_frames)  # first slot: membership is settled before the undo step
 
     # graph <-> items ----------------------------------------------------------
     def set_graph(self, graph: M.Graph):
@@ -45,12 +59,122 @@ class GraphScene(QGraphicsScene):
         self.clear()
         self.node_items.clear()
         self.link_items.clear()
+        self.note_items.clear()
         self._drag = None
         self.graph = graph
-        for n in graph.nodes.values():
-            self._add_node_item(n)
-        for l in graph.links.values():
-            self._add_link_item(l)
+        for g in self.shown_graphs():
+            for n in g.nodes.values():
+                self._add_node_item(n)
+        for g in self.shown_graphs():
+            for l in g.links.values():
+                self._add_link_item(l)
+            for note in g.notes.values():
+                self._add_note_item(note)
+
+    # graphs shown here: the scene's graph + the inner graphs of its For-each frames -------------
+    def frames(self) -> list[M.ForEachNode]:
+        if self.graph is None:
+            return []
+        return [n for n in self.graph.nodes.values() if isinstance(n, M.ForEachNode)]
+
+    def shown_graphs(self) -> list[M.Graph]:
+        return [self.graph] + [f.inner for f in self.frames()] if self.graph is not None else []
+
+    def is_shown(self, g) -> bool:
+        if g is None or self.graph is None:
+            return False
+        if g is self.graph:
+            return True
+        parent = getattr(g, "parent", None)
+        return isinstance(parent, M.ForEachNode) and parent.graph is self.graph
+
+    def frame_at(self, pos: QPointF) -> M.ForEachNode | None:
+        """The frame whose rectangle contains the scene position (topmost first)."""
+        for f in reversed(self.frames()):
+            item = self.node_items.get(f.id)
+            if isinstance(item, ForEachItem) and item.frame_rect().contains(pos):
+                return f
+        return None
+
+    def graph_at(self, pos: QPointF) -> M.Graph:
+        """Graph a block placed at `pos` belongs to (a frame's inner graph, or the scene's graph)."""
+        f = self.frame_at(pos)
+        return f.inner if f is not None else self.graph
+
+    def link_graph(self, link: M.Link) -> M.Graph | None:
+        for g in self.shown_graphs():
+            if g.links.get(link.id) is link:
+                return g
+        return None
+
+    def _add_frame_members(self, frame: M.ForEachNode):
+        for n in frame.inner.nodes.values():
+            if n.id not in self.node_items:
+                self._add_node_item(n)
+        for l in frame.inner.links.values():
+            if l.id not in self.link_items:
+                self._add_link_item(l)
+        for note in frame.inner.notes.values():
+            if note.id not in self.note_items:
+                self._add_note_item(note)
+
+    def _remove_node_item(self, node_id: str):
+        item = self.node_items.pop(node_id, None)
+        if item:
+            for port in list(item.in_ports.values()) + list(item.out_ports.values()):
+                for li in list(port.links):
+                    self._remove_link_item(li.link.id)
+            self.removeItem(item)
+        return item
+
+    def sync_frames(self) -> int:
+        """Membership by geometry (see the module docstring). Returns the number of removed links."""
+        frames = self.frames()
+        if not frames:
+            return 0
+        if self.busy:  # a run is using the graphs; membership is settled after it (see sync after run)
+            return 0
+        moves: dict[tuple, list[str]] = {}
+        graphs = {id(g): g for g in self.shown_graphs()}
+        for g in list(graphs.values()):
+            for n in list(g.nodes.values()):
+                if not foreach.can_be_member(n) or foreach.is_fixed_member(n):
+                    continue
+                item = self.node_items.get(n.id)
+                if item is None:
+                    continue
+                c = item.mapToScene(item.body.center())
+                own = g.parent if isinstance(g.parent, M.ForEachNode) else None
+                own_item = self.node_items.get(own.id) if own is not None else None
+                if own_item is not None and own_item.frame_rect().contains(c):
+                    continue  # still inside its own frame (frames may overlap)
+                target = self.frame_at(c)
+                tg = target.inner if target is not None else self.graph
+                if tg is not g:
+                    moves.setdefault((id(g), id(tg)), []).append(n.id)
+        removed = 0
+        if moves:
+            selected = {i.node.id for i in self.selectedItems() if isinstance(i, NodeItem)}
+            for (src, dst), ids in moves.items():
+                removed += len(foreach.move_nodes(graphs[src], graphs[dst], ids))
+            for nid in selected:
+                item = self.node_items.get(nid)
+                if item is not None:
+                    item.setSelected(True)
+            if removed:
+                self.message.emit(f"Removed {removed} link(s) that crossed the For-each frame border "
+                                  "(results leave a frame only through its Loop output blocks).")
+        for f in frames:
+            item = self.node_items.get(f.id)
+            if isinstance(item, ForEachItem):
+                item.fit_members()
+        return removed
+
+    def _add_note_item(self, note: M.Note) -> NoteItem:
+        item = NoteItem(note)
+        self.addItem(item)
+        self.note_items[note.id] = item
+        return item
 
     def _add_node_item(self, node: M.Node):
         item = make_item(node)
@@ -70,6 +194,9 @@ class GraphScene(QGraphicsScene):
     def end_editing(self):
         """Commit and leave an inline editor that has keyboard focus."""
         focus = self.focusItem()
+        if isinstance(focus, NoteText):
+            focus.note_item.finish_edit()
+            return
         if isinstance(focus, QGraphicsProxyWidget):
             panel = focus.widget()
             if hasattr(panel, "commit"):
@@ -103,25 +230,34 @@ class GraphScene(QGraphicsScene):
         g = kw.get("graph")
         if self.graph is None:
             return
-        if g is not self.graph:
-            # an event inside a group shown in this scene: refresh the group block
+        if not self.is_shown(g):
+            # an event inside a group shown in this scene (or in a frame): refresh the group block
             parent = getattr(g, "parent", None)
-            while parent is not None and parent.graph is not self.graph:
+            while parent is not None and parent.id not in self.node_items:
                 parent = parent.graph.parent if parent.graph else None
-            if parent is not None and parent.id in self.node_items:
+            if parent is not None and self.is_shown(parent.graph):
                 self.node_items[parent.id].refresh()
             return
+        frame = g.parent if g is not self.graph else None  # event inside a frame shown here
         if event == "node_added":
             n = kw["node"]
             if n.id not in self.node_items:
                 self._add_node_item(n)
+            if isinstance(n, M.ForEachNode):
+                self._add_frame_members(n)
         elif event == "node_removed":
-            item = self.node_items.pop(kw["node"].id, None)
-            if item:
-                for port in list(item.in_ports.values()) + list(item.out_ports.values()):
-                    for li in list(port.links):
-                        self._remove_link_item(li.link.id)
-                self.removeItem(item)
+            n = kw["node"]
+            if isinstance(n, M.ForEachNode):
+                for nid in list(n.inner.nodes):
+                    self._remove_node_item(nid)
+                for nid in list(n.inner.notes):
+                    item = self.note_items.pop(nid, None)
+                    if item:
+                        self.removeItem(item)
+            if self.node_items.get(n.id) is not None and self.node_items[n.id].node is n:
+                self._remove_node_item(n.id)
+        elif event == "foreach_progress":
+            self._refresh_ids([kw["node"].id])
         elif event == "link_added":
             if kw["link"].id not in self.link_items:
                 self._add_link_item(kw["link"])
@@ -131,8 +267,22 @@ class GraphScene(QGraphicsScene):
             self._refresh_ids([kw["link"].src, kw["link"].dst])
         elif event in ("node_state", "node_changed"):
             self._refresh_ids([kw["node"].id])
+        elif event == "note_added":
+            if kw["note"].id not in self.note_items:
+                self._add_note_item(kw["note"])
+        elif event == "note_removed":
+            item = self.note_items.pop(kw["note"].id, None)
+            if item:
+                self.removeItem(item)
+        elif event == "note_changed":
+            item = self.note_items.get(kw["note"].id)
+            if item:
+                item.refresh()
         elif event == "invalidated":
             self._refresh_ids(kw["nodes"])
+        if frame is not None and frame.id in self.node_items and event in (
+                "node_added", "node_removed", "node_changed", "link_added", "link_removed"):
+            self._refresh_ids([frame.id])  # its ports / summary follow the blocks inside
 
     def _refresh_ids(self, ids):
         for i in ids:
@@ -157,6 +307,9 @@ class GraphScene(QGraphicsScene):
 
     def selected_links(self) -> list[M.Link]:
         return [i.link for i in self.selectedItems() if isinstance(i, LinkItem)]
+
+    def selected_notes(self) -> list[M.Note]:
+        return [i.note for i in self.selectedItems() if isinstance(i, NoteItem)]
 
     # background ------------------------------------------------------------
     def drawBackground(self, p, rect):
@@ -197,6 +350,8 @@ class GraphScene(QGraphicsScene):
         focus = self.focusItem()
         if isinstance(focus, QGraphicsProxyWidget) and self._proxy_at(e.scenePos()) is not focus:
             self.end_editing()  # clicking elsewhere finishes the inline edit
+        elif isinstance(focus, NoteText) and focus not in self.items(e.scenePos()):
+            focus.note_item.finish_edit()
         if e.button() == Qt.LeftButton and not self.busy:
             port = self._port_at(e.scenePos())
             if port is not None:
@@ -204,7 +359,8 @@ class GraphScene(QGraphicsScene):
                     # grab an existing link by its input end: detach and re-drag from its source
                     li = port.links[0]
                     src = li.src
-                    self.graph.disconnect(li.link)
+                    g = self.link_graph(li.link) or self.graph
+                    g.disconnect(li.link)
                     port = src
                 self._drag = DragLinkItem(port)
                 self.addItem(self._drag)
@@ -249,20 +405,37 @@ class GraphScene(QGraphicsScene):
         if target.is_output == start.is_output or target.node_item is start.node_item:
             return
         src, dst = (start, target) if start.is_output else (target, start)
-        reason = self.graph.can_connect(src.node_item.node, src.name, dst.node_item.node, dst.name)
+        s, d = src.node_item.node, dst.node_item.node
+        if s.graph is not d.graph:
+            self._connect_across(s, src.name, d, dst.name)
+            return
+        reason = s.graph.can_connect(s, src.name, d, dst.name)
         if reason:
             self.message.emit(reason)
             return
-        self.graph.connect(src.node_item.node, src.name, dst.node_item.node, dst.name)
+        s.graph.connect(s, src.name, d, dst.name)
+
+    def _connect_across(self, s: M.Node, sp: str, d: M.Node, dp: str):
+        """A link between a block inside a frame and one outside it."""
+        frame = s.graph.parent if s.graph is not None else None
+        if isinstance(frame, M.ForEachNode) and frame.graph is d.graph:
+            try:
+                foreach.connect_out(frame, s, sp, d, dp)
+            except GraphError as e:
+                self.message.emit(str(e))
+            return
+        self.message.emit("Links cannot enter a For-each frame: the blocks inside get their data from its "
+                          "'Current file' block (or from data blocks placed inside the frame).")
 
     def _auto_port(self, start: PortItem, node_item: NodeItem) -> PortItem | None:
         """Dropping a link on a block body picks its first free compatible port."""
         candidates = node_item.in_ports if start.is_output else node_item.out_ports
+        g = start.node_item.node.graph or self.graph
         for port in candidates.values():
             if start.is_output and port.links:
                 continue
             src, dst = (start, port) if start.is_output else (port, start)
-            if self.graph.can_connect(src.node_item.node, src.name, dst.node_item.node, dst.name) is None:
+            if g.can_connect(src.node_item.node, src.name, dst.node_item.node, dst.name) is None:
                 return port
         return None
 
@@ -270,8 +443,11 @@ class GraphScene(QGraphicsScene):
     def contextMenuEvent(self, e):
         item = None
         for it in self.items(e.scenePos()):
-            if isinstance(it, (NodeItem, LinkItem)):
+            if isinstance(it, (NodeItem, LinkItem, NoteItem)):
                 item = it
+                break
+            if isinstance(it, NoteText):
+                item = it.note_item
                 break
             if isinstance(it, PortItem):
                 item = it.node_item
@@ -283,7 +459,7 @@ class GraphScene(QGraphicsScene):
         e.accept()
 
     def keyPressEvent(self, e):
-        if isinstance(self.focusItem(), QGraphicsProxyWidget):  # typing into an inline editor
+        if isinstance(self.focusItem(), (QGraphicsProxyWidget, NoteText)):  # typing into an inline editor / note
             super().keyPressEvent(e)
             return
         if e.key() in (Qt.Key_Delete, Qt.Key_Backspace) and not self.busy:

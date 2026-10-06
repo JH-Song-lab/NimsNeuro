@@ -5,7 +5,8 @@ from dataclasses import dataclass, field
 
 from nims.core.registry import types_compatible
 
-from .nodes import GroupNode, GroupOutputNode, Node, SinkNode, new_id, node_from_dict
+from .nodes import ForEachNode, GroupNode, GroupOutputNode, Node, SinkNode, new_id, node_from_dict
+from .note import Note
 
 
 @dataclass
@@ -29,6 +30,7 @@ class Graph:
     def __init__(self):
         self.nodes: dict[str, Node] = {}
         self.links: dict[str, Link] = {}
+        self.notes: dict[str, Note] = {}  # sticky notes (not part of the pipeline)
         self.parent: GroupNode | None = None
         self.listeners: list = []
 
@@ -63,6 +65,26 @@ class Graph:
         node.graph = None
         self.emit("node_removed", node=node)
 
+    # notes ------------------------------------------------------------------
+    def add_note(self, note: Note) -> Note:
+        if note.id in self.notes:
+            note.id = new_id()
+        self.notes[note.id] = note
+        self.emit("note_added", note=note)
+        return note
+
+    def remove_note(self, note: Note):
+        if self.notes.pop(note.id, None) is not None:
+            self.emit("note_removed", note=note)
+
+    def update_note(self, note: Note, **changes):
+        """Change text / pos / size / color of a note (emits note_changed if anything differs)."""
+        changes = {k: (tuple(v) if k in ("pos", "size") else v) for k, v in changes.items()}
+        if any(getattr(note, k) != v for k, v in changes.items()):
+            for k, v in changes.items():
+                setattr(note, k, v)
+            self.emit("note_changed", note=note)
+
     def can_connect(self, src: Node, src_port: str, dst: Node, dst_port: str) -> str | None:
         """None if the link is valid, otherwise a reason."""
         if src is dst:
@@ -73,7 +95,8 @@ class Graph:
             return f"'{dst.title}' has no input '{dst_port}'."
         st, dt = src.outputs()[src_port], dst.inputs()[dst_port]
         if not types_compatible(st, dt):
-            return f"Type mismatch: {st.__name__} → {dt.__name__}."
+            hint = getattr(dst, "type_hint", "")
+            return f"Type mismatch: {st.__name__} → {dt.__name__}." + (f" {hint}" if hint else "")
         if src.id in self.downstream(dst) or src.id == dst.id:
             return "This link would create a cycle."
         return None
@@ -153,21 +176,21 @@ class Graph:
     def sinks(self) -> list[SinkNode]:
         return [n for n in self.nodes.values() if isinstance(n, SinkNode)]
 
-    def output_blocks(self) -> list[SinkNode]:
-        """Every RAM/Save block in execution order, recursing into groups."""
+    def output_blocks(self) -> list[Node]:
+        """Every RAM/Save block (and For-each frame) in execution order, recursing into groups."""
         out = []
         for n in self.topo_order():
-            if isinstance(n, SinkNode):
+            if isinstance(n, (SinkNode, ForEachNode)):
                 out.append(n)
             elif isinstance(n, GroupNode):
                 out.extend(n.inner.output_blocks())
         return out
 
     def iter_all(self):
-        """All nodes, recursing into groups."""
+        """All nodes, recursing into groups and For-each frames."""
         for n in self.nodes.values():
             yield n
-            if isinstance(n, GroupNode):
+            if isinstance(n, (GroupNode, ForEachNode)):
                 yield from n.inner.iter_all()
 
     # invalidation -----------------------------------------------------------
@@ -179,15 +202,21 @@ class Graph:
             if n is not None:
                 n.invalidate()
         if propagate_up and self.parent is not None and self.parent.graph is not None:
-            touches_output = any(isinstance(self.nodes.get(i), GroupOutputNode) for i in affected)
+            # a group changes when a change reaches one of its outputs; a For-each frame on any change
+            # inside it (its Save blocks write files even when no table leaves the loop)
+            touches_output = (isinstance(self.parent, ForEachNode)
+                              or any(isinstance(self.nodes.get(i), GroupOutputNode) for i in affected))
             if touches_output:
                 self.parent.graph.invalidate_from(self.parent)
         self.emit("invalidated", nodes=affected)
 
     # serialization ----------------------------------------------------------
     def to_dict(self) -> dict:
-        return {"nodes": [n.to_dict() for n in self.nodes.values()],
-                "links": [l.to_dict() for l in self.links.values()]}
+        d = {"nodes": [n.to_dict() for n in self.nodes.values()],
+             "links": [l.to_dict() for l in self.links.values()]}
+        if self.notes:
+            d["notes"] = [n.to_dict() for n in self.notes.values()]
+        return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "Graph":
@@ -200,4 +229,7 @@ class Graph:
             if ld["src"] in g.nodes and ld["dst"] in g.nodes:
                 l = Link(ld["src"], ld["src_port"], ld["dst"], ld["dst_port"], id=ld.get("id") or new_id())
                 g.links[l.id] = l
+        for nd in d.get("notes", []):
+            note = Note.from_dict(nd)
+            g.notes[note.id] = note
         return g

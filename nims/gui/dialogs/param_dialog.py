@@ -38,7 +38,7 @@ class ParamDialog(QDialog):
             lay.addWidget(ports)
 
         form = QFormLayout()
-        self.fields = P.describe(type(node.params)) if node.params is not None else []
+        self.fields = [f for f in P.describe(type(node.params)) if not f.hidden] if node.params is not None else []
         self.editors: dict[str, QWidget] = {}
         for f in self.fields:
             w = self._editor(f, getattr(node.params, f.name))
@@ -48,7 +48,8 @@ class ParamDialog(QDialog):
                 label.setToolTip(f.help)
             form.addRow(label, w)
         if not self.fields:
-            form.addRow(QLabel("This block has no parameters."))
+            form.addRow(QLabel("This block is edited in its editor window (double-click the block)."
+                               if spec and spec.window else "This block has no parameters."))
         lay.addLayout(form)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel | QDialogButtonBox.RestoreDefaults)

@@ -16,6 +16,7 @@ Helpers
                                               # triggers recompute of everything downstream (Live mode)
     self.select_channel(ch)                   # broadcast to linked windows
     self.status(text)                         # small status text in the header
+    self.export_figure()                      # "Export figure…" (header button): PNG / SVG of a plot or the window
 
 Windows never compute pipeline values themselves: values arrive in on_data() from the live
 controller (worker thread + cache). Heavy per-view work (e.g. drawing) stays in the window.
@@ -25,8 +26,10 @@ from __future__ import annotations
 import dataclasses
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
 
+from .. import icons
+from ..widgets.figure_export import export_figure_dialog, hook_plot_menus
 from .channel_link import channel_bus
 
 
@@ -41,6 +44,7 @@ class ViewerWindow(QWidget):
         self.controller = controller
         self._sub = None
         self._last = None
+        self._closed = False
 
         self._status = QLabel("waiting for data…")
         self._status.setStyleSheet("color:#607d8b;")
@@ -50,10 +54,18 @@ class ViewerWindow(QWidget):
         self.link_box = QCheckBox("Link channel")
         self.link_box.setChecked(True)
         self.link_box.setToolTip("Follow / broadcast the selected channel with other linked windows")
+        self.export_button = QToolButton()
+        self.export_button.setText("Export figure…")
+        self.export_button.setIcon(icons.export_figure())
+        self.export_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.export_button.setAutoRaise(True)
+        self.export_button.setToolTip("Save a plot of this window (PNG at 1×/2×/4× or SVG), or the whole window")
+        self.export_button.clicked.connect(lambda: self.export_figure())
         head = QHBoxLayout()
         head.setContentsMargins(6, 6, 6, 2)
         head.addWidget(self._status, 1)
         head.addWidget(self.link_box)
+        head.addWidget(self.export_button)
         head.addWidget(self._refresh)
 
         self.body = QWidget()
@@ -65,9 +77,24 @@ class ViewerWindow(QWidget):
         self.setWindowTitle(node.title)
         self.resize(1100, 720)
         self.build(self.body)
+        hook_plot_menus(self)
         channel_bus.channelSelected.connect(self._channel_from_bus)
-        self._sub = controller.subscribe(node, self._got, self._err, self._stale,
-                                         inputs=self.wants_inputs, outputs=self.wants_outputs)
+        self._subscribe()
+
+    def _subscribe(self):
+        self._sub = self.controller.subscribe(self.node, self._got, self._err, self._stale,
+                                              inputs=self.wants_inputs, outputs=self.wants_outputs)
+
+    def resubscribe(self) -> bool:
+        """Follow the block again after its subscription was dropped (e.g. undo of a delete)."""
+        if self._closed:
+            return False
+        session = getattr(self.controller, "session", None)
+        if self._sub is not None and session is not None and self._sub.id in session.subs:
+            return False
+        self.status("computing…")
+        self._subscribe()
+        return True
 
     # to override ----------------------------------------------------------------
     def build(self, body: QWidget):
@@ -107,6 +134,11 @@ class ViewerWindow(QWidget):
     def last_result(self):
         return self._last
 
+    def export_figure(self, preselect=None):
+        """Ask which plot (or the whole window) to save, the format and resolution, then save it."""
+        hook_plot_menus(self)
+        return export_figure_dialog(self, preselect)
+
     # plumbing -------------------------------------------------------------------
     def _got(self, result: dict):
         self._last = result
@@ -117,6 +149,7 @@ class ViewerWindow(QWidget):
             self.on_data(result)
         except Exception as e:  # a drawing bug must not kill the app
             self.status(f"display error: {type(e).__name__}: {e}", error=True)
+        hook_plot_menus(self)  # plots created while drawing get the same right-click export
 
     def _err(self, message: str):
         self.status(message, error=True)
@@ -134,6 +167,7 @@ class ViewerWindow(QWidget):
                 pass
 
     def closeEvent(self, e):
+        self._closed = True
         if self._sub is not None:
             self.controller.unsubscribe(self._sub)
             self._sub = None

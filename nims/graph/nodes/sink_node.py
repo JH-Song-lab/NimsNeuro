@@ -1,5 +1,8 @@
 """Result block: RAM (keep in memory) or Save (also write a file in a chosen format).
 
+Inside a For-each frame the path is a template: "{folder}/{name}_filt.nwb" writes one file per
+recording (placeholders in nims/graph/nodes/foreach_node.py).
+
 The Save block is also the format converter: Data block -> Save(format="NWB") writes the
 recording as NWB. Formats come from the writer registry (nims/io/writers); the file is read back
 through the reader registry, so a saved block can feed the next pipeline in any format.
@@ -11,6 +14,7 @@ import os
 from nims.data import DataObject
 
 from .base import DONE, ERROR, IDLE, MISSING, STALE, Node
+from .foreach_node import has_placeholder
 
 DEFAULT_FORMAT = "NIMS .npz"
 
@@ -64,17 +68,25 @@ class SinkNode(Node):
         if self.result is not None or self.has_file or self.state in (DONE, ERROR):
             self.set_state(STALE)
 
-    def store(self, result: DataObject, fp: str | None = None):
+    def store(self, result: DataObject, fp: str | None = None, path: str | None = None) -> str:
+        """Keep `result` (and write it in Save mode). `path` overrides the file to write without
+        changing the block's own path (a For-each frame fills the block's {name} template per file).
+        Returns the written path ("" in RAM mode)."""
+        written = ""
         if self.mode == self.SAVE:
-            if not self.path:
+            if not (path or self.path):
                 raise ValueError("Save block has no file path.")
             spec = self.writer_spec()
             spec.check(result)  # clear error before anything changes
-            self.path = spec.write(result, self.path)
+            if path:
+                written = spec.write(result, path)
+            else:
+                self.path = written = spec.write(result, self.path)
         self.result = result
         self.result_fp = fp
         self.cached_summary = result.summary()
         self.set_state(DONE)
+        return written
 
     def load_saved(self) -> DataObject:
         from nims.core.registry import find_reader, import_all
@@ -117,7 +129,7 @@ class SinkNode(Node):
         n._load_common(d)
         n.cached_summary = d.get("summary", {})
         n.result_fp = d.get("result_fp")
-        if n.mode == cls.SAVE and n.path:
+        if n.mode == cls.SAVE and n.path and not has_placeholder(n.path):  # templates: one file per loop file
             if not os.path.exists(n.path):
                 n.state, n.error = MISSING, "Output file missing; run again to regenerate."
             elif d.get("saved"):

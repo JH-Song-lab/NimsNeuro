@@ -1,10 +1,13 @@
 """Block: Time divider — cut the recording into time segments, one output port per segment.
 
+Edited in its window (double-click the block): each output gets a start and an end time (number
+boxes, or drag the output's bar over the signal). The block face shows "out1: 0–10 s", … and an
+"Edit…" button. Joining several pieces into one output is not done here: use Stitch (time).
+
 Modes
-  * Ranges:       "0-10; 10-20; 30-end" → out1 = 0..10 s, out2 = 10..20 s, out3 = 30 s..end.
-                  Times are seconds *relative to the start of the data* (like the Select block),
-                  not absolute clock time. Ranges are separated by ";" (or ","); "end" or an empty
-                  end ("30-") means the end of the data. Ranges may overlap.
+  * Ranges:       one time range per output, in seconds *relative to the start of the data* (like the
+                  Select block), not absolute clock time. Stored as text "0-10; 10-20; 30-end"
+                  ("end", or an empty end "30-", = the end of the data). Ranges may overlap.
   * Equal parts:  `parts` segments of (almost) equal length covering the whole recording.
   * Fixed length: `parts` consecutive segments of `length` seconds from the start of the data.
                   The number of output ports must be known before any data exists (ports are drawn
@@ -28,21 +31,24 @@ from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import SignalData
 
+BLOCK_NAME = "Time divider"
 MODES = ["Ranges", "Equal parts", "Fixed length"]
 MAX_PARTS = 256
 
 
 @dataclass
 class TimeDividerParams:
-    mode: str = param("Ranges", label="Mode", choices=MODES)
-    ranges: str = param("0-end", label="Ranges (s)",
-                        help='Ranges mode: seconds from the start of the data, e.g. "0-10; 10-20; 30-end"')
-    parts: int = param(2, label="Parts", min=1, max=MAX_PARTS,
+    mode: str = param("Ranges", label="Mode", choices=MODES, hidden=True)
+    ranges: str = param("0-end", label="Ranges (s)", hidden=True,
+                        help='Ranges mode: one range per output, seconds from the start of the data, '
+                             'e.g. "0-10; 10-20; 30-end"')
+    parts: int = param(2, label="Parts", min=1, max=MAX_PARTS, hidden=True,
                        help="Equal parts / Fixed length: number of segments (= output ports)")
-    length: float = param(10.0, label="Length (s)", min=0.0, decimals=4, help="Fixed length: segment length")
+    length: float = param(10.0, label="Length (s)", min=0.0, decimals=4, hidden=True,
+                          help="Fixed length: segment length")
 
 
-def _range_texts(text: str) -> list[str]:
+def range_texts(text: str) -> list[str]:
     """The ";"/","-separated range texts. Never raises."""
     parts = [s.strip() for s in str(text or "").replace(",", ";").split(";")]
     return [s for s in parts if s]
@@ -50,7 +56,7 @@ def _range_texts(text: str) -> list[str]:
 
 def _n_outputs(p: TimeDividerParams) -> int:
     if p.mode == "Ranges":
-        return max(1, len(_range_texts(p.ranges)))
+        return max(1, len(range_texts(p.ranges)))
     try:
         n = int(p.parts)
     except (TypeError, ValueError):
@@ -70,7 +76,7 @@ _NUM = r"(?:\d+(?:\.\d*)?|\.\d+)"
 _RANGE = re.compile(rf"^({_NUM})\s*-\s*({_NUM}|end|)$", re.IGNORECASE)
 
 
-def _parse_range(text: str, index: int) -> tuple[float, float | None]:
+def parse_range(text: str, index: int) -> tuple[float, float | None]:
     """ "10-20" -> (10, 20); "30-end" / "30-" -> (30, None)."""
     m = _RANGE.match(text.strip())
     if not m:
@@ -83,20 +89,29 @@ def _parse_range(text: str, index: int) -> tuple[float, float | None]:
     return a, b
 
 
-def _segments(p: TimeDividerParams, x: SignalData) -> list[tuple[int, int, str]]:
-    """Sample ranges [a, b) per output, with a label for messages."""
-    n, fs = x.n_samples, x.fs
+def fmt_time(t: float) -> str:
+    s = f"{t:.4f}".rstrip("0").rstrip(".")
+    return "0" if s in ("", "-0") else s
+
+
+def format_ranges(ranges: list[tuple[float, float | None]]) -> str:
+    """[(0, 10), (30, None)] -> "0-10; 30-end"."""
+    return "; ".join(f"{fmt_time(a)}-{'end' if b is None else fmt_time(b)}" for a, b in ranges)
+
+
+def segments(p: TimeDividerParams, n: int, fs: float) -> list[tuple[int, int]]:
+    """Sample ranges [a, b) per output. Raises ValueError."""
     duration = n / fs if fs else 0.0
     if n == 0:
         raise ValueError("Time divider: the input has no samples.")
     count = _n_outputs(p)
-    segs: list[tuple[int, int, str]] = []
+    segs: list[tuple[int, int]] = []
     if p.mode == "Ranges":
-        texts = _range_texts(p.ranges)
+        texts = range_texts(p.ranges)
         if not texts:
-            raise ValueError('Time divider: no ranges given. Type e.g. "0-10; 10-20; 30-end".')
+            raise ValueError("Time divider: no ranges given. Open the block and add an output.")
         for i, text in enumerate(texts, start=1):
-            t_a, t_b = _parse_range(text, i)
+            t_a, t_b = parse_range(text, i)
             a = int(round(t_a * fs))
             b = n if t_b is None else int(round(t_b * fs))
             if a >= n:
@@ -108,12 +123,12 @@ def _segments(p: TimeDividerParams, x: SignalData) -> list[tuple[int, int, str]]
                 b = n
             if b <= a:
                 raise ValueError(f'Time divider: range {i} "{text}" is shorter than one sample.')
-            segs.append((a, b, f'range {i} "{text}"'))
+            segs.append((a, b))
     elif p.mode == "Equal parts":
         if count > n:
             raise ValueError(f"Time divider: cannot split {n} samples into {count} parts.")
         edges = np.linspace(0, n, count + 1).round().astype(int)
-        segs = [(int(edges[i]), int(edges[i + 1]), f"part {i + 1}") for i in range(count)]
+        segs = [(int(edges[i]), int(edges[i + 1])) for i in range(count)]
     elif p.mode == "Fixed length":
         step = int(round(float(p.length) * fs))
         if step < 1:
@@ -128,7 +143,7 @@ def _segments(p: TimeDividerParams, x: SignalData) -> list[tuple[int, int, str]]
                 warn(f"Time divider: segment {i + 1} ({a / fs:g}-{b / fs:g} s) is shortened to "
                      f"{(n - a) / fs:g} s by the end of the data")
                 b = n
-            segs.append((a, b, f"segment {i + 1}"))
+            segs.append((a, b))
         if count * step < n:
             warn(f"Time divider: the last {(n - count * step) / fs:g} s are not in any segment")
     else:
@@ -136,20 +151,38 @@ def _segments(p: TimeDividerParams, x: SignalData) -> list[tuple[int, int, str]]
     return segs
 
 
+def describe(p: TimeDividerParams) -> list[tuple[str, str]]:
+    """Block face: "out1: 0–10 s", … (or the equal / fixed split)."""
+    if p.mode == "Equal parts":
+        return [("Split", f"{_n_outputs(p)} equal parts")]
+    if p.mode == "Fixed length":
+        return [("Split", f"{_n_outputs(p)} × {fmt_time(float(p.length))} s")]
+    out = []
+    for i, text in enumerate(range_texts(p.ranges), start=1):
+        try:
+            a, b = parse_range(text, i)
+            out.append((f"out{i}", f"{fmt_time(a)} s – end" if b is None else f"{fmt_time(a)}–{fmt_time(b)} s"))
+        except ValueError:
+            out.append((f"out{i}", f'"{text}" (invalid)'))
+    return out or [("out1", "whole recording")]
+
+
 def _clip_intervals(intervals, t_a: float, t_b: float) -> list[list[float]]:
     return [[max(float(a), t_a), min(float(b), t_b)] for a, b in intervals if float(b) > t_a and float(a) < t_b]
 
 
-@processor("Time divider", inputs={"in": SignalData}, outputs={"out1": SignalData},
-           params=TimeDividerParams, category="Data Editor", outputs_fn=_outputs)
+@processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out1": SignalData},
+           params=TimeDividerParams, category="Data Editor", outputs_fn=_outputs, window=BLOCK_NAME,
+           describe=describe)
 def time_divider(p: TimeDividerParams, **inputs) -> dict:
-    """Cut the recording into time segments (ranges, equal parts or fixed length), one output each."""
+    """Cut the recording into time segments, one output each. Open the block (Edit…) to set each
+    output's start and end time, or split into equal / fixed-length parts."""
     x: SignalData = inputs["in"]
     out = {}
-    for i, (a, b, _label) in enumerate(_segments(p, x)):
+    for i, (a, b) in enumerate(segments(p, x.n_samples, x.fs)):
         port = f"out{i + 1}"
         t_a, t_b = x.t0 + a / x.fs, x.t0 + b / x.fs
-        step = {"op": "Time divider", "output": port, "t_start": a / x.fs, "t_end": b / x.fs, **to_dict(p)}
+        step = {"op": BLOCK_NAME, "output": port, "t_start": a / x.fs, "t_end": b / x.fs, **to_dict(p)}
         out[port] = x.derive(x.data[:, a:b], step, t0=t_a,
                              bad_intervals=_clip_intervals(x.bad_intervals, t_a, t_b))
     return out

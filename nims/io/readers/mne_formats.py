@@ -2,8 +2,10 @@
 Neuroscan (.cnt). Needs mne.
 
 Voltage channels are converted from V to µV (other units are kept as they are, see header
-"units"). t0 = raw.first_time; annotations starting with "BAD" become bad intervals, info["bads"]
-become bad channels. FIF files written by NIMS also restore channel ids and history. The probe
+"units"). t0 = raw.first_time; annotations starting with "BAD" become bad intervals, every other
+annotation becomes a recording event (SignalData.event_times / event_labels, label = the annotation
+text; the Events block's "From recording" source turns them into events), info["bads"] become bad
+channels. FIF files written by NIMS also restore channel ids and history. The probe
 opens the file with preload=False (header only); EDF/BDF headers are parsed directly because MNE
 scans all data records for EDF+ annotations when opening.
 """
@@ -57,6 +59,7 @@ def _layout(raw) -> dict:
               if str(s).lower().startswith("bad")]
     other = [[float(o), float(d), str(s)] for o, d, s in zip(ann.onset, ann.duration, ann.description)
              if not str(s).lower().startswith("bad")]
+    events = sorted((float(o), str(s)) for o, _, s in other)
     header = dict(meta.get("header") or {})
     header["mne"] = {"reader": type(raw).__name__, "meas_date": str(info.get("meas_date")),
                      "ch_names": list(raw.ch_names),
@@ -67,7 +70,8 @@ def _layout(raw) -> dict:
         header["original_source"] = meta["source"]
     t0 = float(meta["t0"]) if ours and "t0" in meta else float(raw.first_time)
     return dict(n_ch=n_ch, n=int(raw.n_times), fs=float(info["sfreq"]), t0=t0, scale=scale, ids=ids, names=names,
-                bad=bad, bad_iv=bad_iv, header=header, history=list(meta.get("history") or []) if ours else [])
+                bad=bad, bad_iv=bad_iv, header=header, history=list(meta.get("history") or []) if ours else [],
+                event_times=[t for t, _ in events], event_labels=[s for _, s in events])
 
 
 def edf_probe(path: str, fmt: str | None = None) -> dict:
@@ -76,8 +80,9 @@ def edf_probe(path: str, fmt: str | None = None) -> dict:
     header = {"edf": {k: h[k] for k in ("labels", "n_records", "record_s", "edf_plus", "annotations_scanned")}}
     if h["annotations"]:
         header["annotations"] = h["annotations"]
+    extra = {"events": len(h["annotations"])} if h["annotations"] else {}
     return signal_probe(fmt or _fmt(path), h["n_channels"], h["n_samples"], h["fs"], header,
-                        bad_intervals=h["bad_intervals"])
+                        bad_intervals=h["bad_intervals"], **extra)
 
 
 def mne_probe(path: str, fmt: str | None = None) -> dict:
@@ -85,8 +90,9 @@ def mne_probe(path: str, fmt: str | None = None) -> dict:
         return edf_probe(path, fmt)
     raw = open_raw(path)
     lay = _layout(raw)
+    extra = {"events": len(lay["event_times"])} if lay["event_times"] else {}
     return signal_probe(fmt or _fmt(path), lay["n_ch"], lay["n"], lay["fs"], lay["header"],
-                        bad_intervals=lay["bad_iv"], bad_channels=lay["bad"])
+                        bad_intervals=lay["bad_iv"], bad_channels=lay["bad"], **extra)
 
 
 def mne_read(path: str, fmt: str | None = None) -> SignalData:
@@ -100,7 +106,8 @@ def mne_read(path: str, fmt: str | None = None) -> SignalData:
         data[:, a:b] = raw.get_data(start=a, stop=b) * lay["scale"][:, None]
     return SignalData(data=data, fs=lay["fs"], t0=lay["t0"], channels=lay["ids"], channel_names=lay["names"],
                       header=lay["header"], source=source_info(path, fmt or _fmt(path)), history=lay["history"],
-                      bad_intervals=lay["bad_iv"], bad_channels=lay["bad"])
+                      bad_intervals=lay["bad_iv"], bad_channels=lay["bad"],
+                      event_times=np.asarray(lay["event_times"], np.float64), event_labels=lay["event_labels"])
 
 
 def _fmt(path: str) -> str:

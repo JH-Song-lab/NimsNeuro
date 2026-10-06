@@ -1,4 +1,6 @@
-"""Writer: CSV (small continuous data only). Columns: time (s), ch<id>... in µV.
+"""Writer: CSV — result tables (TableData, as they are) and small continuous data.
+
+Continuous data: columns time (s), ch<id>... in µV.
 
 Read back by the CSV reader (channel ids from the ch<id> headers, fs and t0 from the time column).
 Channel names, bad channels/intervals and history are not stored — use NWB or .npz for those.
@@ -7,14 +9,17 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.data import SignalData
+from nims.data import SignalData, TableData
 
 from . import writer
 
 
-@writer("CSV", extension="csv", data_types=(SignalData,), description="CSV table (.csv, small data)",
-        options={"max_values": 20_000_000})
-def write_csv(obj: SignalData, path: str, max_values: int = 20_000_000):
+@writer("CSV", extension="csv", data_types=(TableData, SignalData),
+        description="CSV table (.csv: result tables, small signals)", options={"max_values": 20_000_000})
+def write_csv(obj, path: str, max_values: int = 20_000_000):
+    if isinstance(obj, TableData):
+        obj.df.to_csv(path, index=False, encoding="utf-8-sig")  # BOM: Excel opens Korean text correctly
+        return
     if obj.n_channels * obj.n_samples > max_values:
         raise ValueError(f"CSV: {obj.n_channels} x {obj.n_samples} values is too large for a text table "
                          f"(limit {max_values:,}); use NWB, Binary .dat or NIMS .npz.")

@@ -10,18 +10,27 @@ Reuse, from cheapest to most expensive:
 
 commit=False ("preview", used by live windows) computes values without writing into RAM/Save
 blocks; a normal Run commits.
+
+For-each frames (nims/graph/nodes/foreach_node.py): blocks inside a frame are evaluated on the
+frame's preview file (the "Current file" block is a data block whose path is the preview file), and
+Save blocks there fill their path template ({name}, {folder}, ...) from that file. Computing the
+frame itself runs the loop over every file (nims/graph/foreach_run.py, worker processes) on a commit
+run; in preview mode the frame outputs its last loop result if it is current, else the preview
+file's tables only.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 
 from nims.core import params as P
 from nims.core.warnings import collect
 
 from .cache import OutputCache
-from .model import (DONE, ERROR, IDLE, RUNNING, DataNode, Graph, GroupInputNode, GroupNode, GroupOutputNode, Node,
-                    ProcessorNode, SinkNode)
+from .model import (DONE, ERROR, IDLE, RUNNING, CurrentFileNode, DataNode, ForEachNode, Graph, GroupInputNode,
+                    GroupNode, GroupOutputNode, LoopOutputNode, Node, ProcessorNode, SinkNode)
+from .nodes.foreach_node import STATUS_PORT, display_names, loop_vars, resolve_template, stack_tables, status_table
 
 
 class EvalError(Exception):
@@ -49,11 +58,13 @@ def params_key(params) -> str:
 
 class _Ctx:
     def __init__(self, engine: "Engine", graph: Graph, group_inputs: dict | None = None,
-                 group_fps: dict | None = None):
+                 group_fps: dict | None = None, loop_vars: dict | None = None, loop_fp: str | None = None):
         self.engine = engine
         self.graph = graph
         self.group_inputs = group_inputs or {}  # port name -> zero-arg callable (value)
         self.group_fps = group_fps or {}        # port name -> zero-arg callable (fingerprint)
+        self.loop_vars = loop_vars              # placeholders of the current file inside a For-each frame
+        self.loop_fp = loop_fp                  # fixed fingerprint of "the current file" (structure only)
         self.memo: dict[str, dict] = {}
         self.fps: dict[str, str] = {}
         self.sub: dict[str, _Ctx] = {}
@@ -73,13 +84,27 @@ class _Ctx:
             raise EvalError(node, f"input '{port}' is not connected")
         return self.output(self.graph.nodes[link.src], link.src_port)
 
-    def group_ctx(self, group: GroupNode) -> "_Ctx":
+    def group_ctx(self, group) -> "_Ctx":
+        if isinstance(group, ForEachNode):
+            return self.loop_ctx(group)
         if group.id not in self.sub:
             names = [n.name for n in group.input_nodes()]
             providers = {n: (lambda port=n: self.input(group, port)) for n in names}
             fps = {n: (lambda port=n: self.input_fp(group, port)) for n in names}
-            self.sub[group.id] = _Ctx(self.engine, group.inner, providers, fps)
+            self.sub[group.id] = _Ctx(self.engine, group.inner, providers, fps, self.loop_vars, self.loop_fp)
         return self.sub[group.id]
+
+    def loop_ctx(self, frame: ForEachNode) -> "_Ctx":
+        """Context of the blocks inside a frame, evaluated on its preview file."""
+        if frame.id not in self.sub:
+            pv = os.path.normpath(frame.preview) if frame.preview else ""
+            vars_ = None
+            if pv:
+                keys = [os.path.normcase(f) for f in frame.resolved_files()]
+                index = keys.index(os.path.normcase(pv)) + 1 if os.path.normcase(pv) in keys else 1
+                vars_ = loop_vars(pv, index)
+            self.sub[frame.id] = _Ctx(self.engine, frame.inner, loop_vars=vars_ if vars_ is not None else {})
+        return self.sub[frame.id]
 
     # fingerprints ---------------------------------------------------------------
     def input_fp(self, node: Node, port: str) -> str:
@@ -96,7 +121,9 @@ class _Ctx:
     def fp(self, node: Node) -> str:
         if node.id in self.fps:
             return self.fps[node.id]
-        if isinstance(node, DataNode):
+        if isinstance(node, CurrentFileNode) and self.loop_fp is not None:
+            f = self.loop_fp
+        elif isinstance(node, DataNode):
             f = _hash("data", node.fingerprint_source())
         elif isinstance(node, ProcessorNode):
             ports = sorted(p for p in node.inputs() if self.graph.input_link(node, p) is not None)
@@ -106,8 +133,15 @@ class _Ctx:
         elif isinstance(node, GroupInputNode):
             provider = self.group_fps.get(node.name)
             f = provider() if provider else _hash("unbound", node.id)
-        elif isinstance(node, GroupOutputNode):
+        elif isinstance(node, (GroupOutputNode, LoopOutputNode)):
             f = self.input_fp(node, "in")
+        elif isinstance(node, ForEachNode):
+            base = _hash("foreach", node.files_signature(), self.engine.loop_signature(node))
+            if self.engine.commit or (node.result is not None and node.result_fp == base):
+                f = base  # the stacked result of every file
+            else:  # preview without a current loop result: the preview file's tables only
+                cur = node.current_node()
+                f = _hash(base, "preview", cur.fingerprint_source() if cur is not None else None)
         elif isinstance(node, GroupNode):
             sub = self.group_ctx(node)
             f = _hash("group", [sub.fp(o) for o in node.output_nodes()])
@@ -177,7 +211,7 @@ class Engine:
                 yield self._ctx_for(ctx, t), t
             return
         for n in ctx.graph.topo_order():
-            if isinstance(n, SinkNode):
+            if isinstance(n, (SinkNode, ForEachNode)):
                 yield ctx, n
             elif isinstance(n, GroupNode):
                 yield from self._targets(ctx.group_ctx(n), None)
@@ -213,10 +247,12 @@ class Engine:
                 if provider is None:
                     raise EvalError(node, "group input is not connected outside the group")
                 return {"out": provider()}
-            if isinstance(node, GroupOutputNode):
+            if isinstance(node, (GroupOutputNode, LoopOutputNode)):
                 return {"out": ctx.input(node, "in")}
             if isinstance(node, GroupNode):
                 return self._group(ctx, node)
+            if isinstance(node, ForEachNode):
+                return self._foreach(ctx, node)
             raise EvalError(node, f"cannot evaluate node type {node.type_name}")
         except (EvalError, Cancelled):
             if node.state == RUNNING:
@@ -249,6 +285,12 @@ class Engine:
         if not self.commit:  # preview: pass the value through without storing/writing
             return value
         node.set_state(RUNNING)
+        if ctx.loop_vars is not None and node.mode == SinkNode.SAVE:  # inside a For-each frame
+            if not ctx.loop_vars:
+                raise ValueError("The For-each frame has no files yet: choose a folder or files in its header.")
+            target = node.store(value, fp_in, path=resolve_template(node.path, ctx.loop_vars))
+            self.log(f"saved {target}")
+            return value
         node.store(value, fp_in)
         if node.mode == SinkNode.SAVE:
             self.log(f"saved {node.path}")
@@ -292,4 +334,56 @@ class Engine:
         sub = ctx.group_ctx(node)
         out = {o.name: sub.output(o, "out") for o in node.output_nodes()}
         node.set_state(DONE)
+        return out
+
+    # For-each frames -----------------------------------------------------------------
+    def loop_signature(self, frame: ForEachNode) -> str:
+        """Fingerprint of a frame's inner pipeline, independent of the file (outputs + Save blocks)."""
+        sub = _Ctx(self, frame.inner, loop_fp="<current file>")
+        outs = [(o.name, sub.fp(o)) for o in frame.output_nodes()]
+        saves = []
+        for n in frame.inner.iter_all():
+            if isinstance(n, SinkNode) and n.mode == SinkNode.SAVE:
+                saves.append((self._ctx_for(sub, n).fp(n), n.path, n.format))
+        return _hash(outs, sorted(saves))
+
+    def _foreach(self, ctx: _Ctx, node: ForEachNode) -> dict:
+        fp = ctx.fp(node)
+        if node.result is not None and node.result_fp == fp:
+            if node.state != DONE:
+                node.set_state(DONE)
+            return node.result
+        if not self.commit:
+            return self._foreach_preview(ctx, node)
+        from .foreach_run import run_loop
+        node.set_state(RUNNING)
+        res = run_loop(node, log=self.log, should_cancel=lambda: self._cancel)
+        if res["cancelled"]:
+            raise Cancelled()
+        statuses = res["status"]
+        if statuses and all(s["status"] == "error" for s in statuses):
+            first = statuses[0]
+            raise ValueError(f"all {len(statuses)} files failed; {first['file']}: {first['error']}")
+        node.store(res["outputs"], fp, statuses)
+        return node.result
+
+    def _foreach_preview(self, ctx: _Ctx, node: ForEachNode) -> dict:
+        """Outputs of a frame that has not been run (or is out of date): the preview file's tables only."""
+        from nims.data import TableData
+        sub = ctx.loop_ctx(node)
+        pv = node.preview
+        if not pv:
+            raise ValueError("The For-each frame has no files yet: choose a folder or files in its header.")
+        name = display_names([pv])[0]
+        out = {}
+        for o in node.output_nodes():
+            if sub.graph.input_link(o, "in") is None:
+                out[o.name] = stack_tables([], [], o.name)
+                continue
+            value = sub.output(o, "out")
+            if not isinstance(value, TableData):
+                raise EvalError(o, f"got {getattr(value, 'label', type(value).__name__)} data. {o.type_hint}")
+            out[o.name] = stack_tables([value], [name], o.name)
+        out[STATUS_PORT] = status_table([{"file": name, "status": "preview", "error": "",
+                                          "seconds": float("nan"), "path": pv}])
         return out

@@ -1,4 +1,4 @@
-"""Data Editor: Channel divider and Time divider blocks (param-dependent outputs, annotations, errors)."""
+"""Data Editor: Channel editor and Time divider blocks (param-dependent outputs, annotations, errors)."""
 import os
 import tempfile
 
@@ -14,7 +14,7 @@ from nims.graph.serialize import Workspace
 
 load_plugins()
 FS = 1000.0
-CD = "Channel divider"
+CD = "Channel editor"
 TD = "Time divider"
 
 
@@ -51,7 +51,7 @@ def row_ids(y):
     return [int(round(v // 1000)) + 1 for v in y.data[:, 0]]  # original channel id of each row
 
 
-# --- Channel divider ---------------------------------------------------------------
+# --- Channel editor ---------------------------------------------------------------
 def test_channel_divider_registered_and_ports_follow_groups():
     spec = PROCESSORS[CD]
     assert spec.category == "Data Editor"
@@ -106,8 +106,8 @@ def test_channel_divider_rename_renumber_rest_and_bad_channels():
 
 def test_channel_divider_errors_and_warnings():
     x = sig(n_ch=8)
-    expect_error(lambda: run_block(CD, x, groups="1-4; 7-10"), "unknown channel ids", "group 2", "9, 10")
-    expect_error(lambda: run_block(CD, x, groups="1-4; 5-"), "cannot read group 2", "5-")
+    expect_error(lambda: run_block(CD, x, groups="1-4; 7-10"), "unknown channel ids", "output 2", "9, 10")
+    expect_error(lambda: run_block(CD, x, groups="1-4; 5-"), "output 2", 'cannot read "5-"')
     expect_error(lambda: run_block(CD, x, rename="1Ref"), 'rename entry "1Ref"')
     expect_error(lambda: run_block(CD, x, rename="42=X"), "unknown channel ids", "42")
     expect_error(lambda: run_block(CD, x, groups="1,1,2"), "appear twice", "[1]")

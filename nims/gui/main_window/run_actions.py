@@ -16,9 +16,9 @@ class RunActions:
 
     def run_selected(self):
         targets = [n for n in self.scene.selected_nodes()
-                   if isinstance(n, (M.SinkNode, M.DataNode, M.GroupNode))]
+                   if isinstance(n, (M.SinkNode, M.DataNode, M.GroupNode, M.ForEachNode))]
         if not targets:
-            self.statusBar().showMessage("Select RAM/Save blocks (or groups) to run.", 4000)
+            self.statusBar().showMessage("Select RAM/Save blocks (or groups / For-each frames) to run.", 4000)
             return
         self.run_targets(targets, "running")
 
@@ -40,7 +40,7 @@ class RunActions:
             return
         n = 0
         for node in self.ws.graph.iter_all():
-            if isinstance(node, M.SinkNode) and node.result is not None:
+            if isinstance(node, (M.SinkNode, M.ForEachNode)) and node.result is not None:
                 node.clear()
                 n += 1
         self.log(f"cleared {n} result(s) from memory")
@@ -63,6 +63,7 @@ class RunActions:
         self._set_busy(False)
         self.runner = None
         self._mark_dirty()
+        self.scene.sync_frames()  # blocks moved during the run settle into / out of frames now
         if errors:
             msg = "\n".join(str(e) for e in errors[:10])
             self.log(f"finished with {len(errors)} error(s)")
@@ -76,4 +77,5 @@ class RunActions:
         for a in (self.a_run, self.a_run_sel, self.a_step, self.a_clear):
             a.setEnabled(not busy)
         self.a_stop.setEnabled(busy)
+        self._refresh_frames()  # Run / Stop buttons of For-each frames
         QApplication.setOverrideCursor(Qt.BusyCursor) if busy else QApplication.restoreOverrideCursor()

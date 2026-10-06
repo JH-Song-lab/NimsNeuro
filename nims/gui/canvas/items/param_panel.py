@@ -6,6 +6,8 @@ Parameters changed elsewhere (dialog, viewer window, file load) are pulled back 
 without emitting change signals, so there is no feedback loop.
 
 Long parameter lists show the first MAX_ROWS rows plus a "▾ n more" expander.
+Hidden parameters are left out. Blocks with an editor window and a describe function (Channel /
+Time divider) show their summary lines ("out1: 0–10 s") and an "Edit…" button instead.
 """
 from __future__ import annotations
 
@@ -13,7 +15,8 @@ import dataclasses
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFontMetricsF
-from PySide6.QtWidgets import QGraphicsProxyWidget, QGridLayout, QLabel, QSizePolicy, QToolButton, QWidget
+from PySide6.QtWidgets import (QGraphicsProxyWidget, QGridLayout, QLabel, QPushButton, QSizePolicy, QToolButton,
+                               QWidget)
 
 from nims.core import params as P
 
@@ -26,12 +29,19 @@ QSpinBox, QDoubleSpinBox, QLineEdit, QComboBox {
     font-size: 7.5pt; padding: 0px 2px; min-height: 15px; max-height: 17px;
     border: 1px solid #cfd8dc; border-radius: 2px; background: white; color: #263238; }
 QSpinBox:focus, QDoubleSpinBox:focus, QLineEdit:focus, QComboBox:focus { border: 1px solid #1e88e5; }
+QComboBox QAbstractItemView { font-size: 7.5pt; background: white; color: #263238; border: 1px solid #cfd8dc;
+    selection-background-color: #1e88e5; selection-color: white; outline: 0; }
 QCheckBox { background: transparent; }
 QCheckBox::indicator { width: 11px; height: 11px; border: 1px solid #78909c; border-radius: 2px; background: white; }
 QCheckBox::indicator:checked { background: #1e88e5; border: 1px solid #1565c0; }
 QCheckBox::indicator:focus { border: 1px solid #1e88e5; }
 QToolButton { font-size: 7pt; color: #1e88e5; border: none; background: transparent; padding: 0px; }
+QLabel#Summary { color: #37474f; }
+QPushButton#Edit { font-size: 7.5pt; padding: 1px 8px; border: 1px solid #90caf9; border-radius: 3px;
+    background: #e3f2fd; color: #1565c0; }
+QPushButton#Edit:hover { background: #bbdefb; }
 """
+MAX_SUMMARY = 8
 
 
 class ParamPanel(QWidget):
@@ -40,14 +50,16 @@ class ParamPanel(QWidget):
     LABEL_W = 78
     EDITOR_W = 84
 
-    def __init__(self, node, on_resized=None, can_commit=None, parent=None):
+    def __init__(self, node, on_resized=None, can_commit=None, on_edit=None, parent=None):
         super().__init__(parent)
         self.setObjectName("ParamPanel")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet(STYLE)
         self.node = node
         self.params_cls = type(node.params)
-        self.fields = P.describe(self.params_cls) if node.params is not None else []
+        self.fields = [f for f in P.describe(self.params_cls) if not f.hidden] if node.params is not None else []
+        spec = node.spec
+        self.has_summary = bool(spec is not None and spec.describe_fn is not None)
         self.editors: dict[str, QWidget] = {}
         self.labels: dict[str, QLabel] = {}
         self.expanded = False
@@ -80,7 +92,35 @@ class ParamPanel(QWidget):
         self.more.setCursor(Qt.PointingHandCursor)
         self.more.clicked.connect(self.toggle_expanded)
         grid.addWidget(self.more, len(self.fields), 0, 1, 2, Qt.AlignLeft)
+        self.summary = self.edit_button = None
+        if self.has_summary:
+            self.summary = QLabel()
+            self.summary.setObjectName("Summary")
+            self.summary.setTextFormat(Qt.RichText)
+            grid.addWidget(self.summary, len(self.fields) + 1, 0, 1, 2, Qt.AlignLeft)
+            self.edit_button = QPushButton("Edit…")
+            self.edit_button.setObjectName("Edit")
+            self.edit_button.setCursor(Qt.PointingHandCursor)
+            self.edit_button.setToolTip("Open the editor (or double-click the block)")
+            self.edit_button.clicked.connect(lambda: on_edit() if on_edit else None)
+            grid.addWidget(self.edit_button, len(self.fields) + 2, 0, 1, 2, Qt.AlignLeft)
+            self._update_summary()
         self._apply_visibility()
+
+    def _update_summary(self):
+        if self.summary is None:
+            return
+        import html
+        lines = self.node.spec.describe(self.node.params) if self.node.spec else []
+        shown = lines[:MAX_SUMMARY]
+        rows = [f"<b>{html.escape(k)}</b>&nbsp; {html.escape(v)}" if v else html.escape(k) for k, v in shown]
+        if len(lines) > MAX_SUMMARY:
+            rows.append(f"… {len(lines) - MAX_SUMMARY} more")
+        text = "<br>".join(rows) or "–"
+        if text != self.summary.text():
+            self.summary.setText(text)
+            self.layout().activate()
+            self.adjustSize()
 
     # expander -----------------------------------------------------------------
     @property
@@ -114,6 +154,7 @@ class ParamPanel(QWidget):
         params = self.node.params
         if params is None:
             return
+        self._update_summary()
         for f in self.fields:
             if f.name in self._dirty:
                 continue

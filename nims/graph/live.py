@@ -13,7 +13,7 @@ from typing import Callable
 
 from .cache import OutputCache
 from .engine import Engine, EvalError
-from .model import Graph, GroupNode, Node
+from .model import Graph, Node
 
 _ids = itertools.count(1)
 
@@ -50,9 +50,9 @@ def affects(changed: Node, target: Node) -> bool:
             g = t.graph
             if g is not None and c.graph is g and (c.id == t.id or c.id in g.upstream(t)):
                 return True
-    # a change inside a group affects targets inside that group downstream of its inputs
+    # a change of a group (or a For-each frame: its preview file) affects the targets inside it
     t_chain = _ancestors(target)
-    if isinstance(changed, GroupNode) and changed in t_chain[1:]:
+    if getattr(changed, "inner", None) is not None and changed in t_chain[1:]:
         return True
     return False
 

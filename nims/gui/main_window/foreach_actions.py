@@ -1,0 +1,205 @@
+"""For-each frames on the canvas: create / wrap a selection / remove, file list dialogs, run & stop.
+
+The model side is Qt-free (nims/graph/foreach.py, nims/graph/foreach_run.py); the frame item and its
+header are in nims/gui/canvas/items/foreach_item.py / foreach_header.py. Running a frame uses the
+normal run thread (Engine -> run_loop -> worker processes), so the GUI stays responsive and Stop works.
+"""
+from __future__ import annotations
+
+import os
+
+from PySide6.QtCore import QPointF
+from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
+
+from nims.graph import foreach
+from nims.graph import model as M
+
+from ..dialogs import DetailsDialog
+from .common import APP_NAME, _snap
+
+
+class ForEachActions:
+    # creating ---------------------------------------------------------------------------------
+    def add_foreach(self, pos: QPointF | None = None) -> M.ForEachNode | None:
+        """Toolbar "For each": wrap the selected blocks, or place an empty frame."""
+        if not self._guard():
+            return None
+        sel = [n for n in self.scene.selected_nodes() if n.graph is self.graph and foreach.can_be_member(n)]
+        if sel and pos is None:
+            return self.wrap_selected_in_foreach()
+        if pos is None:
+            c = self.view.center_scene_pos()
+            w, h = M.ForEachNode.DEFAULT_SIZE
+            pos = QPointF(c.x() - w / 2, c.y() - h / 2)
+        if self.scene.frame_at(pos) is not None:
+            self.statusBar().showMessage("For-each frames cannot be placed inside another frame.", 5000)
+            return None
+        frame = foreach.new_frame(self.graph, pos=_snap(pos))
+        self._select_only(frame)
+        self.log("placed a For-each frame: choose a folder or files in its header, then put blocks inside")
+        return frame
+
+    def wrap_selected_in_foreach(self) -> M.ForEachNode | None:
+        if not self._guard():
+            return None
+        ids = {n.id for n in self.scene.selected_nodes() if n.graph is self.graph and foreach.can_be_member(n)}
+        if not ids:
+            self.statusBar().showMessage("Select the blocks to run for each file first.", 4000)
+            return None
+        frame, report = foreach.wrap_in_foreach(self.graph, ids)
+        for line in report:
+            self.log(line)
+        self.scene.sync_frames()  # the frame grows to fit the wrapped blocks
+        self._push_out_of(frame)
+        self._select_only(frame)
+        n = len(frame.listed_files())
+        self.statusBar().showMessage(f"For each file: {n} file(s) — {frame.source_text()}"
+                                     + (f"  ({len(report)} link(s) removed, see the log)" if report else ""), 8000)
+        return frame
+
+    def remove_frame(self, frame: M.ForEachNode):
+        """Remove the frame and keep its blocks (Current file becomes a data block of the preview file)."""
+        if not self._guard() or frame.graph is None:
+            return
+        ids = foreach.remove_frame(frame.graph, frame)
+        self.scene.clearSelection()
+        for nid in ids:
+            item = self.scene.node_items.get(nid)
+            if item is not None:
+                item.setSelected(True)
+            node = item.node if item is not None else None
+            if isinstance(node, M.DataNode) and not node.cached_summary and os.path.exists(node.path):
+                node.probe()
+
+    def _push_out_of(self, frame: M.ForEachNode):
+        """Blocks that were not wrapped but lie under the new frame move to its right (else the frame
+        would take them in)."""
+        item = self.scene.node_items.get(frame.id)
+        if item is None:
+            return
+        rect = item.frame_rect()
+        for n in list(frame.graph.nodes.values()):
+            it = self.scene.node_items.get(n.id)
+            if n is frame or it is None or isinstance(n, M.ForEachNode):
+                continue
+            r = it.mapRectToScene(it.body.united(it.extra) if not it.extra.isNull() else it.body)
+            if rect.intersects(r):
+                it.moveBy(rect.right() + 60 - r.left(), 0)
+
+    def _select_only(self, node: M.Node):
+        self.scene.clearSelection()
+        item = self.scene.node_items.get(node.id)
+        if item is not None:
+            item.setSelected(True)
+
+    # files ------------------------------------------------------------------------------------
+    def on_frame_action(self, frame: M.ForEachNode, action: str):
+        if action == "run":
+            self.run_frame(frame)
+        elif action == "stop":
+            self.stop_run()
+        elif action == "folder":
+            self.choose_frame_folder(frame)
+        elif action == "files":
+            self.pick_frame_files(frame)
+        elif action == "pattern":
+            self.edit_frame_pattern(frame)
+
+    def _frame_start_dir(self, frame: M.ForEachNode) -> str:
+        if frame.preview:
+            return os.path.dirname(frame.preview)
+        if frame.pattern:
+            return os.path.dirname(frame.pattern.split("*")[0]) or self.ws.base_dir
+        return self.ws.base_dir
+
+    def choose_frame_folder(self, frame: M.ForEachNode):
+        if not self._guard():
+            return
+        folder = QFileDialog.getExistingDirectory(self, "For each file: folder with the recordings",
+                                                  self._frame_start_dir(frame))
+        if not folder:
+            return
+        exts = self._extensions_in(folder)
+        if not exts:
+            QMessageBox.information(self, APP_NAME, "No readable recordings in that folder.")
+            return
+        ext = exts[0]
+        if len(exts) > 1:
+            ext, ok = QInputDialog.getItem(self, "For each file", "File type to process:", exts, 0, False)
+            if not ok:
+                return
+        self.set_frame_pattern(frame, os.path.join(folder, f"*{ext}"))
+
+    @staticmethod
+    def _extensions_in(folder: str) -> list[str]:
+        from nims.core.registry import find_reader
+        counts: dict[str, int] = {}
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            return []
+        for fn in names:
+            if os.path.isfile(os.path.join(folder, fn)) and find_reader(fn) is not None:
+                ext = os.path.splitext(fn)[1].lower()
+                counts[ext] = counts.get(ext, 0) + 1
+        return sorted(counts, key=lambda e: -counts[e])
+
+    def pick_frame_files(self, frame: M.ForEachNode):
+        if not self._guard():
+            return
+        paths, _ = QFileDialog.getOpenFileNames(self, "For each file: recordings", self._frame_start_dir(frame),
+                                                self._reader_filter())
+        if paths:
+            self.set_frame_files(frame, paths)
+
+    def edit_frame_pattern(self, frame: M.ForEachNode):
+        if not self._guard():
+            return
+        start = frame.pattern or os.path.join(self._frame_start_dir(frame), "*.rhs")
+        text, ok = QInputDialog.getText(self, "For each file",
+                                        "Files to process (* = any characters, ** = any sub-folder):", text=start)
+        if ok and text.strip():
+            self.set_frame_pattern(frame, text.strip())
+
+    def set_frame_pattern(self, frame: M.ForEachNode, pattern: str):
+        frame.set_source(mode=M.ForEachNode.PATTERN, pattern=pattern)
+        n = len(frame.resolved_files())
+        self.log(f"For each file: {pattern} — {n} file(s)")
+
+    def set_frame_files(self, frame: M.ForEachNode, paths: list[str]):
+        frame.set_source(mode=M.ForEachNode.FILES, files=paths)
+        self.log(f"For each file: {len(paths)} file(s) picked")
+
+    # run ----------------------------------------------------------------------------------------
+    def run_frame(self, frame: M.ForEachNode):
+        from nims.graph.foreach_run import check_frame
+        problems = check_frame(frame)
+        if problems:
+            QMessageBox.warning(self, APP_NAME, "Cannot run the For-each frame:\n\n• " + "\n• ".join(problems))
+            return
+        self.scene.end_editing()
+        self.run_targets([frame], f"for each file: {len(frame.resolved_files())} file(s) on "
+                                  f"{min(frame.n_workers, max(1, len(frame.resolved_files())))} core(s)")
+
+    def show_frame_status(self, frame: M.ForEachNode):
+        DetailsDialog(frame.title, frame.details(), self).exec()
+
+    def _refresh_frames(self):
+        for f in self.scene.frames():
+            item = self.scene.node_items.get(f.id)
+            if item is not None:
+                item.refresh()
+
+    def _rename_loop_output(self, lo: M.LoopOutputNode, new: str):
+        frame = lo.graph.parent
+        if new in frame.outputs() and new != lo.name:
+            QMessageBox.warning(self, APP_NAME, f"An output named '{new}' already exists.")
+            return
+        old = lo.name
+        outer = frame.graph
+        for l in outer.links.values():
+            if l.src == frame.id and l.src_port == old:
+                l.src_port = new
+        lo.name = lo.title = new
+        lo.graph.emit("node_changed", node=lo)
+        outer.emit("node_changed", node=frame)

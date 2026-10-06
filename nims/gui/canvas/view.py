@@ -4,7 +4,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QMouseEvent, QPainter
 from PySide6.QtWidgets import QGraphicsView
 
-from .items import NodeItem
+from .items import NodeItem, NoteItem
 
 
 class GraphView(QGraphicsView):
@@ -70,7 +70,7 @@ class GraphView(QGraphicsView):
         super().keyReleaseEvent(e)
 
     def fit_all(self):
-        items = [i for i in self.scene().items() if isinstance(i, NodeItem)]
+        items = [i for i in self.scene().items() if isinstance(i, (NodeItem, NoteItem))]
         if not items:
             self.resetTransform()
             self.centerOn(0, 0)

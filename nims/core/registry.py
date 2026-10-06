@@ -22,6 +22,10 @@ Ports
 
 Viewer blocks (@viewer): same as a processor (optional outputs), but the block opens a live
 window (registered in nims.gui.viewers) that shows its inputs/outputs and edits its params.
+A processor may also name an editor window (window="Channel editor"): double-clicking the block
+then opens that window instead of the parameter dialog; the block keeps its processor shape.
+describe=fn(params) -> [(key, text), ...] gives the short lines shown on the block face instead of
+the raw parameter values (e.g. "out1: 0–10 s"); the block then shows them with an "Edit…" button.
 """
 from __future__ import annotations
 
@@ -49,8 +53,18 @@ class ProcessorSpec:
     doc: str = ""
     shape: str = "triangle"
     kind: str = "processor"                  # "processor" or "viewer"
-    window: str | None = None                # viewer: name of the GUI window class (default: block name)
+    window: str | None = None                # viewer (default: block name) / editor window of a processor
     outputs_fn: Callable | None = None       # params -> {port: type}; overrides `outputs`
+    describe_fn: Callable | None = None      # params -> [(key, text)]: block face summary
+
+    def describe(self, params) -> list[tuple[str, str]]:
+        """Block face lines from describe_fn (never raises: params may be half-typed)."""
+        if self.describe_fn is None or params is None:
+            return []
+        try:
+            return [(str(k), str(v)) for k, v in self.describe_fn(params)]
+        except Exception as e:
+            return [("?", f"{type(e).__name__}: {e}")]
 
     def variadic(self) -> dict[str, type]:
         """Variadic input bases: {"in": SignalData} for an input key "in*"."""
@@ -98,16 +112,20 @@ class ReaderSpec:
 
 
 PROCESSORS: dict[str, ProcessorSpec] = {}
+# Old block names -> current names, so saved workspaces / templates keep loading after a rename.
+RENAMED: dict[str, str] = {"Channel divider": "Channel editor"}
 READERS: dict[str, ReaderSpec] = {}
 
 
 def processor(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | None = None,
               params: type = NoParams, category: str = "General", shape: str = "triangle",
-              outputs_fn: Callable | None = None):
+              outputs_fn: Callable | None = None, window: str | None = None,
+              describe: Callable | None = None):
     def deco(func):
         PROCESSORS[name] = ProcessorSpec(name=name, func=func, params_cls=params, inputs=dict(inputs),
                                          outputs=dict(outputs or {}), category=category,
-                                         doc=(func.__doc__ or "").strip(), shape=shape, outputs_fn=outputs_fn)
+                                         doc=(func.__doc__ or "").strip(), shape=shape, outputs_fn=outputs_fn,
+                                         window=window, describe_fn=describe)
         return func
     return deco
 

@@ -23,10 +23,13 @@ from .pipeline_actions import PipelineActions
 from .run_actions import RunActions
 from .visualize_actions import VisualizeActions
 from .context_menus import ContextMenus
+from .note_actions import NoteActions
+from .undo import UndoActions
+from .foreach_actions import ForEachActions
 from .run_thread import GraphBridge, RunThread
 
 
-class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, RunActions, VisualizeActions, ContextMenus, QMainWindow):
+class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, ForEachActions, RunActions, VisualizeActions, ContextMenus, NoteActions, UndoActions, QMainWindow):
     def __init__(self):
         super().__init__()
         from nims.core.registry import load_plugins
@@ -55,8 +58,11 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
         self.scene.linkDroppedOnEmpty.connect(self.on_link_dropped_on_empty)
         self.scene.filesDropped.connect(self.on_files_dropped)
         self.scene.deleteRequested.connect(self.delete_selected)
+        self.scene.frameAction.connect(self.on_frame_action)
         self.scene.message.connect(lambda m: self.statusBar().showMessage(m, 5000))
         self.scene.moved.connect(self._mark_dirty)
+        self._setup_undo()
+        self.scene.moved.connect(self._schedule_step)  # moves / resizes / view mode: one undo step
 
         self._build_log()
         self._build_toolbar()
@@ -100,6 +106,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
         self.stack = [ws.graph]
         self.scene.set_graph(ws.graph)
         self.dirty = False
+        self._reset_history()
         self._update_title()
         self.view.fit_all()
 
@@ -118,7 +125,9 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
     def _on_graph_event(self, event: str, kw: dict):
         self.scene.on_graph_event(event, kw)
         self.live.on_graph_event(event, kw)
-        if event in ("node_added", "node_removed", "link_added", "link_removed", "node_changed"):
+        self._history_event(event, kw)
+        if event in ("node_added", "node_removed", "link_added", "link_removed", "node_changed",
+                     "note_added", "note_removed", "note_changed"):
             self._mark_dirty()
 
     def _confirm_discard(self) -> bool:
@@ -161,5 +170,5 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
         return sel[0] if len(sel) == 1 else None
 
     def _select_all(self):
-        for item in self.scene.node_items.values():
+        for item in list(self.scene.node_items.values()) + list(self.scene.note_items.values()):
             item.setSelected(True)

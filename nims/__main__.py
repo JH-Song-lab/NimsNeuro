@@ -12,6 +12,10 @@ def main():
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_UseDesktopOpenGL, True)
     app = QApplication(sys.argv)
     app.setApplicationName("NIMS Neuro")
+    try:  # the GUI's colours assume a light theme: don't follow a dark Windows / macOS theme (Qt >= 6.8)
+        app.styleHints().setColorScheme(Qt.ColorScheme.Light)
+    except AttributeError:
+        pass
     load_plugins()
     from nims.gui.main_window import MainWindow
     from nims.gui.scopes import load_scopes

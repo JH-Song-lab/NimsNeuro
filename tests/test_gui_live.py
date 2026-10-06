@@ -133,11 +133,14 @@ def test_toolbar_live_switch_status_and_palettes():
             assert not w.live.live and "off" in w.live_status.state.text()
             w.live.set_live(True)  # changed elsewhere → toolbar follows
             assert w.a_live.isChecked()
-            assert set(w.block_menus) == {"processor", "viewer", "editor"}
+            assert set(w.block_menus) == {"processor", "viewer", "editor", "statistics"}
             assert block_kind(PROCESSORS["_LivePeek"]) == "viewer"
             assert block_kind(PROCESSORS["Highpass"]) == "processor"
             names = [a.text() for m in w.block_menus["processor"].actions() if m.menu() for a in m.menu().actions()]
             assert "Highpass" in names and "_LiveGain" not in names  # "_" categories stay hidden
+            assert block_kind(PROCESSORS["Compare two groups"]) == "statistics"
+            assert "Compare two groups" not in names  # statistics blocks only in their own menu
+            assert "Compare two groups" in [a.text() for a in w.block_menus["statistics"].actions()]
             assert "Cache" in w.live_status.cache.text()
             w.live_status.clear_btn.click()
             assert len(w.live.cache) == 0

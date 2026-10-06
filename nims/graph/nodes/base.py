@@ -26,6 +26,7 @@ class Node:
         self.error = ""
         self.warnings: list[str] = []  # non-fatal messages from the last run (nims.core.warnings)
         self.view_mode = "normal"  # canvas display: "min" (title only), "normal", "max" (everything)
+        self.memo = ""  # free text note of the user (tooltip / badge on the canvas)
         self.graph: Graph | None = None
 
     # ports ----------------------------------------------------------------
@@ -64,6 +65,8 @@ class Node:
         d = {"type": self.type_name, "id": self.id, "title": self.title, "pos": list(self.pos)}
         if self.view_mode != "normal":
             d["view"] = self.view_mode
+        if self.memo:
+            d["memo"] = self.memo
         return d
 
     def _load_common(self, d: dict):
@@ -71,3 +74,4 @@ class Node:
         self.title = d.get("title", self.title)
         self.pos = tuple(d.get("pos", (0, 0)))
         self.view_mode = d.get("view", "normal") if d.get("view") in ("min", "normal", "max") else "normal"
+        self.memo = str(d.get("memo", "") or "")

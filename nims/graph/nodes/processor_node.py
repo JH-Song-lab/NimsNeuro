@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from nims.core import params as P
-from nims.core.registry import PROCESSORS
+from nims.core.registry import PROCESSORS, RENAMED
 
 from .base import ERROR, Node
 
@@ -19,6 +19,7 @@ class ProcessorNode(Node):
 
     def __init__(self, processor: str = "", params=None, **kw):
         super().__init__(**kw)
+        processor = RENAMED.get(processor, processor)
         self.processor = processor
         if not self.title:
             self.title = processor
@@ -92,7 +93,9 @@ class ProcessorNode(Node):
     def summary(self):
         if self.params is None:
             return {}
-        return {f.label: getattr(self.params, f.name) for f in P.describe(type(self.params))}
+        out = dict(self.spec.describe(self.params)) if self.spec else {}
+        out.update({f.label: getattr(self.params, f.name) for f in P.describe(type(self.params)) if not f.hidden})
+        return out
 
     def to_dict(self):
         p = P.to_dict(self.params) if self.params is not None else self._raw_params
@@ -102,6 +105,8 @@ class ProcessorNode(Node):
     def from_dict(cls, d):
         n = cls(processor=d["processor"], params=d.get("params"))
         n._load_common(d)
+        if n.title in RENAMED and n.title == d.get("processor"):  # default title of a renamed block
+            n.title = RENAMED[n.title]
         if n.spec is None:  # plugin not available: keep params so saving doesn't lose them
             n._raw_params = d.get("params", {})
             n.state, n.error = ERROR, f"Unknown processor '{n.processor}' (plugin not loaded?)"

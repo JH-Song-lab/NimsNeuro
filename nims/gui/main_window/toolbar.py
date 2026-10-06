@@ -38,6 +38,16 @@ class ToolbarMixin:
         ws.add(self._act("Unpack", icons.unpack(), self.unpack_package, None, "Unpack a .nimspkg and open it"))
         sections.append(ws)
 
+        # Edit (undo / redo) ---------------------------------------------------
+        edit = ToolSection("Edit")
+        self.a_undo = self._act("Undo", icons.undo(), self.undo, "Ctrl+Z", "Undo the last change")
+        self.a_redo = self._act("Redo", icons.redo(), self.redo, "Ctrl+Y", "Redo (also Ctrl+Shift+Z)")
+        self.a_redo.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
+        edit.add(self.a_undo)
+        edit.add(self.a_redo)
+        self._update_undo_actions()
+        sections.append(edit)
+
         # Blocks --------------------------------------------------------------
         nodes = ToolSection("Blocks")
         nodes.add(self._act("Load data", icons.load_data(), lambda: self.load_data_dialog(), "Ctrl+L",
@@ -48,7 +58,9 @@ class ToolbarMixin:
                 ("viewer", "Viewer", icons.viewer(), "Add a viewer block: a live window on its inputs "
                                                     "(connects after the selected block)"),
                 ("editor", "Editor", icons.data_editor(), "Add a data editor block: split / stitch / edit "
-                                                               "channels and time (connects after the selected block)")):
+                                                               "channels and time (connects after the selected block)"),
+                ("statistics", "Statistics", icons.statistics(), "Add a statistics block for result tables: summary, "
+                                                                 "group comparisons, correlation, table tools")):
             action = QAction(icon, text, self)
             action.setToolTip(tip)
             menu = QMenu(self)
@@ -63,6 +75,8 @@ class ToolbarMixin:
                             "Add a RAM result block (keeps the result in memory)"))
         nodes.add(self._act("Save", icons.save_block(), lambda: self.add_sink(M.SinkNode.SAVE), None,
                             "Add a Save result block (writes the result to a file)"))
+        nodes.add(self._act("Note", icons.note(), lambda: self.add_note(), None,
+                            "Add a sticky note to the canvas (double-click it to edit the text)"))
         sections.append(nodes)
 
         # Pipeline ------------------------------------------------------------
@@ -70,6 +84,9 @@ class ToolbarMixin:
         pipe.add(self._act("Group", icons.group(), self.group_selected, "Ctrl+G",
                            "Group the selected blocks into a subsystem"))
         pipe.add(self._act("Ungroup", icons.ungroup(), self.ungroup_selected, "Ctrl+Shift+G"))
+        pipe.add(self._act("For each", icons.foreach(), lambda: self.add_foreach(), "Ctrl+E",
+                           "For each file: run the selected blocks once per recording, in parallel\n"
+                           "(wraps the selection in a loop frame; with nothing selected, places an empty frame)"))
         self.a_up = self._act("Up", icons.up(), self.exit_group, "Alt+Up", "Leave the group")
         pipe.add(self.a_up)
         pipe.add(self._act("Save pipe", icons.template_save(), self.save_template_selected, None,

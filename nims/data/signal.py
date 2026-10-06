@@ -12,12 +12,18 @@ from .channel_data import ChannelData
 @register_data_type
 @dataclass
 class SignalData(ChannelData):
-    """data shape: (n_channels, n_samples), usually in µV."""
+    """data shape: (n_channels, n_samples), usually in µV.
+
+    event_times / event_labels: events stored in the recording itself (trigger / digital inputs,
+    stimulation onsets, file annotations), absolute seconds. They travel with the data through every
+    block (derive() copies them); the Events block ("From recording") turns them into EventData."""
 
     kind = "signal"
     label = "Continuous"
     data: np.ndarray = field(default_factory=lambda: np.zeros((0, 0), np.float32))
     t0: float = 0.0
+    event_times: np.ndarray = field(default_factory=lambda: np.zeros(0))
+    event_labels: list = field(default_factory=list)
 
     @property
     def n_samples(self) -> int:
@@ -30,9 +36,16 @@ class SignalData(ChannelData):
     def time(self) -> np.ndarray:
         return self.t0 + np.arange(self.n_samples) / self.fs
 
+    @property
+    def n_events(self) -> int:
+        return len(self.event_times)
+
     def summary(self) -> dict:
-        return {"type": self.label, "format": self.source.get("format", "-"), "channels": self.n_channels,
-                "length": format_duration(self.duration), "fs": f"{self.fs:g} Hz", **self.annotation_summary()}
+        out = {"type": self.label, "format": self.source.get("format", "-"), "channels": self.n_channels,
+               "length": format_duration(self.duration), "fs": f"{self.fs:g} Hz", **self.annotation_summary()}
+        if self.n_events:
+            out["events"] = self.n_events
+        return out
 
     def details(self) -> dict:
         d = self._common_details()
@@ -41,11 +54,11 @@ class SignalData(ChannelData):
         return self._tail_details(d)
 
     def _arrays(self):
-        return {"data": self.data}
+        return {"data": self.data, "event_times": np.asarray(self.event_times, dtype=np.float64)}
 
     def _meta(self):
-        return dict(self._common_meta(), t0=self.t0)
+        return dict(self._common_meta(), t0=self.t0, event_labels=[str(s) for s in self.event_labels])
 
     @classmethod
     def _from_saved(cls, arrays, meta):
-        return cls(data=arrays["data"], **meta)
+        return cls(data=arrays["data"], event_times=arrays.get("event_times", np.zeros(0)), **meta)

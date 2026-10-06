@@ -61,6 +61,7 @@ class SinkDialog(QDialog):
         form.addRow("", self.hint)
         lay.addLayout(form)
         self.rb_ram.toggled.connect(self._update)
+        self.path_edit.textChanged.connect(self._update)
         self.format_combo.currentIndexChanged.connect(self._format_changed)
         self._update()
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -88,6 +89,9 @@ class SinkDialog(QDialog):
         t = self._upstream_type()
         if spec and t is not None and spec.accepts(t) is False and t.__name__ != "DataObject":
             text += f"  The connected input gives {getattr(t, 'label', t.__name__)} data, which this format cannot hold."
+        if "{" in self.path_edit.text():  # a Save block inside a For-each frame: one file per recording
+            text += ("\nOne file per recording: {name} = file name without extension, {folder} = its folder, "
+                     "{index} = 1, 2, 3 …, {file}, {ext}. A relative name is written next to the recording.")
         self.hint.setText(text if save else "")
 
     def _format_changed(self):

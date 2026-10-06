@@ -16,27 +16,47 @@ WS_VERSION = 1
 WS_EXT = ".nimsws"
 
 
+def _is_template(path: str) -> bool:
+    """A Save path inside a For-each frame with {name}-style placeholders (kept as typed)."""
+    return "{" in path and "}" in path
+
+
 def map_paths(graph_dict: dict, fn) -> dict:
-    """Return a copy of a graph dict with fn(path) applied to every data/sink path (recursive)."""
+    """Return a copy of a graph dict with fn(path) applied to every data/sink path (recursive).
+
+    For-each frames: their file pattern / file list is mapped too; Save path templates such as
+    "{folder}/{name}_filt.nwb" are left as they are.
+    """
     d = copy.deepcopy(graph_dict)
 
     def walk(g):
         for n in g.get("nodes", []):
-            if n.get("type") in ("data", "sink") and n.get("path"):
+            if n.get("type") in ("data", "sink") and n.get("path") and not _is_template(n["path"]):
                 n["path"] = fn(n["path"])
-            if n.get("type") == "group":
-                walk(n.get("inner", {}))
+            if n.get("type") == "foreach":
+                if n.get("pattern"):
+                    n["pattern"] = fn(n["pattern"])
+                if n.get("files"):
+                    n["files"] = [fn(f) for f in n["files"]]
+                if n.get("preview"):
+                    n["preview"] = fn(n["preview"])
+            if isinstance(n.get("inner"), dict):
+                walk(n["inner"])
     walk(d)
     return d
 
 
 def iter_paths(graph_dict: dict):
-    """Yield (node_dict) for every node carrying a path (recursive)."""
+    """Yield (node_dict) for every node carrying a path (recursive). The files of a For-each frame
+    with an explicit file list are yielded as {"path": file} (a pattern is not expanded)."""
     for n in graph_dict.get("nodes", []):
-        if n.get("type") in ("data", "sink") and n.get("path"):
+        if n.get("type") in ("data", "sink") and n.get("path") and not _is_template(n["path"]):
             yield n
-        if n.get("type") == "group":
-            yield from iter_paths(n.get("inner", {}))
+        if n.get("type") == "foreach" and n.get("mode") == "files":
+            for f in n.get("files") or []:
+                yield {"path": f}
+        if isinstance(n.get("inner"), dict):
+            yield from iter_paths(n["inner"])
 
 
 def relativize(path: str, base_dir: str) -> str:

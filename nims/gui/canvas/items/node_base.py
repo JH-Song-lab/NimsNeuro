@@ -66,8 +66,11 @@ class NodeItem(QGraphicsItem):
         self.update_links()
 
     def tooltip_text(self) -> str:
-        """Error first, then the warnings of the last run."""
+        """Memo first, then the error, then the warnings of the last run."""
         parts = []
+        memo = getattr(self.node, "memo", "")
+        if memo:
+            parts.append(f"Memo:\n{memo}")
         if self.node.error:
             parts.append(self.node.error)
         warnings = list(getattr(self.node, "warnings", []) or [])
@@ -110,7 +113,22 @@ class NodeItem(QGraphicsItem):
                        Qt.AlignLeft | Qt.AlignVCenter, badge)
         if getattr(self.node, "warnings", None):
             self.draw_warning_badge(p)
+        if getattr(self.node, "memo", ""):
+            self.draw_memo_badge(p)
         self.draw_view_controls(p)
+
+    def memo_badge_rect(self) -> QRectF:
+        return QRectF(self.body.left() - 6, self.body.top() - 6, 12, 12)
+
+    def draw_memo_badge(self, p: QPainter):
+        """Small sticky-note square at the top-left corner; the memo text is in the tooltip."""
+        r = self.memo_badge_rect()
+        p.setPen(QPen(QColor("#f9a825"), 1))
+        p.setBrush(QColor("#fff59d"))
+        p.drawRect(r)
+        p.setPen(QPen(QColor("#8d6e63"), 1))
+        for k in (3.5, 6, 8.5):
+            p.drawLine(QPointF(r.left() + 2.5, r.top() + k), QPointF(r.right() - 2.5, r.top() + k))
 
     def warning_badge_rect(self) -> QRectF:
         shift = 2 * self.BTN + 10 if self.HAS_VIEW_CONTROLS else 0

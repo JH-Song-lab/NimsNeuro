@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QMenu
 
 from nims.data import DataObject
 from nims.core.registry import types_compatible
-from nims.graph import grouping
+from nims.graph import foreach, grouping
 from nims.graph import model as M
 
 from .. import icons
@@ -27,6 +27,9 @@ class ContextMenus:
         self._block_menus(menu, lambda name: self.add_processor(name, pos, node, port), accept=_accepts(t))
         menu.addAction(icons.ram(), "RAM", lambda: self.add_sink(M.SinkNode.RAM, pos, node, port))
         menu.addAction(icons.save_block(), "Save…", lambda: self.add_sink(M.SinkNode.SAVE, pos, node, port))
+        frame = node.graph.parent if node.graph is not None else None
+        if isinstance(frame, M.ForEachNode):
+            menu.addAction(icons.foreach(), "Loop output (leave the frame)", lambda: self._add_loop_output(node, port, pos))
         if len(self.stack) > 1:
             menu.addAction("Group output", lambda: self._add_group_port(M.GroupOutputNode, pos, node, port))
         menu.exec(self.view.mapToGlobal(self.view.mapFromScene(pos)))
@@ -37,6 +40,11 @@ class ContextMenus:
             self._empty_menu(menu, scene_pos)
         elif hasattr(item, "link"):
             menu.addAction("Delete link", self.delete_selected)
+        elif hasattr(item, "note"):
+            if len(self.scene.selected_nodes()) + len(self.scene.selected_notes()) > 1:
+                self._multi_menu(menu, self.scene.selected_nodes())
+            else:
+                self._note_menu(menu, item.note)
         else:
             sel = self.scene.selected_nodes()
             if len(sel) > 1:
@@ -52,6 +60,13 @@ class ContextMenus:
         menu.addAction(icons.ram(), "RAM block", lambda: self.add_sink(M.SinkNode.RAM, pos))
         menu.addAction(icons.save_block(), "Save block…", lambda: self.add_sink(M.SinkNode.SAVE, pos))
         menu.addAction(icons.template_load(), "Pipeline template…", lambda: self.load_template_dialog(pos))
+        menu.addAction(icons.note(), "Add note", lambda: self.add_note(pos))
+        frame = self.scene.frame_at(pos)
+        if frame is None:
+            menu.addAction(icons.foreach(), "For each file frame", lambda: self.add_foreach(pos))
+        else:
+            menu.addSeparator()
+            self._frame_menu(menu, frame)
         if len(self.stack) > 1:
             menu.addSeparator()
             menu.addAction("Group input", lambda: self._add_group_port(M.GroupInputNode, pos))
@@ -61,8 +76,11 @@ class ContextMenus:
         menu.addAction(icons.fit(), "Fit view", self.view.fit_all)
 
     def _multi_menu(self, menu: QMenu, sel: list[M.Node]):
-        menu.addAction(icons.group(), "Group", self.group_selected)
-        if any(isinstance(n, (M.SinkNode, M.GroupNode)) for n in sel):
+        if sel:
+            menu.addAction(icons.group(), "Group", self.group_selected)
+        if any(n.graph is self.graph and foreach.can_be_member(n) for n in sel):
+            menu.addAction(icons.foreach(), "Wrap in For each file", self.wrap_selected_in_foreach)
+        if any(isinstance(n, (M.SinkNode, M.GroupNode, M.ForEachNode)) for n in sel):
             menu.addAction(icons.run_selected(), "Run selected", self.run_selected)
         menu.addAction("Duplicate", self.duplicate_selected)
         menu.addSeparator()
@@ -79,8 +97,38 @@ class ContextMenus:
         menu.addAction(icons.ram(), "Add RAM →", lambda: self.add_sink(M.SinkNode.RAM, None, node, port))
         menu.addAction(icons.save_block(), "Add Save →", lambda: self.add_sink(M.SinkNode.SAVE, None, node, port))
 
+    def _frame_menu(self, menu: QMenu, frame: M.ForEachNode):
+        menu.addAction(icons.run_selected(), "Run for each file", lambda: self.run_frame(frame))
+        menu.addAction("Choose folder…", lambda: self.choose_frame_folder(frame))
+        menu.addAction("Pick files…", lambda: self.pick_frame_files(frame))
+        menu.addAction("Edit file pattern…", lambda: self.edit_frame_pattern(frame))
+        menu.addAction("File status…", lambda: self.show_frame_status(frame))
+        if frame.result is not None:
+            menu.addAction("Clear loop results", frame.clear)
+
+    def _add_loop_output(self, node: M.Node, port: str, pos):
+        frame = node.graph.parent
+        lo = M.LoopOutputNode(name=frame.free_output_name())
+        self._add(lo, pos, node, port)
+        if node.graph.input_link(lo, "in") is None:
+            node.graph.remove_node(lo)
+            self.statusBar().showMessage(M.LoopOutputNode.type_hint, 6000)
+
     def _node_menu(self, menu: QMenu, node: M.Node):
-        if isinstance(node, M.DataNode):
+        if isinstance(node, M.ForEachNode):
+            self._frame_menu(menu, node)
+            menu.addSeparator()
+            self._scope_menu(menu, node)
+            menu.addAction(icons.template_save(), "Save as pipeline template…", lambda: self._save_template(node))
+            menu.addAction(icons.ungroup(), "Remove frame (keep the blocks)", lambda: self.remove_frame(node))
+        elif isinstance(node, M.CurrentFileNode):
+            menu.addAction("Details…", lambda: self.on_double_click(node))
+            menu.addSeparator()
+            self._add_after_menu(menu, node)
+            self._scope_menu(menu, node)
+        elif isinstance(node, M.LoopOutputNode):
+            pass
+        elif isinstance(node, M.DataNode):
             menu.addAction("Details…", lambda: self.show_data_details(node))
             if node.data is None:
                 menu.addAction("Load into memory", lambda: self.run_targets([node], "loading"))
@@ -97,6 +145,8 @@ class ContextMenus:
         elif isinstance(node, M.ProcessorNode):
             if node.is_viewer:
                 menu.addAction(icons.viewer(), "Open viewer window", lambda: self.open_viewer(node))
+            elif self._has_editor_window(node):
+                menu.addAction(icons.data_editor(), "Open editor…", lambda: self.open_viewer(node))
             menu.addAction("Parameters…", lambda: self.edit_params(node))
             menu.addSeparator()
             self._add_after_menu(menu, node)
@@ -114,12 +164,17 @@ class ContextMenus:
             menu.addAction("Open group", lambda: self.enter_group(node))
             menu.addAction(icons.run_selected(), "Run group", lambda: self.run_targets([node]))
             menu.addAction(icons.template_save(), "Save as pipeline template…", lambda: self._save_template(node))
-            menu.addAction(icons.ungroup(), "Ungroup", lambda: grouping.ungroup(self.graph, node))
+            menu.addAction(icons.ungroup(), "Ungroup", lambda: (grouping.ungroup(node.graph, node),
+                                                                 self.scene.sync_frames()))
             menu.addSeparator()
             self._add_after_menu(menu, node)
             self._scope_menu(menu, node)
         menu.addSeparator()
+        if node.graph is self.graph and foreach.can_be_member(node):
+            menu.addAction(icons.foreach(), "Wrap in For each file", self.wrap_selected_in_foreach)
         menu.addAction("Rename…", lambda: self.rename(node))
-        if not isinstance(node, (M.GroupInputNode, M.GroupOutputNode)):
+        menu.addAction(icons.note(), "Memo…", lambda: self.edit_memo(node))
+        if not isinstance(node, (M.GroupInputNode, M.GroupOutputNode, M.CurrentFileNode)):
             menu.addAction("Duplicate", self.duplicate_selected)
-        menu.addAction("Delete", self.delete_selected)
+        if not isinstance(node, M.CurrentFileNode):
+            menu.addAction("Delete", self.delete_selected)

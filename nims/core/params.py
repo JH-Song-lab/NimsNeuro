@@ -15,6 +15,9 @@ make downstream blocks out of date:
 
         colormap: str = param("viridis", choices=[...], view=True)
         channel: str = param("", view=lambda p: p.all_channels)   # view-only only in this mode
+
+Hidden parameters (`hidden=True`) are not shown as inline editors or in the parameter dialog: they
+are edited in the block's own editor window (e.g. the Channel editor's channel lists).
 """
 from __future__ import annotations
 
@@ -24,9 +27,11 @@ from typing import Any
 
 
 def param(default, *, label: str | None = None, min=None, max=None, step=None,
-          choices: list | None = None, help: str = "", decimals: int | None = None, view=None):
+          choices: list | None = None, help: str = "", decimals: int | None = None, view=None,
+          hidden: bool = False):
     meta = {k: v for k, v in dict(label=label, min=min, max=max, step=step, choices=choices,
-                                  help=help, decimals=decimals, view=view).items() if v not in (None, "")}
+                                  help=help, decimals=decimals, view=view,
+                                  hidden=hidden or None).items() if v not in (None, "")}
     if isinstance(default, (list, dict)):
         return field(default_factory=lambda: type(default)(default), metadata=meta)
     return field(default=default, metadata=meta)
@@ -45,6 +50,7 @@ class ParamField:
     help: str = ""
     decimals: int | None = None
     view: Any = None  # bool or callable(params) -> bool: display-only (not part of the fingerprint)
+    hidden: bool = False  # edited only in the block's editor window
 
 
 @dataclass
@@ -64,6 +70,7 @@ def describe(params_cls) -> list[ParamField]:
             name=f.name, type=hints.get(f.name, type(default)), default=default,
             label=m.get("label", f.name), min=m.get("min"), max=m.get("max"), step=m.get("step"),
             choices=m.get("choices"), help=m.get("help", ""), decimals=m.get("decimals"), view=m.get("view"),
+            hidden=bool(m.get("hidden", False)),
         ))
     return out
 

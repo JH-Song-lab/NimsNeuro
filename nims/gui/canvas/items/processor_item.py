@@ -44,14 +44,25 @@ class ProcessorItem(NodeItem):
             proxy = None
         if proxy is None:
             panel = ParamPanel(node, on_resized=self.refresh,
-                               can_commit=lambda: not getattr(self.scene(), "busy", False))
+                               can_commit=lambda: not getattr(self.scene(), "busy", False),
+                               on_edit=self._open_editor)
             proxy = ParamProxy(panel, self)
             self._param_proxy = proxy
         return proxy
 
     def _fields_exist(self) -> bool:
         import dataclasses
-        return bool(dataclasses.fields(self.node.params)) if dataclasses.is_dataclass(self.node.params) else False
+        if not dataclasses.is_dataclass(self.node.params):
+            return False
+        spec = self.node.spec
+        if spec is not None and spec.describe_fn is not None:
+            return True
+        return any(not f.metadata.get("hidden") for f in dataclasses.fields(self.node.params))
+
+    def _open_editor(self):
+        sc = self.scene()
+        if sc is not None:
+            sc.nodeDoubleClicked.emit(self.node)
 
     @property
     def param_panel(self) -> ParamPanel | None:

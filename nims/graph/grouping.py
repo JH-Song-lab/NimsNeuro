@@ -18,10 +18,11 @@ def _add_link(g: Graph, *args) -> Link:
     return l
 
 
-def group_nodes(graph: Graph, node_ids: set[str], title: str = "Group") -> GroupNode:
+def group_nodes(graph: Graph, node_ids: set[str], title: str = "Group", note_ids=()) -> GroupNode:
     """Replace the given nodes by one GroupNode. Boundary links become group ports.
 
     Results already held by sinks are kept (grouping does not change what is computed).
+    Notes listed in `note_ids` move into the group with the blocks.
     """
     sel = {i for i in node_ids if i in graph.nodes}
     if not sel:
@@ -46,6 +47,12 @@ def group_nodes(graph: Graph, node_ids: set[str], title: str = "Group") -> Group
         graph.emit("node_removed", node=n)
         n.graph = inner
         inner.nodes[n.id] = n
+
+    for nid in note_ids:
+        note = graph.notes.get(nid)
+        if note is not None:
+            graph.remove_note(note)
+            inner.add_note(note)
 
     graph.add_node(group)
 
@@ -101,6 +108,10 @@ def ungroup(graph: Graph, group: GroupNode) -> list[str]:
         n.pos = (n.pos[0] - cx + gx, n.pos[1] - cy + gy)
         graph.nodes[n.id] = n
         graph.emit("node_added", node=n)
+    for note in list(inner.notes.values()):
+        inner.remove_note(note)
+        note.pos = (note.pos[0] - cx + gx, note.pos[1] - cy + gy)
+        graph.add_note(note)
 
     port_ids = {n.id for n in inner.nodes.values() if isinstance(n, (GroupInputNode, GroupOutputNode))}
     for l in list(inner.links.values()):
