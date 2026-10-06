@@ -1,0 +1,132 @@
+"""Block: ICA artifact removal — split the channels into independent components and remove some of them.
+
+FastICA (scikit-learn) is fitted on the good channels and on clean samples only (bad channels and
+bad intervals are left out; long recordings are thinned to at most 200 000 samples). The fit is
+deterministic (fixed random seed). Components are numbered by size: IC1 explains the most variance.
+
+Outputs
+  * out: the signal with the removed components subtracted from the good channels (bad channels are
+    passed through unchanged). Only the removed components are subtracted, so nothing else is lost
+    even when fewer components than channels are used.
+  * sources: the component time courses (channels 1..n named IC1..ICn, unit variance), to look at in
+    a scope and decide which ones to remove.
+
+Which components are removed
+  * Remove components: numbers typed by hand, e.g. "1, 3".
+  * Automatic: with a reference channel (id or name, e.g. an EOG / ECG channel or a channel next to
+    the stimulation site), every component whose correlation with that channel is at least the
+    threshold (absolute value) is removed too.
+"""
+from __future__ import annotations
+
+import warnings
+from dataclasses import dataclass
+
+import numpy as np
+
+from nims.core.params import param, to_dict
+from nims.core.registry import processor
+from nims.core.warnings import warn
+from nims.data import SignalData
+from nims.data.annotations import good_rows
+
+from ._shared import CATEGORY, clean_samples, find_channel, parse_numbers
+
+BLOCK_NAME = "ICA artifact removal"
+MAX_FIT_SAMPLES = 200_000
+SEED = 0
+CHUNK = 1 << 18
+
+
+@dataclass
+class IcaParams:
+    n_components: int = param(0, label="Components", min=0, help="Number of components (0 = one per good channel)")
+    remove: str = param("", label="Remove components", help='Component numbers to remove, e.g. "1, 3" (empty = none)')
+    ref_channel: str = param("", label="Reference channel",
+                             help="Automatic removal: channel id or name the artifact shows on (empty = off)")
+    threshold: float = param(0.7, label="Correlation threshold", min=0.0, max=1.0, decimals=2,
+                             help="Automatic removal: remove components with |correlation| at least this")
+    max_iter: int = param(1000, label="Max iterations", min=10, max=100000)
+
+
+def fit_ica(X: np.ndarray, k: int, max_iter: int):
+    """Fit FastICA on X (n_samples, n_channels). Returns (unmixing W, mixing A, mean), sorted by size."""
+    from sklearn.decomposition import FastICA
+    from sklearn.exceptions import ConvergenceWarning
+    ica = FastICA(n_components=k, whiten="unit-variance", random_state=SEED, max_iter=max_iter)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ConvergenceWarning)
+        ica.fit(X)
+    if any(issubclass(w.category, ConvergenceWarning) for w in caught):
+        warn(f"ICA did not fully converge in {max_iter} iterations: raise Max iterations or use fewer components.")
+    W, A, mean = ica.components_, ica.mixing_, ica.mean_
+    # sources have unit variance, so a component's size is the norm of its mixing column
+    order = np.argsort(-np.linalg.norm(A, axis=0), kind="stable")
+    W, A = W[order], A[:, order]
+    sign = np.sign(A[np.abs(A).argmax(axis=0), np.arange(A.shape[1])])   # largest weight positive
+    sign[sign == 0] = 1
+    return W * sign[:, None], A * sign[None, :], mean
+
+
+@processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData, "sources": SignalData},
+           params=IcaParams, category=CATEGORY)
+def ica(p: IcaParams, **inputs) -> dict:
+    """FastICA: remove chosen or reference-correlated components; also outputs the components."""
+    x: SignalData = inputs["in"]
+    rows = good_rows(x)
+    if len(rows) < 2:
+        raise ValueError("ICA needs at least 2 good (not bad) channels.")
+    k = int(p.n_components) or len(rows)
+    if k > len(rows):
+        warn(f"{k} components requested but only {len(rows)} good channels: using {len(rows)}.")
+        k = len(rows)
+    idx = clean_samples(x, MAX_FIT_SAMPLES)
+    if len(idx) < 10 * k:
+        raise ValueError(f"Only {len(idx)} clean samples to fit {k} components: use fewer components "
+                         "or fewer bad intervals.")
+    X = np.asarray(x.data[np.ix_(rows, idx)], np.float64).T
+    if np.any(X.std(axis=0) == 0):
+        raise ValueError("A good channel is constant (flat): mark it bad before ICA.")
+    W, A, mean = fit_ica(X, k, p.max_iter)
+
+    n = x.n_samples
+    S = np.empty((k, n), np.float32)
+    for a in range(0, n, CHUNK):
+        S[:, a:a + CHUNK] = W @ (np.asarray(x.data[rows, a:a + CHUNK], np.float64) - mean[:, None])
+
+    remove = parse_numbers(p.remove, "Remove components")
+    out_of_range = [c for c in remove if not 1 <= c <= k]
+    if out_of_range:
+        raise ValueError(f"Remove components: {', '.join(map(str, out_of_range))} not in 1..{k}.")
+    corr = {}
+    if p.ref_channel.strip():
+        ref = np.asarray(x.data[find_channel(x, p.ref_channel)][idx], np.float64)
+        if ref.std() == 0:
+            raise ValueError(f'Reference channel "{p.ref_channel}" is flat.')
+        Sfit = W @ (X.T - mean[:, None])
+        r = np.array([np.corrcoef(Sfit[j], ref)[0, 1] for j in range(k)])
+        corr = {f"IC{j + 1}": round(float(r[j]), 3) for j in range(k)}
+        auto = [j + 1 for j in np.flatnonzero(np.abs(r) >= p.threshold)]
+        if not auto:
+            best = int(np.abs(r).argmax())
+            warn(f"No component reaches |r| >= {p.threshold:g} with the reference channel "
+                 f"(highest: IC{best + 1}, r = {r[best]:.2f}).")
+        remove = list(dict.fromkeys(remove + auto))
+
+    y = np.array(x.data, dtype=np.float32, copy=True)
+    if remove:
+        sel = np.array(remove) - 1
+        for a in range(0, n, CHUNK):
+            y[rows, a:a + CHUNK] -= (A[:, sel] @ S[sel, a:a + CHUNK]).astype(np.float32)
+    elif not p.ref_channel.strip():
+        warn("No component selected for removal: 'out' equals the input (look at 'sources' to choose).")
+
+    step = {"op": BLOCK_NAME, **to_dict(p), "components": k, "removed": [f"IC{c}" for c in sorted(remove)],
+            "fit_samples": int(len(idx)), "channels_used": [x.channels[r] for r in rows]}
+    if corr:
+        step["ref_correlation"] = corr
+    sources = SignalData(data=S, t0=x.t0, event_times=x.event_times, event_labels=list(x.event_labels),
+                         **dict(x.inherit(), channels=list(range(1, k + 1)),
+                                channel_names=[f"IC{j}" for j in range(1, k + 1)], bad_channels=[],
+                                history=list(x.history) + [dict(step, output="sources")]))
+    return {"out": x.derive(y, step), "sources": sources}
