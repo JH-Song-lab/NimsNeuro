@@ -40,7 +40,8 @@ pip install -e ".[isosplit,spatial3d]"   # 선택 기능까지
 | pynwb, h5py | NWB 읽기/쓰기 | 3.1.3, 3.15.1 |
 | neo | Spike2, TDT, Open Ephys, Neuralynx, Plexon 등 읽기 | 0.14.5 |
 | mne | EDF/BDF, BrainVision, FIF, EEGLAB, Blackrock NSx 읽기 | 1.11.0 |
-| pandas | CSV 읽기 | 2.3.3 |
+| pandas | CSV 읽기, 결과 표 | 2.3.3 |
+| openpyxl | 결과 표 Excel(.xlsx) 저장 | 3.1.5 |
 
 선택 설치:
 
@@ -155,20 +156,20 @@ python -m nims.io.convert rec.rhs rec.nwb   # (스크립트용) GUI 없이 여�
 | Data Editor | Stitch (channels) | 채널 이어붙이기. 길이가 다르면 자르기 / 0 채우기 / 오류 중 선택 |
 | Data Editor | Channel editor | 편집 창에서 출력(out1, out2 …)을 만들고, 출력마다 넣을 채널을 왼쪽 목록에서 골라 추가. 출력 안 채널 순서는 왼쪽 ≡ 손잡이를 잡고 드래그(여러 개 선택해 함께 이동 가능) 또는 ▲▼ / Alt+↑↓, 이름은 더블클릭으로 변경. 가상 채널: A·B 채널과 A−B / A+B를 골라 추가, 선택한 채널 평균. 남은 채널을 모은 출력, 번호 1..n 다시 매기기 옵션. 연결 안 한 출력은 버려짐 |
 | Data Editor | Time divider | 편집 창에서 출력마다 시작·끝 시간(초)을 숫자칸에 입력하거나, 신호 그림 위 구간 막대를 드래그. '끝까지' 체크, 균등 분할 버튼. 등분 / 고정 길이 모드도 있음. 출력 하나 = 구간 하나 (구간을 이어붙이려면 뒤에 Stitch (time)) |
-| Events | Events | 이벤트 만들기: 직접 입력(`1.5, 10:stim`), 주기(interval), threshold(트리거/TTL 채널, rising/falling), CSV/TXT 파일. 입력 신호는 선택 |
-| Events | Epochs | 이벤트 전후(before/after) 구간을 잘라 Epoched 데이터로. 라벨 필터, baseline 보정, artifact 겹치는 epoch 제외. 이벤트가 없으면 고정 길이 창 |
+| Events | Events | 이벤트 만들기: 직접 입력(시간·라벨 표에 + 추가), 주기(interval), threshold(트리거/TTL 채널을 목록에서 선택, rising/falling), CSV/TXT 파일(찾아보기…), 녹음 파일에 저장된 이벤트. 고른 소스에 필요한 설정만 보임. 입력 신호는 선택 |
+| Events | Epochs | 이벤트 전후(before/after) 구간을 잘라 Epoched 데이터로. 이벤트 라벨은 목록에서 체크, baseline 보정, artifact 겹치는 epoch 제외. 이벤트가 없으면 고정 길이 창 |
 | Events | Epoch average | epoch 평균/중앙값 → 신호(시간 0 = 이벤트). 기존 viewer/scope로 바로 볼 수 있음 |
-| Events | Events (From recording) | 파일에 저장된 이벤트(EDF/FIF 주석, NWB trials, Intan DIN·stim)를 불러옴, 라벨로 골라내기 |
-| Events | PSTH | 이벤트 전후 스파이크 래스터 + 히스토그램(채널/클러스터별), 결과 표(bin별 count, Hz) |
+| Events | Events (From recording) | 파일에 저장된 이벤트(EDF/FIF 주석, NWB trials, Intan DIN·stim)를 불러옴, 녹음에 있는 라벨 목록에서 체크로 골라내기 |
+| Events | PSTH | 이벤트 전후 스파이크 래스터 + 히스토그램(채널/클러스터별), 결과 표(bin별 count, Hz). 유닛·이벤트 라벨은 실제 입력에 있는 목록에서 체크(선택 없음 = 전체) |
 | Events | Measure | 시간 창 안의 피크 진폭·잠복기, 평균, 면적, RMS를 채널×에폭(또는 라벨 평균)별 표로. 창에서 커서를 끌어 범위 지정 |
-| Events | Condition difference | 라벨 A 에폭 평균 − 라벨 B 에폭 평균 (조건 비교) |
+| Events | Condition difference | 라벨 A 에폭 평균 − 라벨 B 에폭 평균 (조건 비교). A/B 라벨은 에포크에 있는 라벨 목록에서 체크(여러 개 묶기 가능) |
 | Events | Epoch time-frequency | Morlet 웨이블릿으로 에폭의 ERSP(기준선 대비 %, dB)와 ITC 계산 |
 | Preprocess | Stim artifact removal | 자극 펄스(이벤트) 앞뒤 구간을 선형 보간 / 부드러운 3차 곡선 / 주변 평균 / 0으로 바꿈. 이벤트 입력이 없으면 녹음에 저장된 이벤트를 쓰고, 겹치는 구간은 하나로 합침 |
 | Preprocess | Bad channel interpolation | bad 채널을 이웃 good 채널 평균으로 바꿈. 프로브 배치가 맞으면 배치상 이웃, 아니면 채널 번호 ±1. bad 표시는 지우거나 남김 |
 | Preprocess | Line noise removal | 50/60 Hz 전원 잡음과 고조파 제거. 구간별 사인파 회귀(CleanLine 방식, 주파수 흔들림 추적) 또는 영위상 노치 필터 묶음 |
 | Preprocess | Envelope | 진폭 포락선(EMG 등): 정류 \|x\|, 이동 창 RMS, 정류 후 저역 통과 |
 | Preprocess | Hilbert (amplitude & phase) | (선택) 대역 통과 후 Hilbert 변환으로 순간 진폭과 위상(라디안)을 두 출력으로 |
-| Preprocess | ICA artifact removal | FastICA로 성분을 나누고, 지정한 성분이나 기준 채널(EOG 등)과 상관 높은 성분 제거. 성분 신호(IC1..ICn)도 출력, 깨끗한 구간·good 채널로만 학습 |
+| Preprocess | ICA artifact removal | FastICA로 성분을 나누고, 편집 창의 IC1..ICn 목록(성분 미리보기, 기준 채널과의 상관 r)을 보며 제거할 성분을 체크. 기준 채널(EOG 등, 드롭다운)과 상관 높은 성분은 자동 제거. 성분 신호도 출력, 깨끗한 구간·good 채널로만 학습 |
 | Preprocess | Whitening | 깨끗한 구간으로 계산한 ZCA 백색화(Kilosort 방식) |
 | Statistics | Descriptive summary | 그룹별 n, 평균, SD, SEM, 중앙값, 최소, 최대. 편집 창에서 값 열·그룹 열을 체크로 선택 |
 | Statistics | Compare two groups | Welch / Student t-test, Mann-Whitney U, paired t-test, Wilcoxon. Cohen's d와 "p = 0.012 < 0.05 → significant …" 같은 쉬운 결론 열 |
@@ -194,9 +195,9 @@ python -m nims.io.convert rec.rhs rec.nwb   # (스크립트용) GUI 없이 여�
 | 읽기 | Intan RHS, Blackrock NSx, Spike2 SMR, TDT, CSV, NWB, MATLAB `.mat`, binary `.dat`(+`.json` / Kilosort `params.py`), NIMS `.npz` |
 | 읽기 (mne) | EDF / BDF / GDF, BrainVision, FIF, EEGLAB, Neuroscan |
 | 읽기 (neo) | Open Ephys, Neuralynx, Plexon, Axon ABF, Intan RHD, SpikeGLX 등 |
-| 쓰기 | **NWB (권장)**, NIMS `.npz`, MATLAB `.mat`, binary `.dat`, EDF+, MNE FIF, CSV, Intan RHS `.rhs`, 결과 표는 CSV / Excel `.xlsx`(openpyxl 필요) |
+| 쓰기 | **NWB (권장)**, NIMS `.npz`, MATLAB `.mat`, binary `.dat`, EDF+, MNE FIF, CSV, Intan RHS `.rhs`, 결과 표는 CSV / Excel `.xlsx` |
 
-Intan RHS 파일의 디지털 입력 상승 에지(`DIN1` …)와 채널별 자극 펄스 시작(`stim ch5` …)은 이벤트로 읽혀 Events 블록의 "From recording"에서 쓸 수 있고, RHS로 저장하면 원본 헤더(필터 설정, 노트, 채널 이름·임피던스)와 이 이벤트들이 다시 기록됩니다. (NWB / FIF / EDF로 저장할 때는 아직 이벤트가 저장되지 않습니다.)
+Intan RHS 파일의 디지털 입력 상승 에지(`DIN1` …)와 채널별 자극 펄스 시작(`stim ch5` …)은 이벤트로 읽혀 Events 블록의 "From recording"에서 쓸 수 있고, RHS로 저장하면 원본 헤더(필터 설정, 노트, 채널 이름·임피던스)와 이 이벤트들이 다시 기록됩니다. NWB / FIF / EDF / MATLAB / Binary .dat / CSV / NIMS .npz로 저장해도 기록 이벤트가 각 형식의 표준 방식(NWB AnnotationSeries, FIF·EDF 주석 등)으로 함께 저장되어, 다시 불러오면 그대로 복원됩니다. 단, EDF에는 t0가 없어 이벤트 시각이 파일 시작 기준으로 바뀌고 빈 라벨은 "event"로 저장되며, CSV는 이벤트를 `<이름>.events.csv` 파일에 따로 저장합니다.
 
 NWB로 저장하면 다음이 표준 형식 그대로 들어갑니다. 전극 정보, 나쁜 구간(`invalid_times`), 나쁜 채널, 스파이크/클러스터(units table).
 
@@ -217,6 +218,13 @@ nims/
 tests/           영역별 테스트 (레거시와 결과가 같은지 확인하는 test_processing.py 포함)
 legacy/          이전 단일 파일 앱 (참고용)
 ```
+
+### 파라미터 UI 선언 (문법 입력 없이)
+
+- `param(..., hidden=True)`: 블록 위·대화상자에 안 보이고 편집 창에서만 편집.
+- `param(..., show=lambda p: p.source == "Manual")`: 조건부 표시(파라미터·연결된 포트 기준). 블록 위, 대화상자, 편집 창 모두 적용.
+- `param(..., pick=Pick(...))`: 입력 데이터에서 고르는 값(드롭다운, 체크 목록, 파일, 시간 표, 자동/숫자). 저장 형식은 그대로 텍스트. 블록에 `window="Settings form"`을 주면 편집 창이 자동으로 만들어짐 (`nims/processing/_pickers.py`, `nims/gui/widgets/pick_widgets.py`).
+- `@processor(..., window=..., describe=...)`: 전용 편집 창과 블록 위 요약 줄 + Edit… 버튼.
 
 ### 새 블록 추가
 

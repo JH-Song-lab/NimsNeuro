@@ -6,7 +6,10 @@ Parameters changed elsewhere (dialog, viewer window, file load) are pulled back 
 without emitting change signals, so there is no feedback loop.
 
 Long parameter lists show the first MAX_ROWS rows plus a "▾ n more" expander.
-Hidden parameters are left out. Blocks with an editor window and a describe function (Channel /
+Hidden parameters are left out. Conditional ones (param(show=...)) appear / disappear live when the
+parameter they depend on (or a connection) changes; the expander counts only the rows that apply.
+Picked parameters (param(pick=...)) show their current choice on a button that opens the editor window
+(or a file dialog for files). Blocks with an editor window and a describe function (Channel /
 Time divider) show their summary lines ("out1: 0–10 s") and an "Edit…" button instead.
 """
 from __future__ import annotations
@@ -40,6 +43,10 @@ QLabel#Summary { color: #37474f; }
 QPushButton#Edit { font-size: 7.5pt; padding: 1px 8px; border: 1px solid #90caf9; border-radius: 3px;
     background: #e3f2fd; color: #1565c0; }
 QPushButton#Edit:hover { background: #bbdefb; }
+QPushButton#Pick { font-size: 7.5pt; padding: 0px 3px; min-height: 15px; max-height: 17px; text-align: left;
+    border: 1px solid #cfd8dc; border-radius: 2px; background: #f7fbff; color: #1565c0; }
+QPushButton#Pick:hover { border: 1px solid #1e88e5; background: #e3f2fd; }
+QPushButton#Pick:focus { border: 1px solid #1e88e5; }
 """
 MAX_SUMMARY = 8
 
@@ -63,6 +70,7 @@ class ParamPanel(QWidget):
         self.editors: dict[str, QWidget] = {}
         self.labels: dict[str, QLabel] = {}
         self.expanded = False
+        self._visible: tuple[str, ...] | None = None
         self._on_resized = on_resized or (lambda: None)
         self._can_commit = can_commit or (lambda: True)
         self._dirty: set[str] = set()
@@ -80,7 +88,8 @@ class ParamPanel(QWidget):
         for i, f in enumerate(self.fields):
             lab = QLabel(fm.elidedText(f.label, Qt.ElideRight, self.LABEL_W))
             lab.setToolTip(f"{f.label}" + (f"\n{f.help}" if f.help else ""))
-            w = make_editor(f, getattr(node.params, f.name), compact=True)
+            w = make_editor(f, getattr(node.params, f.name), compact=True,
+                            on_pick=(lambda: on_edit()) if on_edit else None)
             w.setFixedWidth(self.EDITOR_W)
             w.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
             w.setFocusPolicy(Qt.StrongFocus)
@@ -122,10 +131,18 @@ class ParamPanel(QWidget):
             self.layout().activate()
             self.adjustSize()
 
-    # expander -----------------------------------------------------------------
+    # conditional rows / expander ------------------------------------------------------
+    def visible_fields(self) -> list:
+        """Fields that apply to the current parameters (and connections)."""
+        params = self.node.params
+        if params is None:
+            return list(self.fields)
+        ports = P.connected_ports(self.node)
+        return [f for f in self.fields if f.shown(params, ports)]
+
     @property
     def hidden_count(self) -> int:
-        return max(0, len(self.fields) - self.MAX_ROWS)
+        return max(0, len(self.visible_fields()) - self.MAX_ROWS)
 
     def set_expanded(self, on: bool):
         if self.expanded != on:
@@ -138,11 +155,14 @@ class ParamPanel(QWidget):
         self._on_resized()
 
     def _apply_visibility(self):
-        for i, f in enumerate(self.fields):
-            show = self.expanded or i < self.MAX_ROWS
+        visible = self.visible_fields()
+        self._visible = tuple(f.name for f in visible)
+        rank = {f.name: i for i, f in enumerate(visible)}
+        for f in self.fields:
+            show = f.name in rank and (self.expanded or rank[f.name] < self.MAX_ROWS)
             self.editors[f.name].setVisible(show)
             self.labels[f.name].setVisible(show)
-        n = self.hidden_count
+        n = max(0, len(visible) - self.MAX_ROWS)
         self.more.setVisible(n > 0)
         self.more.setText("▴ fewer" if self.expanded else f"▾ {n} more")
         self.layout().activate()
@@ -155,6 +175,8 @@ class ParamPanel(QWidget):
         if params is None:
             return
         self._update_summary()
+        if tuple(f.name for f in self.visible_fields()) != self._visible:
+            self._apply_visibility()  # rows that apply changed (the block re-lays out after sync)
         for f in self.fields:
             if f.name in self._dirty:
                 continue

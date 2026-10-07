@@ -1,7 +1,8 @@
 """Block: Epoch average — mean (or median) over epochs, as a signal (e.g. an evoked response / ERP).
 
 The output is a continuous signal whose time axis is relative to the onset (t0 = -before), so every
-signal block, viewer and scope can show it. `labels` averages only some epochs ("stim"; empty = all).
+signal block, viewer and scope can show it. `labels` averages only some epochs ("stim"; empty = all),
+ticked in the editor window (double-click the block) from the labels present in the epochs.
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import numpy as np
 from nims.core.params import param, to_dict
 from nims.core.registry import processor
 from nims.data import EpochedData, SignalData
+from nims.processing._pickers import labels_pick
 
 from .epochs import parse_labels
 
@@ -22,11 +24,12 @@ METHODS = ["mean", "median"]
 @dataclass
 class EpochAverageParams:
     method: str = param("mean", label="Method", choices=METHODS)
-    labels: str = param("", label="Event labels", help='Only epochs with these labels, e.g. "stim" (empty = all)')
+    labels: str = param("", label="Event labels", help="Only epochs with these labels (nothing chosen = all)",
+                        pick=labels_pick("in"))
 
 
 @processor(BLOCK_NAME, inputs={"in": EpochedData}, outputs={"out": SignalData},
-           params=EpochAverageParams, category="Events")
+           params=EpochAverageParams, category="Events", window="Settings form")
 def epoch_average(p: EpochAverageParams, **inputs) -> SignalData:
     """Average the epochs into one signal (time 0 = event onset)."""
     x: EpochedData = inputs["in"]

@@ -12,10 +12,11 @@ Outputs
     a scope and decide which ones to remove.
 
 Which components are removed
-  * Remove components: numbers typed by hand, e.g. "1, 3".
-  * Automatic: with a reference channel (id or name, e.g. an EOG / ECG channel or a channel next to
-    the stimulation site), every component whose correlation with that channel is at least the
-    threshold (absolute value) is removed too.
+  * Remove components: ticked in the editor window (double-click the block), which lists IC1..ICn with
+    a preview of each component and its correlation with the reference channel (stored as "1, 3").
+  * Automatic: with a reference channel (picked from the input's channels, e.g. an EOG / ECG channel or
+    a channel next to the stimulation site), every component whose correlation with that channel is at
+    least the threshold (absolute value) is removed too.
 """
 from __future__ import annotations
 
@@ -24,11 +25,13 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core.params import param, to_dict
+from nims.core.params import Pick, param, to_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import SignalData
 from nims.data.annotations import good_rows
+
+from nims.processing._pickers import channel_options
 
 from ._shared import CATEGORY, clean_samples, find_channel, parse_numbers
 
@@ -38,14 +41,50 @@ SEED = 0
 CHUNK = 1 << 18
 
 
+def n_components_for(x, n_components: int) -> int:
+    """Number of components the block will fit on `x` (for the editor's component list)."""
+    return min(int(n_components) or len(good_rows(x)), len(good_rows(x)))
+
+
+def component_options(inputs: dict, p) -> list[tuple[str, str]]:
+    x = inputs.get("in")
+    if not isinstance(x, SignalData):
+        return []
+    return [(str(j), f"IC{j}") for j in range(1, n_components_for(x, p.n_components) + 1)]
+
+
+def components_text(value) -> str:
+    nums = Pick("many").split(value)
+    return ", ".join(f"IC{n}" for n in nums) if nums else "none"
+
+
+def component_correlations(x: SignalData, sources: SignalData, ref_channel: str) -> np.ndarray:
+    """Correlation of each component with the reference channel, on the same clean samples as the
+    block's automatic removal (raises ValueError for an unknown or flat channel)."""
+    idx = clean_samples(x, MAX_FIT_SAMPLES)
+    ref = np.asarray(x.data[find_channel(x, ref_channel)][idx], np.float64)
+    if ref.std() == 0:
+        raise ValueError(f'Reference channel "{ref_channel}" is flat.')
+    S = np.asarray(sources.data[:, idx], np.float64)
+    out = np.zeros(S.shape[0])
+    for j in range(S.shape[0]):
+        out[j] = np.corrcoef(S[j], ref)[0, 1] if S[j].std() > 0 else 0.0
+    return out
+
+
 @dataclass
 class IcaParams:
     n_components: int = param(0, label="Components", min=0, help="Number of components (0 = one per good channel)")
-    remove: str = param("", label="Remove components", help='Component numbers to remove, e.g. "1, 3" (empty = none)')
+    remove: str = param("", label="Remove components",
+                        help="Components to remove (ticked in the editor window; none = keep all)",
+                        pick=Pick("many", component_options, empty="none", display=components_text))
     ref_channel: str = param("", label="Reference channel",
-                             help="Automatic removal: channel id or name the artifact shows on (empty = off)")
+                             help="Automatic removal: the channel the artifact shows on (none = off)",
+                             pick=Pick("one", channel_options("in"), empty="(none: automatic removal off)",
+                                       display=lambda v: str(v).strip() or "off"))
     threshold: float = param(0.7, label="Correlation threshold", min=0.0, max=1.0, decimals=2,
-                             help="Automatic removal: remove components with |correlation| at least this")
+                             help="Automatic removal: remove components with |correlation| at least this",
+                             show=lambda p: bool(str(p.ref_channel).strip()))
     max_iter: int = param(1000, label="Max iterations", min=10, max=100000)
 
 
@@ -69,7 +108,7 @@ def fit_ica(X: np.ndarray, k: int, max_iter: int):
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData, "sources": SignalData},
-           params=IcaParams, category=CATEGORY)
+           params=IcaParams, category=CATEGORY, window=BLOCK_NAME)
 def ica(p: IcaParams, **inputs) -> dict:
     """FastICA: remove chosen or reference-correlated components; also outputs the components."""
     x: SignalData = inputs["in"]

@@ -8,9 +8,11 @@ and counted in bins of `bin size` ms.
     a unit ("5/0", "5/1": channel / cluster); "per channel" pools the clusters of a channel.
     Unclustered spikes (cluster -1) are left out in per-cluster mode.
   * `Units` keeps only some units: "5, 7" (every unit of channels 5 and 7) or "5/1" (one cluster);
-    empty = every unit.
-  * `Event labels` keeps only some events ("stim, tone"; empty = all); "Separate labels" makes one
-    histogram per event label instead of one over all trials.
+    empty = every unit. In the editor window (double-click the block) they are ticked in a list of the
+    units actually present.
+  * `Event labels` keeps only some events ("stim, tone"; empty = all), ticked in a list of the labels
+    of the events input; "Separate labels" makes one histogram per event label instead of one over
+    all trials.
   * Events whose window overlaps a bad interval of the spikes are dropped ("Drop trials with artifacts").
 
 Outputs
@@ -24,11 +26,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core.params import param, to_dict
+from nims.core.params import Pick, param, to_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import ClusterData, EventData, SpikeData, TableData
 from nims.data.psth import PsthData
+from nims.processing._pickers import labels_pick
 
 from .epochs import parse_labels
 
@@ -37,16 +40,26 @@ UNIT_MODES = ["per cluster", "per channel"]
 MAX_BINS = 100_000
 
 
+def unit_options(inputs: dict, p) -> list[tuple[str, str]]:
+    """Units of the spikes input ("5" or "5/1") with their spike counts, for the editor's check list."""
+    x = inputs.get("spikes")
+    if not isinstance(x, SpikeData):
+        return []
+    return [(name, f"{name}  ({int(mask.sum())} spikes)") for name, _, _, mask in make_units(x, p.unit_mode)]
+
+
 @dataclass
 class PsthParams:
     before: float = param(0.5, label="Before (s)", min=0.0, decimals=4, help="Time before each event")
     after: float = param(1.0, label="After (s)", min=0.0, decimals=4, help="Time after each event")
     bin_ms: float = param(10.0, label="Bin size (ms)", min=0.001, decimals=3, help="Width of each histogram bin")
-    labels: str = param("", label="Event labels", help='Only events with these labels, e.g. "stim, tone" (empty = all)')
+    labels: str = param("", label="Event labels", help="Only events with these labels (nothing chosen = all)",
+                        pick=labels_pick("events"))
     split_labels: bool = param(False, label="Separate labels",
                                help="One histogram per event label (off: one over every trial)")
     units: str = param("", label="Units",
-                       help='Only these units: "5, 7" (channels) or "5/1" (channel 5, cluster 1); empty = all')
+                       help="Only these units: channels (5) or channel / cluster (5/1); nothing chosen = all",
+                       pick=Pick("many", lambda inputs, p: unit_options(inputs, p), empty="all", all_toggle=True))
     unit_mode: str = param("per cluster", label="Clusters", choices=UNIT_MODES,
                            help="Clusters input: one unit per cluster, or pool the clusters of each channel")
     reject_bad: bool = param(True, label="Drop trials with artifacts",
@@ -121,7 +134,8 @@ def peri_event(times: np.ndarray, onsets: np.ndarray, lo: float, hi: float) -> t
 
 
 @processor(BLOCK_NAME, inputs={"spikes": SpikeData, "events": EventData},
-           outputs={"psth": PsthData, "table": TableData}, params=PsthParams, category="Events")
+           outputs={"psth": PsthData, "table": TableData}, params=PsthParams, category="Events",
+           window="Settings form")
 def psth(p: PsthParams, **inputs) -> dict:
     """Raster and peri-stimulus time histogram of each unit around the events."""
     x: SpikeData = inputs["spikes"]

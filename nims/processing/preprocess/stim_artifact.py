@@ -2,7 +2,8 @@
 
 Pulse times come from the `events` input when it is connected, otherwise from the events stored in
 the recording (SignalData.event_times, e.g. a stimulation trigger). `Event labels` keeps only some
-labels ("stim"; empty = every event). For each pulse the window from `before` ms before to `after`
+labels ("stim"; empty = every event), ticked in the editor window (double-click the block) from the
+labels of the events input (or of the recording). For each pulse the window from `before` ms before to `after`
 ms after the pulse (the pulse sample included) is replaced on every channel:
 
   * Linear interpolation: a straight line from the last sample before the window to the first
@@ -29,6 +30,8 @@ from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import EventData, SignalData
 
+from nims.processing._pickers import labels_pick
+
 from ._shared import CATEGORY, parse_labels
 
 BLOCK_NAME = "Stim artifact removal"
@@ -47,9 +50,11 @@ class StimArtifactParams:
                             help="End of the replaced window, after each pulse")
     method: str = param(LINEAR, label="Method", choices=[LINEAR, CUBIC, MEAN, ZERO])
     context_ms: float = param(1.0, label="Context (ms)", min=0.0, decimals=3,
-                              help="Cubic / Mean: length of data used on each side of the window")
+                              help="Cubic / Mean: length of data used on each side of the window",
+                              show=lambda p: p.method in (CUBIC, MEAN))
     labels: str = param("", label="Event labels",
-                        help='Only events with these labels, e.g. "stim" (empty = all events)')
+                        help="Only events with these labels (nothing chosen = all events)",
+                        pick=labels_pick("events", "in"))
 
 
 def pulse_samples(x: SignalData, ev: EventData | None, labels_text: str) -> np.ndarray:
@@ -170,7 +175,7 @@ def remove_windows(data: np.ndarray, s: np.ndarray, e: np.ndarray, method: str, 
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData, "events?": EventData}, outputs={"out": SignalData},
-           params=StimArtifactParams, category=CATEGORY)
+           params=StimArtifactParams, category=CATEGORY, window="Settings form")
 def stim_artifact(p: StimArtifactParams, **inputs) -> SignalData:
     """Replace the samples around each stimulation pulse (interpolation, mean of the surroundings or zero)."""
     x: SignalData = inputs["in"]

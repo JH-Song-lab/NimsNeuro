@@ -18,20 +18,99 @@ make downstream blocks out of date:
 
 Hidden parameters (`hidden=True`) are not shown as inline editors or in the parameter dialog: they
 are edited in the block's own editor window (e.g. the Channel editor's channel lists).
+
+Conditional parameters (`show=`) appear only when they apply. `show` gets the params, and may take a
+second argument: the set of connected input ports (None when unknown, e.g. outside a graph):
+
+        interval: float = param(1.0, show=lambda p: p.source == "Periodic")
+        length: float = param(1.0, show=lambda p, ports: "events" not in ports)
+
+The inline block editors and the parameter dialog add / remove the rows live; hidden rows keep their
+value (and still count for the result).
+
+Picked parameters (`pick=Pick(...)`) are text parameters chosen from the actual data instead of typed:
+a drop-down of the input's channels, a check list of the event labels present, a Browse… button. The
+block face shows the current choice as a button that opens the block's editor window, where the lists
+are filled from the block's inputs (see nims/gui/viewers/settings_form_window.py). The stored text
+format does not change (e.g. "stim, tone"), so saved workspaces keep loading:
+
+        labels: str = param("", label="Event labels", pick=Pick("many", label_options("events"),
+                                                                    empty="all", all_toggle=True))
 """
 from __future__ import annotations
 
 import dataclasses
+import inspect
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
+
+
+@dataclass(frozen=True)
+class Pick:
+    """How a text parameter is chosen in the GUI (see the module docstring).
+
+    kind        "one"          one value from `options` (drop-down; "" = `empty`, e.g. "(none)")
+                "many"         several values from `options` (check list), stored joined with ", "
+                "file"         a file path (Browse… button); `filter` = file dialog filter
+                "times"        a list of times with optional labels ("1.5, 10:stim"): a small table
+                "auto_number"  "auto" or a number (check box "Automatic" + number box)
+    options     (inputs: {port: value}, params) -> [value] or [(value, text)]; inputs are the block's
+                connected input values (port names without "?"). Return [] when they do not apply.
+    empty       how the empty value reads ("all", "none", "(choose…)")
+    all_toggle  many: "" means every option; the editor shows a "Use all" check box
+    display     value -> short text for the block face (default: the value itself, or `empty`)
+    """
+    kind: str
+    options: Callable | None = None
+    empty: str = ""
+    all_toggle: bool = False
+    display: Callable | None = None
+    filter: str = "All files (*)"
+
+    def split(self, value) -> list[str]:
+        """Stored text -> list of values (many)."""
+        return [s.strip() for s in str(value or "").replace(";", ",").split(",") if s.strip()]
+
+    @staticmethod
+    def join(values) -> str:
+        return ", ".join(str(v) for v in values)
+
+    def text(self, value) -> str:
+        """Short text of a value for buttons / block faces."""
+        if self.display is not None:
+            try:
+                return str(self.display(value))
+            except Exception:
+                pass
+        value = "" if value is None else str(value)
+        if not value.strip():
+            return self.empty or "–"
+        if self.kind == "file":
+            import os
+            return os.path.basename(value) or value
+        return value
+
+    def choices(self, inputs: dict, params) -> list[tuple[str, str]]:
+        """[(value, text)] from the inputs (never raises: [] when they do not apply)."""
+        if self.options is None:
+            return []
+        try:
+            raw = self.options(inputs or {}, params) or []
+        except Exception:
+            return []
+        out = []
+        for o in raw:
+            v, t = (o if isinstance(o, (tuple, list)) else (o, o))
+            out.append((str(v), str(t)))
+        return out
 
 
 def param(default, *, label: str | None = None, min=None, max=None, step=None,
           choices: list | None = None, help: str = "", decimals: int | None = None, view=None,
-          hidden: bool = False):
+          hidden: bool = False, show: Callable | None = None, pick: Pick | None = None):
     meta = {k: v for k, v in dict(label=label, min=min, max=max, step=step, choices=choices,
                                   help=help, decimals=decimals, view=view,
-                                  hidden=hidden or None).items() if v not in (None, "")}
+                                  hidden=hidden or None, show=show, pick=pick).items() if v not in (None, "")}
     if isinstance(default, (list, dict)):
         return field(default_factory=lambda: type(default)(default), metadata=meta)
     return field(default=default, metadata=meta)
@@ -51,6 +130,29 @@ class ParamField:
     decimals: int | None = None
     view: Any = None  # bool or callable(params) -> bool: display-only (not part of the fingerprint)
     hidden: bool = False  # edited only in the block's editor window
+    show: Any = None      # callable(params[, ports]) -> bool: shown only when it applies
+    pick: Pick | None = None  # chosen from the data (see Pick)
+
+    def shown(self, params, ports=None) -> bool:
+        return shown(self.show, params, ports)
+
+
+def shown(show, params, ports=None) -> bool:
+    """Evaluate a `show` condition (None = always). `ports`: connected input ports, or None if unknown.
+    Never raises: a condition that fails shows the parameter."""
+    if show is None or params is None:
+        return True
+    try:
+        n = len([q for q in inspect.signature(show).parameters.values()
+                 if q.kind in (q.POSITIONAL_ONLY, q.POSITIONAL_OR_KEYWORD)])
+    except (TypeError, ValueError):
+        n = 1
+    try:
+        if n >= 2:
+            return True if ports is None else bool(show(params, set(ports)))
+        return bool(show(params))
+    except Exception:
+        return True
 
 
 @dataclass
@@ -70,9 +172,20 @@ def describe(params_cls) -> list[ParamField]:
             name=f.name, type=hints.get(f.name, type(default)), default=default,
             label=m.get("label", f.name), min=m.get("min"), max=m.get("max"), step=m.get("step"),
             choices=m.get("choices"), help=m.get("help", ""), decimals=m.get("decimals"), view=m.get("view"),
-            hidden=bool(m.get("hidden", False)),
+            hidden=bool(m.get("hidden", False)), show=m.get("show"), pick=m.get("pick"),
         ))
     return out
+
+
+def connected_ports(node) -> set[str] | None:
+    """Input ports of a graph node that have a link (None when the node is not in a graph)."""
+    graph = getattr(node, "graph", None)
+    if graph is None:
+        return None
+    try:
+        return {l.dst_port.rstrip("?") for l in graph.links.values() if l.dst == node.id}
+    except Exception:
+        return None
 
 
 def is_view_only(params, name: str) -> bool:

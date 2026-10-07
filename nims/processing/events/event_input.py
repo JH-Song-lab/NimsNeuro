@@ -21,6 +21,11 @@ Events without a ":label" get the `label` parameter.
 The input is optional: Manual and File events need no signal (they are then absolute).
 Note: the File source is re-read when its parameters change; after editing the file itself, change a
 parameter (or re-add the block) to reload it.
+
+Editing: the block face shows only the settings of the chosen source. Double-click the block (or click a
+▾ value) for the editor window: the trigger channel is picked from the input's channels, the stored
+labels from those present in the recording, manual times are entered in a small table and the file
+with Browse….
 """
 from __future__ import annotations
 
@@ -31,10 +36,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from nims.core.channel_expr import Lookup
-from nims.core.params import param, to_dict
+from nims.core.params import Pick, param, to_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import EventData, SignalData
+from nims.processing._pickers import channel_pick, labels_pick
 
 BLOCK_NAME = "Events"
 SOURCES = ["Manual", "Periodic", "Threshold", "File", "From recording"]
@@ -42,28 +48,48 @@ EDGES = ["rising", "falling", "both"]
 MAX_EVENTS = 1_000_000
 
 
+def _src(*names):
+    return lambda p: p.source in names
+
+
+def _n_times(text: str) -> str:
+    n = len([s for s in _SEP.split(str(text or "")) if s.strip()])
+    return "add times" if not n else f"{n} time{'s' if n != 1 else ''}"
+
+
 @dataclass
 class EventsParams:
     source: str = param("Manual", label="Source", choices=SOURCES)
-    times: str = param("", label="Times (s)", help='Manual: "1.5, 3.2, 10:stim, 12.5:tone" (":label" optional)')
-    label: str = param("event", label="Label", help="Label of events that have none")
-    relative: bool = param(True, label="Relative to data start",
-                           help="Manual / Periodic / File: seconds from the start of the input data "
-                                "(off, or no input: absolute seconds)")
-    interval: float = param(1.0, label="Interval (s)", min=0.0, decimals=4, help="Periodic: time between events")
-    start: float = param(0.0, label="Start (s)", min=0.0, decimals=4, help="Periodic: time of the first event")
-    end: float = param(0.0, label="End (s)", min=0.0, decimals=4, help="Periodic: last time (0 = end of data)")
-    channel: str = param("", label="Channel", help="Threshold: id or name of the trigger / TTL channel")
+    times: str = param("", label="Times (s)", help="Manual: event times in seconds, each with an optional label",
+                       show=_src("Manual"), pick=Pick("times", display=_n_times))
+    interval: float = param(1.0, label="Interval (s)", min=0.0, decimals=4, help="Periodic: time between events",
+                            show=_src("Periodic"))
+    start: float = param(0.0, label="Start (s)", min=0.0, decimals=4, help="Periodic: time of the first event",
+                         show=_src("Periodic"))
+    end: float = param(0.0, label="End (s)", min=0.0, decimals=4, help="Periodic: last time (0 = end of data)",
+                       show=_src("Periodic"))
+    channel: str = param("", label="Channel", help="Threshold: the trigger / TTL channel of the input",
+                         show=_src("Threshold"), pick=channel_pick("in"))
     threshold: str = param("auto", label="Threshold",
                            help='Threshold: level in the channel\'s units, or "auto" (halfway between '
-                                'the 1st and 99th percentile)')
-    edge: str = param("rising", label="Edge", choices=EDGES, help="Threshold: which crossings are events")
+                                'the 1st and 99th percentile)', show=_src("Threshold"), pick=Pick("auto_number"))
+    edge: str = param("rising", label="Edge", choices=EDGES, help="Threshold: which crossings are events",
+                      show=_src("Threshold"))
     min_gap: float = param(0.0, label="Min gap (s)", min=0.0, decimals=4,
-                           help="Threshold: ignore crossings closer than this to the previous event")
-    path: str = param("", label="File", help="File: CSV / TXT with time (s) in column 1, label in column 2")
+                           help="Threshold: ignore crossings closer than this to the previous event",
+                           show=_src("Threshold"))
+    path: str = param("", label="File", help="File: CSV / TXT with time (s) in column 1, label in column 2",
+                      show=_src("File"), pick=Pick("file", empty="Browse…",
+                                                   filter="Event files (*.csv *.txt *.tsv);;All files (*)"))
     only: str = param("", label="Only labels",
-                      help='From recording: keep only events with these labels, e.g. "DIN1, stim ch5" '
-                           '(empty = all)')
+                      help="From recording: keep only events with these labels (nothing chosen = all)",
+                      show=_src("From recording"),
+                      pick=labels_pick("in", default=lambda p: p.label.strip() or "event"))
+    label: str = param("event", label="Label", help="Label of events that have none",
+                       show=_src("Manual", "Periodic", "Threshold", "File"))
+    relative: bool = param(True, label="Relative to data start",
+                           help="Manual / Periodic / File: seconds from the start of the input data "
+                                "(off, or no input: absolute seconds)", show=_src("Manual", "Periodic", "File"))
 
 
 _SEP = re.compile(r"[,;\n]+")
@@ -171,7 +197,7 @@ def _recording_events(p: EventsParams, x: SignalData | None) -> tuple[list[float
 
 
 @processor(BLOCK_NAME, inputs={"in?": SignalData}, outputs={"out": EventData},
-           params=EventsParams, category="Events")
+           params=EventsParams, category="Events", window="Settings form")
 def events(p: EventsParams, **inputs) -> EventData:
     """Event times for epoching: typed, periodic, from a trigger channel, from a CSV/TXT file, or the
     events stored in the recording (file annotations, digital inputs, …)."""

@@ -42,11 +42,13 @@ class LineNoiseParams:
                            help="Number of multiples removed (1 = only the base frequency)")
     method: str = param(REGRESSION, label="Method", choices=[REGRESSION, NOTCH])
     window_s: float = param(2.0, label="Window (s)", min=0.05, decimals=3,
-                            help="Sinusoid regression: length of each fitting window")
+                            help="Sinusoid regression: length of each fitting window",
+                            show=lambda p: p.method == REGRESSION)
     drift: bool = param(True, label="Follow frequency drift",
-                        help="Sinusoid regression: let amplitude / phase change within a window")
+                        help="Sinusoid regression: let amplitude / phase change within a window",
+                        show=lambda p: p.method == REGRESSION)
     q: float = param(35.0, label="Notch Q", min=1.0, decimals=1,
-                     help="Notch filter bank: higher = narrower notch")
+                     help="Notch filter bank: higher = narrower notch", show=lambda p: p.method == NOTCH)
 
 
 def harmonic_freqs(base: float, n: int, fs: float) -> list[float]:

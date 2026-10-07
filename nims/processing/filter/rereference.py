@@ -2,7 +2,8 @@
 
 Channels marked bad (x.bad_channels, see nims/data/annotations.py) are left out of the
 reference automatically, in addition to the `exclude` list. Every channel (bad ones too)
-still has the reference subtracted.
+still has the reference subtracted. The channels to exclude are ticked in the editor window
+(double-click the block) from the input's channels.
 """
 from __future__ import annotations
 
@@ -10,20 +11,22 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core.params import param, parse_id_list, to_dict
+from nims.core.params import Pick, param, parse_id_list, to_dict
 from nims.core.registry import processor
 from nims.data import SignalData
+from nims.processing._pickers import channel_options
 
 
 @dataclass
 class RereferenceParams:
     method: str = param("CAR (mean)", label="Method", choices=["CAR (mean)", "CMR (median)"])
     exclude: str = param("", label="Exclude channels",
-                         help="Channel ids left out of the reference (bad channels are always left out)")
+                         help="Channels left out of the reference (bad channels are always left out)",
+                         pick=Pick("many", channel_options("in"), empty="none"))
 
 
 @processor("Re-reference", inputs={"in": SignalData}, outputs={"out": SignalData},
-           params=RereferenceParams, category="Filter")
+           params=RereferenceParams, category="Filter", window="Settings form")
 def rereference(p: RereferenceParams, **inputs) -> SignalData:
     """Subtract the mean (CAR) or median (CMR) of the non-excluded, non-bad channels from every channel."""
     x: SignalData = inputs["in"]

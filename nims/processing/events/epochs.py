@@ -7,6 +7,8 @@
 Epochs that do not fit in the data are dropped (warning). With "Drop epochs with artifacts" an epoch
 that overlaps a bad interval is dropped too. Baseline "mean before onset" subtracts each channel's mean
 over the pre-onset part of the epoch. Channels, names and bad channel marks are kept.
+The block face shows only the settings that apply (events connected or not); the event labels are
+ticked in the editor window (double-click the block) from the labels of the events input.
 The output is Epoched data (epochs × channels × samples); "Epoch average" turns it back into a signal.
 """
 from __future__ import annotations
@@ -19,24 +21,37 @@ from nims.core.params import param, to_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import EpochedData, EventData, SignalData
+from nims.processing._pickers import labels_pick
 
 BLOCK_NAME = "Epochs"
 BASELINES = ["none", "mean before onset"]
 MAX_BYTES = 4 * 1024 ** 3
 
 
+def _with_events(p, ports) -> bool:
+    return "events" in ports
+
+
+def _without_events(p, ports) -> bool:
+    return "events" not in ports
+
+
 @dataclass
 class EpochsParams:
-    before: float = param(0.2, label="Before (s)", min=0.0, decimals=4, help="Time before each event")
-    after: float = param(0.8, label="After (s)", min=0.0, decimals=4, help="Time after each event")
-    labels: str = param("", label="Event labels", help='Only events with these labels, e.g. "stim, tone" (empty = all)')
-    baseline: str = param("none", label="Baseline", choices=BASELINES)
+    before: float = param(0.2, label="Before (s)", min=0.0, decimals=4, help="Time before each event",
+                          show=_with_events)
+    after: float = param(0.8, label="After (s)", min=0.0, decimals=4, help="Time after each event",
+                         show=_with_events)
+    labels: str = param("", label="Event labels", help="Only events with these labels (nothing chosen = all)",
+                        show=_with_events, pick=labels_pick("events"))
+    baseline: str = param("none", label="Baseline", choices=BASELINES, show=_with_events)
     reject_bad: bool = param(True, label="Drop epochs with artifacts",
                              help="Drop epochs that overlap a bad interval")
     length: float = param(1.0, label="Window (s)", min=0.0, decimals=4,
-                          help="Without events: length of each window")
+                          help="Without events: length of each window", show=_without_events)
     step: float = param(0.0, label="Step (s)", min=0.0, decimals=4,
-                        help="Without events: distance between window starts (0 = window length)")
+                        help="Without events: distance between window starts (0 = window length)",
+                        show=_without_events)
 
 
 def parse_labels(text: str) -> list[str]:
@@ -44,7 +59,7 @@ def parse_labels(text: str) -> list[str]:
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData, "events?": EventData}, outputs={"out": EpochedData},
-           params=EpochsParams, category="Events")
+           params=EpochsParams, category="Events", window="Settings form")
 def epochs(p: EpochsParams, **inputs) -> EpochedData:
     """Cut epochs around events (before / after the onset), or fixed windows when no events are connected."""
     x: SignalData = inputs["in"]

@@ -1,4 +1,9 @@
-"""Parameter dialog generated from a processor's Params dataclass."""
+"""Parameter dialog generated from a processor's Params dataclass.
+
+Rows of conditional parameters (param(show=...)) appear / disappear while the dialog is being edited.
+Picked parameters (param(pick=...)) that need the data (channels, labels) are shown read-only: they are
+chosen in the block's editor window; file paths get a Browse… button.
+"""
 from __future__ import annotations
 
 import dataclasses
@@ -8,7 +13,7 @@ from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QL
 from nims.core import params as P
 from nims.graph import model as M
 
-from ..widgets.param_editors import make_editor, read_editor, set_editor
+from ..widgets.param_editors import make_editor, on_editor_change, read_editor, set_editor
 
 
 class ParamDialog(QDialog):
@@ -38,6 +43,8 @@ class ParamDialog(QDialog):
             lay.addWidget(ports)
 
         form = QFormLayout()
+        self.form = form
+        self.ports = P.connected_ports(node)
         self.fields = [f for f in P.describe(type(node.params)) if not f.hidden] if node.params is not None else []
         self.editors: dict[str, QWidget] = {}
         for f in self.fields:
@@ -47,6 +54,13 @@ class ParamDialog(QDialog):
             if f.help:
                 label.setToolTip(f.help)
             form.addRow(label, w)
+            on_editor_change(w, self._update_rows, self._update_rows)
+        if any(f.pick is not None and f.pick.kind in ("one", "many", "times") for f in self.fields):
+            hint = QLabel("Values marked ▾ are chosen from the data in the block's editor window "
+                          "(double-click the block).")
+            hint.setWordWrap(True)
+            hint.setStyleSheet("color: #90a4ae; font-size: 8pt;")
+            form.addRow(hint)
         if not self.fields:
             form.addRow(QLabel("This block is edited in its editor window (double-click the block)."
                                if spec and spec.window else "This block has no parameters."))
@@ -57,6 +71,26 @@ class ParamDialog(QDialog):
         buttons.rejected.connect(self.reject)
         buttons.button(QDialogButtonBox.RestoreDefaults).clicked.connect(self._defaults)
         lay.addWidget(buttons)
+        self._update_rows()
+
+    def _tentative(self):
+        """The params as currently typed (fields that do not parse keep their value)."""
+        values = {}
+        for f in self.fields:
+            try:
+                values[f.name] = self._read(f)
+            except (TypeError, ValueError):
+                pass
+        return dataclasses.replace(self.node.params, **values) if self.node.params is not None else None
+
+    def _update_rows(self):
+        """Show only the rows that apply to the values being edited."""
+        params = self._tentative()
+        for f in self.fields:
+            self.form.setRowVisible(self.editors[f.name], f.shown(params, self.ports))
+
+    def row_visible(self, name: str) -> bool:
+        return self.editors[name].isVisibleTo(self)
 
     def _editor(self, f: P.ParamField, value):
         return make_editor(f, value)
@@ -67,6 +101,7 @@ class ParamDialog(QDialog):
     def _defaults(self):
         for f in self.fields:
             set_editor(self.editors[f.name], f.default)
+        self._update_rows()
 
     def result_params(self):
         """New params instance (raises ValueError on invalid input)."""

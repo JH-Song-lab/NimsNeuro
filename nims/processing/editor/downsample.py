@@ -38,9 +38,10 @@ MAX_STAGE = 13           # scipy recommends decimate() factors <= 13 per call
 @dataclass
 class DownsampleParams:
     mode: str = param("Factor", label="Mode", choices=["Factor", "Target rate"])
-    factor: int = param(10, label="Factor", min=1, help="Mode Factor: fs_out = fs / factor")
+    factor: int = param(10, label="Factor", min=1, help="Mode Factor: fs_out = fs / factor",
+                        show=lambda p: p.mode == "Factor")
     target_fs: float = param(1000.0, label="Target rate (Hz)", min=0.001, decimals=3,
-                             help="Mode Target rate: output sampling rate")
+                             help="Mode Target rate: output sampling rate", show=lambda p: p.mode == "Target rate")
     method: str = param(POLYPHASE, label="Method", choices=[POLYPHASE, DECIMATE, PICK],
                         help="Polyphase / Decimate low-pass filter before downsampling (anti-alias)")
 

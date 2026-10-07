@@ -27,6 +27,7 @@ from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import EpochedData
 from nims.data.epoch_tfr import EpochTfrData
+from nims.processing._pickers import labels_pick
 
 from .epochs import parse_labels
 
@@ -47,8 +48,10 @@ class EpochTfrParams:
                           help="Wavelet cycles: more = finer frequency, coarser time resolution")
     baseline: str = param("percent change", label="Baseline", choices=BASELINES)
     baseline_len: float = param(0.0, label="Baseline length (s)", min=0.0, decimals=4,
-                                help="Seconds before the onset used as baseline (0 = everything before it)")
-    labels: str = param("", label="Event labels", help='Only epochs with these labels (empty = all)')
+                                help="Seconds before the onset used as baseline (0 = everything before it)",
+                                show=lambda p: p.baseline != "none")
+    labels: str = param("", label="Event labels", help="Only epochs with these labels (nothing chosen = all)",
+                        pick=labels_pick("in"))
     step_ms: float = param(5.0, label="Time step (ms)", min=0.0, decimals=3,
                            help="Keep one time point every … ms (0 = every sample)")
 
@@ -108,7 +111,7 @@ def apply_baseline(power: np.ndarray, t: np.ndarray, mode: str, length: float) -
 
 
 @processor(BLOCK_NAME, inputs={"in": EpochedData}, outputs={"out": EpochTfrData},
-           params=EpochTfrParams, category="Events")
+           params=EpochTfrParams, category="Events", window="Settings form")
 def epoch_tfr(p: EpochTfrParams, **inputs) -> EpochTfrData:
     """ERSP (power change from the pre-onset baseline) and inter-trial coherence with Morlet wavelets."""
     x: EpochedData = inputs["in"]

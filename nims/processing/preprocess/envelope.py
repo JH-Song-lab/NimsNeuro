@@ -33,10 +33,12 @@ LOWPASS = "Rectify + low-pass"
 @dataclass
 class EnvelopeParams:
     method: str = param(RMS, label="Method", choices=[RECTIFY, RMS, LOWPASS])
-    window_ms: float = param(50.0, label="Window (ms)", min=0.1, decimals=2, help="RMS: moving window length")
+    window_ms: float = param(50.0, label="Window (ms)", min=0.1, decimals=2, help="RMS: moving window length",
+                             show=lambda p: p.method == RMS)
     cutoff_hz: float = param(10.0, label="Low-pass cutoff (Hz)", min=0.01, decimals=2,
-                             help="Rectify + low-pass: smoothing cutoff (lower = smoother)")
-    order: int = param(4, label="Low-pass order", min=1, max=8)
+                             help="Rectify + low-pass: smoothing cutoff (lower = smoother)",
+                             show=lambda p: p.method == LOWPASS)
+    order: int = param(4, label="Low-pass order", min=1, max=8, show=lambda p: p.method == LOWPASS)
     remove_mean: bool = param(True, label="Remove mean first", help="Subtract each channel's mean before rectifying")
 
 
