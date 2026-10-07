@@ -5,7 +5,10 @@ Voltage channels are converted from V to µV (other units are kept as they are, 
 "units"). t0 = raw.first_time; annotations starting with "BAD" become bad intervals, every other
 annotation becomes a recording event (SignalData.event_times / event_labels, label = the annotation
 text; the Events block's "From recording" source turns them into events), info["bads"] become bad
-channels. FIF files written by NIMS also restore channel ids and history. The probe
+channels. FIF files written by NIMS also restore channel ids, history and the exact events (float64
+times, original labels, events outside the recording) from the JSON in info["description"] while the
+annotations still match it; "&#NNNN;" escapes MNE writes for non-Latin-1 FIF annotation text are
+decoded. EDF+ annotation text is read as UTF-8 (the EDF+ standard). The probe
 opens the file with preload=False (header only); EDF/BDF headers are parsed directly because MNE
 scans all data records for EDF+ annotations when opening.
 """
@@ -59,7 +62,11 @@ def _layout(raw) -> dict:
               if str(s).lower().startswith("bad")]
     other = [[float(o), float(d), str(s)] for o, d, s in zip(ann.onset, ann.duration, ann.description)
              if not str(s).lower().startswith("bad")]
+    if type(raw).__name__ == "Raw":  # FIF: MNE wrote non-Latin-1 text as XML character references
+        other = [[o, d, _unescape(s)] for o, d, s in other]
     events = sorted((float(o), str(s)) for o, _, s in other)
+    if ours and meta.get("events"):
+        events = _nims_events(meta["events"], events, raw) or events
     header = dict(meta.get("header") or {})
     header["mne"] = {"reader": type(raw).__name__, "meas_date": str(info.get("meas_date")),
                      "ch_names": list(raw.ch_names),
@@ -74,13 +81,39 @@ def _layout(raw) -> dict:
                 event_times=[t for t, _ in events], event_labels=[s for _, s in events])
 
 
+def _unescape(text: str) -> str:
+    return re.sub(r"&#(\d+);", lambda m: chr(int(m.group(1))) if int(m.group(1)) < 0x110000 else m.group(0), text)
+
+
+def _nims_events(saved, found: list, raw) -> list | None:
+    """Exact events from the NIMS JSON of a FIF file, if the file's annotations still match them
+    (same count, labels and float32 onsets for the events inside the recording); else None."""
+    from nims.io.writers._meta import not_bad
+    try:
+        saved = sorted((float(t), str(s)) for t, s in saved)
+    except (TypeError, ValueError):
+        return None
+    t_first, end = float(raw.first_time), raw.n_times / float(raw.info["sfreq"])
+    tol = 1e-6
+    inside = [(t, s) for t, s in saved if -tol <= t - t_first <= end + tol]
+    if len(inside) != len(found):
+        return None
+    t_in = np.array([t for t, _ in inside])
+    t_found = np.array([t for t, _ in found])
+    if len(t_in) and np.max(np.abs(t_in - t_found)) > tol + 4 * np.spacing(np.float32(np.max(np.abs(t_in)))):
+        return None
+    if sorted(not_bad(s, "", []) for _, s in inside) != sorted(s for _, s in found):
+        return None
+    return saved
+
+
 def edf_probe(path: str, fmt: str | None = None) -> dict:
     from ._edf_header import read_edf_header
     h = read_edf_header(path)
     header = {"edf": {k: h[k] for k in ("labels", "n_records", "record_s", "edf_plus", "annotations_scanned")}}
     if h["annotations"]:
         header["annotations"] = h["annotations"]
-    extra = {"events": len(h["annotations"])} if h["annotations"] else {}
+    extra = {"events": h["n_annotations"]} if h["n_annotations"] else {}
     return signal_probe(fmt or _fmt(path), h["n_channels"], h["n_samples"], h["fs"], header,
                         bad_intervals=h["bad_intervals"], **extra)
 

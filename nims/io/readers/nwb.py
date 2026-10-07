@@ -10,7 +10,8 @@ source) are collected from:
     "stimulus" when there is one, else by the table name ("trial", "epochs", …);
   * AnnotationSeries (label = the annotation text), ndx-events Events / TTLs / LabeledEvents /
     EventsTable (label = the label text, the TTL value or the series name), and IntervalSeries (onsets only)
-    anywhere in /acquisition, /processing or /stimulus.
+    anywhere in /acquisition, /processing or /stimulus. The AnnotationSeries "events" written by the
+    NIMS NWB writer (description NIMS_EVENTS_DESCRIPTION) keeps its labels exactly, empty ones included.
 Anything unreadable is skipped: events never stop the signal from loading.
 Spikes: files written by NIMS restore the exact Spikes/Clusters object from /scratch; other
 files with only a units table give Clusters (one cluster per unit, no waveforms).
@@ -27,6 +28,8 @@ from ._common import source_info
 from ._probe import parse_meta, signal_probe
 
 META = "scratch/nims_meta"
+NIMS_EVENTS = "events"  # AnnotationSeries in /acquisition written by the NIMS NWB writer
+NIMS_EVENTS_DESCRIPTION = "Recording events exported by NIMS (timestamps in s, data = event label)"
 
 
 def _text(v):
@@ -157,7 +160,9 @@ def _series_events(name: str, g) -> list[tuple[float, str]]:
     if "data" in g and g["data"].shape == t.shape:
         d = g["data"][()]
         if np.asarray(d).dtype.kind in "SOU":
-            return [(float(x), str(_text(v)) or base) for x, v in zip(t, np.atleast_1d(d))]
+            exact = _text(g.attrs.get("description")) == NIMS_EVENTS_DESCRIPTION
+            return [(float(x), str(_text(v)) if exact else (str(_text(v)) or base))
+                    for x, v in zip(t, np.atleast_1d(d))]
         if kind == "TTLs":
             return [(float(x), f"{base} {_text(v)}") for x, v in zip(t, np.atleast_1d(d))]
     return [(float(x), base) for x in t]

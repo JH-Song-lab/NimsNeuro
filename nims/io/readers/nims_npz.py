@@ -42,6 +42,8 @@ def probe_nims(path: str) -> dict:
         summary["spikes"] = shapes["spike_channel"][0][0]
     if meta.get("bad_intervals"):
         summary["artifacts"] = f"{len(meta['bad_intervals'])} intervals"
+    if kind == "signal" and shapes.get("event_times", ((0,),))[0] and shapes["event_times"][0][0]:
+        summary["events"] = int(shapes["event_times"][0][0])
     header = {"meta": {k: v for k, v in meta.items() if k not in ("header",)},
               "arrays": {k: f"{s} {d}" for k, (s, d) in shapes.items() if k != "__meta__"}}
     return {"kind": kind, "summary": summary, "header": header}

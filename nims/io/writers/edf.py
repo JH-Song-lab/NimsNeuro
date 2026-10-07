@@ -2,9 +2,18 @@
 
 16-bit samples scaled per channel between its min and max (physical unit uV), so the round trip
 error is at most half a step (range / 65535 / 2). Bad intervals become EDF+ annotations
-"BAD_artifact" (MNE treats BAD_* as bad segments). Not stored: t0 (the file starts at 0 s and
-annotations are shifted accordingly), channel ids (labels only, 16 characters), bad channels,
-history. The last data record is zero-padded to a whole record (records are 1 s when fs is an integer).
+"BAD_artifact" (MNE treats BAD_* as bad segments). Recording events (SignalData.event_times /
+event_labels) become EDF+ annotations (TALs) with the label as text and onset = event - t0 (seconds
+from the file start, 1 µs resolution, as MNE reads it), spread evenly over the data records (the annotation channel
+grows as needed); MNE, EDFbrowser and the NIMS EDF reader read them as events.
+Event caveats: annotation text is UTF-8 (EDF+ standard; Korean labels round-trip through MNE / NIMS);
+control characters (NUL, 0x14, 0x15, line breaks) become spaces; an empty label is saved as "event"
+(an empty annotation text means "no annotation" in EDF+); labels starting with "BAD" are saved as
+"event BAD…"; events before the start or after the end of the file are not stored (readers drop them).
+A warning is shown for each of these cases.
+Not stored: t0 (the file starts at 0 s and annotations/events are shifted accordingly), channel ids
+(labels only, 16 characters), bad channels, history. The last data record is zero-padded to a whole
+record (records are 1 s when fs is an integer).
 """
 from __future__ import annotations
 
@@ -12,10 +21,11 @@ import math
 
 import numpy as np
 
+from nims.core.warnings import warn
 from nims.data import SignalData
 
 from . import writer
-from ._meta import unique_names
+from ._meta import not_bad, recording_events, unique_names, warn_renamed
 
 DMIN, DMAX = -32768, 32767
 
@@ -52,7 +62,34 @@ def _tal(onset: float, text: str = "", duration: float | None = None) -> bytes:
     s = ("+" if onset >= 0 else "-") + num(abs(onset))
     if duration is not None:
         s += "\x15" + num(duration)
-    return (s + "\x14" + text + "\x14\x00").encode("latin-1")
+    return (s + "\x14" + text + "\x14\x00").encode("utf-8")  # EDF+: annotation text is UTF-8
+
+
+_CONTROL = str.maketrans({c: " " for c in "\x00\x14\x15\n\r"})
+
+
+def _event_tals(obj: SignalData, end: float) -> list[tuple[float, bytes]]:
+    """(onset from the file start, TAL) of the recording events inside [0, end] s (see module docstring)."""
+    times, labels = recording_events(obj, "EDF+")
+    if not len(times):
+        return []
+    rel = times - float(obj.t0)
+    inside = (rel >= 0) & (rel <= end)  # MNE (and so NIMS) drops annotations outside the file
+    if not inside.all():
+        warn(f"EDF+: {int((~inside).sum())} event(s) outside the recording were not stored.")
+    renamed, empty, changed, out = [], 0, 0, []
+    for t, label in zip(rel[inside], (s for s, k in zip(labels, inside) if k)):
+        text = label.translate(_CONTROL)
+        changed += text != label
+        if not text:
+            text, empty = "event", empty + 1
+        out.append((float(t), _tal(float(t), not_bad(text, "EDF+", renamed))))
+    if empty:
+        warn(f'EDF+: {empty} event(s) without a label were saved as "event" (EDF+ cannot hold an empty annotation).')
+    if changed:
+        warn(f"EDF+: control characters in {changed} event label(s) were replaced by spaces.")
+    warn_renamed(renamed, "EDF+")
+    return out
 
 
 @writer("EDF+", extension="edf", data_types=(SignalData,), description="European Data Format EDF+ (.edf, 16 bit)")
@@ -75,8 +112,9 @@ def write_edf(obj: SignalData, path: str):
     pmin, pmax = np.array(pmin), np.array(pmax)
     scale = (DMAX - DMIN) / (pmax - pmin)
 
-    # annotations: record time-keeping TAL + BAD_artifact TALs spread over the records
-    tals = [_tal(a - obj.t0, "BAD_artifact", b - a) for a, b in obj.bad_intervals]
+    # annotations: record time-keeping TAL + BAD_artifact and event TALs (by onset) spread over the records
+    tals = [(a - obj.t0, _tal(a - obj.t0, "BAD_artifact", b - a)) for a, b in obj.bad_intervals]
+    tals = [b for _, b in sorted(tals + _event_tals(obj, n_rec * dur), key=lambda ob: ob[0])]
     per_rec = -(-len(tals) // n_rec) if tals else 0
     blocks = [_tal(r * dur) + b"".join(tals[r * per_rec:(r + 1) * per_rec]) for r in range(n_rec)]
     ann_samples = max(-(-len(b) // 2) for b in blocks)

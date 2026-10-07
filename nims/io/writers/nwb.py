@@ -5,6 +5,11 @@ Continuous  -> ElectricalSeries (time x channels, float as stored, conversion=1e
                /acquisition, processed data (non-empty history) to processing/ecephys/FilteredEphys.
 Channels    -> electrodes table (+ columns channel_id, channel_name, bad_channel).
 Bad intervals -> the standard "invalid_times" intervals table.
+Recording events (SignalData.event_times / event_labels) -> an AnnotationSeries "events" in
+               /acquisition (core NWB: timestamps = event times in s on the session clock, the same
+               clock as the ElectricalSeries starting_time = t0; data = the label text, UTF-8). Exact
+               (float64, labels as they are, also empty ones and events outside the data). Nothing is
+               written when there are no events. Read back by the NWB reader (and pynwb / NWB Widgets).
 Spikes / Clusters -> the standard units table (spike times, electrode, mean waveform in volts,
                cluster label and quality metrics); one unit per channel (Spikes) or per
                channel x cluster (Clusters, label -1 = unclustered is left out of the table).
@@ -23,7 +28,7 @@ import numpy as np
 from nims.data import ClusterData, SignalData, SpikeData
 
 from . import writer
-from ._meta import META_KEY, meta_json
+from ._meta import META_KEY, meta_json, recording_events
 
 
 def _is_int_ids(ids) -> bool:
@@ -91,6 +96,18 @@ def _add_signal(nwb, obj: SignalData, compression):
         nwb.add_acquisition(es)
 
 
+def _add_events(nwb, obj: SignalData):
+    """Recording events -> AnnotationSeries "events" in /acquisition (nothing when there are none)."""
+    from pynwb.misc import AnnotationSeries
+
+    from nims.io.readers.nwb import NIMS_EVENTS, NIMS_EVENTS_DESCRIPTION
+    times, labels = recording_events(obj, "NWB")
+    if not len(times):
+        return
+    nwb.add_acquisition(AnnotationSeries(name=NIMS_EVENTS, data=labels, timestamps=times,
+                                         description=NIMS_EVENTS_DESCRIPTION))
+
+
 def _unit_groups(obj: SpikeData):
     """[(channel id, cluster label or None, spike mask)] for the units table."""
     groups = []
@@ -153,12 +170,13 @@ def write_nwb(obj, path: str, compression=None, session_description: str = "", s
         nwb.add_invalid_time_interval(start_time=float(a), stop_time=float(b))
     if isinstance(obj, SignalData):
         _add_signal(nwb, obj, compression)
+        _add_events(nwb, obj)
         extra_arrays = {}
     else:
         _add_units(nwb, obj)
         extra_arrays = obj._arrays()
     # lossless NIMS restore: metadata + the arrays not already stored in standard containers
-    nwb.add_scratch(meta_json(obj, arrays=sorted(extra_arrays)), name=META_KEY,
+    nwb.add_scratch(meta_json(obj, drop=("event_labels",), arrays=sorted(extra_arrays)), name=META_KEY,
                     description="NIMS metadata (JSON) to restore the exact data object")
     for key, arr in extra_arrays.items():
         arr = np.asarray(arr)

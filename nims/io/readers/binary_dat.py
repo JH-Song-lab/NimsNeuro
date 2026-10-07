@@ -1,7 +1,8 @@
 """Reader: raw binary .dat (time x channels, interleaved) described by a sidecar.
 
 Sidecar, first found: rec.json written by the NIMS "Binary .dat" writer (sampling_frequency,
-num_channels, dtype, gain_to_uV, t_start, channel ids/names, bad marks), or a Kilosort/phy
+num_channels, dtype, gain_to_uV, t_start, channel ids/names, bad marks, recording events
+event_times / event_labels), or a Kilosort/phy
 params.py in the same folder (n_channels_dat, sample_rate, dtype; gain 1). The probe only reads
 the sidecar and the file size.
 """
@@ -76,11 +77,24 @@ def _header(d: dict) -> dict:
     return h
 
 
+def _events(d: dict) -> tuple[np.ndarray, list[str]]:
+    """Recording events of the sidecar (empty when absent or malformed)."""
+    try:
+        times = np.asarray(d.get("event_times") or [], dtype=np.float64).ravel()
+    except (TypeError, ValueError):
+        return np.zeros(0), []
+    labels = d.get("event_labels")
+    labels = [str(s) for s in labels] if isinstance(labels, list) else []
+    return times, (labels + [""] * len(times))[:len(times)]
+
+
 def probe_dat(path: str) -> dict:
     d = sidecar(path)
     _, n_ch, n, _ = _shape(path, d)
+    n_ev = len(_events(d)[0])
     return signal_probe("dat", n_ch, n, float(d["sampling_frequency"]), _header(d),
-                        bad_intervals=d.get("bad_intervals") or [], bad_channels=d.get("bad_channels") or [])
+                        bad_intervals=d.get("bad_intervals") or [], bad_channels=d.get("bad_channels") or [],
+                        **({"events": n_ev} if n_ev else {}))
 
 
 @reader("Binary .dat", extensions=["dat"], description="Raw binary + JSON sidecar or params.py (.dat)",
@@ -97,7 +111,8 @@ def read_dat(path: str) -> SignalData:
         data[:, a:a + step] = blk if (gain == 1.0 and off == 0.0) else blk * np.float32(gain) + np.float32(off)
     del raw
     ids, names = _channels(d, n_ch)
-    return SignalData(data=data, fs=float(d["sampling_frequency"]), t0=float(d.get("t_start", 0.0)),
+    ev_times, ev_labels = _events(d)
+    return SignalData(event_times=ev_times, event_labels=ev_labels, data=data, fs=float(d["sampling_frequency"]), t0=float(d.get("t_start", 0.0)),
                       channels=ids, channel_names=names, header=_header(d), source=source_info(path, "dat"),
                       history=list(d.get("history") or []), bad_intervals=list(d.get("bad_intervals") or []),
                       bad_channels=list(d.get("bad_channels") or []))

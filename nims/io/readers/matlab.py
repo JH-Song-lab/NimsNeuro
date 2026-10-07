@@ -133,8 +133,10 @@ def probe_mat(path: str) -> dict:
         header["meta"] = {k: v for k, v in meta.items() if k != "header"}
         if kind == "signal" and "data" in meta.get("arrays", {}):
             n_ch, n = meta["arrays"]["data"][0]
+            ev = (meta["arrays"].get("event_times") or [[0]])[0]
+            extra = {"events": int(np.prod(ev))} if int(np.prod(ev)) else {}
             return signal_probe("mat", n_ch, n, meta.get("fs"), header, bad_intervals=meta.get("bad_intervals") or [],
-                                bad_channels=meta.get("bad_channels") or [])
+                                bad_channels=meta.get("bad_channels") or [], **extra)
         cls = DATA_TYPES.get(kind, DataObject)
         return {"kind": kind, "summary": {"type": cls.label, "format": "mat",
                                           "channels": len(meta.get("channels") or [])}, "header": header}

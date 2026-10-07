@@ -1,12 +1,14 @@
 """Writer: MATLAB .mat (every block type). Needs scipy; h5py for files > 2 GB.
 
 MATLAB sees plain variables: data (channels x samples, µV), fs, t0, channels, channel_names,
-bad_intervals (k x 2 s), bad_channels and, for other types, their arrays (waveforms, labels, ...).
-`nims_meta` (JSON text) lets the NIMS MATLAB reader restore the exact object.
+bad_intervals (k x 2 s), bad_channels, event_times (1 x k, s, same clock as t0: sample i is at
+t0 + (i-1)/fs) and event_labels (1 x k cell) for the recording events, and, for other types, their
+arrays (waveforms, labels, ...). `nims_meta` (JSON text) lets the NIMS MATLAB reader restore the exact
+object (event times as float64, labels from the JSON, so they are exact; nothing is lost).
 
 version "auto" writes MATLAB v5/v7 format (scipy.io.savemat, no compression) unless an array is
 2 GB or larger (v5 limit), then MATLAB v7.3 (HDF5, written with h5py; cell arrays are left out there,
-channel names are still in nims_meta). version "5" / "7.3" force a format.
+channel and event names are still in nims_meta). version "5" / "7.3" force a format.
 """
 from __future__ import annotations
 
@@ -49,6 +51,8 @@ def _variables(obj: DataObject) -> tuple[dict, dict]:
         extra["bad_intervals"] = np.asarray(obj.bad_intervals, float).reshape(-1, 2)
         extra["bad_channels"] = (np.asarray(obj.bad_channels, float) if _is_int_ids(obj.bad_channels)
                                  else _cell(obj.bad_channels))
+    if hasattr(obj, "event_labels"):
+        extra["event_labels"] = _cell(obj.event_labels)  # event_times is one of the arrays
     variables = dict(arrays)
     variables.update({k: v for k, v in extra.items() if k not in arrays})
     variables[META_KEY] = json.dumps(meta)

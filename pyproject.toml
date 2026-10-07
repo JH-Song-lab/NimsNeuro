@@ -12,7 +12,8 @@ dependencies = [
     "pynwb", "h5py",   # NWB (recommended format)
     "neo",             # Spike2, TDT fallback, many other formats
     "mne",             # EDF/BDF/BrainVision/FIF, NSx fallback
-    "pandas",          # CSV
+    "pandas",          # CSV, result tables
+    "openpyxl",        # result tables as Excel (.xlsx)
 ]
 
 [project.optional-dependencies]

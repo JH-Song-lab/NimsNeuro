@@ -11,6 +11,14 @@ ANNOTATION_LABELS = ("EDF Annotations", "BDF Annotations")
 MAX_RECORDS_FOR_ANNOTATIONS = 200_000
 
 
+def _decode(text: bytes) -> str:
+    """EDF+ annotation text is UTF-8 (older writers used Latin-1)."""
+    try:
+        return text.decode("utf-8")
+    except UnicodeDecodeError:
+        return text.decode("latin-1")
+
+
 def _parse_tals(raw: bytes) -> list[tuple[float, float, str]]:
     out = []
     for tal in raw.split(b"\x00"):
@@ -25,7 +33,7 @@ def _parse_tals(raw: bytes) -> list[tuple[float, float, str]]:
             continue
         for text in parts[1:]:
             if text:
-                out.append((onset, duration, text.decode("latin-1")))
+                out.append((onset, duration, _decode(text)))
     return out
 
 
@@ -64,4 +72,5 @@ def read_edf_header(path: str) -> dict:
             "edf_plus": h[192:197].decode("latin-1") if not bdf else h[192:236].decode("latin-1").strip(),
             "bad_intervals": [[o, o + d] for o, d, t in tals if t.lower().startswith("bad")],
             "annotations": [[o, d, t] for o, d, t in tals if not t.lower().startswith("bad")][:1000],
+            "n_annotations": sum(1 for _, _, t in tals if not t.lower().startswith("bad")),
             "annotations_scanned": bool(ann) and n_rec <= MAX_RECORDS_FOR_ANNOTATIONS}
