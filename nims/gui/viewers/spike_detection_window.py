@@ -9,7 +9,8 @@ Threshold lines belong to their channel: dragging one gives that channel its own
 "Use for all channels" copies it to every channel). The panel edits the current channel (its own
 threshold) or the threshold for all channels, as the "Own threshold" box says.
 Right: the current channel's waveforms (overlay, mean, count, rate) and the per-channel table.
-Clicking a row (trace, table) makes it the current channel; ↑ / ↓ on a single trace step channels.
+Clicking a row (trace, table) makes it the current channel; double-clicking a row shows that channel alone
+(large, µV axis) and double-clicking again goes back; ↑ / ↓ on a single trace step channels.
 """
 from __future__ import annotations
 
@@ -79,6 +80,8 @@ class SpikeDetectionWindow(ViewerWindow):
 
         self.traces = DetectionTraces()
         self.traces.rowClicked.connect(self.pick_channel)
+        self.traces.rowDoubleClicked.connect(self.toggle_single)
+        self._before_single = None    # (view, view_channels) to go back to after a double-click
         self.traces.thresholdMoved.connect(self._line_moving)
         self.traces.thresholdFinished.connect(self.on_threshold_drag_finished)
         self.traces.nav.on_channel = None
@@ -204,6 +207,22 @@ class SpikeDetectionWindow(ViewerWindow):
 
     def _set_chosen(self, chosen: list):
         self.set_params(view=SELECTED_VIEW, view_channels=list(chosen))
+        self._show_view_buttons()
+        self.redraw()
+
+    def toggle_single(self, ch):
+        """Double-click: this channel alone (large) ↔ the view shown before."""
+        p = self.params
+        single = p.view == SELECTED_VIEW and len(self.traces.shown) == 1
+        if single:
+            view, chosen = self._before_single or (ALL_VIEW, [])
+            self._before_single = None
+            self.set_params(view=view, view_channels=list(chosen))
+        else:
+            self._before_single = (p.view, list(p.view_channels))
+            self.channel = ch
+            self.set_params(view=SELECTED_VIEW, view_channels=[], channel=str(ch))
+            self.panel.show_channel(ch)
         self._show_view_buttons()
         self.redraw()
 

@@ -2,6 +2,7 @@
 
 Detects threshold crossings on every channel. Each channel may have its own threshold (fixed µV or a
 multiple of its noise σ); the others use the threshold for all channels (nims/viewers/spike_settings.py).
+The default is −4.5 × each channel's noise σ (MAD), so the first run already fits every channel's noise.
 Changing one channel recomputes that channel only (nims/viewers/spike_compute.py).
 
 The window (nims/gui/viewers/spike_detection_window.py) shows all channels stacked, or only the chosen
@@ -32,7 +33,7 @@ ALL_VIEW, SELECTED_VIEW = "all", "selected"
 class SpikeDetectionParams:
     op_name = BLOCK_NAME   # history step name (class attribute, not a parameter)
 
-    method: str = param(UV, label="Threshold unit", choices=METHODS,
+    method: str = param(MAD, label="Threshold unit", choices=METHODS,
                         help="µV: fixed value. MAD: multiple of each channel's noise σ = median(|x|) / 0.6745, "
                              "so every channel gets a threshold that fits its own noise level")
     mode: str = param(LOW, label="Threshold", choices=[LOW, HIGH, BOTH],

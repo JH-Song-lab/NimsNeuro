@@ -1,14 +1,16 @@
-"""Window of the Signal Viewer block: legacy "All Channels", "Idv Channels" and "Spatial Signal" tabs.
+"""Window of the Signal Viewer block: all channels (or one in detail) and the probe surface.
 
-  All Channels   stacked traces, spacing (+/-), scrollbars, clickable channel bands, spike boxes,
-                 bad intervals / bad channels (nims/gui/viewers/signal_viewer_traces.py)
-  Idv Channels   one resizable plot per channel, linked time axes (signal_viewer_channels.py)
-  Spatial 3D     probe surface over time (reuses the Spatial 3D scope; needs PyOpenGL)
+  Channels     stacked traces with a µV scale in every row, spacing (+/-), scrollbars, clickable channel bands,
+               spike marks, bad intervals / bad channels; double-click a channel to see it alone, large, with a
+               µV axis (double-click again to go back) (nims/gui/viewers/signal_viewer_traces.py)
+  Spatial 3D   probe surface over time (reuses the Spatial 3D scope; needs PyOpenGL)
 
+The legacy "Idv Channels" tab (one plot per channel) is replaced by the single-channel view; the same list is
+still available as the "Channels (individual)" scope.
 Clicking a channel band selects it here and in every linked window (Spectral Viewer, spike sorting ...).
-When the pipeline upstream changes, the new data replaces the curves in place: zoom, scroll,
-spacing, plot heights, the open tab and the selected channel are kept. The Idv / 3D tabs are
-(re)built lazily, only while they are visible (legacy ensureSpatialSignalWidget).
+When the pipeline upstream changes, the new data replaces the curves in place: zoom, scroll, spacing, the open
+tab and the selected channel are kept. The 3D tab is (re)built lazily, only while it is visible (legacy
+ensureSpatialSignalWidget).
 """
 from __future__ import annotations
 
@@ -18,10 +20,9 @@ from nims.viewers.signal_viewer import BLOCK_NAME
 
 from .base import ViewerWindow
 from .registry import register_window
-from .signal_viewer_channels import IdvChannels
 from .signal_viewer_traces import StackedTraces
 
-TAB_ALL, TAB_IDV, TAB_3D = 0, 1, 2
+TAB_ALL, TAB_3D = 0, 1
 
 
 @register_window(BLOCK_NAME)
@@ -32,18 +33,16 @@ class SignalViewerWindow(ViewerWindow):
     def build(self, body: QWidget):
         self.data = None
         self.spikes = None
-        self._dirty = {TAB_IDV: False, TAB_3D: False}
+        self._dirty_3d = False
         self.traces = StackedTraces()
         self.traces.channelClicked.connect(self._row_clicked)
-        self.idv = IdvChannels()
         self.spatial_host = QWidget()
         self._spatial_lay = QVBoxLayout(self.spatial_host)
         self._spatial_lay.setContentsMargins(0, 0, 0, 0)
         self.spatial = QLabel("Open this tab to build the 3D view.")
         self._spatial_lay.addWidget(self.spatial)
         self.tabs = QTabWidget()
-        self.tabs.addTab(self.traces, "All Channels")
-        self.tabs.addTab(self.idv, "Idv Channels")
+        self.tabs.addTab(self.traces, "Channels")
         self.tabs.addTab(self.spatial_host, "Spatial 3D")
         self.tabs.currentChanged.connect(self._tab_changed)
         lay = QVBoxLayout(body)
@@ -59,16 +58,12 @@ class SignalViewerWindow(ViewerWindow):
             return
         self.data, self.spikes = x, ins.get("spikes")
         self.traces.set_data(x, self.spikes)
-        self._dirty = {TAB_IDV: True, TAB_3D: True}
+        self._dirty_3d = True
         self._tab_changed(self.tabs.currentIndex())
 
     def _tab_changed(self, index: int):
-        if self.data is None or not self._dirty.get(index):
-            return
-        self._dirty[index] = False
-        if index == TAB_IDV:
-            self.idv.set_data(self.data)
-        elif index == TAB_3D:
+        if self.data is not None and index == TAB_3D and self._dirty_3d:
+            self._dirty_3d = False
             self._build_spatial()
 
     def _build_spatial(self):
@@ -90,7 +85,6 @@ class SignalViewerWindow(ViewerWindow):
 
     # channel link -------------------------------------------------------------------------
     def _row_clicked(self, row: int):
-        self.idv.show_row(row, scroll=self.tabs.currentIndex() == TAB_IDV)
         self.select_channel(self.data.channels[row])
 
     def on_channel(self, channel_id):
@@ -98,4 +92,5 @@ class SignalViewerWindow(ViewerWindow):
             return
         row = list(self.data.channels).index(channel_id)
         self.traces.set_selected(row)
-        self.idv.show_row(row, scroll=self.tabs.currentIndex() == TAB_IDV)
+        if self.traces.single_row is not None:     # the single view follows the linked channel
+            self.traces.set_single(row)

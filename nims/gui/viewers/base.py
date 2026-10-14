@@ -26,7 +26,8 @@ from __future__ import annotations
 import dataclasses
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QProgressBar, QPushButton, QToolButton, QVBoxLayout,
+                               QWidget)
 
 from .. import icons
 from ..figures import export_figure_dialog, hook_plot_menus
@@ -68,10 +69,22 @@ class ViewerWindow(QWidget):
         head.addWidget(self.export_button)
         head.addWidget(self._refresh)
 
+        # a thin moving bar while this window's values are being computed (Live mode, Refresh)
+        self.busy_bar = QProgressBar()
+        self.busy_bar.setRange(0, 0)
+        self.busy_bar.setTextVisible(False)
+        self.busy_bar.setFixedHeight(4)
+        self.busy_bar.setStyleSheet("QProgressBar { border: none; background: #eceff1; }"
+                                    "QProgressBar::chunk { background: #1e88e5; }")
+        self.busy_bar.setVisible(False)
+        if hasattr(controller, "subBusy"):
+            controller.subBusy.connect(self._sub_busy)
+
         self.body = QWidget()
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addLayout(head)
+        lay.addWidget(self.busy_bar)
         lay.addWidget(self.body, 1)
 
         self.setWindowTitle(node.title)
@@ -84,6 +97,8 @@ class ViewerWindow(QWidget):
     def _subscribe(self):
         self._sub = self.controller.subscribe(self.node, self._got, self._err, self._stale,
                                               inputs=self.wants_inputs, outputs=self.wants_outputs)
+        if self._last is None:
+            self.busy_bar.setVisible(True)   # the first computation was requested while subscribing
 
     def resubscribe(self) -> bool:
         """Follow the block again after its subscription was dropped (e.g. undo of a delete)."""
@@ -151,6 +166,12 @@ class ViewerWindow(QWidget):
             self.status(f"display error: {type(e).__name__}: {e}", error=True)
         hook_plot_menus(self)  # plots created while drawing get the same right-click export
 
+    def _sub_busy(self, sub_id: int, busy: bool):
+        if self._sub is not None and sub_id == self._sub.id and not self._closed:
+            self.busy_bar.setVisible(busy)
+            if busy:
+                self.status("computing…")
+
     def _err(self, message: str):
         self.status(message, error=True)
         self._refresh.setVisible(True)
@@ -171,8 +192,11 @@ class ViewerWindow(QWidget):
         if self._sub is not None:
             self.controller.unsubscribe(self._sub)
             self._sub = None
-        try:
-            channel_bus.channelSelected.disconnect(self._channel_from_bus)
-        except (RuntimeError, TypeError):
-            pass
+        for sig, slot in ((channel_bus.channelSelected, self._channel_from_bus),
+                          (getattr(self.controller, "subBusy", None), self._sub_busy)):
+            try:
+                if sig is not None:
+                    sig.disconnect(slot)
+            except (RuntimeError, TypeError):
+                pass
         super().closeEvent(e)

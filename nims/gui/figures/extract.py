@@ -219,7 +219,7 @@ def extract(item: pg.PlotItem) -> PlotSpec:
                     y_inverted=bool(vb.state.get("yInverted")), legend=item.legend is not None)
     # every item drawn in the view (addedItems misses those added with ignoreBounds=True)
     for obj in sorted(vb.childGroup.childItems(), key=lambda o: o.zValue()):
-        if not obj.isVisible():
+        if not obj.isVisible() or getattr(obj, "nims_overlay", False):   # hidden, or a screen aid (µV scale)
             continue
         try:
             got = _one(obj, vb, spec, log_x or log_y)

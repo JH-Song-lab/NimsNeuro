@@ -173,7 +173,7 @@ def build_pipeline(n_ch=8, seconds=20.0):
     d = g.add_node(DataNode())
     d.data = annotate(tone_signal(n_ch=n_ch, seconds=seconds, spikes=True), intervals=[[4.0, 5.0]], channels=[3])
     hp = g.add_node(ProcessorNode("Highpass", {"freq": 1.0}))
-    spk = g.add_node(ProcessorNode("Spike Detection", {"mode": "Low", "low": -100.0}))
+    spk = g.add_node(ProcessorNode("Spike Detection", {"method": "µV", "mode": "Low", "low": -100.0}))
     clu = g.add_node(ProcessorNode("Spike Clustering", {"n_clusters": 2}))
     sv = g.add_node(ProcessorNode("Signal Viewer"))
     fv = g.add_node(ProcessorNode("Spectral Viewer", {"segment": 2.0}))
@@ -203,7 +203,7 @@ def test_signal_viewer_window_live_update_keeps_view():
         assert _pump(app, lambda: w.data is not None), w._status.text()
         tr = w.traces
         assert len(tr.curves) == 8 and len(tr.bands) == 8 and len(tr.bad_regions) == 1
-        assert tr.spike_item is not None and isinstance(w.spikes, ClusterData)
+        assert len(tr.marks) > 0 and isinstance(w.spikes, ClusterData)
         assert "(bad)" in tr.plot.getAxis("left")._tickLevels[0][2][1]
         first = w.data
         # user zoom / scroll / spacing / selection
@@ -222,16 +222,19 @@ def test_signal_viewer_window_live_update_keeps_view():
         assert tr.spacing == spacing and tr.selected_row == 4
         assert tr.curves[0].getOriginalDataset()[1] is not None
         np.testing.assert_allclose(tr.curves[0].getOriginalDataset()[1], w.data.data[0])
-        # Idv tab built lazily, keeps heights on update
-        w.tabs.setCurrentIndex(1)
-        assert len(w.idv.plots) == 8
-        w.idv.plots[0].setFixedHeight(300)
+        # the µV scale: four labelled lines per channel on the right axis
+        assert len(tr.plot.getAxis("right")._tickLevels[0]) == 4 * 8
+        # one channel in detail follows a new upstream signal, and the linked channel
+        tr.set_single(2)
         second = w.data
         hp.set_params(dataclasses.replace(hp.params, freq=200.0))
         assert _pump(app, lambda: w.data is not second)
-        assert w.idv.plots[0].height() == 300
+        assert tr.single_row == 2 and tr.curves[2].isVisible() and not tr.curves[0].isVisible()
+        w.on_channel(w.data.channels[5])
+        assert tr.single_row == 5
+        tr.set_single(None)
         # Spatial 3D tab: 3D view or the PyOpenGL install message
-        w.tabs.setCurrentIndex(2)
+        w.tabs.setCurrentIndex(1)
         assert w.spatial is not None
     finally:
         _close(mw, w)

@@ -179,7 +179,9 @@ def make_editor(f: P.ParamField, value, compact: bool = False, on_pick=None) -> 
     else:
         w = QLineEdit("" if value is None else str(value))
     if isinstance(w, QAbstractSpinBox):
-        w.setKeyboardTracking(True)
+        # typed digits are applied on Enter / leaving the field (not "-5" on the way to "-50"); arrows and the
+        # wheel still apply at once
+        w.setKeyboardTracking(False)
         w.setAccelerated(True)
         if compact:  # hide the arrows: NoButtons under a style sheet leaves no room for the number (Qt 6.12)
             w.setStyleSheet("QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 0px; border: none; }")

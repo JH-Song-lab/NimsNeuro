@@ -18,6 +18,8 @@ load_plugins()
 
 def run(x, sorting=None, **params):
     spec = PROCESSORS["Spike Detection"]
+    if ("high" in params or "low" in params) and "method" not in params:
+        params["method"] = "µV"
     p = from_dict(spec.params_cls, params)
     ins = {"in": x} if x is not None else {}
     if sorting is not None:
@@ -79,11 +81,12 @@ def _window():
     g: Graph = mw.graph
     d = g.add_node(DataNode())
     d.data = spiky_signal(n_ch=8, seconds=1.0)
-    v = g.add_node(ProcessorNode("Spike Detection", {"mode": "Low", "low": -40.0}))
+    v = g.add_node(ProcessorNode("Spike Detection", {"method": "µV", "mode": "Low", "low": -40.0}))
     g.connect(d, "out", v, "in")
     w = mw.open_viewer(v)
     assert w is not None and type(w).__name__ == "SpikeDetectionWindow"
     assert _pump(app, lambda: w.spikes is not None), w._status.text()
+    assert _pump(app, lambda: w.busy_bar.isHidden())       # the moving bar goes once the values are in
     return app, mw, v, w
 
 
@@ -93,11 +96,12 @@ def test_window_all_or_chosen_channels_and_per_channel_lines():
         first = w.spikes
         assert w.traces.shown == list(range(1, 9)) and len(w.traces.lines) == 8   # one Low line per channel
         ticks = w.traces.plot.getAxis("left")._tickLevels[0]
-        assert "Hz" in ticks[0][1]                                              # counts + rate per row
+        assert ticks[0][1] == "1" and "Hz" not in ticks[0][1]                   # channel names only
         # drag channel 3's line: channel 3 gets its own threshold, the others keep theirs
         line = w.traces.lines[(3, "low")]
         line.setValue(line.offset - 1000.0)
         line.sigPositionChangeFinished.emit(line)
+        assert not w.busy_bar.isHidden()                         # recomputing: the bar moves
         assert node.params.thresholds["3"]["low"] == -1000.0 and node.params.low == -40.0 and w.channel == 3
         assert _pump(app, lambda: w.spikes is not first and w.spikes.counts().get(3, 0) == 0)
         assert w.spikes.counts()[2] == first.counts()[2]
@@ -112,6 +116,12 @@ def test_window_all_or_chosen_channels_and_per_channel_lines():
         w.traces.nav.on_channel(1)
         assert w.channel == 5 and w.traces.shown == [5]
         assert "Channel 5" in w.scope_info.text() and "spikes" in w.scope_info.text()
+        # double-click: back to the view before; again on channel 6: that channel alone
+        w._set_chosen(["2", "5"])
+        w.traces.rowDoubleClicked.emit(5)
+        assert w.traces.shown == [5] and w.traces.plot.getAxis("left").labelText == "µV"
+        w.traces.rowDoubleClicked.emit(5)
+        assert w.traces.shown == [2, 5]
         # back to all channels
         w.rb_all.setChecked(True)
         assert node.params.view == "all" and len(w.traces.shown) == 8
@@ -123,3 +133,15 @@ def test_window_all_or_chosen_channels_and_per_channel_lines():
         mw.live.wait(5000)
         mw.dirty = False
         mw.close()
+
+
+def test_default_threshold_is_mad_minus_4_5_sigma():
+    from spike_fixtures import noisy_channels
+    spec = PROCESSORS["Spike Detection"]
+    p = spec.params_cls()
+    assert (p.method, p.mode, p.low_sd) == ("MAD", "Low", -4.5)
+    s = spec.run(p, {"in": noisy_channels()})["spikes"]
+    per = s.detection["per_channel"]
+    assert all(abs(per[str(c)]["low_uv"] + 4.5 * per[str(c)]["sigma"]) < 1e-6 for c in (1, 2, 3))
+    # every injected spike on every channel, whatever its noise level (at most a stray crossing on the loudest)
+    assert s.counts()[1] == s.counts()[2] == 19 and 19 <= s.counts()[3] <= 21

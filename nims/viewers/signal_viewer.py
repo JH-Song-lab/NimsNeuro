@@ -1,4 +1,4 @@
-"""Viewer block: Signal Viewer — legacy "All Channels", "Idv Channels" and "Spatial Signal" tabs.
+"""Viewer block: Signal Viewer — all channels (or one in detail, double-click) and the Spatial Signal tab.
 
 Inputs  "in"       the signal to show
         "spikes?"  optional SpikeData (or ClusterData): spike boxes drawn over the traces,

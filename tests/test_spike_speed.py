@@ -98,7 +98,7 @@ def test_window_fills_silhouette_on_demand():
     g = mw.graph
     d = g.add_node(DataNode())
     d.data = spiky_signal(n_ch=4, seed=7)
-    det = g.add_node(ProcessorNode("Spike Detection", {"mode": "Both", "high": 40.0, "low": -40.0}))
+    det = g.add_node(ProcessorNode("Spike Detection", {"method": "µV", "mode": "Both", "high": 40.0, "low": -40.0}))
     v = g.add_node(ProcessorNode("Spike Clustering", {"n_clusters": 2}))
     g.connect(d, "out", det, "in")
     g.connect(det, "spikes", v, "spikes")

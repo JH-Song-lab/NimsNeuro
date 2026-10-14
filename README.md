@@ -88,6 +88,9 @@ Windows에서는 프로젝트 폴더의 **run_nims.bat**을 더블클릭해도 �
 
 - **Viewer 블록**(모니터 모양)을 더블클릭하면 실시간 창이 열립니다. 창은 여러 개 동시에 띄울 수 있습니다.
 - Run 섹션의 **Live**가 켜져 있으면(기본) 파라미터를 바꿀 때마다 모든 창이 갱신됩니다. 보던 채널, 확대 상태, 스크롤은 유지됩니다.
+- 숫자 칸은 **Enter를 누르거나 다른 칸으로 옮길 때** 반영됩니다(−50을 치는 도중의 −5로 계산하지 않음). 화살표·휠로 바꾸면 바로 반영됩니다.
+- 창이 계산 중이면 창 위쪽에 **움직이는 파란 막대**가 나옵니다. 앞단(필터 등)이 긴 녹음 전체를 다시 계산하는 동안에도 창은 반응합니다.
+- 무거운 파이프라인을 조정할 때는 **Live**를 끄고, 파라미터를 다 고친 뒤 창의 **Refresh**(또는 Run)를 누르면 중간값으로 계산하지 않습니다.
 - 어떤 블록의 출력이든 **Scope**(툴바 Visualize 또는 우클릭)로 볼 수 있습니다.
 - 긴 녹음에서 파라미터를 맞출 때는 앞단에 **Time divider**로 짧은 구간만 떼어서 쓰면 반응이 빠릅니다.
 
@@ -163,7 +166,7 @@ Rabbit_week2/
 - 가운데에 **모든 채널** 또는 **고른 채널만**(Channels ▾, 하나만 고르면 크게) 쌓아 보여 줍니다. 채널 이름 옆에 스파이크 수와 발화율이 나옵니다.
 - 채널마다 자기 threshold 선이 있고, **선을 드래그하면 그 채널이 자기 threshold를 갖습니다**(그 채널만 다시 검출).
 - 왼쪽 패널 값은 기본적으로 **모든 채널 공통** threshold입니다. **Own threshold for this channel**을 체크하면 현재 채널만 따로 정합니다. **Use for all channels**는 현재 채널의 threshold를 모든 채널에 적용하고 채널별 설정을 지웁니다(Undo로 되돌림).
-- **Unit**: `µV`(고정값) 또는 `MAD`(채널 노이즈 σ의 배수, σ = median(|x|) / 0.6745). MAD를 쓰면 −4.5σ 하나로 채널마다 자기 노이즈에 맞는 µV threshold가 정해집니다.
+- **Unit**: `µV`(고정값) 또는 `MAD`(채널 노이즈 σ의 배수, σ = median(|x|) / 0.6745). MAD를 쓰면 −4.5σ 하나로 채널마다 자기 노이즈에 맞는 µV threshold가 정해집니다. **기본값이 MAD −4.5σ**라 처음 계산부터 채널마다 노이즈에 맞습니다.
 - 오른쪽 **Waveforms** 탭은 현재 채널 파형 미리보기, **Channels** 탭은 채널별 threshold·출처(all channels / own / saved file)·노이즈·스파이크 수 표입니다. 여러 채널을 골라 threshold를 복사하거나 공통값으로 되돌립니다.
 
 **2. 클러스터링 (Spike Clustering)**
@@ -208,10 +211,11 @@ Spectral Viewer, Artifact rejection)은 같은 방식으로 넘겨 봅니다. �
 |---|---|
 | 휠 (터치패드 좌우 밀기) | 시간 앞뒤로 이동 (한 칸에 화면 폭의 1/10) |
 | Ctrl+휠 | 마우스 위치를 중심으로 시간 확대·축소 |
-| Shift+휠 | 채널을 쌓은 그림: 채널 위아래 이동 · Idv Channels: 목록 스크롤 · 한 채널 그림: 진폭 확대·축소 |
+| Shift+휠 | 채널을 쌓은 그림: 채널 위아래 이동 · Channels scope: 목록 스크롤 · 한 채널 그림: 진폭 확대·축소 |
 | ← / → | 화면의 1/4만큼 이동 (Shift: 한 화면) |
 | PgUp / PgDn, Home / End | 한 화면 이동, 처음 / 끝 |
-| ↑ / ↓ | 채널을 쌓은 그림: 한 채널 위/아래 · Spike Detection 한 채널 보기: 이전/다음 채널 · Idv Channels: 위/아래 그림으로 |
+| ↑ / ↓ | 채널을 쌓은 그림: 한 채널 위/아래 · 한 채널 보기: 이전/다음 채널 · Channels scope: 위/아래 그림으로 |
+| 더블클릭 | Signal Viewer(All Channels), Spike Detection: 그 채널만 크게(µV 축) ↔ 다시 더블클릭하면 원래 보기 |
 
 채널을 쌓아 보여주는 창(Signal Viewer, Traces, Artifact rejection)에서 `+` / `−` 키로 채널 간격을 조절합니다. 한 번 누를 때마다 움직이는 양은 다음과 같습니다.
 
@@ -266,7 +270,7 @@ Spectral Viewer, Artifact rejection)은 같은 방식으로 넘겨 봅니다. �
 | Viewer | Spike Clustering | 스파이크 정렬 2단계. 채널마다 PCA + KMeans / GMM / Isosplit과 품질 지표(isolation distance, L-ratio, silhouette). 위: 모든 채널의 **클러스터별 평균(또는 중앙값) ± SEM**을 probe 배치대로(녹음 채널이 없는 줄·열은 뺌), 눌러서 채널 선택. 아래: 현재 채널의 **클러스터별 파형 칸**(선이 많을수록 얇고 투명하게, 평균 겹침)과 **PCA 산점도**·품질 표·설정(모든 채널 / 이 채널만의 설정, Run Clustering). 채널별 결과는 파형 내용으로 기억해서, Detection에서 한 채널의 threshold만 바꾸면 그 채널만 다시 클러스터링. 입력: spikes(Spike Detection, 또는 저장한 Spikes / Clusters 파일 — 저장한 클러스터는 그대로 보여 줌). 출력: clusters |
 | Viewer | Spike Curation | 스파이크 정렬 3단계: 사람이 확인하고 고치는 단계(Phy 방식). 왼쪽 **모든 unit 표**(라벨, 스파이크 수, 발화율, ISI 위반 %, SNR, peak-to-peak, isolation, L-ratio, silhouette; 블록 설정의 기준을 벗어난 값은 빨강 — 기본 ISI 위반 > 1 %, SNR < 3, isolation < 20, L-ratio > 0.05이고 실험실 기준에 맞게 바꿈; 열 눌러 정렬)와 Good / MUA / Noise 라벨(G / U / N), Merge(M), Split. 가운데 고른 unit의 파형, 오른쪽 PCA: **개별 스파이크를 클릭하거나, 파형을 가로지르는 선(✂)·PCA 상자(▭)로 골라** 삭제(잘못 검출, Del)하거나 다른 / 새 unit으로 이동. ISI 히스토그램, auto / cross-correlogram, 원 신호에서 스파이크 위치(Raw trace, 선택 입력 signal). **모든 수정은 Edits 탭에 한 줄씩 남고 하나씩 지우거나 Ctrl+Z로 되돌릴 수 있으며**, 출력 history에도 기록. 앞단(threshold 등)이 바뀌어 채널 입력이 달라지면 그 채널의 이동·합치기·나누기·라벨은 적용하지 않고 경고(삭제는 유지). 입력: clusters, signal(선택). 출력: clusters(삭제한 스파이크 빠짐, unit 지표 포함) |
 | Viewer | Spectral Viewer | 레거시 주파수 분석 탭. PSD, 대역 파워(Delta~High Gamma), 스펙트로그램. 출력: psd, spectrogram |
-| Viewer | Signal Viewer | 레거시 All/Idv Channels, Spatial 탭. 채널 클릭 선택·연동, 스파이크 겹쳐 보기 |
+| Viewer | Signal Viewer | 모든 채널을 쌓아 보기(채널마다 0 µV 기준선과 µV 눈금선, 오른쪽에 숫자, 채널 사이 경계선; 끌 수 있음) ↔ 더블클릭하면 그 채널만 크게(µV 축). Spatial 3D 탭. 채널 클릭 선택·연동, 스파이크 표시 |
 | Scope | Table / Group plot / PSTH / Epochs / Epoch time-frequency / Event raster | 표 보기(정렬), 막대·상자 그림, 래스터+PSTH, 에폭 겹쳐 보기(라벨 비교), ERSP/ITC 그림, 이벤트 시점 |
 
 ## 지원 파일 형식

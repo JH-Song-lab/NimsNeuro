@@ -4,11 +4,16 @@ Shows any set of channels (all of them, or the chosen ones). Every channel row h
     the trace (offset by -spacing × row, like the Signal Viewer)
     its threshold line(s) at row offset + threshold (drag one: thresholdMoved / thresholdFinished with
     the channel and the value relative to the channel's zero line, in µV)
-    spike boxes over the detected spikes (coloured by cluster if the spikes are ClusterData)
-    a click band: clicking a row makes its channel current (rowClicked)
-The left axis names each row with its spike count. With a single row the y range follows the trace and
-its thresholds (no spacing). Wheel / keys page through time and rows (nims/gui/widgets/time_nav.py).
-New data replaces the curves in place: zoom, time view and spacing are kept.
+    spike marks over the detected spikes, only in the visible time range (nims/gui/widgets/spike_marks.py)
+    a click band: clicking a row makes its channel current (rowClicked); double-click: rowDoubleClicked
+The left axis names each row (counts are in the window's Channels tab); a µV scale in every row (lines at
+±a, ±2a with numbers on the right axis; nims/gui/widgets/stack_scale.py) can be switched off. With a single row the y range
+follows the trace and its thresholds and the axis is in µV. Wheel / keys page through time and rows
+(nims/gui/widgets/time_nav.py).
+
+Speed: the view range is set before curves are added, and the curves are only replaced when the signal
+or the shown channels change (a new threshold only redraws lines and spike marks), so pyqtgraph does not
+downsample every channel's full recording again and again.
 """
 from __future__ import annotations
 
@@ -16,7 +21,7 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QLabel, QScrollBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QLabel, QScrollBar, QVBoxLayout, QWidget
 
 from nims.data import ClusterData, SignalData, SpikeData
 
@@ -24,10 +29,12 @@ from .. import plot_theme
 from ..scopes.plot_helpers import controls_row, fast_plot
 from ..scopes.traces import auto_spacing
 from ..widgets.spacing_spin import SpacingSpinBox, next_spacing
+from ..widgets.lazy_curve import LazyCurve
+from ..widgets.spike_marks import SpikeMarks
+from ..widgets.stack_scale import StackScale
 from ..widgets.time_nav import TimeNav
 from .signal_viewer_traces import BAD_PEN, ChannelBand
 
-SPIKE_BRUSH = QColor(0, 100, 255, 80)     # legacy SpikeRegionItem colour
 DEFAULT_VIEW_S = 10.0
 LABELS_UP_TO = 4          # threshold lines carry a value label when this few rows are shown
 
@@ -60,6 +67,7 @@ class ThresholdLine(pg.InfiniteLine):
 
 class DetectionTraces(QWidget):
     rowClicked = Signal(object)                       # channel id
+    rowDoubleClicked = Signal(object)                 # channel id (the window switches all / one channel)
     thresholdMoved = Signal(object, str, float)       # channel, "high"/"low", µV (while dragging)
     thresholdFinished = Signal(object, str, float)    # drag released
     SCALE = 1000
@@ -70,17 +78,25 @@ class DetectionTraces(QWidget):
         self.shown: list = []                 # channel ids, top to bottom
         self.current = None
         self.spacing: float | None = None
-        self.curves: list[pg.PlotDataItem] = []
+        self.curves: list[pg.PlotDataItem] = []      # the shown rows, top to bottom
+        self._curve_of: dict = {}                     # channel -> curve (one per channel, kept)
+        self._filled: set = set()                     # channels whose curve holds the current signal's data
         self.bands: list[ChannelBand] = []
         self.lines: dict = {}                 # (channel, "high"/"low") -> ThresholdLine
-        self.spike_item: pg.BarGraphItem | None = None
-        self._spike_rows = None
         self._levels: dict = {}               # channel -> (mode, high µV, low µV)
         self._t = np.zeros(0)
 
         self.plot = pg.PlotWidget()
         fast_plot(self.plot)
         self.plot.setLabel("bottom", "Time", units="s")
+        self.plot.disableAutoRange()          # ranges are set explicitly (auto range re-scans every sample)
+        self.marks = SpikeMarks(self.plot)
+        self.scale = StackScale(self.plot)
+        self.scale_box = QCheckBox("µV scale")
+        self.scale_box.setChecked(True)
+        self.scale_box.setToolTip("Reference lines in every channel's row, with µV numbers on the right")
+        self.scale_box.toggled.connect(self._scale_toggled)
+        self.plot.scene().sigMouseClicked.connect(self._scene_clicked)
         self.spin = SpacingSpinBox()
         self.spin.valueChanged.connect(self.set_spacing)
         self.spin_label = QLabel("Channel spacing")
@@ -92,7 +108,7 @@ class DetectionTraces(QWidget):
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.controls = controls_row(self.spin_label, self.spin)
+        self.controls = controls_row(self.spin_label, self.spin, self.scale_box)
         lay.addLayout(self.controls)
         lay.addWidget(self.plot, 1)
         lay.addWidget(self.scroll_h)
@@ -102,48 +118,68 @@ class DetectionTraces(QWidget):
         """Draw channels `shown` of `x`; levels: {channel: (mode, high µV, low µV)} (NaN hides a line)."""
         first = self.x is None
         view = None if first else self.plot.viewRange()
-        same_rows = list(shown) == self.shown and self.x is not None and x.n_samples == self.x.n_samples
+        new_signal = x is not self.x
+        new_rows = list(shown) != self.shown
+        was_single = self.single()
         self.x, self.shown, self.current = x, list(shown), current
-        self._t = x.time()
+        if new_signal:
+            self._t = x.time()
+            self._filled = set()
         n_all = x.n_channels
         bad = set(x.bad_channels)
         if self.spacing is None:
             rows = [x.row_of(c) for c in self.shown] or [0]
             self.spacing = auto_spacing(x.data[rows])
-        while len(self.curves) > len(self.shown):
-            self.plot.removeItem(self.curves.pop())
-        while len(self.bands) > len(self.shown):
-            self.plot.removeItem(self.bands.pop())
-        for i, ch in enumerate(self.shown):
-            r = x.row_of(ch)
-            pen = BAD_PEN if ch in bad else pg.mkPen(plot_theme.channel_color(r, n_all))
-            if i < len(self.curves):
-                self.curves[i].setData(self._t, x.data[r])
-                self.curves[i].setPen(pen)
-            else:
-                self.curves.append(self.plot.plot(self._t, x.data[r], pen=pen))
-            if i >= len(self.bands):
-                band = ChannelBand(i)
-                band.sigClicked.connect(lambda row: self._row_clicked(row))
-                self.plot.addItem(band)
-                self.bands.append(band)
-            self.bands[i].set_state(selected=ch == current and len(self.shown) > 1, bad=ch in bad)
         self._levels = {ch: lv for ch, lv in levels.items() if ch in set(self.shown) and ch not in bad}
-        self._draw_lines()
-        self._draw_spikes(spikes)
-        self.set_spacing(self.spacing, keep_view=True)
+        # the view first: curves added afterwards are downsampled for the visible window only
         t0, t1 = self._t_span()
-        if first or not same_rows:
-            if first:
-                self.plot.setXRange(t0, min(t1, t0 + DEFAULT_VIEW_S), padding=0)
-            self._reset_y()
-        if not first:
-            (xa, xb) = view[0]
-            xa, xb = max(t0, xa), min(t1, xb)
+        if first:
+            xa, xb = t0, min(t1, t0 + DEFAULT_VIEW_S)
+        else:
+            xa, xb = max(t0, view[0][0]), min(t1, view[0][1])
             if xb <= xa:
                 xa, xb = t0, min(t1, t0 + DEFAULT_VIEW_S)
-            self.plot.setXRange(xa, xb, padding=0)
-        self.set_counts(spikes)
+        self.plot.setLimits(xMin=t0, xMax=t1)
+        self.plot.setXRange(xa, xb, padding=0)
+        if first or new_rows or was_single != self.single():
+            self.set_spacing(self.spacing, keep_view=True)
+            self._reset_y()
+        if new_signal or new_rows:
+            # one curve per channel stays in the plot (re-adding removed curves trips pyqtgraph); a channel
+            # that is not shown is hidden and skips all work (lazy_curve.py); it is refilled only for a new signal
+            shown = set(self.shown)
+            for ch, c in self._curve_of.items():
+                if ch not in shown:
+                    c.hide_curve()
+            self.curves = []
+            for ch in self.shown:
+                c = self._curve_of.get(ch)
+                if c is None:
+                    c = self._curve_of[ch] = LazyCurve()
+                    self.plot.addItem(c, ignoreBounds=True)   # bounds of every sample are never needed
+                if ch not in self._filled:
+                    r = x.row_of(ch)
+                    c.setPen(BAD_PEN if ch in bad else pg.mkPen(plot_theme.channel_color(r, n_all)))
+                    c.setVisible(True)
+                    c.setData(self._t, x.data[r])
+                    self._filled.add(ch)
+                else:
+                    c.show_curve()
+                self.curves.append(c)
+            while len(self.bands) > len(self.shown):
+                self.plot.removeItem(self.bands.pop())
+            for i, ch in enumerate(self.shown):
+                if i >= len(self.bands):
+                    band = ChannelBand(i)
+                    band.sigClicked.connect(lambda row: self._row_clicked(row))
+                    self.plot.addItem(band)
+                    self.bands.append(band)
+        for i, ch in enumerate(self.shown):
+            self.bands[i].set_state(selected=ch == current and len(self.shown) > 1, bad=ch in bad)
+        self._draw_lines()
+        self.set_spacing(self.spacing, keep_view=True)
+        self._draw_spikes(spikes)
+        self.set_names()
 
     def single(self) -> bool:
         return len(self.shown) == 1
@@ -183,53 +219,42 @@ class DetectionTraces(QWidget):
         value = float(line.value()) - line.offset
         (self.thresholdFinished if finished else self.thresholdMoved).emit(ch, which, value)
 
-    # spike boxes ----------------------------------------------------------------------------
+    # spike marks --------------------------------------------------------------------------------
     def _draw_spikes(self, spikes):
-        if self.spike_item is not None:
-            self.plot.removeItem(self.spike_item)
-            self.spike_item = None
-        self._spike_rows = None
         if spikes is None or spikes.n_spikes == 0 or not self.shown:
+            self.marks.clear()
             return
         index = {c: i for i, c in enumerate(self.shown)}
-        rows = np.array([index.get(c, -1) for c in spikes.spike_channel.tolist()], dtype=int)
+        ids, inverse = np.unique(spikes.spike_channel, return_inverse=True)   # few ids, many spikes
+        rows = np.array([index.get(c, -1) for c in ids.tolist()], dtype=int)[inverse]
         keep = rows >= 0
-        if not keep.any():
-            return
-        start = spikes.peak_times[keep] - spikes.pre / spikes.fs
-        width = np.full(int(keep.sum()), (spikes.pre + spikes.post) / spikes.fs)
-        kw = {"brush": pg.mkBrush(SPIKE_BRUSH)}
+        labels = None
         if isinstance(spikes, ClusterData) and len(spikes.labels) == spikes.n_spikes:
             labels = spikes.labels[keep]
-            hues = max(int(labels.max()) + 1, 6) if len(labels) else 6
-            kw = {"brushes": [pg.mkBrush(plot_theme.channel_color(int(k), hues, alpha=110)) if k >= 0
-                              else pg.mkBrush(SPIKE_BRUSH) for k in labels.tolist()]}
-        self._spike_rows = rows[keep]
-        self.spike_item = pg.BarGraphItem(x0=start, width=width, y0=np.zeros(len(start)), height=np.ones(len(start)),
-                                          pen=pg.mkPen(None), **kw)
-        self.spike_item.setZValue(5)
-        self.plot.addItem(self.spike_item, ignoreBounds=True)
+        self.marks.set_spikes(spikes.peak_times[keep] - spikes.pre / spikes.fs, (spikes.pre + spikes.post) / spikes.fs,
+                              rows[keep], labels)
 
-    def set_counts(self, spikes):
-        """Row names with spike counts on the left axis."""
+    def _mark_geometry(self, rows):
+        if self.single():
+            lo, hi = self._single_range()
+            return np.full(len(rows), lo), np.full(len(rows), hi - lo)
+        s = self.spacing or 1.0
+        return -s * rows - s / 2, np.full(len(rows), s)
+
+    def set_names(self):
+        """Channel names on the left axis (stacked); µV numbers for a single trace."""
         x = self.x
         if x is None:
             return
-        counts = spikes.counts() if spikes is not None else {}
+        ax = self.plot.getAxis("left")
+        if self.single():
+            ax.setTicks(None)
+            ax.setLabel("µV")
+            return
+        ax.setLabel("")
         bad = set(x.bad_channels)
-        dur = max(x.n_samples / x.fs, 1e-9)
-        ticks = []
-        for i, ch in enumerate(self.shown):
-            name = x.channel_label(x.row_of(ch))
-            if ch in bad:
-                text = f"{name} (bad)"
-            elif spikes is None:
-                text = name
-            else:
-                n = counts.get(ch, 0)
-                text = f"{name}  {n} ({n / dur:.1f} Hz)"
-            ticks.append((self.offset(i), text))
-        self.plot.getAxis("left").setTicks([ticks])
+        ax.setTicks([[(self.offset(i), x.channel_label(x.row_of(ch)) + (" (bad)" if ch in bad else ""))
+                      for i, ch in enumerate(self.shown)]])
 
     # spacing / ranges --------------------------------------------------------------------------
     def set_spacing(self, value: float, keep_view: bool = False):
@@ -241,6 +266,7 @@ class DetectionTraces(QWidget):
         self.nav.y_step = None if single else (lambda: self.spacing or 1.0)
         self.spin.setVisible(not single)
         self.spin_label.setVisible(not single)
+        self.scale_box.setVisible(not single)
         for i, c in enumerate(self.curves):
             c.setPos(0, self.offset(i))
         for i, b in enumerate(self.bands):
@@ -250,21 +276,17 @@ class DetectionTraces(QWidget):
             v = line.value() - line.offset
             line.offset = self.offset(line.row)
             line.set_value_quietly(line.offset + v)
-        if self.spike_item is not None:
-            if single:
-                lo, hi = self._single_range()
-                self.spike_item.setOpts(y0=np.full(len(self._spike_rows), lo), height=np.full(len(self._spike_rows), hi - lo))
-            else:
-                self.spike_item.setOpts(y0=-s * self._spike_rows - s / 2, height=np.full(len(self._spike_rows), s))
+        self.marks.set_geometry(self._mark_geometry)
         n = len(self.shown)
         t0, t1 = self._t_span()
+        self.scale.update([self.offset(i) for i in range(n)], s, t0, t1, visible=not single)
         if single:
             lo, hi = self._single_range()
             pad = 2 * (hi - lo)
             self.plot.setLimits(xMin=t0, xMax=t1, yMin=lo - pad, yMax=hi + pad)
         else:
             self.plot.setLimits(xMin=t0, xMax=t1, yMin=(-n - 2) * s, yMax=3 * s)
-        self.set_counts_axis_only()
+        self.set_names()
         if self.spin.value() != s:
             self.spin.blockSignals(True)
             self.spin.setValue(s)
@@ -272,12 +294,10 @@ class DetectionTraces(QWidget):
         if not keep_view:
             self._reset_y()
 
-    def set_counts_axis_only(self):
-        """Move the axis names to the new row offsets (texts unchanged)."""
-        ax = self.plot.getAxis("left")
-        levels = getattr(ax, "_tickLevels", None)
-        if levels:
-            ax.setTicks([[(self.offset(i), t) for i, (_, t) in enumerate(levels[0])]])
+    def _scale_toggled(self, on: bool):
+        self.scale.set_on(on)
+        if self.spacing is not None:
+            self.set_spacing(self.spacing, keep_view=True)
 
     def _single_range(self) -> tuple[float, float]:
         x = self.x
@@ -309,6 +329,18 @@ class DetectionTraces(QWidget):
         return super().eventFilter(obj, e)
 
     # selection ----------------------------------------------------------------------------------
+    def _scene_clicked(self, ev):
+        """Double-click on a row (or the single trace): rowDoubleClicked."""
+        if not ev.double() or not self.shown:
+            return
+        if self.single():
+            self.rowDoubleClicked.emit(self.shown[0])
+            return
+        y = self.plot.plotItem.getViewBox().mapSceneToView(ev.scenePos()).y()
+        row = int(round(-y / (self.spacing or 1.0)))
+        if 0 <= row < len(self.shown):
+            self.rowDoubleClicked.emit(self.shown[row])
+
     def _row_clicked(self, row: int):
         if 0 <= row < len(self.shown):
             self.set_current(self.shown[row])

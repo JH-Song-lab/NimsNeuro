@@ -119,3 +119,41 @@ def test_signal_viewer_stacked_traces():
     ylo, _ = w.plot.viewRange()[1]
     _key(w.plot, Qt.Key_Down)
     assert abs((ylo - w.plot.viewRange()[1][0]) - w.spacing) < 1e-6
+
+
+def test_signal_viewer_double_click_shows_one_channel():
+    _app()
+    from PySide6.QtCore import QPointF
+    from nims.data import SignalData
+    from nims.gui.viewers.signal_viewer_traces import StackedTraces
+    x = SignalData(data=np.random.default_rng(2).normal(size=(4, 20000)), fs=1000.0, channels=[1, 2, 3, 4])
+    w = StackedTraces()
+    w.resize(800, 400)
+    w.set_data(x)
+    stacked_y = w.plot.viewRange()[1]
+    rows = []
+    w.channelClicked.connect(rows.append)
+
+    class Click:   # a double-click at the height of row 2
+        def double(self):
+            return True
+
+        def scenePos(self):
+            return w.plot.plotItem.getViewBox().mapViewToScene(QPointF(1.0, -2 * w.spacing))
+    w._scene_clicked(Click())
+    assert w.single_row == 2 and rows == [2]
+    assert w.curves[2].isVisible() and not w.curves[0].isVisible()
+    assert len(w.curves[0].getOriginalDataset()[1]) == 20000      # hidden curves keep their data (fast way back)
+    assert "µV" in w.plot.getAxis("left").labelText and w.nav.y_step is None
+    w.nav.on_channel(1)                                   # ↓: next channel
+    assert w.single_row == 3 and rows[-1] == 3
+    w._scene_clicked(Click())                             # double-click again: all channels
+    assert w.single_row is None and all(c.isVisible() for c in w.curves)
+    np.testing.assert_allclose(w.plot.viewRange()[1], stacked_y, atol=1e-6)
+    assert w.plot.getAxis("left").labelText == "" and w.nav.y_step is not None
+
+
+def test_stack_scale_lines_stay_inside_each_row():
+    from nims.gui.widgets.stack_scale import scale_step
+    for spacing, step in ((50, 10), (100, 20), (400, 50), (500, 100), (1000, 200), (5000, 1000)):
+        assert scale_step(spacing) == step and 2 * step <= 0.45 * spacing

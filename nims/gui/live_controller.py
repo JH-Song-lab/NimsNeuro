@@ -8,6 +8,7 @@
 - Values are computed in preview mode through the shared fingerprint cache, so only blocks
   whose inputs/parameters changed are recomputed.
 - `busy` / busyChanged: a recompute is running or queued (status bar indicator).
+- subBusy(subscription id, busy): one window's values are being computed (its header shows a moving bar).
 """
 from __future__ import annotations
 
@@ -41,6 +42,7 @@ class _Worker(QThread):
 class LiveController(QObject):
     liveChanged = Signal(bool)
     busyChanged = Signal(bool)
+    subBusy = Signal(int, bool)         # subscription id, computing
 
     DEBOUNCE_MS = 150
 
@@ -85,11 +87,13 @@ class LiveController(QObject):
         if self.session:
             self.session.unsubscribe(sub)
         self._pending.pop(sub.id, None)
+        self.subBusy.emit(sub.id, False)
 
     def request(self, subs, now: bool = False):
         """Recompute these subscriptions (debounced unless `now`)."""
         for s in subs:
             self._pending[s.id] = s
+            self.subBusy.emit(s.id, True)
         if not self._pending:
             return
         if now:
@@ -153,11 +157,14 @@ class LiveController(QObject):
     def _deliver(self, sub_id: int, result: dict):
         sub = self.session.subs.get(sub_id) if self.session else None
         if sub is not None:
+            if sub_id not in self._pending:      # a newer request for it is queued: it stays busy
+                self.subBusy.emit(sub_id, False)
             sub.on_result(result)
 
     def _fail(self, sub_id: int, message: str):
         sub = self.session.subs.get(sub_id) if self.session else None
         if sub is not None:
+            self.subBusy.emit(sub_id, False)
             sub.on_error(message)
 
     def subscriptions(self) -> list:

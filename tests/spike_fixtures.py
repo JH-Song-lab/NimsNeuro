@@ -39,7 +39,9 @@ def noisy_channels(sigmas=(5.0, 10.0, 20.0), seconds=2.0, seed=3):
 
 
 def detect(x=None, sorting=None, **params):
-    """Spike Detection block output (spikes)."""
+    """Spike Detection block output (spikes). Given µV values (high / low) without a unit mean µV."""
+    if ("high" in params or "low" in params) and "method" not in params:
+        params["method"] = "µV"
     spec = PROCESSORS["Spike Detection"]
     ins = {k: v for k, v in (("in", x), ("sorting", sorting)) if v is not None}
     return spec.run(from_dict(spec.params_cls, params), ins)["spikes"]

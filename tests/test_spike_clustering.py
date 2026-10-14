@@ -93,7 +93,7 @@ def test_window_overview_waveforms_and_per_channel_settings():
     g: Graph = mw.graph
     d = g.add_node(DataNode())
     d.data = spiky_signal(n_ch=8, seconds=1.0)
-    det = g.add_node(ProcessorNode("Spike Detection", {"mode": "Both", "high": 40.0, "low": -40.0}))
+    det = g.add_node(ProcessorNode("Spike Detection", {"method": "µV", "mode": "Both", "high": 40.0, "low": -40.0}))
     clu = g.add_node(ProcessorNode("Spike Clustering", {"n_clusters": 2}))
     g.connect(d, "out", det, "in")
     g.connect(det, "spikes", clu, "spikes")
