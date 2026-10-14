@@ -26,10 +26,36 @@ from ..scopes.traces import auto_spacing
 from ..widgets.spacing_spin import SpacingSpinBox, next_spacing
 from ..widgets.time_nav import TimeNav
 from .signal_viewer_traces import BAD_PEN, ChannelBand
-from .spike_viewer_trace import SPIKE_BRUSH, ThresholdLine
 
+SPIKE_BRUSH = QColor(0, 100, 255, 80)     # legacy SpikeRegionItem colour
 DEFAULT_VIEW_S = 10.0
 LABELS_UP_TO = 4          # threshold lines carry a value label when this few rows are shown
+
+
+class ThresholdLine(pg.InfiniteLine):
+    """Legacy ThresholdLine: horizontal, faint dark grey, strong on hover, draggable."""
+
+    def __init__(self, name: str):
+        super().__init__(angle=0, movable=True, pen=pg.mkPen(QColor(38, 50, 56, 150), width=1),
+                         hoverPen=pg.mkPen(QColor(plot_theme.DARK), width=2))
+        self.name = name
+        self.offset = 0.0     # the row's zero line (stacked channels)
+        self.row = 0
+        self.label = pg.InfLineLabel(self, text="", position=0.03, anchors=[(0, 1), (0, 1)],
+                                     color=plot_theme.DARK)
+        self.sigPositionChanged.connect(lambda *_: self._relabel())
+
+    def _relabel(self):
+        self.label.setText(f"{self.name}: {self.value() - self.offset:.1f} µV")
+
+    def set_value_quietly(self, v: float):
+        """Move the line without emitting a drag-finished signal (and not while the user drags it)."""
+        if self.moving:
+            return
+        self.blockSignals(True)
+        self.setValue(v)
+        self.blockSignals(False)
+        self._relabel()
 
 
 class DetectionTraces(QWidget):
@@ -152,12 +178,9 @@ class DetectionTraces(QWidget):
             line.label.setVisible(labelled)
             line.offset = self.offset(i)
             line.set_value_quietly(line.offset + v)
-            line._relabel = (lambda l=line: l.label.setText(f"{l.name}: {l.value() - l.offset:.1f} µV"))
-            line._relabel()
 
     def _line_moved(self, line, ch, which, finished):
-        value = float(line.value()) - getattr(line, "offset", 0.0)
-        line.label.setText(f"{line.name}: {value:.1f} µV")
+        value = float(line.value()) - line.offset
         (self.thresholdFinished if finished else self.thresholdMoved).emit(ch, which, value)
 
     # spike boxes ----------------------------------------------------------------------------
@@ -224,7 +247,7 @@ class DetectionTraces(QWidget):
             b.setRegion([self.offset(i) - s / 2, self.offset(i) + s / 2])
             b.setVisible(not single)
         for (ch, which), line in self.lines.items():
-            v = line.value() - getattr(line, "offset", 0.0)
+            v = line.value() - line.offset
             line.offset = self.offset(line.row)
             line.set_value_quietly(line.offset + v)
         if self.spike_item is not None:

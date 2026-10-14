@@ -28,8 +28,8 @@ from ..scopes.spike_plot import SpikePlot
 from .base import ViewerWindow
 from .registry import register_window
 from .spike_detection_traces import DetectionTraces
-from .spike_viewer_channels import ChannelTable
-from .spike_viewer_panel import DetectionPanel
+from .spike_detection_channels import ChannelTable
+from .spike_detection_panel import DetectionPanel
 
 
 @register_window(BLOCK_NAME)
@@ -44,7 +44,7 @@ class SpikeDetectionWindow(ViewerWindow):
         self.spikes = None
         self.channel = None
 
-        self.panel = DetectionPanel(all_channels_option=False)
+        self.panel = DetectionPanel()
         self.panel.setFixedWidth(290)
         self.panel.changed.connect(lambda changes: self.set_params(**changes))
         self.panel.detectionEdited.connect(self.edit_detection)
@@ -368,7 +368,7 @@ class SpikeDetectionWindow(ViewerWindow):
             noise = f" · noise σ {sig:.2f} µV" if math.isfinite(sig) else ""
             bad = " · marked bad (no detection)" if ch in ref.bad_channels else ""
             self.scope_info.setText(f"<b>Channel {label}</b>: {n} spike{'s' if n != 1 else ''}{rate}{noise}{bad}")
-        self.channel_table.update_table(list(ref.channels), self._labels(), p, s, None, ch)
+        self.channel_table.update_table(list(ref.channels), self._labels(), p, s, ch)
         total = f"{s.n_spikes} spikes on {len(s.counts())} channels" if s is not None else "detecting…"
         own = len(p.thresholds or {})
         self.info.setText(total + (f" · {own} channel{'s' if own != 1 else ''} with own threshold" if own else ""))

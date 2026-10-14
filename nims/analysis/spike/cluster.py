@@ -1,4 +1,4 @@
-"""Analysis: spike sorting per channel (PCA + KMeans/GMM/Isosplit) with quality metrics, used by the Spike Viewer.
+"""Analysis: spike sorting per channel (PCA + KMeans/GMM/Isosplit) with quality metrics, used by Spike Clustering.
 
 Legacy UItest.pushButton_runClustering_pressed, applied to every channel instead of only
 the selected one.

@@ -1,4 +1,4 @@
-"""Wheel and keyboard paging for every plot with a time axis (Signal Viewer, Spike Viewer trace, scopes ...).
+"""Wheel and keyboard paging for every plot with a time axis (Signal Viewer, Spike Detection, scopes ...).
 
     wheel                 move in time (a tenth of the visible span per notch; touchpad sideways too)
     Ctrl + wheel          zoom time around the mouse

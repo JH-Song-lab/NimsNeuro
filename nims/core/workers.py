@@ -6,7 +6,7 @@ Spawning (the only start method on Windows, and safe with threads)
     test runner or a script without an `if __name__ == "__main__"` guard is not executed again).
     For-each runs (nims/graph/foreach_run.py) and the compute pool below both use it.
 
-Compute pool (POOL) — e.g. clustering every channel of a Spike Viewer at once
+Compute pool (POOL) — e.g. clustering every channel in Spike Clustering at once
   * Started on first use (or warmed up early, e.g. when a viewer window opens), then reused: starting
     workers costs seconds on Windows. Shut down after IDLE_S seconds without work to give the memory
     back (each worker holds numpy / scikit-learn, roughly 100 MB).

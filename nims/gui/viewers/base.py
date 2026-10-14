@@ -2,7 +2,7 @@
 
 Subclass contract
 -----------------
-    @register_window("Spike Viewer")          # same name as the @viewer block (spec.window)
+    @register_window("Spike Detection")       # same name as the @viewer block (spec.window)
     class SpikeViewerWindow(ViewerWindow):
         wants_inputs = True                   # receive the block's input values
         wants_outputs = True                  # receive the block's output values

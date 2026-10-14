@@ -1,9 +1,9 @@
-"""Analysis: threshold spike detection on every selected channel, used by the Spike Viewer. Legacy UItest.runSpikeDetection.
+"""Analysis: threshold spike detection on every selected channel, used by Spike Detection. Legacy UItest.runSpikeDetection.
 
 Artifact annotations are respected: channels in x.bad_channels are skipped and peaks inside
 x.bad_intervals are dropped (without annotations the result is exactly the legacy one).
 
-The per-channel helpers (channel_peaks, snippets, assemble_spikes) let the Spike Viewer detect each
+The per-channel helpers (channel_peaks, snippets, assemble_spikes) let Spike Detection detect each
 channel with its own threshold and reuse the channels whose settings did not change.
 """
 from __future__ import annotations

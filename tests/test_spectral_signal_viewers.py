@@ -163,7 +163,7 @@ def _pump(app, cond, timeout=20.0):
 
 
 def build_pipeline(n_ch=8, seconds=20.0):
-    """MainWindow + Data → Highpass → {Signal Viewer (+ spikes), Spectral Viewer (+ raw)}."""
+    """MainWindow + Data → Highpass → {Signal Viewer (+ clustered spikes), Spectral Viewer (+ raw)}."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
     from nims.gui.main_window.window import MainWindow
@@ -173,14 +173,15 @@ def build_pipeline(n_ch=8, seconds=20.0):
     d = g.add_node(DataNode())
     d.data = annotate(tone_signal(n_ch=n_ch, seconds=seconds, spikes=True), intervals=[[4.0, 5.0]], channels=[3])
     hp = g.add_node(ProcessorNode("Highpass", {"freq": 1.0}))
-    spk = g.add_node(ProcessorNode("Spike Viewer", {"mode": "Low", "low": -100.0, "clustering": True,
-                                                     "n_clusters": 2, "cluster_all": True}))
+    spk = g.add_node(ProcessorNode("Spike Detection", {"mode": "Low", "low": -100.0}))
+    clu = g.add_node(ProcessorNode("Spike Clustering", {"n_clusters": 2}))
     sv = g.add_node(ProcessorNode("Signal Viewer"))
     fv = g.add_node(ProcessorNode("Spectral Viewer", {"segment": 2.0}))
     g.connect(d, "out", hp, "in")
     g.connect(hp, "out", spk, "in")
+    g.connect(spk, "spikes", clu, "spikes")
     g.connect(hp, "out", sv, "in")
-    g.connect(spk, "clusters", sv, "spikes")
+    g.connect(clu, "clusters", sv, "spikes")
     g.connect(hp, "out", fv, "in")
     g.connect(d, "out", fv, "raw")
     return app, mw, {"data": d, "hp": hp, "signal": sv, "spectral": fv}

@@ -6,7 +6,7 @@ goes to the block params (self.set_params) and the block recomputes live.
 Right: PSD in dB | band power bars with legend (legacy plotPSD), and the spectrogram image with a
 colour bar and a time scrollbar (legacy plotSpectrogram / nSingleChannelWidget).
 
-The channel follows / broadcasts the linked channel (Signal Viewer clicks, Spike Viewer, ...).
+The channel follows / broadcasts the linked channel (Signal Viewer clicks, spike sorting windows, ...).
 """
 from __future__ import annotations
 

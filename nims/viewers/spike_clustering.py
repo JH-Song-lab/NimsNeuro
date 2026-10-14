@@ -28,8 +28,7 @@ MEAN, MEDIAN = "Mean ± SEM", "Median ± SEM"
 
 @dataclass
 class SpikeClusteringParams:
-    op_name = BLOCK_NAME   # history step name (class attributes, not parameters)
-    clustering = True      # always on (shared code with the Spike Viewer reads it)
+    op_name = BLOCK_NAME   # history step name (class attribute, not a parameter)
 
     algorithm: str = param("KMeans", label="Algorithm", choices=ALGORITHMS)
     n_clusters: int = param(3, label="Clusters", min=1, max=20, help="Ignored by Isosplit (automatic)",

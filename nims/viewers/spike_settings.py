@@ -1,4 +1,5 @@
-"""Spike Viewer settings per channel: which threshold and clustering apply to each channel.
+"""Spike sorting settings per channel: which threshold (Spike Detection) and clustering (Spike Clustering)
+apply to each channel.
 
 Every channel uses the block's settings for all channels unless it has its own entry:
 
@@ -9,8 +10,8 @@ Threshold method: "µV" (fixed value) or "MAD" (multiple of the channel's noise 
 so every channel gets its own µV threshold from its noise level). Both value pairs are kept, so
 switching the method back and forth loses nothing.
 
-A saved sorting (a Spikes/Clusters file connected to the viewer's "sorting" port) is loaded as
-entries with method / algorithm "Saved": the channel shows the spikes and clusters of the file as
+A saved sorting (a Spikes file on Spike Detection's "sorting" port, or a Clusters file on Spike
+Clustering's input) is loaded as entries with method / algorithm "Saved": the channel shows the file as
 they are, nothing is recomputed. "orig" keeps the settings the file was made with; editing the
 channel turns the entry back into normal settings (orig) and only that channel is computed again.
 """
@@ -125,20 +126,12 @@ def editable_clustering(d: dict) -> dict:
     return out
 
 
-def clustered_channels(p, channels: list, shown) -> list:
-    """Channels to cluster: all, the chosen ones (Run Clustering per channel), or — in workspaces saved
-    before channels were chosen — the shown channel (legacy behaviour)."""
+def clustered_channels(p, channels: list) -> list:
+    """Channels to cluster: all, or the chosen ones (Run Clustering per channel)."""
     if p.cluster_all:
         return list(channels)
     chosen = {str(c) for c in (p.cluster_channels or [])}
-    if chosen:
-        return [c for c in channels if str(c) in chosen]
-    return [shown] if shown is not None else []
-
-
-def channel_matters(p) -> bool:
-    """Does the shown channel change the results (else it is only a display choice)?"""
-    return not p.all_channels or (p.clustering and not p.cluster_all and not p.cluster_channels)
+    return [c for c in channels if str(c) in chosen]
 
 
 # saved sortings ---------------------------------------------------------------------
@@ -195,11 +188,11 @@ def _plain(v):
 
 
 def settings_from_sorting(p, s) -> dict:
-    """Parameter changes that make the viewer show sorting `s` exactly as it was saved."""
+    """Parameter changes that show sorting `s` exactly as it was saved (each block keeps its own fields)."""
     from nims.data import ClusterData
 
     det = s.detection or {}
-    changes = dict(sorting_id=sorting_signature(s), all_channels=True,
+    changes = dict(sorting_id=sorting_signature(s),
                    pre_ms=round(s.pre / s.fs * 1000, 6), post_ms=round(s.post / s.fs * 1000, 6))
     if det.get("method") in METHODS:
         changes["method"] = det["method"]
@@ -220,8 +213,8 @@ def settings_from_sorting(p, s) -> dict:
         for k in ("n_clusters", "n_pcs"):
             if isinstance(c.get(k), (int, float)) and c[k] >= 1:
                 changes[k] = int(c[k])
-        changes.update(clustering=True, cluster_all=False, cluster_channels=[str(ch) for ch in clustered],
+        changes.update(cluster_all=False, cluster_channels=[str(ch) for ch in clustered],
                        cluster_settings={str(ch): saved_cluster_entry(s, ch) for ch in clustered})
     else:
-        changes.update(clustering=False, cluster_channels=[], cluster_settings={})
+        changes.update(cluster_channels=[], cluster_settings={})
     return changes

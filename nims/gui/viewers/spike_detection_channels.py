@@ -1,4 +1,4 @@
-"""Spike Viewer part: "Channels" tab — every channel's threshold, noise, spikes and clusters at a glance.
+"""Spike Detection part: "Channels" tab — every channel's threshold, noise and spikes at a glance.
 
 Clicking a row shows that channel. Several rows can be selected (Ctrl / Shift + click) to give them
 the shown channel's threshold at once, or to put them back on the threshold for all channels.
@@ -12,10 +12,9 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
-from nims.data import ClusterData
 from nims.viewers.spike_settings import ALL, FROM_FILE, MAD, SAVED, channel_detection, editable
 
-COLUMNS = ["Channel", "Threshold", "Setting", "Noise σ (µV)", "Spikes", "Clusters"]
+COLUMNS = ["Channel", "Threshold", "Setting", "Noise σ (µV)", "Spikes", "Rate (Hz)"]
 SETTING_TEXT = {ALL: "all channels", "own": "own", FROM_FILE: "saved file"}
 
 
@@ -81,7 +80,7 @@ class ChannelTable(QWidget):
         rows = sorted({i.row() for i in self.table.selectedIndexes()})
         return [self._ids[r] for r in rows if r < len(self._ids)]
 
-    def update_table(self, ids: list, labels: list[str], p, spikes, clusters, current):
+    def update_table(self, ids: list, labels: list[str], p, spikes, current):
         """Fill / refresh the rows (in place when the channels did not change)."""
         self._updating = True
         try:
@@ -98,15 +97,16 @@ class ChannelTable(QWidget):
             per = (getattr(spikes, "detection", None) or {}).get("per_channel") or {}
             counts = spikes.counts() if spikes is not None else {}
             bad = set(getattr(spikes, "bad_channels", []) or [])
+            dur = (getattr(spikes, "detection", None) or {}).get("duration_s")
             for r, ch in enumerate(self._ids):
                 d = channel_detection(p, ch)
                 info = per.get(str(ch))
                 sigma = (info or {}).get("sigma") if d.get("method") != SAVED else d.get("sigma")
-                n_k = len(clusters.cluster_ids(ch)) if isinstance(clusters, ClusterData) else 0
+                n = counts.get(ch, 0)
                 texts = [None, threshold_text(d, info), SETTING_TEXT.get(d["source"], ""),
                          _f(sigma, "{:.2f}") if sigma is not None else "–",
-                         "bad" if ch in bad else (str(counts.get(ch, 0)) if spikes is not None else "…"),
-                         str(n_k) if n_k else "–"]
+                         "bad" if ch in bad else (str(n) if spikes is not None else "…"),
+                         f"{n / dur:.2f}" if spikes is not None and dur and ch not in bad else "–"]
                 for c, text in enumerate(texts):
                     if text is not None and self.table.item(r, c).text() != text:
                         self.table.item(r, c).setText(text)

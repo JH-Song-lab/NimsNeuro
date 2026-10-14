@@ -1,7 +1,7 @@
-"""Spike Viewer part: compact detection panel for the shown channel.
+"""Spike Detection part: threshold panel for the current channel.
 
 Legacy nSpikeDetectWidget: High / Low threshold check boxes + values (both ticked = Both mode),
-merge window, pre / post interval, "Detect on all channels", Run Detection. Added per channel:
+merge window, pre / post interval, Run Detection. Added per channel:
 
     [ ] Own threshold for this channel   off: the values edit the threshold for all channels
                                          on:  they edit this channel only
@@ -40,7 +40,7 @@ def _spin(lo, hi, decimals=1, step=1.0):
 
 
 class DetectionPanel(QFrame):
-    changed = Signal(dict)            # parameter changes (merge / pre / post / all channels)
+    changed = Signal(dict)            # parameter changes (merge / pre / post)
     detectionEdited = Signal(dict)    # threshold changes of the shown setting (method, mode, high, low)
     ownToggled = Signal(bool)
     applyAllRequested = Signal()
@@ -48,8 +48,7 @@ class DetectionPanel(QFrame):
     channelPicked = Signal(object)
     runPressed = Signal()
 
-    def __init__(self, parent=None, all_channels_option: bool = True):
-        """all_channels_option=False: the block always detects every channel (Spike Detection)."""
+    def __init__(self, parent=None):
         super().__init__(parent)
         self.setFrameShape(QFrame.StyledPanel)
         self._loading = False
@@ -86,8 +85,6 @@ class DetectionPanel(QFrame):
         self.merge = _spin(0, 1000, 2, 0.5)
         self.pre = _spin(0, 1000, 2, 0.5)
         self.post = _spin(0, 1000, 2, 0.5)
-        self.all_channels = QCheckBox("Detect on all channels")
-        self.all_channels.setToolTip("Off: detect only on the shown channel (faster while tuning)")
         self.run = QPushButton("Run Detection")
         self.run.setToolTip("Recompute now (needed only when Live mode is off)")
         self.run.clicked.connect(self.runPressed)
@@ -130,8 +127,6 @@ class DetectionPanel(QFrame):
         lay.addWidget(line)
         lay.addWidget(QLabel("All channels"))
         lay.addLayout(common)
-        lay.addWidget(self.all_channels)
-        self.all_channels.setVisible(all_channels_option)
         lay.addWidget(self.run)
         lay.addStretch()
         self._threshold_widgets = [self.own, self.method, self.high_on, self.low_on, self.high, self.low,
@@ -146,7 +141,6 @@ class DetectionPanel(QFrame):
         self.merge.valueChanged.connect(lambda v: self._emit(merge_ms=float(v)))
         self.pre.valueChanged.connect(lambda v: self._emit(pre_ms=float(v)))
         self.post.valueChanged.connect(lambda v: self._emit(post_ms=float(v)))
-        self.all_channels.toggled.connect(lambda on: self._emit(all_channels=bool(on)))
 
     # parameters -> widgets ------------------------------------------------------
     def load(self, p, setting: dict | None = None, sigma: float | None = None, can_revert: bool = False,
@@ -179,9 +173,8 @@ class DetectionPanel(QFrame):
             self.merge.setValue(p.merge_ms)
             self.pre.setValue(p.pre_ms)
             self.post.setValue(p.post_ms)
-            self.all_channels.setChecked(getattr(p, "all_channels", True))
             # without a recording only the saved sorting can be shown: nothing to edit
-            for w in self._threshold_widgets + [self.merge, self.pre, self.post, self.all_channels]:
+            for w in self._threshold_widgets + [self.merge, self.pre, self.post]:
                 w.setEnabled(can_edit)
             if can_edit:
                 self.high.setEnabled(e["mode"] != "Low")

@@ -1,5 +1,4 @@
-"""Spike Viewer / Spike Detection computation: detection and clustering channel by channel, with
-per-channel settings. compute() is the Spike Viewer (detection + clustering); detect_only() is the
+"""Spike sorting computation, channel by channel with per-channel settings: detect_only() is the
 Spike Detection block (nims/viewers/spike_detection.py); cluster_only() is the Spike Clustering block
 (nims/viewers/spike_clustering.py), which remembers each channel's clusters by the content of its
 waveforms, so a threshold change upstream re-clusters only the channels whose spikes changed.
@@ -9,7 +8,7 @@ its own settings. Per-channel results are memoized as small arrays (peak indices
 nims/analysis/spike/memo.py), so changing one channel recomputes that channel only, and nothing
 large is kept outside the block result cache (whose size the status bar shows).
 
-Channels whose entry is "Saved" take their spikes / clusters from the connected sorting as they are.
+Channels whose entry is "Saved" take their spikes / clusters from the connected saved file as they are.
 That needs the sorting's snippet window (pre / post), merge window and start time to match; when one
 of them changed, every channel is detected again from the signal with the settings the file used.
 
@@ -29,32 +28,18 @@ from nims.analysis.spike.detect import assemble_spikes, channel_peaks, snippets,
 from nims.analysis.spike.memo import ChannelMemo, WeakResults
 from nims.analysis.spike.silhouette import cluster_silhouettes
 from nims.analysis.spike.threshold import merge_ticks, noise_sigma
-from nims.core.params import result_dict, to_dict
+from nims.core.params import result_dict
 from nims.core.workers import POOL, thread_map
 from nims.data import ClusterData
 from nims.data.annotations import in_bad_intervals
 
-from .spike_settings import (MAD, SAVED, channel_clustering, channel_detection, channel_matters,
-                             clustered_channels, default_clustering, default_detection, editable,
-                             editable_clustering, own_channels, recorded_detection, resolve_channel,
-                             thresholds_uv)
+from .spike_settings import (MAD, SAVED, channel_clustering, channel_detection, clustered_channels,
+                             default_clustering, default_detection, editable, editable_clustering, own_channels,
+                             recorded_detection, thresholds_uv)
 
-OP = "Spike Viewer"
 PARALLEL_MIN_SPIKES = 20_000   # less: clustering here is quicker than handing it to the worker processes
 MEMO = ChannelMemo()
 _RESULTS = WeakResults()
-
-
-def compute(p, x, s) -> dict:
-    """{"spikes": SpikeData[, "clusters": ClusterData]} from signal `x` and/or saved sorting `s`."""
-    ref = x if x is not None else s
-    if ref is None:
-        raise ValueError("Connect a continuous signal (or a saved sorting) to the block.")
-    if not ref.channels:
-        raise ValueError("The input has no channels.")
-    shown = resolve_channel(ref, p.channel)
-    key = dict(to_dict(p), channel=str(shown) if channel_matters(p) else None)
-    return _RESULTS.get((x, s), json.dumps(key, sort_keys=True, default=str), lambda: _compute(p, x, s, shown))
 
 
 def detect_only(p, x, s):
@@ -66,7 +51,7 @@ def detect_only(p, x, s):
     if not ref.channels:
         raise ValueError("The input has no channels.")
     key = "detect:" + json.dumps(result_dict(p), sort_keys=True, default=str)   # view settings left out
-    return _RESULTS.get((x, s), key, lambda: {"spikes": _detect(p, x, s, ref.channels[0])[0]})["spikes"]
+    return _RESULTS.get((x, s), key, lambda: {"spikes": _detect(p, x, s)})["spikes"]
 
 
 class _Content:
@@ -101,7 +86,7 @@ def _cluster_spikes(p, spikes) -> ClusterData:
         keys[ch] = (_CONTENT, _waves_key(spikes, idx))
         if saved:
             from_file[ch] = idx
-    return _cluster(p, spikes, spikes if saved else None, from_file, keys, None)
+    return _cluster(p, spikes, spikes if saved else None, from_file, keys)
 
 
 def _bad_key(obj) -> tuple:
@@ -138,16 +123,8 @@ class _Saved:
         return idx, s.peak_index[idx], s.waveforms[idx]
 
 
-def _compute(p, x, s, shown) -> dict:
-    spikes, from_file, keys = _detect(p, x, s, shown)
-    out = {"spikes": spikes}
-    if p.clustering:
-        out["clusters"] = _cluster(p, spikes, s, from_file, keys, shown)
-    return out
-
-
-def _detect(p, x, s, shown):
-    """(SpikeData, {channel: indices into the sorting}, {channel: (memo source, key)}) of the target channels."""
+def _detect(p, x, s):
+    """SpikeData of every channel (each with its own threshold, or as saved in `s`)."""
     ref = x if x is not None else s
     if x is not None and s is not None and abs(float(s.fs) - float(x.fs)) > 1e-6 * float(x.fs):
         raise ValueError(f"The sorting was made at {s.fs:g} Hz but the signal is {x.fs:g} Hz.")
@@ -156,16 +133,13 @@ def _detect(p, x, s, shown):
     t0 = float(getattr(x, "t0", 0.0)) if x is not None else float(s.t0)
     saved = _Saved(s, x, pre, post, p.merge_ms) if s is not None else None
     bad = set(ref.bad_channels)
-    all_channels = getattr(p, "all_channels", True)
-    targets = list(ref.channels) if all_channels else [shown]
 
     def detect(ch):
-        """(peaks, waveforms, memo source + key of the channel's spikes, info, indices into the sorting)."""
+        """(peaks, waveforms, detection info) of one channel."""
         d = channel_detection(p, ch)
         if d["method"] == SAVED and saved is not None and saved.ok and ch in s.channels:
-            idx, pk, waves = saved.channel(ch)
-            key = (s, ("saved", str(ch), _bad_key(x) if x is not None else ()))
-            return pk, waves, key, recorded_detection(s, ch), idx
+            _, pk, waves = saved.channel(ch)
+            return pk, waves, recorded_detection(s, ch)
         if x is None:
             raise ValueError(f"Channel {ch}: its settings differ from the saved sorting. Connect the recording "
                              f"to the block's 'in' port to detect it again.")
@@ -176,39 +150,34 @@ def _detect(p, x, s, shown):
         merge = merge_ticks(e["mode"], pre, post, p.merge_ms / 1000, fs)
         dkey = ("peaks", row, e["mode"], hi, lo, pre, post, merge, _bad_key(x))
         pk = MEMO.get(x, dkey, lambda: channel_peaks(x, row, e["mode"], hi, lo, pre, post, merge))
-        return pk, snippets(x.data[row], pk, pre, post), (x, dkey), dict(e, sigma=sigma, high_uv=hi, low_uv=lo), None
+        return pk, snippets(x.data[row], pk, pre, post), dict(e, sigma=sigma, high_uv=hi, low_uv=lo)
 
-    chans = [ch for ch in targets if ch not in bad]
+    chans = [ch for ch in ref.channels if ch not in bad]
     parts, per_channel = [], {}
-    keys: dict = {}          # channel -> (memo source, key of its spikes)
-    from_file: dict = {}     # channel -> indices into the sorting (spikes reused as they are)
-    for ch, (pk, waves, key, info, idx) in zip(chans, thread_map(detect, chans)):  # numpy frees the GIL
+    for ch, (pk, waves, info) in zip(chans, thread_map(detect, chans)):  # numpy frees the GIL
         parts.append((ch, pk, waves))
         per_channel[str(ch)] = info
-        keys[ch] = key
-        if idx is not None:
-            from_file[ch] = idx
 
     detection = dict(default_detection(p), merge_ms=p.merge_ms, pre_ms=p.pre_ms, post_ms=p.post_ms,
-                     channels="all" if all_channels else str(shown), per_channel=per_channel)
+                     channels="all", per_channel=per_channel)
     if x is not None:
         detection["duration_s"] = round(x.n_samples / x.fs, 6)   # recording length: firing rates downstream
     elif s is not None and (s.detection or {}).get("duration_s"):
         detection["duration_s"] = s.detection["duration_s"]
-    step = dict(default_detection(p), op=getattr(p, "op_name", OP), merge_ms=p.merge_ms, pre_ms=p.pre_ms, post_ms=p.post_ms,
+    step = dict(default_detection(p), op=p.op_name, merge_ms=p.merge_ms, pre_ms=p.pre_ms, post_ms=p.post_ms,
                 channels=detection["channels"])
     if own_channels(p):
         step["own thresholds"] = ", ".join(own_channels(p))
     spikes = assemble_spikes(x if x is not None else s, parts, pre, post, t0, detection,
                              list(ref.history) + [step])
-    return spikes, from_file, keys
+    return spikes
 
 
-def _cluster(p, spikes, s, from_file: dict, keys: dict, shown) -> ClusterData:
+def _cluster(p, spikes, s, from_file: dict, keys: dict) -> ClusterData:
     """Cluster the chosen channels: saved clusters as they are, remembered ones from the memo, the rest
     in parallel worker processes when the work is big enough (nims/core/workers.py)."""
     n = spikes.n_spikes
-    chans = [c for c in clustered_channels(p, list(spikes.channels), shown) if c not in set(spikes.bad_channels)]
+    chans = [c for c in clustered_channels(p, list(spikes.channels)) if c not in set(spikes.bad_channels)]
     done: dict = {}       # channel -> (spike indices, labels, PCA scores, metric rows)
     per: dict = {}        # channel -> settings used
     jobs = []             # (channel, spike indices, memo source, memo key, settings)
@@ -266,7 +235,7 @@ def _cluster(p, spikes, s, from_file: dict, keys: dict, shown) -> ClusterData:
     clustering = dict(default_clustering(p), channels="all" if p.cluster_all else ", ".join(str(c) for c in chans),
                       per_channel=per)
     fields = spikes.spike_fields()
-    fields["history"] = list(spikes.history) + [dict(default_clustering(p), op=getattr(p, "op_name", OP),
+    fields["history"] = list(spikes.history) + [dict(default_clustering(p), op=p.op_name,
                                                       channels=clustering["channels"])]
     return ClusterData(labels=labels, features=features, metrics=metrics, clustering=clustering, **fields)
 

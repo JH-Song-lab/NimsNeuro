@@ -4,20 +4,12 @@ import os
 import numpy as np
 
 from nims.analysis.spike import silhouette as S
-from nims.core import load_plugins, workers
-from nims.core.params import from_dict
-from nims.core.registry import PROCESSORS
+from nims.core import workers
 from nims.data import ClusterData
+from nims.graph.model import DataNode, ProcessorNode
 from nims.viewers import spike_compute
 
-from test_spike_viewer import _pump, spiky_signal
-
-load_plugins()
-
-
-def view(x, **params):
-    spec = PROCESSORS["Spike Viewer"]
-    return spec.run(from_dict(spec.params_cls, params), {"in": x, "sorting": None})
+from spike_fixtures import close, cluster, detect, main_window, pump, spiky_signal
 
 
 def test_silhouette_matches_sklearn_with_and_without_numba():
@@ -47,11 +39,10 @@ def test_cluster_silhouettes_are_remembered_by_content():
 
 
 def test_silhouette_only_when_asked():
-    x = spiky_signal()
-    c = view(x, mode="Both", high=40, low=-40, clustering=True, cluster_all=True, n_clusters=2)["clusters"]
+    s = detect(spiky_signal(), mode="Both", high=40, low=-40)
+    c = cluster(s, n_clusters=2)
     assert c.metrics and all(r["sil"] is None for r in c.metrics)     # left for the window
-    c2 = view(x, mode="Both", high=40, low=-40, clustering=True, cluster_all=True, n_clusters=2,
-              silhouette_all=True)["clusters"]
+    c2 = cluster(s, n_clusters=2, silhouette_all=True)
     np.testing.assert_array_equal(c.labels, c2.labels)
     from sklearn.metrics import silhouette_samples
     for ch in c2.channels:
@@ -63,16 +54,17 @@ def test_silhouette_only_when_asked():
 
 def test_clustering_in_worker_processes_gives_the_same_result():
     x = spiky_signal(n_ch=6)
-    kw = dict(mode="Both", high=40, low=-40, clustering=True, cluster_all=True, n_clusters=2)
+    s = detect(x, mode="Both", high=40, low=-40)
     spike_compute.MEMO.clear()
-    serial = view(x, **kw)["clusters"]
+    serial = cluster(s, n_clusters=2)
     spike_compute.MEMO.clear()
     old, spike_compute.PARALLEL_MIN_SPIKES = spike_compute.PARALLEL_MIN_SPIKES, 0
     calls = []
     real_map = workers.POOL.map
     workers.POOL.map = lambda fn, items: calls.append(len(items)) or real_map(fn, items)
     try:
-        par = view(x, pre_ms=2.0 + 1e-9, **kw)["clusters"]   # new settings: nothing remembered
+        spike_compute.MEMO.clear()
+        par = cluster(s, n_clusters=2, n_pcs=2, silhouette_all=False, cluster_channels=["x"])   # new key
     finally:
         spike_compute.PARALLEL_MIN_SPIKES = old
         workers.POOL.map = real_map
@@ -99,40 +91,33 @@ def test_worker_count_setting_and_serial_fallbacks():
 
 
 def test_window_fills_silhouette_on_demand():
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication
-    from nims.gui.main_window.window import MainWindow
     from nims.gui.scopes.clusters import ClustersScope
     from nims.gui.scopes.silhouette_jobs import PENDING
-    from nims.graph.model import DataNode, ProcessorNode
 
-    app = QApplication.instance() or QApplication([])
-    mw = MainWindow()
+    app, mw = main_window()
     g = mw.graph
     d = g.add_node(DataNode())
     d.data = spiky_signal(n_ch=4, seed=7)
-    v = g.add_node(ProcessorNode("Spike Viewer", {"mode": "Both", "high": 40.0, "low": -40.0, "clustering": True,
-                                                  "cluster_all": True, "n_clusters": 2}))
-    g.connect(d, "out", v, "in")
+    det = g.add_node(ProcessorNode("Spike Detection", {"mode": "Both", "high": 40.0, "low": -40.0}))
+    v = g.add_node(ProcessorNode("Spike Clustering", {"n_clusters": 2}))
+    g.connect(d, "out", det, "in")
+    g.connect(det, "spikes", v, "spikes")
     w = mw.open_viewer(v)
     try:
-        assert _pump(app, lambda: w.clusters is not None and w.clusters.cluster_ids(w.channel)), w._status.text()
+        assert pump(app, lambda: w.clusters is not None and w.clusters.cluster_ids(w.channel)), w._status.text()
         assert all(r["sil"] is None for r in w.clusters.metrics)
-        cells = w.clustering.sil_cells
-        assert _pump(app, lambda: cells and all(c.text() not in (PENDING, "n/a") for c in cells.values()))
+        cells = w.panel.sil_cells
+        assert pump(app, lambda: cells and all(c.text() not in (PENDING, "n/a") for c in cells.values()))
         float(next(iter(cells.values())).text())
         # the "Silhouette for all channels" check box puts them into the output
-        w.clustering.sil_all.setChecked(True)
+        w.panel.sil_all.setChecked(True)
         assert v.params.silhouette_all
-        assert _pump(app, lambda: w.clusters is not None and all(r["sil"] is not None for r in w.clusters.metrics))
+        assert pump(app, lambda: w.clusters is not None and all(r["sil"] is not None for r in w.clusters.metrics))
         # the clusters scope computes them on demand too
-        plain = view(d.data, mode="Both", high=40, low=-40, clustering=True, cluster_all=True, n_clusters=2)["clusters"]
+        plain = cluster(detect(d.data, mode="Both", high=40, low=-40), n_clusters=2)
         assert isinstance(plain, ClusterData)
         scope = ClustersScope(plain)
-        assert _pump(app, lambda: scope.sil_cells and all(c.text() != PENDING for c in scope.sil_cells.values()))
+        assert pump(app, lambda: scope.sil_cells and all(c.text() != PENDING for c in scope.sil_cells.values()))
         scope.close()
     finally:
-        w.close()
-        mw.live.wait(5000)
-        mw.dirty = False
-        mw.close()
+        close(w, mw)

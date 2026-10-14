@@ -166,13 +166,13 @@ def test_editor_coordinates_turn_off_grid_following():
 def test_picker_follows_saved_layouts():
     _app()
     from nims.gui.probes import LayoutPicker
-    from nims.gui.viewers.spike_viewer_geometry import GeometryGrid
+    from nims.gui.viewers.spike_clustering_overview import MeansOverview
     _project()
-    grid = GeometryGrid()
+    grid = MeansOverview(["Mean ± SEM"])
     chans = list(range(101, 109))          # no built-in or library layout has these channels
-    grid.set_data(None, chans)
+    grid.set_data(None, chans, {}, "Mean ± SEM")
     picker = grid.picker
-    assert picker.current().name == "Auto 3x3" and len(grid.scopes) == 9
+    assert picker.current().name == "Auto 3x3" and len(grid.plots) == 9
     ed = picker.open_editor()
     ed.rows.setValue(2)
     ed.cols.setValue(4)
@@ -180,7 +180,7 @@ def test_picker_follows_saved_layouts():
     ed.fill()
     ed.name.setText("Strip 2x4")
     ed.save()
-    assert picker.current().name == "Strip 2x4" and len(grid.scopes) == 8   # chosen and redrawn
+    assert picker.current().name == "Strip 2x4" and len(grid.plots) == 8   # chosen and redrawn
     other = LayoutPicker()
     other.set_channels(chans)
     assert [l.name for l in other.layouts][0] == "Strip 2x4"

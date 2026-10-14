@@ -1,14 +1,14 @@
-"""Spike Viewer part: "Clustering" tab.
+"""Spike Clustering part: settings, PCA scatter and quality table of the current channel.
 
 Legacy nClusteringWidget + pushButton_runClustering_pressed + clusterToggled: algorithm, cluster
 count, Run Clustering, PC1/PC2 scatter, quality table (Isolation distance / L-ratio / Silhouette)
-with the recommended thresholds, and one check box per cluster that highlights its points (the
-window overlays the cluster mean on the spike scope). The clustering itself runs in the block.
+with the recommended thresholds, and one check box per cluster that highlights it (scatter and the
+window's waveform panel). The clustering itself runs in the block.
 
-Per channel: Run Clustering clusters the shown channel and keeps the channels clustered before
-(or every channel with "All channels"). "Own settings for this channel" keeps this channel's
-algorithm / cluster count / PCs apart from the settings for all channels. Clear removes the shown
-channel's clusters; Off turns clustering off. Settings apply when Run Clustering is pressed.
+Per channel: Run Clustering clusters every channel ("All channels") or the current one, keeping the
+channels clustered before. "Own settings for this channel" keeps this channel's algorithm / cluster
+count / PCs apart from the settings for all channels. Clear removes the current channel's clusters
+(when not clustering every channel). Settings apply when Run Clustering is pressed.
 """
 from __future__ import annotations
 
@@ -34,7 +34,6 @@ class ClusteringPanel(QWidget):
     runRequested = Signal(dict)          # {algorithm, n_clusters, n_pcs, own, all}
     clearRequested = Signal()            # remove the shown channel's clusters
     silhouetteAllToggled = Signal(bool)  # silhouette of every channel in the output
-    stopRequested = Signal()             # clustering=False
     clusterToggled = Signal(int, bool)   # legacy sigClusterToggled
 
     def __init__(self, parent=None):
@@ -62,9 +61,6 @@ class ClusteringPanel(QWidget):
         self.clear = QPushButton("Clear")
         self.clear.setToolTip("Remove the shown channel's clusters (the other channels keep theirs)")
         self.clear.clicked.connect(self.clearRequested)
-        self.stop = QPushButton("Off")
-        self.stop.setToolTip("Turn clustering off (removes the block's 'clusters' output)")
-        self.stop.clicked.connect(self.stopRequested)
 
         self.scatter = pg.PlotWidget()
         self.scatter.setLabel("bottom", "PC1")
@@ -91,7 +87,6 @@ class ClusteringPanel(QWidget):
         buttons = QHBoxLayout()
         buttons.addWidget(self.run, 1)
         buttons.addWidget(self.clear)
-        buttons.addWidget(self.stop)
         rec = QLabel(RECOMMENDED)
         rec.setWordWrap(True)
         rec.setStyleSheet("color:#607d8b;")
@@ -130,8 +125,7 @@ class ClusteringPanel(QWidget):
         self.sil_all.setChecked(bool(p.silhouette_all))
         self.sil_all.blockSignals(False)
         self.source.setText("Clusters as saved in the sorting file." if setting["source"] == FROM_FILE else "")
-        self.stop.setEnabled(p.clustering)
-        self.clear.setEnabled(p.clustering and clustered and not p.cluster_all)
+        self.clear.setEnabled(clustered and not p.cluster_all)
         for w in widgets + (self.run,):
             w.setEnabled(can_edit and (w is not self.n_clusters or e["algorithm"] != "Isosplit"))
 

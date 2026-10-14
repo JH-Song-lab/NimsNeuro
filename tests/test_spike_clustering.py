@@ -3,36 +3,27 @@ import os
 
 import numpy as np
 
+from nims.analysis.spike.cluster import cluster_spikes
 from nims.core import load_plugins
-from nims.core.params import from_dict
-from nims.core.registry import PROCESSORS
 from nims.data import ClusterData
+from nims.data.annotations import annotate
 from nims.graph.model import DataNode, Graph, ProcessorNode
 from nims.viewers import spike_compute
 
-from test_spike_viewer import _pump, spiky_signal
+from spike_fixtures import _pump, cluster, detect, spiky_signal
 
 load_plugins()
 
 
-def detect(x, **params):
-    spec = PROCESSORS["Spike Detection"]
-    return spec.run(from_dict(spec.params_cls, params), {"in": x})["spikes"]
-
-
-def cluster(s, **params):
-    spec = PROCESSORS["Spike Clustering"]
-    return spec.run(from_dict(spec.params_cls, params), {"spikes": s})["clusters"]
-
-
-def test_matches_the_spike_viewer():
+def test_matches_cluster_spikes():
     x = spiky_signal()
     spikes = detect(x, mode="Both", high=40, low=-40)
     c = cluster(spikes, n_clusters=2)
-    v = PROCESSORS["Spike Viewer"]
-    ref = v.run(from_dict(v.params_cls, {"mode": "Both", "high": 40, "low": -40, "clustering": True,
-                                         "cluster_all": True, "n_clusters": 2}), {"in": x})["clusters"]
-    np.testing.assert_array_equal(c.labels, ref.labels)
+    ref = cluster_spikes(spikes, "KMeans", 2, 2)
+    same = [np.array_equal(c.labels[c.spike_channel == ch], ref.labels[ref.spike_channel == ch]) or
+            np.array_equal(c.labels[c.spike_channel == ch], 1 - ref.labels[ref.spike_channel == ch])
+            for ch in c.channels]
+    assert all(same)          # the same partition (numbering may follow amplitude)
     assert c.history[-1]["op"] == "Spike Clustering" and c.history[-2]["op"] == "Spike Detection"
     assert all(c.cluster_ids(ch) == [0, 1] for ch in c.channels)
     # view settings (average shown, current channel) give the same result object back
@@ -136,3 +127,33 @@ def test_window_overview_waveforms_and_per_channel_settings():
         mw.live.wait(5000)
         mw.dirty = False
         mw.close()
+
+
+def test_per_channel_settings_and_chosen_channels():
+    x = spiky_signal()
+    s = detect(x, mode="Both", high=40, low=-40)
+    c = cluster(s, n_clusters=2, cluster_all=False, cluster_channels=["1", "3"],
+                cluster_settings={"3": {"algorithm": "GMM", "n_clusters": 3, "n_pcs": 3}})
+    assert c.cluster_ids(1) == [0, 1] and len(c.cluster_ids(3)) == 3 and c.cluster_ids(2) == []
+    assert np.all(c.labels[c.spike_channel == 2] == -1)
+    assert c.clustering["per_channel"]["3"]["algorithm"] == "GMM" and c.features.shape[1] == 3
+
+
+def test_one_spike_channel_does_not_crash():
+    x = spiky_signal(n_ch=2, seconds=0.2)
+    x.data[:] = np.random.default_rng(0).normal(0, 1, x.data.shape)
+    x.data[1, 2000:2040] -= 100  # exactly one spike on channel 2
+    s = detect(x, mode="Low", low=-40)
+    c = cluster(s)
+    assert s.counts() == {2: 1} and c.cluster_ids(2) == [] and c.metrics == []
+
+
+def test_cluster_spikes_skips_annotated_spikes():
+    x = spiky_signal(n_ch=2)
+    s = detect(x, mode="Both", high=40, low=-40)
+    t = s.peak_times
+    a, b = float(t[0]) - 0.001, float(t[0]) + 0.3
+    c = cluster_spikes(annotate(s, intervals=[[a, b]], channels=[2]), "KMeans", 2, 2)
+    inside = (t >= a) & (t < b)
+    assert inside.any() and np.all(c.labels[inside] == -1)
+    assert np.all(c.labels[s.spike_channel == 2] == -1) and c.cluster_ids(1) == [0, 1]

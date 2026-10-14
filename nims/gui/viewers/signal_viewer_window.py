@@ -5,7 +5,7 @@
   Idv Channels   one resizable plot per channel, linked time axes (signal_viewer_channels.py)
   Spatial 3D     probe surface over time (reuses the Spatial 3D scope; needs PyOpenGL)
 
-Clicking a channel band selects it here and in every linked window (Spectral / Spike Viewer ...).
+Clicking a channel band selects it here and in every linked window (Spectral Viewer, spike sorting ...).
 When the pipeline upstream changes, the new data replaces the curves in place: zoom, scroll,
 spacing, plot heights, the open tab and the selected channel are kept. The Idv / 3D tabs are
 (re)built lazily, only while they are visible (legacy ensureSpatialSignalWidget).

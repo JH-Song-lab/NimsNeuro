@@ -3,13 +3,15 @@ import os
 
 import numpy as np
 
+from nims.analysis.spike.detect import SpikeDetectParams, detect_spikes
 from nims.core import load_plugins
 from nims.core.params import from_dict
 from nims.core.registry import PROCESSORS
 from nims.data import SpikeData
+from nims.data.annotations import annotate
 from nims.graph.model import DataNode, Graph, ProcessorNode
 
-from test_spike_viewer import _pump, spiky_signal
+from spike_fixtures import _pump, spiky_signal
 
 load_plugins()
 
@@ -23,14 +25,14 @@ def run(x, sorting=None, **params):
     return spec.run(p, ins)["spikes"]
 
 
-def test_block_matches_the_spike_viewer_and_view_settings_do_not_matter():
+def test_block_matches_detect_spikes_and_view_settings_do_not_matter():
     spec = PROCESSORS["Spike Detection"]
     assert spec.kind == "viewer" and spec.category == "Spike" and spec.outputs == {"spikes": SpikeData}
     x = spiky_signal()
     s = run(x, mode="Both", high=40, low=-40)
-    ref = PROCESSORS["Spike Viewer"].run(from_dict(PROCESSORS["Spike Viewer"].params_cls,
-                                                   {"mode": "Both", "high": 40, "low": -40}), {"in": x})["spikes"]
+    ref = detect_spikes(x, SpikeDetectParams(mode="Both", high=40, low=-40))
     np.testing.assert_array_equal(s.peak_index, ref.peak_index)
+    np.testing.assert_array_equal(s.waveforms, ref.waveforms)
     assert s.history[-1]["op"] == "Spike Detection"
     # shown channels / current channel are view settings: same object back, no new work
     again = run(x, mode="Both", high=40, low=-40, view="selected", view_channels=["2"], channel="3")
@@ -46,6 +48,26 @@ def test_saved_spikes_are_shown_as_saved():
     s = run(x, mode="Low", low=-40)
     shown = run(None, sorting=s)           # without the recording: the saved spikes as they are
     np.testing.assert_array_equal(shown.peak_index, s.peak_index)
+
+
+def test_threshold_change_changes_detection():
+    x = spiky_signal()
+    assert run(x, mode="Low", low=-40).n_spikes > 0 and run(x, mode="Low", low=-1000).n_spikes == 0
+
+
+def test_annotations_skip_bad_intervals_and_channels():
+    x = spiky_signal()
+    clean = run(x, mode="Low", low=-40)
+    t_peaks = clean.peak_times[clean.spike_channel == 1]
+    a, b = float(t_peaks[0]) - 0.001, float(t_peaks[2]) + 0.001
+    y = annotate(x, intervals=[[a, b]], channels=[3])
+    s = run(y, mode="Low", low=-40)
+    assert 3 not in s.counts() and not np.any((s.peak_times >= a) & (s.peak_times < b))
+    keep = ~((clean.peak_times >= a) & (clean.peak_times < b)) & (clean.spike_channel != 3)
+    assert keep.sum() < clean.n_spikes - clean.counts()[3]   # the interval really removed spikes
+    np.testing.assert_array_equal(s.peak_index, clean.peak_index[keep])
+    assert s.bad_channels == [3] and s.bad_intervals == [[a, b]]
+    np.testing.assert_array_equal(detect_spikes(y, SpikeDetectParams(mode="Low", low=-40)).peak_index, s.peak_index)
 
 
 def _window():

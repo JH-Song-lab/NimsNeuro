@@ -5,7 +5,7 @@
 
 Top (spike_clustering_overview.py): compare the clusters of many channels at once; mean or median ± SEM.
 Bottom left (spike_clustering_waveforms.py): each cluster's own waveforms (thinner / fainter when many).
-Bottom right (spike_viewer_clustering.py): algorithm / clusters / PCs for all channels or this channel
+Bottom right (spike_clustering_panel.py): algorithm / clusters / PCs for all channels or this channel
 (applied with Run Clustering), the PC1 / PC2 scatter and the quality table; ticking a cluster highlights it
 in the scatter and its waveform panel. Silhouettes of the current channel are computed in the background.
 """
@@ -24,7 +24,7 @@ from .base import ViewerWindow
 from .registry import register_window
 from .spike_clustering_overview import MeansOverview
 from .spike_clustering_waveforms import ClusterWaveforms
-from .spike_viewer_clustering import ClusteringPanel
+from .spike_clustering_panel import ClusteringPanel
 
 
 @register_window(BLOCK_NAME)
@@ -63,7 +63,6 @@ class SpikeClusteringWindow(ViewerWindow):
         ll.addWidget(self.waves, 1)
 
         self.panel = ClusteringPanel()
-        self.panel.stop.setVisible(False)          # clustering is what this block does
         self.panel.runRequested.connect(self.run_clustering)
         self.panel.clearRequested.connect(self.clear_clustering)
         self.panel.silhouetteAllToggled.connect(lambda on: self.set_params(silhouette_all=bool(on)))
@@ -202,7 +201,7 @@ class SpikeClusteringWindow(ViewerWindow):
         done = {t.strip() for t in done.split(",")} if done != "all" else {str(k) for k in c.channels}
         if ch in c.bad_channels:
             return f"Channel {ch} is marked bad — not clustered."
-        if ch not in clustered_channels(p, list(c.channels), ch):
+        if ch not in clustered_channels(p, list(c.channels)):
             return f"Channel {ch} is not clustered — press Run Clustering."
         if str(ch) not in done:
             return "Clustering…"

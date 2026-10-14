@@ -10,8 +10,7 @@ from nims.core.params import from_dict
 from nims.core.registry import PROCESSORS
 from nims.graph.model import DataNode, Graph, ProcessorNode
 
-from test_spike_clustering import cluster, detect
-from test_spike_viewer import _pump, spiky_signal
+from spike_fixtures import _pump, cluster, detect, spiky_signal
 
 load_plugins()
 
