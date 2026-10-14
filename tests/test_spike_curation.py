@@ -110,11 +110,14 @@ def test_window_pick_delete_move_label_merge_and_undo():
         w.table.select_units([(1, 0)])
         w.pick_units([(1, 0)])
         assert w.channel == 1 and len(w.waves.pool) == int(((first.spike_channel == 1) & (first.labels == 0)).sum())
-        # cut line across the waveforms at the peak picks every spike of the unit
+        # a vertical cut through the peak, from 0 to past the peak, picks every spike of the unit
         t = first.waveform_time() * 1000
         mean = first.waveforms[w.waves.pool].mean(axis=0)
         k = int(np.argmax(np.abs(mean)))
-        w.waves.plot.selected.emit("line", (t[k] - 0.2, mean[k] / 2), (t[k] + 0.2, mean[k] / 2), False)
+        w.waves.plot.selected.emit("line", (t[k], 0.0), (t[k], 1.5 * mean[k]), False)
+        assert len(w.picked) == len(w.waves.pool)
+        # a slanted cut through the rising edge picks them too
+        w.waves.plot.selected.emit("line", (t[k - 8], mean[k] / 2), (t[k], mean[k] / 2), False)
         assert len(w.picked) == len(w.waves.pool)
         # click picks one spike; the raw trace shows it
         w.waves.plot.clicked.emit(float(t[k]), float(first.waveforms[w.waves.pool[3], k]), False)
@@ -153,3 +156,33 @@ def test_window_pick_delete_move_label_merge_and_undo():
         mw.live.wait(5000)
         mw.dirty = False
         mw.close()
+
+
+def test_selection_geometry():
+    from nims.analysis.spike.selection import crossing_line, inside_box, nearest_waveform
+    t = np.arange(10.0)
+    waves = np.array([np.where(t < 5, 0.0, 10.0), np.where(t < 5, 0.0, -10.0), np.full(10, 3.0)])
+    assert crossing_line(waves, t, (3, 5), (7, 5)).tolist() == [0]          # crosses the step up only
+    assert crossing_line(waves, t, (6, 0), (6, 20)).tolist() == [0, 2]      # vertical cut at t = 6
+    assert nearest_waveform(waves, t, 8, -9) == 1
+    assert inside_box(np.array([0, 1, 2]), np.array([0, 1, 2]), (0.5, 0.5), (3, 3)).tolist() == [1, 2]
+
+
+def test_unit_table_marks_units_past_the_users_limits():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    from nims.gui.viewers.spike_curation_units import UnitTable
+    QApplication.instance() or QApplication([])
+    rows = [{"channel": 1, "label": 0, "n": 100, "rate_hz": 5.0, "isi_viol": 0.5, "snr": 4.0, "p2p": 80.0,
+             "iso": 30.0, "lratio": 0.01, "group": "unsorted"}]
+    t = UnitTable()
+    t.update_units(rows, {1: "1"})
+    red = lambda col: t.table.item(0, col).foreground().color().name() == "#c62828"   # noqa: E731
+    assert not red(5) and not red(6)
+    t.update_units(rows, {1: "1"}, limits={"isi_viol": 0.2, "snr": 5.0, "iso": 20.0, "lratio": 0.05})
+    assert red(5) and red(6) and not red(8) and "0.2 %" in t.hint.text()
+    spec = PROCESSORS["Spike Curation"]
+    from nims.core.params import is_view_only
+    p = spec.params_cls()
+    assert all(is_view_only(p, k) for k in ("max_isi_viol", "min_snr", "min_isolation", "max_lratio"))
+    assert not is_view_only(p, "refractory_ms")

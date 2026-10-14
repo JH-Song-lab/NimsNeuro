@@ -157,3 +157,18 @@ def test_cluster_spikes_skips_annotated_spikes():
     inside = (t >= a) & (t < b)
     assert inside.any() and np.all(c.labels[inside] == -1)
     assert np.all(c.labels[s.spike_channel == 2] == -1) and c.cluster_ids(1) == [0, 1]
+
+
+def test_clusters_are_numbered_by_amplitude():
+    from nims.viewers.spike_compute import by_amplitude
+    lab, rows = by_amplitude(np.array([0, 1, 2, 1, -1]), [{"label": 0, "p2p": 50.0}, {"label": 1, "p2p": 200.0},
+                                                          {"label": 2, "p2p": 90.0}])
+    assert lab.tolist() == [2, 0, 1, 0, -1] and [(r["label"], r["p2p"]) for r in rows] == [(0, 200.0), (1, 90.0),
+                                                                                            (2, 50.0)]
+    c = cluster(detect(spiky_signal(seed=13), mode="Both", high=40, low=-40), n_clusters=2)
+    for ch in c.channels:
+        p2p = [r["p2p"] for r in sorted((r for r in c.metrics if r["channel"] == ch), key=lambda r: r["label"])]
+        assert p2p == sorted(p2p, reverse=True)
+        m = c.spike_channel == ch
+        means = [c.waveforms[m & (c.labels == k)].mean(0) for k in (0, 1)]
+        assert np.ptp(means[0]) >= np.ptp(means[1])

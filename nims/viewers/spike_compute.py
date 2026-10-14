@@ -240,11 +240,25 @@ def _cluster(p, spikes, s, from_file: dict, keys: dict) -> ClusterData:
     return ClusterData(labels=labels, features=features, metrics=metrics, clustering=clustering, **fields)
 
 
+def by_amplitude(lab: np.ndarray, rows: list) -> tuple[np.ndarray, list]:
+    """Renumber a channel's clusters by peak-to-peak amplitude, largest first: unit 0 is the biggest on every
+    channel, so the colours match across channels."""
+    order = sorted(rows, key=lambda r: (-(r.get("p2p") or 0.0), r["label"]))
+    new = {r["label"]: i for i, r in enumerate(order)}
+    table = np.arange(max([int(lab.max()) + 1 if len(lab) else 0] + [r["label"] + 1 for r in rows]))
+    for old, n in new.items():
+        table[old] = n
+    out = np.where(lab >= 0, table[np.clip(lab, 0, None)], lab)
+    return out, sorted((dict(r, label=new[r["label"]]) for r in rows), key=lambda r: r["label"])
+
+
 def cluster_job(work):
-    """One channel: (labels, PCA scores float32, metric rows without silhouette). Runs in a worker process."""
+    """One channel: (labels by amplitude, PCA scores float32, metric rows without silhouette). Runs in a
+    worker process."""
     waves, algorithm, n_clusters, n_pcs = work
     lab, pcs, rows = cluster_channel(waves, algorithm, n_clusters, n_pcs, silhouette=False)
-    return lab.astype(np.int64), pcs.astype(np.float32), rows
+    lab, rows = by_amplitude(lab.astype(np.int64), rows)
+    return lab, pcs.astype(np.float32), rows
 
 
 def warm_up():

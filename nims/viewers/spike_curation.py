@@ -6,6 +6,8 @@ spike in its raw trace. In the window (nims/gui/viewers/spike_curation_window.py
     select single spikes (click, drag a line across waveforms, or a box in the PCA view) and delete them
     (wrong detections) or move them to another or a new cluster,
     check units with firing rate, ISI violations, SNR, ISI histogram and auto / cross-correlograms.
+Units past the limits in the block settings (ISI violations, SNR, isolation, L-ratio) are marked red; the limits
+and the refractory period are the user's choice (lab criteria differ).
 Every change is one entry of the edit list (nims/analysis/spike/curation.py): saved with the workspace, listed
 in the window, removable one by one, and recorded in the output's history.
 
@@ -28,6 +30,11 @@ BLOCK_NAME = "Spike Curation"
 class SpikeCurationParams:
     refractory_ms: float = param(1.5, label="Refractory period (ms)", min=0.1, max=10.0, step=0.1,
                                  help="ISI violations count intervals shorter than this")
+    # limits for marking units in red in the window (display only: they never change the result)
+    max_isi_viol: float = param(1.0, label="Mark ISI violations above (%)", min=0.0, max=100.0, step=0.1, view=True)
+    min_snr: float = param(3.0, label="Mark SNR below", min=0.0, max=100.0, step=0.5, view=True)
+    min_isolation: float = param(20.0, label="Mark isolation distance below", min=0.0, max=1e4, step=1.0, view=True)
+    max_lratio: float = param(0.05, label="Mark L-ratio above", min=0.0, max=10.0, step=0.01, decimals=3, view=True)
     # the curation itself, edited in the window
     edits: list = param([], label="Edits", hidden=True)
     groups: dict = param({}, label="Unit labels", hidden=True)

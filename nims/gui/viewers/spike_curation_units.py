@@ -2,7 +2,8 @@
 
 Columns: channel, unit, label (good / MUA / noise / unsorted), spikes, firing rate, ISI violations, SNR, peak to
 peak, isolation distance, L-ratio, silhouette. Click a column to sort; pick several rows with Ctrl / Shift.
-Values outside the usual limits are red (ISI violations ≥ 1 %, SNR < 3, isolation < 20, L-ratio > 0.05).
+Values past the limits set in the block (default: ISI violations > 1 %, SNR < 3, isolation < 20,
+L-ratio > 0.05) are red.
 The table is refreshed in place: the picked units and the sort order stay.
 
 Buttons (and keys): Good (G), MUA (U), Noise (N), Unsorted; Merge (M) the picked units of one channel;
@@ -24,10 +25,19 @@ RED = QColor("#c62828")
 FILTERS = ["All units", "unsorted", "good", "mua", "noise"]
 
 
-def _bad(key, v) -> bool:
-    if v is None or (isinstance(v, float) and math.isnan(v)):
+DEFAULT_LIMITS = {"isi_viol": 1.0, "snr": 3.0, "iso": 20.0, "lratio": 0.05}
+
+
+def _bad(key, v, limits: dict) -> bool:
+    if v is None or (isinstance(v, float) and math.isnan(v)) or key not in limits:
         return False
-    return {"isi_viol": v >= 1.0, "snr": v < 3.0, "iso": v < 20.0, "lratio": v > 0.05}.get(key, False)
+    lim = limits[key]
+    return v > lim if key in ("isi_viol", "lratio") else v < lim
+
+
+def limits_text(limits: dict) -> str:
+    return (f"Red: ISI violations > {limits['isi_viol']:g} %, SNR < {limits['snr']:g}, "
+            f"isolation < {limits['iso']:g}, L-ratio > {limits['lratio']:g} (limits in the block settings)")
 
 
 class _Num(QTableWidgetItem):
@@ -90,9 +100,11 @@ class UnitTable(QWidget):
         top.addWidget(self.filter)
         top.addWidget(self.only_current)
         top.addStretch()
-        hint = QLabel("Red: ISI violations ≥ 1 %, SNR < 3, isolation < 20, L-ratio > 0.05")
+        self.limits = dict(DEFAULT_LIMITS)
+        hint = QLabel(limits_text(self.limits))
         hint.setStyleSheet("color:#78909c;")
         hint.setWordWrap(True)
+        self.hint = hint
         lay = QVBoxLayout(self)
         lay.setContentsMargins(2, 2, 2, 2)
         lay.addLayout(top)
@@ -103,8 +115,12 @@ class UnitTable(QWidget):
         self._selection_changed()
 
     # rows ---------------------------------------------------------------------------------------------
-    def update_units(self, metrics: list, names: dict, sil: dict | None = None):
-        """metrics rows (curated output); names: {channel: text}; sil: {(channel, label): value} known so far."""
+    def update_units(self, metrics: list, names: dict, sil: dict | None = None, limits: dict | None = None):
+        """metrics rows (curated output); names: {channel: text}; sil: {(channel, label): value} known so far;
+        limits: {"isi_viol", "snr", "iso", "lratio"} for the red marks."""
+        if limits is not None:
+            self.limits = dict(limits)
+            self.hint.setText(limits_text(self.limits))
         keep = set(self.selected())
         self._updating = True
         sort_col = self.table.horizontalHeader().sortIndicatorSection()
@@ -129,7 +145,7 @@ class UnitTable(QWidget):
                 item.setData(Qt.UserRole, (ch, k))
                 if col >= 3:
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-                if key and _bad(key, num):
+                if key and _bad(key, num, self.limits):
                     item.setForeground(QBrush(RED))
                 if bg is not None:
                     item.setBackground(QBrush(bg))

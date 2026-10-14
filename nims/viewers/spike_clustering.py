@@ -1,7 +1,8 @@
 """Viewer block: Spike Clustering — spike sorting step 2 (detection → clustering → curation).
 
 Clusters each channel's spikes (PCA + KMeans / GMM / Isosplit) and measures cluster quality (isolation
-distance, L-ratio, silhouette). Every channel may have its own algorithm / cluster count / PCs; the others
+distance, L-ratio, silhouette). Clusters are numbered by amplitude (unit 0 = largest peak to peak), so the
+colours match across channels; saved clusters keep their numbers. Every channel may have its own algorithm / cluster count / PCs; the others
 use the settings for all channels (nims/viewers/spike_settings.py). Each channel's clusters are remembered
 by the content of its waveforms, so a threshold change upstream re-clusters only the channels it changed.
 

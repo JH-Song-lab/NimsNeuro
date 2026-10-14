@@ -150,6 +150,10 @@ class SpikeCurationWindow(ViewerWindow):
             self.table.select_units(units)
             self.pick_units(units, broadcast=False)
 
+    def limits(self) -> dict:
+        p = self.params
+        return {"isi_viol": p.max_isi_viol, "snr": p.min_snr, "iso": p.min_isolation, "lratio": p.max_lratio}
+
     def names(self) -> dict:
         o = self.out
         return {c: o.channel_label(i) for i, c in enumerate(o.channels)} if o is not None else {}
@@ -279,7 +283,7 @@ class SpikeCurationWindow(ViewerWindow):
     def redraw(self):
         o = self.out
         self.table.set_current_channel(self.channel)
-        self.table.update_units(o.metrics, self.names(), self._sil)
+        self.table.update_units(o.metrics, self.names(), self._sil, self.limits())
         if self.units:
             self.table.select_units(self.units)
         self._draw_views()
@@ -329,7 +333,7 @@ class SpikeCurationWindow(ViewerWindow):
     def _set_sil(self, ch, values: dict):
         for k, v in values.items():
             self._sil[(ch, int(k))] = v
-        self.table.update_units(self.out.metrics, self.names(), self._sil)
+        self.table.update_units(self.out.metrics, self.names(), self._sil, self.limits())
 
     def _silhouette_ready(self, clusters, ch, values: dict):
         if clusters is self.out:
