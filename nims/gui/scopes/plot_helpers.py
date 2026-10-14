@@ -8,10 +8,13 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QScrollBar, QVBoxL
 
 from nims.data import ChannelData
 
+from .. import plot_theme
+from ..widgets.time_nav import TimeNav
+
 
 def channel_color(i: int, n: int, alpha: int = 255):
-    """Legacy colouring: pg.intColor(index, hues=n)."""
-    return pg.intColor(i, hues=max(n, 1), alpha=alpha)
+    """Legacy colouring pg.intColor(index, hues=n), darkened for the white background (plot_theme)."""
+    return plot_theme.channel_color(i, n, alpha)
 
 
 def fast_plot(plot: pg.PlotWidget):
@@ -31,7 +34,9 @@ def snippets_path(t: np.ndarray, waves: np.ndarray):
 
 
 class ScrollPlot(QWidget):
-    """PlotWidget with a horizontal scrollbar kept in sync with the x range (legacy nSingleChannelWidget)."""
+    """PlotWidget with a horizontal scrollbar kept in sync with the x range (legacy nSingleChannelWidget).
+
+    Wheel / arrow keys page through time (`nav`, nims/gui/widgets/time_nav.py)."""
 
     SCALE = 1000
 
@@ -48,6 +53,7 @@ class ScrollPlot(QWidget):
         lay.addWidget(self.scroll)
         self.plot.plotItem.sigXRangeChanged.connect(self._x_changed)
         self.scroll.valueChanged.connect(self._scrolled)
+        self.nav = TimeNav(self.plot)
         self.plot.setLimits(xMin=x_min, xMax=x_max)
         self.plot.setXRange(x_min, min(x_max, x_min + window), padding=0)
 

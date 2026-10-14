@@ -194,9 +194,11 @@ class Graph:
                 yield from n.inner.iter_all()
 
     # invalidation -----------------------------------------------------------
-    def invalidate_from(self, node: Node, propagate_up: bool = True):
-        """Mark `node` and everything downstream as out of date."""
-        affected = [node.id] + sorted(self.downstream(node))
+    def invalidate_from(self, node: Node, propagate_up: bool = True, include_self: bool = True):
+        """Mark `node` (unless include_self=False) and everything downstream as out of date."""
+        affected = [node.id] * include_self + sorted(self.downstream(node))
+        if not affected:
+            return
         for nid in affected:
             n = self.nodes.get(nid)
             if n is not None:

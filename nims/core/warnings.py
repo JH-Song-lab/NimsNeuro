@@ -20,7 +20,10 @@ def warn(message: str):
     if bucket is not None:
         bucket.append(str(message))
     else:
-        print(f"[nims warning] {message}")
+        try:
+            print(f"[nims warning] {message}")
+        except UnicodeEncodeError:   # a console that cannot show some characters (e.g. cp949)
+            print(f"[nims warning] {message}".encode("ascii", "replace").decode("ascii"))
 
 
 class collect:

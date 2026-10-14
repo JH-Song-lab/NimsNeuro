@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout
 from nims.analysis.spectral.band_power import band_powers
 from nims.viewers.spectral_viewer import BLOCK_NAME, COLORMAPS, RAW, SOURCES, channel_row
 
-from ..scopes.plot_helpers import ScrollPlot, fast_plot
+from ..scopes.plot_helpers import ScrollPlot, channel_color, fast_plot
 from .base import ViewerWindow
 from .registry import register_window
 
@@ -38,7 +38,7 @@ def draw_band_powers(win: pg.PlotWidget, freqs: np.ndarray, pxx: np.ndarray):
     win.getAxis("bottom").setTicks([list(zip(x, names))])
     win.setXRange(-0.6, len(names) - 0.4, padding=0)
     for i, (name, power) in enumerate(bp):
-        bar = pg.BarGraphItem(x=[x[i]], height=[powers[i]], width=0.5, brush=pg.mkBrush((i, len(names))),
+        bar = pg.BarGraphItem(x=[x[i]], height=[powers[i]], width=0.5, brush=pg.mkBrush(channel_color(i, len(names))),
                               pen=pg.mkPen("k", width=0.8))
         win.addItem(bar)
         legend.addItem(pg.ItemSample(bar), f"{name} ({power:.1f})" if np.isfinite(power) else f"{name} (n/a)")
@@ -300,7 +300,7 @@ class SpectralViewerWindow(ViewerWindow):
             label = f"Channel {s.channel_label(row)}"
         pxx = s.psd[row]
         with np.errstate(divide="ignore"):
-            self.psd_plot.plot(s.freqs, 10 * np.log10(pxx), pen=pg.mkPen((color_i, n_all), width=2))
+            self.psd_plot.plot(s.freqs, 10 * np.log10(pxx), pen=pg.mkPen(channel_color(color_i, n_all), width=2))
         self._apply_freq_range()
         draw_band_powers(self.band_plot, s.freqs, pxx)
         p = self.params

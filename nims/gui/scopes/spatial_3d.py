@@ -8,11 +8,12 @@ from __future__ import annotations
 import numpy as np
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QSurfaceFormat
-from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QPushButton, QScrollBar, QSpinBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDoubleSpinBox, QLabel, QPushButton, QScrollBar, QSpinBox, QVBoxLayout, QWidget
 
 from nims.data import SignalData
-from nims.data.probe import layouts_for, row_grid
+from nims.data.probe import row_grid
 
+from ..probes import LayoutPicker
 from .plot_helpers import controls_row
 from .registry import register_scope
 
@@ -33,7 +34,6 @@ class Spatial3DScope(QWidget):
         self.gl = gl
         self.cmap = matplotlib.colormaps["jet"]
         self.t = data.time()
-        self.layouts = layouts_for(data.channels)
 
         self.view = gl.GLViewWidget()
         self.view.setFormat(gl_format())
@@ -42,9 +42,9 @@ class Spatial3DScope(QWidget):
         self.view.addItem(grid)
         self.surface = None
 
-        self.layout_box = QComboBox()
-        self.layout_box.addItems([l.name for l in self.layouts])
-        self.layout_box.currentIndexChanged.connect(lambda _: self.build())
+        self.picker = LayoutPicker()
+        self.picker.set_channels(list(data.channels))
+        self.picker.changed.connect(self.build)
         self.scale = QDoubleSpinBox()
         self.scale.setRange(0.001, 1e6)
         self.scale.setValue(30.0)  # legacy downScale
@@ -67,7 +67,7 @@ class Spatial3DScope(QWidget):
         self.timer.timeout.connect(self._tick)
 
         lay = QVBoxLayout(self)
-        lay.addLayout(controls_row("Probe layout", self.layout_box, "Z scale ÷", self.scale, self.play,
+        lay.addLayout(controls_row(self.picker, "Z scale ÷", self.scale, self.play,
                                    "FPS", self.fps, "Step", self.step, self.time_label))
         lay.addWidget(self.view, 1)
         lay.addWidget(self.scroll)
@@ -79,20 +79,14 @@ class Spatial3DScope(QWidget):
         self.data = data
         self.t = data.time()
         if not same_channels:
-            name = self.layout_box.currentText()
-            self.layouts = layouts_for(data.channels)
-            self.layout_box.blockSignals(True)
-            self.layout_box.clear()
-            self.layout_box.addItems([l.name for l in self.layouts])
-            self.layout_box.setCurrentIndex(max(0, self.layout_box.findText(name)))
-            self.layout_box.blockSignals(False)
+            self.picker.set_channels(list(data.channels))
         self.scroll.blockSignals(True)
         self.scroll.setRange(0, max(0, data.n_samples - 1))
         self.scroll.blockSignals(False)
         self.build()
 
     def build(self):
-        layout = self.layouts[self.layout_box.currentIndex()]
+        layout = self.picker.current()
         self.rows = row_grid(layout, self.data.channels)
         k = float(self.scale.value())
         sample = self.data.data[:, :: max(1, self.data.n_samples // 200000)] / k

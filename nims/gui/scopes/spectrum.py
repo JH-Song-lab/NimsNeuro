@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QDoubleSpinBox, QHBoxLayout, QVBoxLayout, QWidget
 from nims.data import SpectrumData
 from nims.analysis.spectral.band_power import band_powers
 
-from .plot_helpers import ChannelPicker, controls_row, fast_plot
+from .plot_helpers import ChannelPicker, channel_color, controls_row, fast_plot
 from .registry import register_scope
 
 
@@ -62,7 +62,7 @@ class SpectrumScope(QWidget):
         n = max(self.data.n_channels, 1)
         self.psd_plot.plotItem.clear()
         with np.errstate(divide="ignore"):
-            self.psd_plot.plot(freqs, 10 * np.log10(pxx), pen=pg.mkPen((row, n), width=2))
+            self.psd_plot.plot(freqs, 10 * np.log10(pxx), pen=pg.mkPen(channel_color(row, n), width=2))
         self._range()
 
         bp = band_powers(freqs, pxx)
@@ -76,7 +76,7 @@ class SpectrumScope(QWidget):
         win.getAxis("bottom").setTicks([list(zip(x, names))])
         legend = win.plotItem.legend or win.addLegend(offset=(10, 10))
         for i, (name, power) in enumerate(bp):
-            bar = pg.BarGraphItem(x=[x[i]], height=[powers[i]], width=0.5, brush=pg.mkBrush((i, len(names))),
+            bar = pg.BarGraphItem(x=[x[i]], height=[powers[i]], width=0.5, brush=pg.mkBrush(channel_color(i, len(names))),
                                   pen=pg.mkPen("k", width=0.8))
             win.addItem(bar)
             legend.addItem(pg.ItemSample(bar), f"{name} ({power:.1f})" if np.isfinite(power) else f"{name} (n/a)")

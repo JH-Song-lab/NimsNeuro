@@ -1,6 +1,7 @@
 """Scope: one plot per channel in a scrolling list (legacy "Idv Channels" tab, nIdvSignalWidget).
 
 Drag the bottom edge of a plot to change its height. Time axes are linked (optional).
+On a plot: wheel / ← → move in time, Ctrl+wheel zooms, Shift+wheel scrolls the list, ↑ / ↓ next plot.
 """
 from __future__ import annotations
 
@@ -86,8 +87,10 @@ class ChannelsScope(QWidget):
         area = QScrollArea()
         area.setWidgetResizable(True)
         area.setWidget(container)
+        self.area = area
         lay = QVBoxLayout(self)
-        lay.addLayout(controls_row(self.link, "Drag a plot's bottom edge to resize it"))
+        lay.addLayout(controls_row(self.link, "Drag a plot's bottom edge to resize it · wheel: time · Shift+wheel: list · "
+                                   "Ctrl+wheel: zoom · ↑↓: next plot"))
         lay.addWidget(area)
         self._fill(data)
 
@@ -100,6 +103,8 @@ class ChannelsScope(QWidget):
         self.plots = [ChannelPlot(f"Channel {data.channel_label(i)}", t, data.data[i]) for i in range(data.n_channels)]
         for i, p in enumerate(self.plots):
             self.col.insertWidget(i, p)
+            p.view.nav.on_channel = lambda step, i=i: self._step_from(i, step)
+            p.view.nav.on_shift_wheel = self._scroll_list
         self._link(self.link.isChecked())
 
     def update_data(self, data: SignalData):
@@ -112,6 +117,16 @@ class ChannelsScope(QWidget):
         t = data.time()
         for i, p in enumerate(self.plots):
             p.set_data(f"Channel {data.channel_label(i)}", t, data.data[i])
+
+    def _scroll_list(self, notches: float):
+        bar = self.area.verticalScrollBar()
+        bar.setValue(bar.value() - int(notches * bar.singleStep() * 3))
+
+    def _step_from(self, i: int, step: int):
+        j = i + step
+        if 0 <= j < len(self.plots):
+            self.plots[j].plot.setFocus()
+            self.area.ensureWidgetVisible(self.plots[j], 0, 20)
 
     def _link(self, on: bool):
         first = self.plots[0].plot if self.plots else None

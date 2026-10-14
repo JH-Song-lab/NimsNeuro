@@ -1,4 +1,4 @@
-"""Entry point: python -m nims [workspace.nimsws]"""
+"""Entry point: python -m nims [workspace.nimsws | project folder]"""
 import sys
 
 from PySide6.QtCore import QCoreApplication, Qt
@@ -22,7 +22,8 @@ def main():
     load_scopes()
     win = MainWindow()
     win.show()
-    if len(sys.argv) > 1:
+    # a NIMS that did not close normally left a recovery copy: offer it first
+    if not win.offer_recovery() and len(sys.argv) > 1:
         win.open_workspace(sys.argv[1])
     sys.exit(app.exec())
 

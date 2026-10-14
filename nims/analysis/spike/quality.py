@@ -1,4 +1,4 @@
-"""Feature: cluster quality metrics (legacy UItest isolation_distance / l_ratio, silhouette)."""
+"""Feature: cluster quality metrics (legacy UItest isolation_distance / l_ratio; silhouette: silhouette.py)."""
 from __future__ import annotations
 
 import numpy as np
@@ -44,12 +44,3 @@ def l_ratio(features, labels, k):
     d2 = _mahalanobis_sq(out_cluster, in_cluster.mean(axis=0), inv_cov)
     dof = features.shape[1]
     return float(np.sum(1 - chi2.cdf(d2, dof)) / n_c)
-
-
-def silhouette_per_spike(features, labels) -> np.ndarray:
-    """sklearn silhouette_samples; NaN when it is undefined (one cluster, or one spike per cluster)."""
-    n_labels = len(np.unique(labels))
-    if n_labels < 2 or n_labels > len(labels) - 1:
-        return np.full(len(labels), float("nan"))
-    from sklearn.metrics import silhouette_samples
-    return silhouette_samples(features, labels)

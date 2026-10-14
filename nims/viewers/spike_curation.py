@@ -1,0 +1,48 @@
+"""Viewer block: Spike Curation — spike sorting step 3, the human check after automatic sorting.
+
+Input "clusters" (Spike Clustering, or a saved Clusters file); optional "signal" (the recording) shows each
+spike in its raw trace. In the window (nims/gui/viewers/spike_curation_window.py) you
+    label units good / MUA / noise, merge units, split a unit,
+    select single spikes (click, drag a line across waveforms, or a box in the PCA view) and delete them
+    (wrong detections) or move them to another or a new cluster,
+    check units with firing rate, ISI violations, SNR, ISI histogram and auto / cross-correlograms.
+Every change is one entry of the edit list (nims/analysis/spike/curation.py): saved with the workspace, listed
+in the window, removable one by one, and recorded in the output's history.
+
+Output: "clusters" (curated ClusterData: deleted spikes removed, metrics with group / rate / ISI / SNR).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from nims.analysis.spike.curation import apply_curation
+from nims.core.params import param
+from nims.core.registry import viewer
+from nims.core.warnings import warn
+from nims.data import ClusterData, SignalData
+
+BLOCK_NAME = "Spike Curation"
+
+
+@dataclass
+class SpikeCurationParams:
+    refractory_ms: float = param(1.5, label="Refractory period (ms)", min=0.1, max=10.0, step=0.1,
+                                 help="ISI violations count intervals shorter than this")
+    # the curation itself, edited in the window
+    edits: list = param([], label="Edits", hidden=True)
+    groups: dict = param({}, label="Unit labels", hidden=True)
+    based_on: dict = param({}, label="Curated inputs", hidden=True)
+    # view settings (never change the result)
+    channel: str = param("", label="Current channel", view=True, hidden=True)
+    units: list = param([], label="Selected units", view=True, hidden=True)
+
+
+@viewer(BLOCK_NAME, inputs={"clusters": ClusterData, "signal?": SignalData}, outputs={"clusters": ClusterData},
+        params=SpikeCurationParams, category="Spike")
+def spike_curation(p: SpikeCurationParams, **inputs) -> dict:
+    """Spike sorting step 3: label units (good / MUA / noise), merge / split units, delete or move single
+    spikes, check ISI / correlograms. Every edit is listed and can be undone one by one."""
+    c = inputs.get("clusters")
+    if c is None:
+        raise ValueError("Connect clusters (Spike Clustering) to the block.")
+    return {"clusters": apply_curation(c, p.edits, p.groups, p.based_on, p.refractory_ms, warn=warn)}

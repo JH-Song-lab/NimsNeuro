@@ -356,3 +356,15 @@ def foreach():
         p.setPen(_pen(QColor("white"), 3)); p.setBrush(Qt.NoBrush)
         p.drawArc(QRectF(40, 8, 9, 9), 30 * 16, 280 * 16)
     return _icon(d)
+
+
+def probe():
+    """Probe shank with a 2 x 4 grid of contacts."""
+    def d(p):
+        p.setPen(_pen(INK, 3.5)); p.setBrush(QColor("#eceff1"))
+        p.drawPolygon(QPolygonF([QPointF(16, 4), QPointF(48, 4), QPointF(48, 46), QPointF(32, 60), QPointF(16, 46)]))
+        p.setPen(Qt.NoPen); p.setBrush(ACCENT)
+        for r in range(4):
+            for c in range(2):
+                p.drawEllipse(QPointF(25 + c * 14, 12 + r * 10), 4, 4)
+    return _icon(d)

@@ -403,3 +403,22 @@ def test_every_scope_updates_in_place():
     assert c.plots == plots  # same widgets, new curves
     c.update_data(x.derive(x.data[:1], channels=[1]))
     assert len(c.plots) == 1
+
+
+def test_run_frees_memory_before_finished_ram_blocks():
+    with tempfile.TemporaryDirectory() as tmp:
+        w, (d,) = _window(tmp)
+        try:
+            gain = w.graph.add_node(M.ProcessorNode("_LiveGain"))
+            ram = w.graph.add_node(M.SinkNode("ram"))
+            w.graph.connect(d, "out", gain, "in")
+            w.graph.connect(gain, "out", ram, "in")
+            logged = []
+            log = w.log
+            w.log = lambda text: (logged.append(text), log(text))
+            w.run_all()
+            assert pump(lambda: not w.busy and ram.state == M.DONE, 30)
+            assert ram.result is not None and d.data is None  # the raw samples were let go
+            assert any(t.startswith("freed ") and "1 data block(s) unloaded" in t for t in logged)
+        finally:
+            _close(w)

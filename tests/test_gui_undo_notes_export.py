@@ -29,7 +29,7 @@ load_plugins()
 
 from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
 from nims.gui.scopes import SCOPES, load_scopes  # noqa: E402
-from nims.gui.widgets.figure_export import find_plots, save_figure  # noqa: E402
+from nims.gui.figures import find_plots, save_figure  # noqa: E402
 
 load_scopes()
 FS = 1000.0
@@ -201,8 +201,8 @@ def test_undo_keeps_loaded_data_results_and_windows():
             _step(w)
             w.run_targets([ram])
             assert pump(lambda: not w.busy and ram.result is not None, 10)
-            data = d.data
-            assert data is not None
+            assert d.data is None  # released after the run: the RAM block holds the result
+            data = d.load()  # loaded again (e.g. by a viewer): undo must keep this object
             sw = w.open_scope(g, next(s for s in SCOPES if s.name.startswith("Traces")), "out")
             assert pump(lambda: sw.updates >= 1)
             for n in (d, g, ram):
@@ -343,8 +343,7 @@ def test_export_figure_from_scope_and_viewer_window():
             assert plots and sw.export_button.isVisible()
             png = save_figure(sw, os.path.join(tmp, "scope.png"), 0, scale=2)
             svg = save_figure(sw, os.path.join(tmp, "scope.svg"), 0)
-            whole = save_figure(sw, os.path.join(tmp, "scope_window.png"))
-            assert _png_ok(png) and _svg_ok(svg) and _png_ok(whole)
+            assert _png_ok(png) and _svg_ok(svg)
             from PySide6.QtGui import QImage
             img1 = QImage(save_figure(sw, os.path.join(tmp, "s1.png"), 0, scale=1))
             assert QImage(png).width() >= 2 * img1.width() - 2
@@ -359,10 +358,15 @@ def test_export_figure_from_scope_and_viewer_window():
                 assert vw is not None and pump(lambda: vw.last_result is not None, 10)
                 pump(timeout=0.3)
                 vplots = find_plots(vw)
-                path = save_figure(vw, os.path.join(tmp, "viewer.png"), 0 if vplots else "window", scale=1)
-                assert _png_ok(path)
-                if vplots:
-                    assert _svg_ok(save_figure(vw, os.path.join(tmp, "viewer.svg"), 0))
-                assert _png_ok(save_figure(vw, os.path.join(tmp, "viewer_window.png"), scale=2))
+                assert vplots   # graphs only: a window part is never exported
+                assert _png_ok(save_figure(vw, os.path.join(tmp, "viewer.png"), 0, scale=1))
+                assert _svg_ok(save_figure(vw, os.path.join(tmp, "viewer.svg"), 0))
+                # the Pro editor redraws every graph of the window from its data
+                from nims.gui.figures.extract import extract
+                from nims.gui.figures.render import preview_png
+                from nims.gui.figures.style import FigureStyle
+                for label, item in vplots + plots:
+                    spec = extract(item)
+                    assert preview_png(spec, FigureStyle(), 400, 300)[1:4] == b"PNG", label
         finally:
             _close(w)

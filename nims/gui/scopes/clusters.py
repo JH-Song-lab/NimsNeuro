@@ -12,8 +12,10 @@ from PySide6.QtWidgets import QCheckBox, QGridLayout, QHBoxLayout, QLabel, QVBox
 from nims.data import ClusterData
 from nims.analysis.spike.quality import RECOMMENDED
 
+from .. import plot_theme
 from .plot_helpers import ChannelPicker, channel_color, controls_row
 from .registry import register_scope
+from .silhouette_jobs import PENDING, SilhouetteJobs
 from .spike_plot import SpikePlot
 
 
@@ -25,6 +27,9 @@ class ClustersScope(QWidget):
     def __init__(self, data: ClusterData, parent=None):
         super().__init__(parent)
         self.data = data
+        self.sil_cells: dict[int, QLabel] = {}
+        self.jobs = SilhouetteJobs(self)
+        self.jobs.ready.connect(self._show_silhouette)
         self.picker = ChannelPicker(data, lambda r: self.show_row(r), rows=self._rows(data))
 
         self.scatter = pg.PlotWidget()
@@ -90,6 +95,7 @@ class ClustersScope(QWidget):
             if w is not None:
                 w.deleteLater()
         self.checks.clear()
+        self.sil_cells = {}
         for c, head in enumerate(["Cluster", "Peak to peak", "Isolation Dist.", "L-ratio", "Silhouette"]):
             self.table.addWidget(QLabel(f"<b>{head}</b>"), 0, c)
         rows = [r for r in self.data.metrics if r["channel"] == ch]
@@ -99,12 +105,25 @@ class ClustersScope(QWidget):
             self.checks[r["label"]] = box
             self.table.addWidget(box, i, 0)
             for c, key in enumerate(["p2p", "iso", "lratio", "sil"], start=1):
-                self.table.addWidget(QLabel(_fmt(r[key])), i, c)
+                cell = QLabel(PENDING if key == "sil" and r.get(key) is None else _fmt(r.get(key)))
+                self.table.addWidget(cell, i, c)
+                if key == "sil":
+                    self.sil_cells[r["label"]] = cell
+        values = self.jobs.request(self.data, ch)   # silhouette on demand (None: being computed)
+        if values is not None:
+            self._show_silhouette(self.data, ch, values)
+
+    def _show_silhouette(self, data, ch, values: dict):
+        if data is not self.data or ch != self.data.channels[self.picker.current_row()]:
+            return   # another channel / newer data is shown meanwhile
+        for k, cell in self.sil_cells.items():
+            if k in values:
+                cell.setText(_fmt(values[k]))
 
     def toggle(self, k: int, on: bool):
         item = self.scatter_items.get(k)
         if item is not None:
-            item.setSymbolPen(pg.mkPen("w", width=2) if on else None)
+            item.setSymbolPen(pg.mkPen(plot_theme.DARK, width=2) if on else None)
             item.setSymbolSize(11 if on else 7)
         if on:
             d = self.data

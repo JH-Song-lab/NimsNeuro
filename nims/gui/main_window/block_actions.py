@@ -9,7 +9,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QMenu, QMessageBox, QPushButton
 
 from nims.core.registry import PROCESSORS, READERS
-from nims.graph import foreach
+from nims.graph import foreach, project
 from nims.graph import model as M
 from nims.graph.serialize import WS_EXT
 from nims.graph.template import PIPE_EXT
@@ -153,8 +153,8 @@ class BlockActions:
         if mode == M.SinkNode.SAVE:
             node.pos = self._new_pos(pos, after if pos is None else None)
             if self._target_graph(node, after) is not self.graph:  # inside a For-each frame: one file per recording
-                node.path = os.path.join("{folder}", "results", "{name}_result.npz")
-            dlg = SinkDialog(node, self.ws.base_dir, self)
+                node.path = "{name}_result.npz"   # one file per recording, in the project's results folder
+            dlg = self._sink_dialog(node)
             if not dlg.exec():
                 return
             node.mode, node.path, title = dlg.values()
@@ -202,7 +202,8 @@ class BlockActions:
     def on_files_dropped(self, paths: list[str], pos: QPointF):
         if not self._guard():
             return
-        ws = [p for p in paths if p.endswith(WS_EXT)]
+        # a workspace file, or a project folder holding one, opens the workspace
+        ws = [p for p in paths if p.endswith(WS_EXT) or (os.path.isdir(p) and project.find_workspace(p))]
         if ws:
             self.open_workspace(ws[0])
             return
@@ -373,10 +374,18 @@ class BlockActions:
         dlg = DetailsDialog(node.title, node.details(), self, btn)
         dlg.exec()
 
+    def _sink_dialog(self, node: M.SinkNode) -> SinkDialog:
+        """Save settings: a file name in the project's results folder (OK on an unsaved workspace saves it first)."""
+        def ensure_project():
+            return project.subfolder(self.ws.path, project.RESULTS) if self.save_workspace_as() else None
+        taken = [n.path for n in self.ws.graph.iter_all()
+                 if isinstance(n, M.SinkNode) and n is not node and n.mode == M.SinkNode.SAVE and n.path]
+        return SinkDialog(node, project.subfolder(self.ws.path, project.RESULTS), self, ensure_project, taken)
+
     def sink_settings(self, node: M.SinkNode):
         if not self._guard():
             return
-        dlg = SinkDialog(node, self.ws.base_dir, self)
+        dlg = self._sink_dialog(node)
         if not dlg.exec():
             return
         old_format = getattr(node, "format", None)

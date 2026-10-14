@@ -3,10 +3,11 @@
 The settings of the block (number of components, reference channel, threshold) and a table of the
 components IC1..ICn: tick the ones to remove. Each row shows a small preview of the component's time
 course and, when a reference channel is chosen, its correlation with that channel (rows that reach the
-threshold are removed automatically and say so). Click a row to see the component below, with the
-reference channel drawn behind it in grey (both scaled to unit variance).
-The previews come from the block's `sources` output; until it is computed the table lists the
-components without previews.
+threshold are removed automatically and say so). With Classify components on, each row also shows the
+component's class (ICLabel: with its probability; rows removed by their class say so). Click a row to see the
+component below, with the reference channel drawn behind it in grey (both scaled to unit variance).
+The previews come from the block's `sources` output (the classes from its `labels` output); until it
+is computed the table lists the components without previews.
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLab
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from nims.core.params import Pick
-from nims.data import SignalData
+from nims.data import SignalData, TableData
 from nims.processing.preprocess.ica import BLOCK_NAME, component_correlations
 from nims.processing.preprocess._shared import find_channel
 
@@ -66,9 +67,9 @@ def sparkline(y: np.ndarray, color=QColor("#1e88e5")) -> QPixmap:
 
 
 class ComponentTable(PickControl):
-    """IC1..ICn with a remove tick, a preview and the correlation with the reference channel."""
+    """IC1..ICn with a remove tick, a preview, the correlation with the reference channel and the class."""
 
-    COLS = ["Remove", "Preview", "r with reference", ""]
+    COLS = ["Remove", "Preview", "r with reference", "Class", ""]
 
     def __init__(self, pick: Pick, on_current=None, parent=None):
         super().__init__(pick, parent)
@@ -79,6 +80,7 @@ class ComponentTable(PickControl):
         h.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         h.setSectionResizeMode(1, QHeaderView.Fixed)
         h.setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        h.setSectionResizeMode(3, QHeaderView.ResizeToContents)
         h.setStretchLastSection(True)
         self.table.setColumnWidth(1, PREVIEW_W + 10)
         self.table.verticalHeader().setVisible(False)
@@ -117,7 +119,7 @@ class ComponentTable(PickControl):
                     item = QTableWidgetItem(f"IC{r + 1}")
                     item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable | Qt.ItemIsSelectable)
                     self.table.setItem(r, 0, item)
-                    for c in (1, 2, 3):
+                    for c in range(1, len(self.COLS)):
                         cell = QTableWidgetItem("")
                         cell.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
                         self.table.setItem(r, c, cell)
@@ -134,7 +136,9 @@ class ComponentTable(PickControl):
         self.hint.setText((f"Not in 1..{k}: {', '.join(missing)}. " if missing and has_data else "") +
                           ("" if k else "Connect a signal to list its components."))
 
-    def set_details(self, previews: list | None, corr: np.ndarray | None, threshold: float, auto: bool):
+    def set_details(self, previews: list | None, corr: np.ndarray | None, threshold: float, auto: bool,
+                    labels: list | None = None):
+        """labels: per row (text, removed by its class), or None when classification is off / not computed."""
         self.table.blockSignals(True)
         try:
             for r in range(self.table.rowCount()):
@@ -144,16 +148,25 @@ class ComponentTable(PickControl):
                 else:
                     prev.setData(Qt.DecorationRole, None)
                     prev.setText("" if previews is not None else "…")
-                rc, note = self.table.item(r, 2), self.table.item(r, 3)
+                rc, lab, note = self.table.item(r, 2), self.table.item(r, 3), self.table.item(r, 4)
+                notes = []
+                hit = False
                 if corr is not None and r < len(corr):
                     rc.setText(f"{corr[r]:+.2f}")
                     hit = auto and abs(corr[r]) >= threshold
-                    note.setText(f"removed automatically (|r| ≥ {threshold:g})" if hit else "")
-                    for c in (2, 3):
-                        self.table.item(r, c).setForeground(QColor("#c62828") if hit else QColor("#37474f"))
+                    if hit:
+                        notes.append(f"removed automatically (|r| ≥ {threshold:g})")
                 else:
                     rc.setText("–")
-                    note.setText("")
+                rc.setForeground(QColor("#c62828") if hit else QColor("#37474f"))
+                labelled = labels is not None and r < len(labels)
+                lab.setText(labels[r][0] if labelled else "–")
+                by_label = labelled and labels[r][1]
+                if by_label:
+                    notes.append("removed by its class")
+                lab.setForeground(QColor("#c62828") if by_label else QColor("#37474f"))
+                note.setText("; ".join(notes))
+                note.setForeground(QColor("#c62828") if notes else QColor("#37474f"))
         finally:
             self.table.blockSignals(False)
 
@@ -180,7 +193,8 @@ class ComponentTable(PickControl):
 @register_window(BLOCK_NAME)
 class IcaWindow(SettingsFormWindow):
     wide_fields = {"remove"}
-    order = ["n_components", "ref_channel", "threshold", "max_iter", "remove"]
+    order = ["n_components", "ref_channel", "threshold", "classify", "rules_remove", "line_freq", "iclabel_remove",
+             "iclabel_threshold", "max_iter", "remove"]
     size = (760, 820)
 
     def build(self, body: QWidget):
@@ -188,6 +202,7 @@ class IcaWindow(SettingsFormWindow):
         self.previews: list | None = None
         self.corr: np.ndarray | None = None
         self._corr_key = None
+        self.ic_labels: list | None = None  # (text, removed) per component from the labels output
         super().build(body)
         self.export_button.setVisible(True)
 
@@ -225,6 +240,13 @@ class IcaWindow(SettingsFormWindow):
             self.sources = src
             self.previews = [sparkline(src.data[j]) for j in range(src.n_channels)]
             self._corr_key = None
+        table = outputs.get("labels")
+        self.ic_labels = None
+        if isinstance(table, TableData) and self.params.classify != "Off" and "label" in table.df:
+            df = table.df
+            prob = df["probability"] if "probability" in df else None
+            self.ic_labels = [(str(df["label"][i]) + (f" {prob[i]:.2f}" if prob is not None else ""),
+                               bool(df["removed"][i])) for i in range(len(df))]
         self.sync()
 
     def _correlations(self):
@@ -249,7 +271,9 @@ class IcaWindow(SettingsFormWindow):
         corr = self._correlations()
         if corr is not None and len(corr) != k:
             corr = None
-        table.set_details(previews, corr, float(self.params.threshold), bool(str(self.params.ref_channel).strip()))
+        labels = self.ic_labels if self.ic_labels is not None and len(self.ic_labels) == k else None
+        table.set_details(previews, corr, float(self.params.threshold), bool(str(self.params.ref_channel).strip()),
+                          labels)
         self._show_component(table.table.currentRow())
 
     def _show_component(self, row: int):

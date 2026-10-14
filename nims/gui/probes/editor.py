@@ -1,0 +1,822 @@
+"""Probe layout editor: make or change a layout as a grid and in µm, save it to the project or the library.
+
+    Grid tab          rows × columns of cells. Drag a channel from the list onto a cell, drag a cell onto
+                      another to swap them, double-click a cell to type its channel, Delete empties
+                      the selected cells. "Number the cells" fills every cell in one go.
+    Coordinates tab   µm table (X / Y editable) and a picture of the contacts; drag a contact to move
+                      it. While "Positions follow the grid" is on, positions are column × pitch / row × pitch.
+
+Save writes probeinterface JSON (nims/io/probe_files.py) to <project>/probes, or to "my library" for every
+project. A name already used there is not asked about: the field turns red and says the number it gets.
+Save keeps one file per layout (renaming moves it); "Save as new" never touches the opened file.
+Import reads probeinterface .json or a Kilosort channel map .mat; Export writes either.
+Ctrl+Z / Ctrl+Y undo and redo edits in this window.
+"""
+from __future__ import annotations
+
+import os
+
+import numpy as np
+import pyqtgraph as pg
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QAction, QBrush, QColor, QFont, QKeySequence
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+                               QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+                               QMessageBox, QPushButton, QRadioButton, QSpinBox, QSplitter, QTableWidget,
+                               QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
+
+from nims.data.probe import AUTO, BUILT_IN, LIBRARY, PROJECT, ProbeLayout
+from nims.graph.project import name_error, numbered
+from nims.io import probe_files, probe_library
+
+from .. import project_context
+from ..dialogs.project_dialog import ERROR_STYLE
+from .library import all_layouts, label, probe_bus
+
+MIME = "nims-channel:"
+CELL_PX = 46
+C_PLACED = QColor("#e3f2fd")
+C_FOREIGN = QColor("#ffe0b2")    # placed, but the recording has no such channel
+C_EMPTY = QColor("#eceff1")
+
+
+def _num(text: str) -> int | None:
+    t = text.strip().lower().removeprefix("ch").strip()
+    return int(t) if t.isdigit() and int(t) > 0 else None
+
+
+# grid ---------------------------------------------------------------------------------------------------
+class GridTable(QTableWidget):
+    cellSet = Signal(int, int, object)       # row, col, channel (None = empty)
+    cellsSwapped = Signal(tuple, tuple)
+    cellsCleared = Signal(list)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.viewport().setAcceptDrops(True)
+        self.setDragDropMode(QAbstractItemView.DragDrop)
+        self.setDefaultDropAction(Qt.CopyAction)     # never let Qt clear the dragged cell
+        self.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed
+                             | QAbstractItemView.AnyKeyPressed)
+        for h in (self.horizontalHeader(), self.verticalHeader()):
+            h.setSectionResizeMode(QHeaderView.Fixed)
+            h.setDefaultSectionSize(CELL_PX)
+        self.horizontalHeader().setMinimumSectionSize(20)
+        self._filling = False
+        self.itemChanged.connect(self._typed)
+
+    def show_layout(self, layout: ProbeLayout, recording: set | None):
+        self._filling = True
+        self.setRowCount(layout.rows)
+        self.setColumnCount(layout.cols)
+        self.setHorizontalHeaderLabels([f"c{c + 1}" for c in range(layout.cols)])
+        self.setVerticalHeaderLabels([f"r{r + 1}" for r in range(layout.rows)])
+        font = QFont()
+        font.setBold(True)
+        font.setPointSize(11)
+        cells = {(c.row, c.col): c for c in layout.contacts}
+        for r in range(layout.rows):
+            for k in range(layout.cols):
+                c = cells.get((r, k))
+                it = QTableWidgetItem("" if c is None else str(c.channel))
+                it.setTextAlignment(Qt.AlignCenter)
+                it.setFont(font)
+                if c is None:
+                    it.setBackground(QBrush(C_EMPTY))
+                    it.setToolTip("Empty — drag a channel here or double-click to type one")
+                elif recording is not None and c.channel not in recording:
+                    it.setBackground(QBrush(C_FOREIGN))
+                    it.setToolTip(f"Channel {c.channel} is not in the recording")
+                else:
+                    it.setBackground(QBrush(C_PLACED))
+                    it.setToolTip(f"Channel {c.channel}: row {r + 1}, column {k + 1}, x {c.x:g} µm, y {c.y:g} µm")
+                self.setItem(r, k, it)
+        self._filling = False
+
+    def _typed(self, it: QTableWidgetItem):
+        if self._filling:
+            return
+        text = it.text().strip()
+        ch = _num(text)
+        if text and ch is None:
+            self.cellSet.emit(it.row(), it.column(), "invalid")
+        else:
+            self.cellSet.emit(it.row(), it.column(), ch)
+
+    # drag and drop: a channel from the list, or another cell (swap)
+    def dragEnterEvent(self, e):
+        e.acceptProposedAction()
+
+    def dragMoveEvent(self, e):
+        e.setDropAction(Qt.CopyAction)
+        e.accept()
+
+    def dropEvent(self, e):
+        idx = self.indexAt(e.position().toPoint())
+        e.setDropAction(Qt.CopyAction)
+        e.accept()
+        if not idx.isValid():
+            return
+        text = e.mimeData().text() if e.mimeData().hasText() else ""
+        if text.startswith(MIME):
+            self.cellSet.emit(idx.row(), idx.column(), int(text[len(MIME):]))
+        elif e.source() is self and self.currentIndex().isValid():
+            src = self.currentIndex()
+            if (src.row(), src.column()) != (idx.row(), idx.column()):
+                self.cellsSwapped.emit((src.row(), src.column()), (idx.row(), idx.column()))
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Delete, Qt.Key_Backspace) and self.state() != QAbstractItemView.EditingState:
+            cells = sorted({(i.row(), i.column()) for i in self.selectedIndexes()})
+            if cells:
+                self.cellsCleared.emit(cells)
+            return
+        super().keyPressEvent(e)
+
+
+class ChannelList(QListWidget):
+    """Channels to place; drag one onto a cell, or double-click to put it in the selected cell."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setDragEnabled(True)
+        self.setDragDropMode(QAbstractItemView.DragOnly)
+
+    def mimeData(self, items):
+        md = super().mimeData(items)
+        if items:
+            md.setText(f"{MIME}{items[0].data(Qt.UserRole)}")
+        return md
+
+    def show_channels(self, channels: list[int], layout: ProbeLayout, recording: set | None):
+        self.clear()
+        for ch in channels:
+            c = layout.contact_of(ch)
+            text = f"Ch {ch}" + (f"    ✓ r{c.row + 1} c{c.col + 1}" if c else "    — not placed")
+            if recording is not None and ch not in recording:
+                text += "   (not in the recording)"
+            it = QListWidgetItem(text)
+            it.setData(Qt.UserRole, ch)
+            if c is None:
+                it.setForeground(QBrush(QColor("#c62828")))
+            self.addItem(it)
+
+
+# coordinates ----------------------------------------------------------------------------------------------
+class ContactDots(pg.ScatterPlotItem):
+    """Contacts in µm; drag one to move it (moved(i, x, y) while dragging, done() on release)."""
+
+    def __init__(self, moved, done):
+        super().__init__(pxMode=False, pen=pg.mkPen("#1565c0", width=1.5), brush=pg.mkBrush(227, 242, 253, 230))
+        self._moved, self._done = moved, done
+        self._drag = None
+
+    def mouseDragEvent(self, ev):
+        if ev.button() != Qt.LeftButton:
+            ev.ignore()
+            return
+        if ev.isStart():
+            pts = self.pointsAt(ev.buttonDownPos())
+            if len(pts) == 0:
+                ev.ignore()
+                return
+            self._drag = int(pts[0].index())
+        if self._drag is None:
+            ev.ignore()
+            return
+        p = ev.pos()
+        self._moved(self._drag, float(p.x()), float(p.y()))
+        if ev.isFinish():
+            self._drag = None
+            self._done()
+        ev.accept()
+
+
+# editor window -----------------------------------------------------------------------------------------------
+class ProbeEditor(QWidget):
+    saved = Signal(str)
+
+    def __init__(self, layout: ProbeLayout | None = None, channels: list | None = None, parent=None):
+        super().__init__(parent, Qt.Window)
+        self.setAttribute(Qt.WA_DeleteOnClose, True)
+        self.setWindowTitle("Probe layout editor")
+        ints = [int(c) for c in (channels or []) if isinstance(c, (int, np.integer))]
+        self.recording: set | None = set(ints) if ints else None
+        self.layout = ProbeLayout("New probe", rows=8, cols=4) if layout is None else layout.copy()
+        self.follow = True
+        self.dirty = False
+        self._undo: list[ProbeLayout] = []
+        self._redo: list[ProbeLayout] = []
+        self._loading = False
+        self._labels: list[pg.TextItem] = []
+        self._drag_start: ProbeLayout | None = None   # layout before a contact drag (one undo step)
+        if self.layout.origin == AUTO:   # start from the automatic grid of the recording: give it a real name
+            self.layout.name = f"Probe {len(self.layout.contacts)}ch {self.layout.rows}x{self.layout.cols}"
+            self.layout.origin, self.layout.path = PROJECT, None
+
+        # top: open / new / import / export
+        self.open_box = QComboBox()
+        self.open_box.setMinimumContentsLength(28)
+        self.open_box.activated.connect(self._open_index)
+        new = QPushButton("New")
+        new.clicked.connect(self.new_layout)
+        imp = QPushButton("Import…")
+        imp.setToolTip("probeinterface .json (SpikeInterface / Kilosort 4) or Kilosort channel map .mat")
+        imp.clicked.connect(self.import_file)
+        exp = QPushButton("Export…")
+        exp.setToolTip("Write this layout as probeinterface .json or a Kilosort channel map .mat")
+        exp.clicked.connect(self.export_file)
+        top = QHBoxLayout()
+        top.addWidget(QLabel("Open"))
+        top.addWidget(self.open_box, 1)
+        top.addWidget(new)
+        top.addWidget(imp)
+        top.addWidget(exp)
+
+        # left: properties and numbering
+        self.name = QLineEdit()
+        self.name_note = QLabel()
+        self.name_note.setWordWrap(True)
+        self.rows = QSpinBox()
+        self.rows.setRange(1, 1024)
+        self.cols = QSpinBox()
+        self.cols.setRange(1, 64)
+        self.pitch_x = self._um(1, 10000)
+        self.pitch_y = self._um(1, 10000)
+        self.size = self._um(1, 1000)
+        self.shape = QComboBox()
+        self.shape.addItem("Circle", "circle")
+        self.shape.addItem("Square", "square")
+        self.follow_box = QCheckBox("Positions follow the grid")
+        self.follow_box.setToolTip("On: x = column × pitch, y = row × pitch (top row highest).\n"
+                                   "Turns off when you move a contact or import real positions.")
+        props = QGroupBox("Probe")
+        f = QFormLayout(props)
+        f.addRow("Name", self.name)
+        f.addRow("", self.name_note)
+        f.addRow("Rows", self.rows)
+        f.addRow("Columns", self.cols)
+        f.addRow("Column pitch", self.pitch_x)
+        f.addRow("Row pitch", self.pitch_y)
+        f.addRow("Contact size", self.size)
+        f.addRow("Contact shape", self.shape)
+        f.addRow("", self.follow_box)
+
+        self.order = QComboBox()
+        self.order.addItem("Row by row (left → right)", "rows")
+        self.order.addItem("Column by column (top → bottom)", "columns")
+        self.start = QComboBox()
+        self.start.addItem("Top row first", False)
+        self.start.addItem("Bottom row first", True)
+        self.snake = QCheckBox("Snake (every other line reversed)")
+        self.first = QSpinBox()
+        self.first.setRange(1, 100000)
+        fill_btn = QPushButton("Number every cell")
+        fill_btn.clicked.connect(self.fill)
+        numbering = QGroupBox("Number the cells")
+        g = QFormLayout(numbering)
+        g.addRow("Order", self.order)
+        g.addRow("Start", self.start)
+        g.addRow("", self.snake)
+        g.addRow("First channel", self.first)
+        g.addRow("", fill_btn)
+
+        left = QWidget()
+        lv = QVBoxLayout(left)
+        lv.setContentsMargins(0, 0, 0, 0)
+        lv.addWidget(props)
+        lv.addWidget(numbering)
+        lv.addStretch()
+        left.setMinimumWidth(300)
+
+        # centre: grid / coordinates
+        self.grid = GridTable()
+        self.grid.cellSet.connect(self._cell_set)
+        self.grid.cellsSwapped.connect(self._swap)
+        self.grid.cellsCleared.connect(self._clear_cells)
+        grid_tab = QWidget()
+        gv = QVBoxLayout(grid_tab)
+        gv.addWidget(QLabel("Drag a channel from the list onto a cell · drag a cell onto another to swap · "
+                            "double-click to type · Delete empties"))
+        gv.addWidget(self.grid, 1)
+        self.coords = QTableWidget(0, 5)
+        self.coords.setHorizontalHeaderLabels(["Channel", "Row", "Column", "X (µm)", "Y (µm)"])
+        self.coords.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.coords.itemChanged.connect(self._coord_typed)
+        self.plot = pg.PlotWidget(background="w")
+        self.plot.setAspectLocked(True)
+        self.plot.setLabel("bottom", "x", units="µm")
+        self.plot.setLabel("left", "y", units="µm")
+        self.plot.getAxis("bottom").enableAutoSIPrefix(False)
+        self.plot.getAxis("left").enableAutoSIPrefix(False)
+        self.dots = ContactDots(self._dot_moved, self._dot_done)
+        self.plot.addItem(self.dots)
+        from_grid = QPushButton("Positions from the grid")
+        from_grid.clicked.connect(self.positions_from_grid)
+        self.snap = self._um(0, 1000)
+        self.snap.setValue(1.0)
+        self.snap.setToolTip("Dragged contacts land on multiples of this (0 = free)")
+        coord_tab = QWidget()
+        cv = QVBoxLayout(coord_tab)
+        crow = QHBoxLayout()
+        crow.addWidget(from_grid)
+        crow.addWidget(QLabel("Snap"))
+        crow.addWidget(self.snap)
+        crow.addWidget(QLabel("drag a contact to move it"))
+        crow.addStretch()
+        cv.addLayout(crow)
+        csplit = QSplitter(Qt.Horizontal)
+        csplit.addWidget(self.coords)
+        csplit.addWidget(self.plot)
+        csplit.setSizes([330, 420])
+        cv.addWidget(csplit, 1)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(grid_tab, "Grid")
+        self.tabs.addTab(coord_tab, "Coordinates (µm)")
+
+        # right: channels
+        self.channel_list = ChannelList()
+        self.channel_list.itemDoubleClicked.connect(self._place_from_list)
+        self.n_channels = QSpinBox()
+        self.n_channels.setRange(1, 4096)
+        self.n_channels.setToolTip("Channels listed when no recording is connected")
+        self.channel_info = QLabel()
+        self.channel_info.setWordWrap(True)
+        self.channel_info.setStyleSheet("color:#607d8b;")
+        right = QWidget()
+        rv = QVBoxLayout(right)
+        rv.setContentsMargins(0, 0, 0, 0)
+        rv.addWidget(QLabel("Channels"))
+        if self.recording is None:
+            nrow = QHBoxLayout()
+            nrow.addWidget(QLabel("Number of channels"))
+            nrow.addWidget(self.n_channels)
+            rv.addLayout(nrow)
+        rv.addWidget(self.channel_list, 1)
+        rv.addWidget(self.channel_info)
+        right.setMinimumWidth(200)
+
+        split = QSplitter(Qt.Horizontal)
+        split.addWidget(left)
+        split.addWidget(self.tabs)
+        split.addWidget(right)
+        split.setSizes([310, 620, 230])
+
+        # bottom: save
+        self.to_project = QRadioButton("This project (probes folder)")
+        self.to_library = QRadioButton("My library (every project)")
+        self.to_project.setChecked(self.layout.origin != LIBRARY)
+        self.to_library.setChecked(self.layout.origin == LIBRARY)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        self.save_btn = QPushButton("Save")
+        self.save_btn.setDefault(True)
+        self.save_btn.clicked.connect(lambda: self.save())
+        save_new = QPushButton("Save as new")
+        save_new.setToolTip("Save under the name above without changing the file this layout was opened from")
+        save_new.clicked.connect(lambda: self.save(as_new=True))
+        close = QPushButton("Close")
+        close.clicked.connect(self.close)
+        bottom = QHBoxLayout()
+        bottom.addWidget(QLabel("Save to"))
+        bottom.addWidget(self.to_project)
+        bottom.addWidget(self.to_library)
+        bottom.addWidget(self.status, 1)
+        bottom.addWidget(save_new)
+        bottom.addWidget(self.save_btn)
+        bottom.addWidget(close)
+
+        lay = QVBoxLayout(self)
+        lay.addLayout(top)
+        lay.addWidget(split, 1)
+        lay.addLayout(bottom)
+        self.resize(1250, 720)
+
+        for keys, slot in ((QKeySequence.Undo, self.undo), (QKeySequence.Redo, self.redo)):
+            a = QAction(self)
+            a.setShortcut(keys)
+            a.triggered.connect(slot)
+            self.addAction(a)
+        self.name.textChanged.connect(self._name_changed)
+        for w in (self.rows, self.cols):
+            w.valueChanged.connect(self._size_changed)
+        for w in (self.pitch_x, self.pitch_y, self.size):
+            w.valueChanged.connect(self._props_changed)
+        self.shape.currentIndexChanged.connect(self._props_changed)
+        self.follow_box.toggled.connect(self._follow_toggled)
+        self.n_channels.valueChanged.connect(lambda *_: self._show_channels())
+        self.to_project.toggled.connect(lambda *_: self._update_name_note())
+        self._fill_open_box()
+        self.follow = self._positions_match_grid()
+        self._show_all()
+
+    @staticmethod
+    def _um(lo, hi):
+        s = QDoubleSpinBox()
+        s.setRange(lo, hi)
+        s.setDecimals(1)
+        s.setSuffix(" µm")
+        s.setKeyboardTracking(False)
+        return s
+
+    # showing ----------------------------------------------------------------------------------------------
+    def _show_all(self):
+        self._loading = True
+        L = self.layout
+        self.name.setText(L.name)
+        self.rows.setValue(L.rows)
+        self.cols.setValue(L.cols)
+        self.pitch_x.setValue(L.pitch_x)
+        self.pitch_y.setValue(L.pitch_y)
+        self.size.setValue(L.contact_size)
+        self.shape.setCurrentIndex(max(0, self.shape.findData(L.contact_shape)))
+        self.follow_box.setChecked(self.follow)
+        if self.recording is None:
+            self.n_channels.setValue(max([L.rows * L.cols] + L.channels))
+        self._loading = False
+        self._show_layout()
+        self._update_name_note()
+
+    def _show_layout(self):
+        self.grid.show_layout(self.layout, self.recording)
+        self._show_coords()
+        self._show_channels()
+
+    def _channel_ids(self) -> list[int]:
+        if self.recording is not None:
+            return sorted(self.recording | set(self.layout.channels))
+        return sorted(set(range(1, self.n_channels.value() + 1)) | set(self.layout.channels))
+
+    def _show_channels(self):
+        chans = self._channel_ids()
+        self.channel_list.show_channels(chans, self.layout, self.recording)
+        placed = set(self.layout.channels)
+        missing = [c for c in chans if c not in placed]
+        text = f"{len(placed)} placed"
+        if missing:
+            shown = ", ".join(map(str, missing[:12])) + (" …" if len(missing) > 12 else "")
+            text += f" · not placed: {shown}"
+        if self.recording is not None:
+            text = f"Recording: {len(self.recording)} channels · " + text
+        self.channel_info.setText(text)
+
+    def _show_coords(self):
+        L = self.layout
+        cs = sorted(L.contacts, key=lambda c: c.channel)
+        self._loading = True
+        self.coords.setRowCount(len(cs))
+        for i, c in enumerate(cs):
+            for k, v in enumerate((c.channel, c.row + 1, c.col + 1, round(c.x, 3), round(c.y, 3))):
+                it = QTableWidgetItem(f"{v:g}" if isinstance(v, float) else str(v))
+                if k < 3:
+                    it.setFlags(it.flags() & ~Qt.ItemIsEditable)
+                it.setData(Qt.UserRole, c.channel)
+                self.coords.setItem(i, k, it)
+        self._loading = False
+        self._draw_dots()
+
+    def _draw_dots(self):
+        L = self.layout
+        cs = L.contacts
+        self.dots.setData(x=[c.x for c in cs], y=[c.y for c in cs], size=L.contact_size,
+                          symbol="s" if L.contact_shape == "square" else "o")
+        for t in self._labels:
+            self.plot.removeItem(t)
+        self._labels = []
+        if len(cs) <= 512:
+            for c in cs:
+                t = pg.TextItem(str(c.channel), color="#0d47a1", anchor=(0.5, 0.5))
+                t.setPos(c.x, c.y)
+                self.plot.addItem(t)
+                self._labels.append(t)
+
+    def _fill_open_box(self):
+        self.open_box.blockSignals(True)
+        self.open_box.clear()
+        self._choices = all_layouts()
+        self.open_box.addItem("— choose a layout to open —", None)
+        for lay in self._choices:
+            self.open_box.addItem(label(lay), lay)
+        self.open_box.blockSignals(False)
+
+    def _positions_match_grid(self) -> bool:
+        L = self.layout
+        return all(abs(c.x - L.grid_position(c.row, c.col)[0]) < 1e-6 and
+                   abs(c.y - L.grid_position(c.row, c.col)[1]) < 1e-6 for c in L.contacts)
+
+    # editing (each change: undo point → change → show) -----------------------------------------------------
+    def _before(self):
+        self._undo.append(self.layout.copy())
+        del self._undo[:-100]
+        self._redo.clear()
+        self.dirty = True
+
+    def _after(self, coords_only: bool = False):
+        if self.follow:
+            self.layout.positions_from_grid()
+        if coords_only:
+            self._show_coords()
+        else:
+            self._show_layout()
+        self.status.setText("")
+
+    def _cell_set(self, r, c, ch):
+        if ch == "invalid":
+            self.status.setText("<span style='color:#c62828'>Type a channel number (1, 2, 3 …).</span>")
+            self.grid.show_layout(self.layout, self.recording)
+            return
+        cur = self.layout.contact_at(r, c)
+        if (cur.channel if cur else None) == ch:
+            return
+        self._before()
+        self.layout.set_cell(r, c, ch)
+        self._after()
+
+    def _swap(self, a, b):
+        self._before()
+        self.layout.swap_cells(a, b)
+        self._after()
+        self.grid.setCurrentCell(*b)
+
+    def _clear_cells(self, cells):
+        self._before()
+        for r, c in cells:
+            self.layout.set_cell(r, c, None)
+        self._after()
+
+    def _place_from_list(self, item):
+        r, c = self.grid.currentRow(), self.grid.currentColumn()
+        if r < 0 or c < 0:
+            self.status.setText("Select a cell in the grid first, then double-click a channel.")
+            return
+        self._cell_set(r, c, int(item.data(Qt.UserRole)))
+        # move on to the next cell, so channels can be placed one after another
+        k = r * self.layout.cols + c + 1
+        if k < self.layout.rows * self.layout.cols:
+            self.grid.setCurrentCell(k // self.layout.cols, k % self.layout.cols)
+
+    def fill(self):
+        self._before()
+        self.layout.fill(self.order.currentData(), self.first.value(), self.start.currentData(),
+                         self.snake.isChecked())
+        self.follow = True
+        self.follow_box.setChecked(True)
+        self._after()
+
+    def _size_changed(self, *_):
+        if self._loading:
+            return
+        self._before()
+        self.layout.resize(self.rows.value(), self.cols.value())
+        self._after()
+
+    def _props_changed(self, *_):
+        if self._loading:
+            return
+        self._before()
+        L = self.layout
+        L.pitch_x, L.pitch_y = self.pitch_x.value(), self.pitch_y.value()
+        L.contact_size = self.size.value()
+        L.contact_shape = self.shape.currentData()
+        self._after(coords_only=True)
+
+    def _follow_toggled(self, on):
+        if self._loading:
+            return
+        self.follow = on
+        if on:
+            self._before()
+            self._after(coords_only=True)
+
+    def positions_from_grid(self):
+        self._before()
+        self.layout.positions_from_grid()
+        self._after(coords_only=True)
+
+    def _coord_typed(self, it: QTableWidgetItem):
+        if self._loading or it.column() < 3:
+            return
+        c = self.layout.contact_of(int(it.data(Qt.UserRole)))
+        try:
+            v = float(it.text().replace(",", "."))
+        except ValueError:
+            self._show_coords()
+            return
+        self._before()
+        if it.column() == 3:
+            c.x = v
+        else:
+            c.y = v
+        self._manual_positions()
+
+    def _dot_moved(self, i, x, y):
+        if self._drag_start is None:
+            self._drag_start = self.layout.copy()
+        step = self.snap.value()
+        if step > 0:
+            x, y = round(x / step) * step, round(y / step) * step
+        c = self.layout.contacts[i]
+        c.x, c.y = x, y
+        self._draw_dots()
+
+    def _dot_done(self):
+        if self._drag_start is not None:
+            self._undo.append(self._drag_start)
+            self._redo.clear()
+            self._drag_start = None
+            self.dirty = True
+        self._manual_positions()
+
+    def _manual_positions(self):
+        """Positions set by hand: they no longer follow the grid."""
+        self.follow = False
+        self.follow_box.blockSignals(True)
+        self.follow_box.setChecked(False)
+        self.follow_box.blockSignals(False)
+        self._show_coords()
+        self.grid.show_layout(self.layout, self.recording)
+
+    def undo(self):
+        if self._undo:
+            self._redo.append(self.layout.copy())
+            self.layout = self._undo.pop()
+            self.dirty = True
+            self._show_all()
+
+    def redo(self):
+        if self._redo:
+            self._undo.append(self.layout.copy())
+            self.layout = self._redo.pop()
+            self.dirty = True
+            self._show_all()
+
+    # opening ----------------------------------------------------------------------------------------------
+    def _replace(self, layout: ProbeLayout, follow: bool | None = None):
+        if not self._discard_ok():
+            return False
+        self.layout = layout
+        self.follow = self._positions_match_grid() if follow is None else follow
+        self._undo.clear()
+        self._redo.clear()
+        self.dirty = False
+        self.to_project.setChecked(layout.origin != LIBRARY)
+        self.to_library.setChecked(layout.origin == LIBRARY)
+        self._show_all()
+        return True
+
+    def _open_index(self, i):
+        lay = self.open_box.itemData(i)
+        self.open_box.setCurrentIndex(0)
+        if lay is not None:
+            self._replace(lay.copy())
+
+    def new_layout(self):
+        self._replace(ProbeLayout("New probe", rows=self.rows.value(), cols=self.cols.value(),
+                                  pitch_x=self.pitch_x.value(), pitch_y=self.pitch_y.value(),
+                                  contact_size=self.size.value(), origin=PROJECT), follow=True)
+
+    def import_file(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Import a probe layout", self._start_dir(),
+                                              "Probe files (*.json *.mat);;probeinterface (*.json);;"
+                                              "Kilosort channel map (*.mat)")
+        if not path:
+            return
+        try:
+            lays = probe_files.read(path)
+        except Exception as e:
+            QMessageBox.warning(self, "Import", f"Could not read this file:\n{type(e).__name__}: {e}")
+            return
+        if not lays:
+            self.status.setText("<span style='color:#c62828'>No probe in this file.</span>")
+            return
+        lay = lays[0]
+        lay.origin, lay.path = PROJECT, None   # not saved in NIMS yet
+        if self._replace(lay):
+            self.dirty = True
+            more = f" (the file has {len(lays)} probes; the first is shown)" if len(lays) > 1 else ""
+            self.status.setText(f"Imported {os.path.basename(path)}{more} — press Save to keep it.")
+
+    def export_file(self):
+        base = os.path.join(self._start_dir(), probe_library.project_safe(self.layout.name))
+        path, filt = QFileDialog.getSaveFileName(self, "Export the probe layout", base + ".json",
+                                                 "probeinterface JSON (*.json);;Kilosort channel map (*.mat)")
+        if not path:
+            return
+        if not os.path.splitext(path)[1]:
+            path += ".mat" if "mat" in filt else ".json"
+        try:
+            probe_files.write(self.layout, path)
+        except Exception as e:
+            QMessageBox.warning(self, "Export", f"Could not write the file:\n{type(e).__name__}: {e}")
+            return
+        self.status.setText(f"Exported {path}")
+
+    def _start_dir(self) -> str:
+        from nims.graph.project import project_dir
+        return project_dir(project_context.ws_path()) or os.path.expanduser("~")
+
+    # saving -------------------------------------------------------------------------------------------------
+    def _folder(self, make: bool = False) -> str | None:
+        if self.to_library.isChecked():
+            return probe_library.library_dir(make=make)
+        ws = project_context.ensure() if make else project_context.ws_path()
+        return probe_library.project_dir(ws, make=make) if ws else None
+
+    def _own_file(self, folder: str | None, as_new: bool) -> str | None:
+        """The file this layout was opened from, when it is in `folder` (Save writes over it)."""
+        p = self.layout.path
+        if as_new or not p or not folder or self.layout.origin == BUILT_IN:
+            return None
+        same = os.path.normcase(os.path.dirname(os.path.abspath(p))) == os.path.normcase(os.path.abspath(folder))
+        return p if same else None
+
+    def final_name(self, folder: str | None, as_new: bool = False) -> str:
+        name = self.name.text().strip()
+        if not folder:
+            return name
+        own = self._own_file(folder, as_new)
+        taken = {l.name for l in probe_library.read_folder(folder, PROJECT)
+                 if not (own and os.path.normcase(l.path or "") == os.path.normcase(own))}
+
+        def used(n):
+            f = probe_library.file_for(folder, n)
+            return n in taken or (os.path.exists(f) and not (own and os.path.normcase(f) == os.path.normcase(own)))
+        return numbered(name, used)
+
+    def _name_changed(self, text):
+        if self._loading:
+            return
+        if text.strip() != self.layout.name:
+            self.layout.name = text.strip()
+            self.dirty = True
+        self._update_name_note()
+
+    def _update_name_note(self):
+        name = self.name.text().strip()
+        err = name_error(name)
+        folder = self._folder()
+        msg = err
+        if not err and folder:
+            final = self.final_name(folder)
+            if final != name:
+                where = "my library" if self.to_library.isChecked() else "this project"
+                msg = f"A layout named “{name}” is already in {where} — it will be saved as “{final}”."
+        elif not err and folder is None:
+            self.status.setText("The workspace is not saved yet: Save first creates its project folder.")
+        self.name_note.setText(f"<span style='color:#c62828'>{msg}</span>" if msg else "")
+        self.name_note.setVisible(bool(msg))
+        self.name.setStyleSheet(ERROR_STYLE if msg else "")
+        self.save_btn.setEnabled(not err)
+
+    def save(self, as_new: bool = False) -> str | None:
+        name = self.name.text().strip()
+        if name_error(name):
+            return None
+        if not self.layout.contacts:
+            self.status.setText("<span style='color:#c62828'>Place at least one channel first.</span>")
+            return None
+        folder = self._folder(make=True)
+        if not folder:
+            return None
+        own = self._own_file(folder, as_new)
+        final = self.final_name(folder, as_new)
+        path = probe_library.file_for(folder, final)
+        self.layout.name = final
+        try:
+            probe_files.write(self.layout, path)
+        except Exception as e:
+            QMessageBox.warning(self, "Save", f"Could not save the layout:\n{type(e).__name__}: {e}")
+            return None
+        if own and os.path.normcase(own) != os.path.normcase(path) and os.path.exists(own):
+            os.remove(own)   # renamed: one file per layout
+        self.layout.path = path
+        self.layout.origin = LIBRARY if self.to_library.isChecked() else PROJECT
+        self.dirty = False
+        self._loading = True
+        self.name.setText(final)
+        self._loading = False
+        self._fill_open_box()
+        self._update_name_note()
+        where = "my library" if self.to_library.isChecked() else "the project"
+        self.status.setText(f"Saved “{final}” to {where} ({os.path.basename(path)}).")
+        self.saved.emit(final)
+        probe_bus.saved.emit(final)
+        return path
+
+    def _discard_ok(self) -> bool:
+        if not self.dirty:
+            return True
+        r = QMessageBox.question(self, "Probe layout", f"Save the changes to “{self.layout.name}” first?",
+                                 QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel)
+        if r == QMessageBox.Save:
+            return self.save() is not None
+        return r == QMessageBox.Discard
+
+    def closeEvent(self, e):
+        if self._discard_ok():
+            e.accept()
+        else:
+            e.ignore()

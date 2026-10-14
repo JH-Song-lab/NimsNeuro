@@ -5,6 +5,7 @@ Legacy behaviour kept:
   * horizontal / vertical scrollbars synced with the view (nPlotWidget.xRangeChanged / yRangeChanged)
   * a clickable band per channel that selects and highlights it (ChannelRegionItem + channelSelected)
   * spike boxes over the traces (SpikeRegionItem): [peak - pre, peak + post] × channel band
+Wheel / arrow keys page through time and channels (nims/gui/widgets/time_nav.py).
 Added: spike boxes coloured by cluster (ClusterData), bad intervals shaded, bad channels greyed.
 New data (upstream parameter change) is swapped in without touching zoom, scroll or spacing.
 """
@@ -13,21 +14,22 @@ from __future__ import annotations
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QBrush, QColor
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QScrollBar, QVBoxLayout, QWidget
 
 from nims.data import ClusterData, SignalData, SpikeData
 
+from .. import plot_theme
 from ..scopes.plot_helpers import controls_row, fast_plot
 from ..scopes.traces import auto_spacing
 from ..widgets.spacing_spin import SpacingSpinBox, next_spacing
+from ..widgets.time_nav import TimeNav
 
 LEGACY_VIEW_S = 10.0                       # nPlotWidget initial x range
 BAND_BRUSH = QColor(0, 0, 0, 1)            # ChannelRegionItem.unselect
 BAND_SELECTED = QColor(128, 128, 128, 50)  # ChannelRegionItem.select / hover
-BAND_BAD = QBrush(QColor(150, 150, 150, 70), Qt.BDiagPattern)  # bad channel: hatched band
+BAND_BAD = plot_theme.bad_channel_brush()  # bad channel: hatched band
 SPIKE_BRUSH = QColor(0, 100, 255, 80)      # SpikeRegionItem
-BAD_INTERVAL_BRUSH = QColor(229, 57, 53, 45)
 BAD_PEN = pg.mkPen((150, 150, 150))
 _CLEAR = QColor(0, 0, 0, 0)
 
@@ -78,7 +80,7 @@ def spike_boxes(x: SignalData, spikes: SpikeData | None):
     if isinstance(spikes, ClusterData) and len(spikes.labels) == spikes.n_spikes:
         labels = spikes.labels[keep]
         hues = max(int(labels.max()) + 1, 1) if len(labels) else 1
-        brushes = [pg.mkBrush(pg.intColor(int(k), hues=max(hues, 6), alpha=110)) if k >= 0 else pg.mkBrush(SPIKE_BRUSH)
+        brushes = [pg.mkBrush(plot_theme.channel_color(int(k), max(hues, 6), alpha=110)) if k >= 0 else pg.mkBrush(SPIKE_BRUSH)
                    for k in labels.tolist()]
     else:
         brushes = None
@@ -120,7 +122,7 @@ class StackedTraces(QWidget):
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(2, 2, 2, 2)
-        lay.addLayout(controls_row("Channel spacing", self.spin, "( + / − keys, click a channel to select it )",
+        lay.addLayout(controls_row("Channel spacing", self.spin, "( wheel: time · Shift+wheel / ↑↓: channels · Ctrl+wheel: zoom · + / −: spacing · click a channel to select it )",
                                    self.info))
         row = QHBoxLayout()
         row.addWidget(self.plot)
@@ -129,6 +131,7 @@ class StackedTraces(QWidget):
         lay.addWidget(self.scroll_h)
         self.setFocusPolicy(Qt.StrongFocus)
         self.plot.installEventFilter(self)
+        self.nav = TimeNav(self.plot, y_step=lambda: self.spacing or 1.0)
 
     # data ---------------------------------------------------------------------------
     def set_data(self, x: SignalData, spikes: SpikeData | None = None):
@@ -147,7 +150,7 @@ class StackedTraces(QWidget):
         while len(self.bands) > n:
             self.plot.removeItem(self.bands.pop())
         for i in range(n):
-            pen = BAD_PEN if x.channels[i] in bad else pg.mkPen((i, max(n, 1)))
+            pen = BAD_PEN if x.channels[i] in bad else pg.mkPen(plot_theme.channel_color(i, n))
             if i < len(self.curves):
                 self.curves[i].setData(self.t, x.data[i])
                 self.curves[i].setPen(pen)
@@ -166,8 +169,7 @@ class StackedTraces(QWidget):
             self.plot.removeItem(r)
         self.bad_regions = []
         for a, b in x.bad_intervals:
-            r = pg.LinearRegionItem(values=(a, b), orientation="vertical", movable=False, brush=BAD_INTERVAL_BRUSH,
-                                    pen=_CLEAR)
+            r = plot_theme.artifact_region(a, b)
             r.setZValue(-20)
             self.plot.addItem(r)
             self.bad_regions.append(r)

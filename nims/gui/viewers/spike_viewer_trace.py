@@ -11,21 +11,21 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
+from .. import plot_theme
 from ..scopes.plot_helpers import ScrollPlot, channel_color
 
 SPIKE_BRUSH = QColor(0, 100, 255, 80)     # legacy SpikeRegionItem colour
-BAD_BRUSH = QColor(229, 57, 53, 45)
 
 
 class ThresholdLine(pg.InfiniteLine):
-    """Legacy ThresholdLine: horizontal, faint white, bright on hover, draggable."""
+    """Legacy ThresholdLine: horizontal, faint dark grey (white plots), strong on hover, draggable."""
 
     def __init__(self, name: str):
-        super().__init__(angle=0, movable=True, pen=pg.mkPen(QColor(255, 255, 255, 110), width=1),
-                         hoverPen=pg.mkPen(QColor(255, 255, 255), width=2))
+        super().__init__(angle=0, movable=True, pen=pg.mkPen(QColor(38, 50, 56, 150), width=1),
+                         hoverPen=pg.mkPen(QColor(plot_theme.DARK), width=2))
         self.name = name
         self.label = pg.InfLineLabel(self, text="", position=0.03, anchors=[(0, 1), (0, 1)],
-                                     color=(230, 230, 230))
+                                     color=plot_theme.DARK)
         self.sigPositionChanged.connect(lambda *_: self._relabel())
 
     def _relabel(self):
@@ -85,15 +85,17 @@ class SpikeTrace(QWidget):
             self.plot.removeItem(it)
         self.bad_items = []
         for a, b in intervals:
-            it = pg.LinearRegionItem((a, b), movable=False, brush=BAD_BRUSH, pen=pg.mkPen(None))
+            it = plot_theme.artifact_region(a, b)
             it.setZValue(-20)
             self.plot.addItem(it)
             self.bad_items.append(it)
 
     # thresholds ----------------------------------------------------------------
     def set_thresholds(self, mode: str, high: float, low: float):
-        shown = {"high": mode in ("High", "Both"), "low": mode in ("Low", "Both")}
+        """Lines at high / low µV; a NaN value (noise σ not known yet, or not recorded) hides its line."""
         values = {"high": high, "low": low}
+        shown = {"high": mode in ("High", "Both"), "low": mode in ("Low", "Both")}
+        shown = {k: on and values[k] is not None and np.isfinite(values[k]) for k, on in shown.items()}
         for key, line in self.lines.items():
             if shown[key]:
                 if line.scene() is None:

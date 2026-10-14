@@ -1,10 +1,15 @@
-"""Run section: run all / selected / step / stop / clear results."""
+"""Run section: run all / selected / step / stop / clear results.
+
+After a run, the steps before finished RAM/Save blocks are released from memory (nims/graph/memory.py):
+data blocks unload their samples and processors drop their cached results; both come back when needed."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from nims.graph import memory
 from nims.graph import model as M
+from nims.graph.engine import Engine
 
 from .common import APP_NAME
 from .run_thread import RunThread
@@ -64,12 +69,22 @@ class RunActions:
         self.runner = None
         self._mark_dirty()
         self.scene.sync_frames()  # blocks moved during the run settle into / out of frames now
+        self.free_upstream_memory()
         if errors:
             msg = "\n".join(str(e) for e in errors[:10])
             self.log(f"finished with {len(errors)} error(s)")
             QMessageBox.warning(self, APP_NAME, f"Some blocks failed:\n\n{msg}")
         else:
             self.log("done")
+
+    def free_upstream_memory(self) -> dict:
+        """Release what finished RAM/Save blocks made unnecessary (logged when something was freed)."""
+        freed = memory.release(self.ws.graph, self.live.cache, Engine(log=lambda *_: None))
+        if freed["data"] or freed["results"]:
+            parts = ([f"{freed['data']} data block(s) unloaded"] if freed["data"] else []) +                     ([f"{freed['results']} cached step(s) dropped"] if freed["results"] else [])
+            self.log(f"freed {memory.format_bytes(freed['bytes'])} before finished RAM/Save blocks: "
+                     + ", ".join(parts))
+        return freed
 
     def _set_busy(self, busy: bool):
         self.busy = busy

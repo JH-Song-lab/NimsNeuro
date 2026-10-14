@@ -16,18 +16,17 @@ How it works
     reaching the Loop output blocks are sent back. Each worker holds one recording at a time.
   * One failing file does not stop the others: its row in the status table says why, and its tables
     are left out of the stacked result. Cancelling drops the waiting files and stops the workers.
-  * The child processes never re-run the launching script: our process class strips the "main module"
-    part of multiprocessing's start-up data (so a test runner or a script without an
-    `if __name__ == "__main__"` guard is not executed again in every worker).
+  * The child processes never re-run the launching script (nims/core/workers.py strips the "main module"
+    part of multiprocessing's start-up data for NIMS worker processes).
 """
 from __future__ import annotations
 
 import concurrent.futures as cf
-import multiprocessing.spawn as mp_spawn
 import os
 import time
 import traceback
-from multiprocessing.context import SpawnContext, SpawnProcess
+
+from nims.core.workers import NimsWorker, install_prep_hook, spawn_context
 
 from .nodes.foreach_node import (STATUS_PORT, CurrentFileNode, ForEachNode, LoopOutputNode, display_names,
                                  has_placeholder, inside_loop, loop_vars, stack_tables, status_table)
@@ -36,30 +35,8 @@ POLL_S = 0.2
 
 
 # worker processes ----------------------------------------------------------------------------------
-class NimsLoopWorker(SpawnProcess):
-    """Spawned worker process of a For-each run (recognised by its name, see _prep_without_main)."""
-
-
-class _LoopContext(SpawnContext):
-    Process = NimsLoopWorker
-
-
-_orig_prep = None
-
-
-def _prep_without_main(name):
-    data = _orig_prep(name)
-    if str(name).startswith(NimsLoopWorker.__name__):
-        data.pop("init_main_from_path", None)
-        data.pop("init_main_from_name", None)
-    return data
-
-
-def _install_prep_hook():
-    global _orig_prep
-    if _orig_prep is None:
-        _orig_prep = mp_spawn.get_preparation_data
-        mp_spawn.get_preparation_data = _prep_without_main
+class NimsLoopWorker(NimsWorker):
+    """Spawned worker process of a For-each run (child start-up skips the launching script)."""
 
 
 def _init_worker():
@@ -209,8 +186,8 @@ def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_c
                 finish(process_file(job))
                 progress()
         else:
-            _install_prep_hook()
-            executor = cf.ProcessPoolExecutor(max_workers=n_workers, mp_context=_LoopContext(),
+            install_prep_hook()
+            executor = cf.ProcessPoolExecutor(max_workers=n_workers, mp_context=spawn_context(NimsLoopWorker),
                                               initializer=_init_worker)
             try:
                 futures = {executor.submit(process_file, job): k for k, job in enumerate(jobs)}

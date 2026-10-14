@@ -24,7 +24,7 @@ def _scene_with(*nodes):
 
 
 def test_view_modes_resize_blocks_and_persist():
-    proc = M.ProcessorNode("Artifact rejection (auto)")  # many parameters
+    proc = M.ProcessorNode("Artifact rejection", {"auto": True})  # many parameters
     sink = M.SinkNode("ram")
     data = M.DataNode()
     data.cached_summary = {"type": "Continuous", "channels": 4, "fs": "1000 Hz"}

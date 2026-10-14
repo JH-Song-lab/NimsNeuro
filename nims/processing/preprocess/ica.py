@@ -10,6 +10,9 @@ Outputs
     even when fewer components than channels are used.
   * sources: the component time courses (channels 1..n named IC1..ICn, unit variance), to look at in
     a scope and decide which ones to remove.
+  * labels (with Classify components on): one row per component with its class, what the class was
+    decided on (ICLabel: the probability of every class; electrode rules: the measures) and whether
+    it was removed.
 
 Which components are removed
   * Remove components: ticked in the editor window (double-click the block), which lists IC1..ICn with
@@ -17,6 +20,12 @@ Which components are removed
   * Automatic: with a reference channel (picked from the input's channels, e.g. an EOG / ECG channel or
     a channel next to the stimulation site), every component whose correlation with that channel is at
     least the threshold (absolute value) is removed too.
+  * Classify components: every component whose class is one of the chosen classes is removed too.
+      - Electrode array (_ic_rules.py): rules on each component's spectrum, rhythm and spread over the
+        channels, for probes / mesh / depth electrodes without head positions (e.g. rat STN). Classes:
+        Neural, Line noise, Heart, Muscle, Channel noise, Other.
+      - ICLabel (_iclabel.py, packages mne-icalabel + onnxruntime): the EEGLAB network, scalp EEG only
+        (channels named Fp1, Cz, ...). Removes a component only with at least the minimum probability.
 """
 from __future__ import annotations
 
@@ -28,14 +37,16 @@ import numpy as np
 from nims.core.params import Pick, param, to_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
-from nims.data import SignalData
+from nims.data import SignalData, TableData
 from nims.data.annotations import good_rows
 
 from nims.processing._pickers import channel_options
 
+from . import _ic_rules, _iclabel
 from ._shared import CATEGORY, clean_samples, find_channel, parse_numbers
 
 BLOCK_NAME = "ICA artifact removal"
+OFF, ELECTRODE, ICLABEL = "Off", "Electrode array (no positions)", "ICLabel (scalp EEG)"
 MAX_FIT_SAMPLES = 200_000
 SEED = 0
 CHUNK = 1 << 18
@@ -85,7 +96,54 @@ class IcaParams:
     threshold: float = param(0.7, label="Correlation threshold", min=0.0, max=1.0, decimals=2,
                              help="Automatic removal: remove components with |correlation| at least this",
                              show=lambda p: bool(str(p.ref_channel).strip()))
+    classify: str = param(OFF, label="Classify components", choices=[OFF, ELECTRODE, ICLABEL],
+                          help="Electrode array: rules for probes / mesh / depth electrodes (no positions "
+                               "needed). ICLabel: scalp EEG only, channels named Fp1, Cz, ...")
+    rules_remove: str = param(", ".join(_ic_rules.DEFAULT_REMOVE), label="Remove classes",
+                              help="Remove the components classified as one of these",
+                              pick=Pick("many", lambda inputs, p: _ic_rules.CLASSES, empty="none (label only)"),
+                              show=lambda p: p.classify == ELECTRODE)
+    line_freq: float = param(60.0, label="Line frequency", choices=[60.0, 50.0],
+                             help="Mains frequency of the recording site (Korea: 60 Hz)",
+                             show=lambda p: p.classify == ELECTRODE)
+    iclabel_remove: str = param(", ".join(_iclabel.ARTIFACT_CLASSES), label="Remove classes",
+                                help="ICLabel: remove the components labelled as one of these",
+                                pick=Pick("many", lambda inputs, p: _iclabel.CLASSES, empty="none (label only)"),
+                                show=lambda p: p.classify == ICLABEL)
+    iclabel_threshold: float = param(0.8, label="Minimum probability", min=0.0, max=1.0, decimals=2,
+                                     help="ICLabel: remove a component only if its label is at least this likely",
+                                     show=lambda p: p.classify == ICLABEL and bool(str(p.iclabel_remove).strip()))
     max_iter: int = param(1000, label="Max iterations", min=10, max=100000)
+
+
+def _outputs(p: IcaParams) -> dict:
+    return {"out": SignalData, "sources": SignalData, **({"labels": TableData} if p.classify != OFF else {})}
+
+
+def _chosen(text: str, classes: list[str]) -> set[str]:
+    chosen = {c.lower() for c in Pick("many").split(text)}
+    unknown = sorted(chosen - {c.lower() for c in classes})
+    if unknown:
+        raise ValueError(f"Remove classes: unknown {', '.join(unknown)} (choose from {', '.join(classes)}).")
+    return chosen
+
+
+def iclabel_table(probs: np.ndarray, removed: list[int]) -> TableData:
+    """One row per component: label (most likely class), its probability, every class, removed."""
+    classes = _iclabel.CLASSES
+    rows = []
+    for j, pr in enumerate(probs):
+        best = int(np.argmax(pr))
+        rows.append({"component": f"IC{j + 1}", "label": classes[best], "probability": round(float(pr[best]), 4),
+                     **{c: round(float(v), 4) for c, v in zip(classes, pr)}, "removed": j + 1 in removed})
+    return TableData.from_records(rows, columns=["component", "label", "probability", *classes, "removed"])
+
+
+def rules_table(labels: list[str], measures: list[dict], removed: list[int]) -> TableData:
+    """One row per component: class, the measures it was decided on, removed."""
+    rows = [{"component": f"IC{j + 1}", "label": lab, **{k: round(float(m[k]), 4) for k in _ic_rules.MEASURES},
+             "removed": j + 1 in removed} for j, (lab, m) in enumerate(zip(labels, measures))]
+    return TableData.from_records(rows, columns=["component", "label", *_ic_rules.MEASURES, "removed"])
 
 
 def fit_ica(X: np.ndarray, k: int, max_iter: int):
@@ -108,9 +166,10 @@ def fit_ica(X: np.ndarray, k: int, max_iter: int):
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData, "sources": SignalData},
-           params=IcaParams, category=CATEGORY, window=BLOCK_NAME)
+           params=IcaParams, category=CATEGORY, window=BLOCK_NAME, outputs_fn=_outputs)
 def ica(p: IcaParams, **inputs) -> dict:
-    """FastICA: remove chosen or reference-correlated components; also outputs the components."""
+    """FastICA: remove chosen, reference-correlated or classified components; also outputs the components
+    (and their classes)."""
     x: SignalData = inputs["in"]
     rows = good_rows(x)
     if len(rows) < 2:
@@ -151,21 +210,51 @@ def ica(p: IcaParams, **inputs) -> dict:
             warn(f"No component reaches |r| >= {p.threshold:g} with the reference channel "
                  f"(highest: IC{best + 1}, r = {r[best]:.2f}).")
         remove = list(dict.fromkeys(remove + auto))
+    labels = None
+    if p.classify == ICLABEL:
+        probs = _iclabel.classify(x, rows, A, S)
+        classes = _chosen(p.iclabel_remove, _iclabel.CLASSES)
+        best = probs.argmax(axis=1)
+        auto = [j + 1 for j in range(k) if _iclabel.CLASSES[best[j]].lower() in classes
+                and probs[j, best[j]] >= p.iclabel_threshold]
+        if classes and not auto:
+            warn(f"ICLabel: no component is labelled {p.iclabel_remove} with probability >= "
+                 f"{p.iclabel_threshold:g}.")
+        remove = list(dict.fromkeys(remove + auto))
+        labels = {"summary": {f"IC{j + 1}": f"{_iclabel.CLASSES[int(pr.argmax())]} {pr.max():.2f}"
+                              for j, pr in enumerate(probs)},
+                  "table": lambda removed: iclabel_table(probs, removed)}
+    elif p.classify == ELECTRODE:
+        classes = _chosen(p.rules_remove, _ic_rules.CLASSES)
+        names, measures = _ic_rules.classify(A, S, x.fs, float(p.line_freq))
+        auto = [j + 1 for j in range(k) if names[j].lower() in classes]
+        if classes and not auto:
+            warn(f"No component is classified as {p.rules_remove}.")
+        remove = list(dict.fromkeys(remove + auto))
+        labels = {"summary": {f"IC{j + 1}": names[j] for j in range(k)},
+                  "table": lambda removed: rules_table(names, measures, removed)}
+    elif p.classify != OFF:
+        raise ValueError(f"Classify components: unknown method {p.classify!r}.")
 
     y = np.array(x.data, dtype=np.float32, copy=True)
     if remove:
         sel = np.array(remove) - 1
         for a in range(0, n, CHUNK):
             y[rows, a:a + CHUNK] -= (A[:, sel] @ S[sel, a:a + CHUNK]).astype(np.float32)
-    elif not p.ref_channel.strip():
+    elif not p.ref_channel.strip() and p.classify == OFF:
         warn("No component selected for removal: 'out' equals the input (look at 'sources' to choose).")
 
     step = {"op": BLOCK_NAME, **to_dict(p), "components": k, "removed": [f"IC{c}" for c in sorted(remove)],
             "fit_samples": int(len(idx)), "channels_used": [x.channels[r] for r in rows]}
     if corr:
         step["ref_correlation"] = corr
+    if labels is not None:
+        step["classes"] = labels["summary"]
     sources = SignalData(data=S, t0=x.t0, event_times=x.event_times, event_labels=list(x.event_labels),
                          **dict(x.inherit(), channels=list(range(1, k + 1)),
                                 channel_names=[f"IC{j}" for j in range(1, k + 1)], bad_channels=[],
                                 history=list(x.history) + [dict(step, output="sources")]))
-    return {"out": x.derive(y, step), "sources": sources}
+    out = {"out": x.derive(y, step), "sources": sources}
+    if labels is not None:
+        out["labels"] = labels["table"](remove)
+    return out

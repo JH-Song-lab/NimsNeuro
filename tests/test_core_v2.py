@@ -134,6 +134,94 @@ def test_save_block_reused_after_reopen_when_pipeline_unchanged():
         assert CALLS == [] and sv2.state == DONE
 
 
+def _chain(tmp):
+    """raw -> a -> RAM -> b -> Save"""
+    p = os.path.join(tmp, "raw.npz")
+    sig().save(p)
+    g = Graph()
+    d = g.add_node(DataNode(path=p))
+    a = g.add_node(ProcessorNode("_Scale", {"k": 2}))
+    ram = g.add_node(SinkNode("ram"))
+    b = g.add_node(ProcessorNode("_Scale", {"k": 3}))
+    sv = g.add_node(SinkNode("save", path=os.path.join(tmp, "out.npz")))
+    for src, dst in ((d, a), (a, ram), (ram, b), (b, sv)):
+        g.connect(src, "out", dst, "in")
+    return g, d, a, ram, b, sv
+
+
+def test_ram_block_is_a_checkpoint():
+    with tempfile.TemporaryDirectory() as tmp:
+        g, d, a, ram, b, sv = _chain(tmp)
+        eng = Engine(log=lambda *_: None, cache=OutputCache())
+        assert eng.run(g) == []
+        d.unload()
+        eng.cache.clear()
+        CALLS.clear()
+        b.set_params(ScaleParams(k=5))  # below the RAM block: starts from it
+        assert eng.run(g) == [] and CALLS == [("scale", 5.0)] and d.data is None
+        a.set_params(ScaleParams(k=7))  # above it: the blocks below still start from what it holds
+        assert ram.state == STALE
+        CALLS.clear()
+        assert eng.run(g, [sv]) == [] and CALLS == [] and d.data is None
+        assert np.allclose(sv.result.data, ram.result.data * 5)
+        CALLS.clear()
+        assert eng.run(g, [sv, ram]) == []  # running the RAM block refreshes it first, then the Save
+        assert CALLS == [("scale", 7.0), ("scale", 5.0)] and ram.state == sv.state == DONE
+        assert np.allclose(sv.result.data, d.data.data * 35, atol=1e-4)
+
+
+def test_blocks_without_input_pass_on_what_they_hold():
+    with tempfile.TemporaryDirectory() as tmp:
+        g, d, a, ram, b, sv = _chain(tmp)
+        Engine(log=lambda *_: None).run(g)
+        expected = sv.result.data.copy()
+        c = g.add_node(ProcessorNode("_Scale", {"k": 10}))
+        out = g.add_node(SinkNode("ram"))
+        g.connect(sv, "out", c, "in")
+        g.connect(c, "out", out, "in")
+        g.disconnect(g.input_link(sv, "in"))
+        g.disconnect(g.input_link(ram, "in"))
+        ws = Workspace(g, os.path.join(tmp, "w.nimsws"))
+        ws.save()
+        g2 = Workspace.load(ws.path).graph
+        sv2, ram2, out2 = g2.nodes[sv.id], g2.nodes[ram.id], g2.nodes[out.id]
+        assert sv2.outputs()["out"] is SignalData  # typed output with nothing connected
+        CALLS.clear()
+        errors = Engine(log=lambda *_: None).run(g2)
+        assert CALLS == [("scale", 10.0)] and np.allclose(out2.result.data, expected * 10)
+        assert sv2.state == DONE and g2.nodes[d.id].data is None
+        assert len(errors) == 1 and errors[0].node is ram2 and "no result" in str(errors[0])  # RAM is not kept
+
+
+def test_memory_before_finished_checkpoints_is_released():
+    from nims.graph import memory
+    with tempfile.TemporaryDirectory() as tmp:
+        g, d, a, ram, b, sv = _chain(tmp)
+        cache = OutputCache()
+        eng = Engine(log=lambda *_: None, cache=cache)
+        side = g.add_node(ProcessorNode("_Scale", {"k": 9}))  # fed by `a`, feeds nothing: a viewer's block
+        g.connect(a, "out", side, "in")
+        assert eng.run(g) == [] and d.data is not None and len(cache) == 2
+        assert {n.id for n in memory.releasable(g)} == {b.id}  # `a` also feeds `side`, so `d` stays too
+        g.remove_node(side)
+        assert {n.id for n in memory.releasable(g)} == {d.id, a.id, b.id}
+        freed = memory.release(g, cache, eng)
+        assert freed["data"] == 1 and freed["results"] == 2 and freed["bytes"] > 0
+        assert d.data is None and len(cache) == 0 and ram.result is not None and sv.result is not None
+        CALLS.clear()
+        b.set_params(ScaleParams(k=5))  # below the RAM block: runs from it, the file stays unloaded
+        assert eng.run(g) == [] and CALLS == [("scale", 5.0)] and d.data is None
+        a.set_params(ScaleParams(k=4))  # RAM block out of date: nothing above it is released
+        assert memory.releasable(g) == []
+        mem = g.add_node(DataNode())  # data without a file is never unloaded
+        mem.data = sig()
+        keep = g.add_node(SinkNode("ram"))
+        g.connect(mem, "out", keep, "in")
+        assert eng.run(g, [keep]) == [] and mem in memory.releasable(g)
+        memory.release(g, cache, eng)
+        assert mem.data is not None
+
+
 def test_variadic_inputs_grow_and_keep_port_order():
     g = Graph()
     xs = [g.add_node(DataNode()) for _ in range(3)]

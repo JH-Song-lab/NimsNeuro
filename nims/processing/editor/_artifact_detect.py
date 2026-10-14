@@ -1,4 +1,5 @@
-"""Block: Artifact rejection (auto) — find artifacts and MARK them (the data is never cut).
+"""Automatic artifact detection of the "Artifact rejection" block (nims/viewers/artifact_rejection.py;
+private module: not a block). Artifacts are only MARKED (the data is never cut).
 
 Detectors (each can be switched off):
   * Amplitude: |x| above an absolute µV threshold and/or |x - median| above k x robust std
@@ -13,23 +14,19 @@ channel instead of producing time intervals. With scope "Any channel", the remai
 channels' intervals are joined into bad_intervals (absolute seconds, for all channels);
 with scope "Per channel" only bad channels are produced.
 
-Channels already marked bad are skipped (unless `replace existing` is on), and the robust
-statistics are estimated from data outside existing bad intervals. Work is done in chunks
+Channels already marked bad upstream are skipped (unless upstream marks are replaced), and the
+robust statistics are estimated from data outside existing bad intervals. Work is done in chunks
 and the statistics on a subsample, so long multichannel recordings stay fast.
-The output history step holds a short report; see nims/data/annotations.py for the marks.
+auto_marks() returns the marks and a short report; see nims/data/annotations.py for the marks.
 """
 from __future__ import annotations
-
-from dataclasses import dataclass
 
 import numpy as np
 
 from nims.core.channels import select_rows
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import SignalData
-from nims.data.annotations import annotate, good_mask
+from nims.data.annotations import good_mask
 
 SCOPE_ANY = "Any channel marks all channels (time intervals)"
 SCOPE_CHANNEL = "Per channel: mark bad channels"
@@ -37,34 +34,6 @@ MAD_TO_STD = 1.4826
 CHUNK_ELEMENTS = 1 << 22        # samples x channels processed at once (~16 MB of float32)
 STATS_BLOCKS, STATS_BLOCK_LEN = 100, 2000   # subsample used for the robust statistics
 WARN_FRACTION = 0.30
-
-
-@dataclass
-class ArtifactAutoParams:
-    channels: str = param("all", label="Channels to check", help='Channel ids, e.g. "all" or "1-8, 12"')
-    amplitude: bool = param(True, label="Amplitude detector")
-    amp_abs_uv: float = param(0.0, label="  Absolute threshold (µV)", min=0.0,
-                              help="Flag |x| above this value (0 = off)")
-    amp_k: float = param(8.0, label="  k x robust std", min=0.0, decimals=2,
-                         help="Flag |x - median| above k x 1.4826 x MAD of the channel (0 = off)")
-    jump: bool = param(True, label="Jump / gradient detector")
-    jump_k: float = param(10.0, label="  k x robust std of diff", min=0.0, decimals=2,
-                          help="Flag |x[i+1] - x[i]| above k x 1.4826 x MAD of the difference")
-    flat: bool = param(True, label="Flat-line detector")
-    flat_window_ms: float = param(100.0, label="  Window (ms)", min=0.1, decimals=2)
-    flat_std_uv: float = param(0.01, label="  Std below (µV)", min=0.0, decimals=4,
-                               help="A window whose standard deviation is below this is flat")
-    padding_ms: float = param(50.0, label="Padding (ms)", min=0.0, decimals=2,
-                              help="Added before and after every detection")
-    min_gap_ms: float = param(100.0, label="Merge gap (ms)", min=0.0, decimals=2,
-                              help="Detections closer than this are joined into one interval")
-    scope: str = param(SCOPE_ANY, label="Scope", choices=[SCOPE_ANY, SCOPE_CHANNEL])
-    bad_channel_fraction: float = param(50.0, label="Bad channel above (% of time)", min=0.0, max=100.0,
-                                        decimals=1,
-                                        help="A channel marked for more than this share of the time becomes "
-                                             "a bad channel (100 = never)")
-    replace_existing: bool = param(False, label="Replace existing marks",
-                                   help="Off = add to the marks already on the data")
 
 
 # --- interval helpers (sample indices, [start, end) ) -------------------------------------
@@ -125,7 +94,7 @@ def robust_stats(data: np.ndarray, rows: list[int], clean: np.ndarray | None):
 
 
 # --- detection -----------------------------------------------------------------------------
-def detect(data: np.ndarray, rows: list[int], fs: float, p: ArtifactAutoParams, clean: np.ndarray | None):
+def detect(data: np.ndarray, rows: list[int], fs: float, p, clean: np.ndarray | None):
     """Per checked row: raw detection runs (sample indices) and per-detector counts."""
     n = data.shape[1]
     nr = len(rows)
@@ -213,21 +182,20 @@ def detect(data: np.ndarray, rows: list[int], fs: float, p: ArtifactAutoParams, 
     return per_row, counts
 
 
-@processor("Artifact rejection (auto)", inputs={"in": SignalData}, outputs={"out": SignalData},
-           params=ArtifactAutoParams, category="Data Editor")
-def artifact_auto(p: ArtifactAutoParams, **inputs) -> SignalData:
-    """Mark amplitude / jump / flat-line artifacts as bad intervals or bad channels (data is not cut)."""
-    x: SignalData = inputs["in"]
+def auto_marks(x: SignalData, p, replace: bool) -> tuple[list[list[float]], list, dict]:
+    """(bad intervals in absolute s, new bad channels, report) found in x with the detector settings
+    of `p` (the block's params). replace: upstream marks are dropped, so every chosen channel is
+    checked and the statistics use all the data."""
     n = x.n_samples
     if n == 0 or x.n_channels == 0:
         raise ValueError("Empty signal.")
     if not (p.amplitude or p.jump or p.flat):
-        warn("All detectors are off: nothing marked.")
+        warn("All detectors are off: nothing marked automatically.")
     rows = select_rows(x.channels, p.channels)
-    if not p.replace_existing:
+    if not replace:
         rows = [r for r in rows if x.channels[r] not in set(x.bad_channels)]
     fs = float(x.fs)
-    clean = good_mask(x) if (x.bad_intervals and not p.replace_existing) else None
+    clean = good_mask(x) if (x.bad_intervals and not replace) else None
     per_row, counts = detect(x.data, rows, fs, p, clean) if rows else ([], {"amplitude": 0, "jump": 0, "flat": 0})
 
     pad = int(round(p.padding_ms * fs / 1000.0))
@@ -247,19 +215,12 @@ def artifact_auto(p: ArtifactAutoParams, **inputs) -> SignalData:
             keep_e.append(e)
 
     intervals: list[list[float]] = []
+    marked_samples = 0
     if keep_s:
         s, e = merge_runs(np.concatenate(keep_s), np.concatenate(keep_e), gap)
         t0 = float(x.t0)
         intervals = [[t0 + a / fs, t0 + b / fs] for a, b in zip(s.tolist(), e.tolist())]
         marked_samples = int((e - s).sum())
-    else:
-        marked_samples = 0
-
-    if p.replace_existing:
-        out_iv = intervals if p.scope == SCOPE_ANY else [list(iv) for iv in x.bad_intervals]
-        y = annotate(x, intervals=out_iv, channels=new_bad, replace=True)
-    else:
-        y = annotate(x, intervals=intervals, channels=new_bad)
 
     marked_s = marked_samples / fs
     frac = marked_samples / n
@@ -270,4 +231,4 @@ def artifact_auto(p: ArtifactAutoParams, **inputs) -> SignalData:
         warn(f"{frac:.0%} of the recording marked as artifact ({marked_s:.1f} s): thresholds may be too strict.")
     if rows and len(new_bad) > WARN_FRACTION * len(rows):
         warn(f"{len(new_bad)} of {len(rows)} checked channels marked bad.")
-    return y.derive(y.data, {"op": "Artifact rejection (auto)", **to_dict(p), "report": report})
+    return intervals, new_bad, report

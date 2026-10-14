@@ -59,6 +59,23 @@ class OutputCache:
                 _, (_, s) = self._items.popitem(last=False)
                 self._used -= s
 
+    def set_budget(self, budget_bytes: int):
+        """Change the memory budget; a smaller one drops the least recently used results at once."""
+        with self._lock:
+            self.budget = int(budget_bytes)
+            while self._used > self.budget and self._items:
+                _, (_, s) = self._items.popitem(last=False)
+                self._used -= s
+
+    def discard(self, fp: str) -> int | None:
+        """Drop one result. Returns its size, or None if it was not cached."""
+        with self._lock:
+            item = self._items.pop(fp, None)
+            if item is None:
+                return None
+            self._used -= item[1]
+            return item[1]
+
     def clear(self):
         with self._lock:
             self._items.clear()

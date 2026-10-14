@@ -230,9 +230,11 @@ def test_group_plot_scope():
         scope.update_data(table(1))  # live update keeps the choice
         assert scope.value_combo.currentText() == "rate" and scope.kind_combo.currentText() == "Box plot"
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "plot.png")
-            scope.export(path)
+            from nims.gui.figures import save_figure
+            from nims.gui.figures.extract import extract
+            path = save_figure(scope, os.path.join(tmp, "plot.png"))   # the graph only
             assert os.path.getsize(path) > 1000
+            assert not extract(scope.plot.plotItem).skipped   # the Pro editor can redraw it
     finally:
         scope.close()
 

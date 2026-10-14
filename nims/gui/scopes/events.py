@@ -1,4 +1,6 @@
-"""Scope: event raster — one row per label, a tick per event (absolute time), with a table of counts."""
+"""Scope: event raster — one row per label, a tick per event (absolute time), with a table of counts.
+
+Ctrl+wheel zooms time, wheel / ← → move through it (nims/gui/widgets/time_nav.py)."""
 from __future__ import annotations
 
 import numpy as np
@@ -7,6 +9,7 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from nims.data import EventData
 
+from ..widgets.time_nav import TimeNav
 from .plot_helpers import channel_color
 from .registry import register_scope
 
@@ -17,6 +20,8 @@ class EventsScope(QWidget):
         self.plot = pg.PlotWidget()
         self.plot.setLabel("bottom", "Time", units="s")
         self.plot.setMouseEnabled(x=True, y=False)
+        self.nav = TimeNav(self.plot)
+        self.nav.on_shift_wheel = lambda _n: None   # rows are fixed
         self.info = QLabel()
         self.info.setStyleSheet("color:#607d8b; padding:2px 4px;")
         lay = QVBoxLayout(self)

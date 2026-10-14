@@ -2,22 +2,24 @@
 
 Legacy nGeometrySpikeWidget / nComboScope (8x4 NIMS layout): each small scope shows that channel's
 spikes, mean and peak-to-peak; clicking it selects the channel everywhere (legacy channelSelected).
-The widgets are built once per layout and only redrawn when new spikes arrive.
+The widgets are built once per layout and only redrawn when new spikes arrive. The layout list holds the
+project's, my library's and the built-in layouts that fit the recording; Edit… opens the probe editor.
 """
 from __future__ import annotations
 
 import numpy as np
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QCheckBox, QComboBox, QGridLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QGridLayout, QVBoxLayout, QWidget
 
-from nims.data.probe import layouts_for, row_grid
+from nims.data.probe import row_grid
 
+from ..probes import LayoutPicker
 from ..scopes.plot_helpers import controls_row
 from ..scopes.spike_plot import SpikePlot
 
-BG = "#000000"
-BG_EMPTY = "#202020"
-BG_SELECTED = "#263238"
+BG = "#ffffff"
+BG_EMPTY = "#eceff1"     # grid position without an electrode
+BG_SELECTED = "#e3f2fd"
 
 
 class MiniScope(SpikePlot):
@@ -41,10 +43,9 @@ class GeometryGrid(QWidget):
         super().__init__(parent)
         self.data = None
         self.channels: list = []
-        self.layouts = []
         self.current = None
-        self.layout_box = QComboBox()
-        self.layout_box.currentIndexChanged.connect(lambda _: self._rebuild())
+        self.picker = LayoutPicker()
+        self.picker.changed.connect(self._rebuild)
         self.shared_y = QCheckBox("Same y-range")
         self.shared_y.setChecked(True)
         self.shared_y.toggled.connect(lambda _: self._draw())
@@ -55,7 +56,7 @@ class GeometryGrid(QWidget):
         self.scopes: list[MiniScope] = []
         lay = QVBoxLayout(self)
         lay.setContentsMargins(2, 2, 2, 2)
-        lay.addLayout(controls_row("Probe layout", self.layout_box, self.shared_y))
+        lay.addLayout(controls_row(self.picker, self.shared_y))
         lay.addWidget(self.grid_widget, 1)
 
     def scope_of(self, channel_id) -> MiniScope | None:
@@ -67,11 +68,7 @@ class GeometryGrid(QWidget):
         self.data = spikes
         if list(channels) != self.channels:
             self.channels = list(channels)
-            self.layouts = layouts_for(self.channels)
-            self.layout_box.blockSignals(True)
-            self.layout_box.clear()
-            self.layout_box.addItems([l.name for l in self.layouts])
-            self.layout_box.blockSignals(False)
+            self.picker.set_channels(self.channels)
             self._rebuild()
         else:
             self._draw()
@@ -88,9 +85,9 @@ class GeometryGrid(QWidget):
             s.setParent(None)
             s.deleteLater()
         self.scopes = []
-        if not self.layouts:
+        layout = self.picker.current()
+        if layout is None:
             return
-        layout = self.layouts[max(0, self.layout_box.currentIndex())]
         rows = row_grid(layout, self.channels)
         for r in range(rows.shape[0]):
             for c in range(rows.shape[1]):

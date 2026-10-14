@@ -125,6 +125,9 @@ class ToolbarMixin:
         self.scope_menu = QMenu(self)
         self.scope_menu.aboutToShow.connect(self._fill_scope_menu)
         viz.add(a_scope, self.scope_menu, instant=True)
+        viz.add(self._act("Probe", icons.probe(), self.open_probe_editor, None,
+                          "Probe layout editor: make or change electrode layouts (grid and µm positions)\n"
+                          "and save them to this project or to your library"))
         sections.append(viz)
 
         # View ------------------------------------------------------------------

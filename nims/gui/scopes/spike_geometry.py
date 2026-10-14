@@ -6,11 +6,12 @@ from __future__ import annotations
 
 import numpy as np
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from nims.data import SpikeData
-from nims.data.probe import layouts_for, row_grid
+from nims.data.probe import row_grid
 
+from ..probes import LayoutPicker
 from .plot_helpers import controls_row
 from .registry import register_scope
 from .spike_plot import SpikePlot
@@ -34,10 +35,9 @@ class SpikeGeometryScope(QWidget):
     def __init__(self, data: SpikeData, parent=None):
         super().__init__(parent)
         self.data = data
-        self.layouts = layouts_for(data.channels)
-        self.layout_box = QComboBox()
-        self.layout_box.addItems([l.name for l in self.layouts])
-        self.layout_box.currentIndexChanged.connect(lambda _: self.build())
+        self.picker = LayoutPicker()
+        self.picker.set_channels(list(data.channels))
+        self.picker.changed.connect(self.build)
         self.shared_y = QCheckBox("Same y-range")
         self.shared_y.setChecked(True)
         self.shared_y.toggled.connect(lambda _: self.build())
@@ -53,7 +53,7 @@ class SpikeGeometryScope(QWidget):
         body.addWidget(self.grid_widget, 1)
         body.addLayout(right, 1)
         lay = QVBoxLayout(self)
-        lay.addLayout(controls_row("Probe layout", self.layout_box, self.shared_y))
+        lay.addLayout(controls_row(self.picker, self.shared_y))
         lay.addLayout(body)
         self.scopes: list[_MiniScope] = []
         self.selected = None
@@ -64,13 +64,7 @@ class SpikeGeometryScope(QWidget):
         same_channels = list(data.channels) == list(self.data.channels)
         self.data = data
         if not same_channels:
-            name = self.layout_box.currentText()
-            self.layouts = layouts_for(data.channels)
-            self.layout_box.blockSignals(True)
-            self.layout_box.clear()
-            self.layout_box.addItems([l.name for l in self.layouts])
-            self.layout_box.setCurrentIndex(max(0, self.layout_box.findText(name)))
-            self.layout_box.blockSignals(False)
+            self.picker.set_channels(list(data.channels))
         self.build()
         if self.selected is not None and self.selected in data.channels:
             self.select(self.selected)
@@ -93,7 +87,7 @@ class SpikeGeometryScope(QWidget):
             s.setParent(None)
             s.deleteLater()
         self.scopes = []
-        layout = self.layouts[self.layout_box.currentIndex()]
+        layout = self.picker.current()
         rows = row_grid(layout, self.data.channels)
         yr = self._y_range() if self.shared_y.isChecked() else None
         for r in range(rows.shape[0]):
@@ -107,7 +101,7 @@ class SpikeGeometryScope(QWidget):
                     if yr:
                         scope.setYRange(*yr, padding=0)
                 else:
-                    scope.setBackground("#202020")
+                    scope.setBackground("#eceff1")
                 self.grid.addWidget(scope, r, c)
                 self.scopes.append(scope)
 

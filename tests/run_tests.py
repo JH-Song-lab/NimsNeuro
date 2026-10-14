@@ -6,11 +6,15 @@
 import importlib
 import os
 import sys
+import tempfile
 import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+# autosave copies of test windows go to a temporary folder, never the user's recovery folder
+os.environ.setdefault("NIMS_AUTOSAVE_DIR", tempfile.mkdtemp(prefix="nims-autosave-"))
+os.environ.setdefault("NIMS_PROBE_DIR", tempfile.mkdtemp(prefix="nims-probes-"))
 
 failed = total = 0
 for fn in sorted(os.listdir(HERE)):

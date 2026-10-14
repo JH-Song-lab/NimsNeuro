@@ -114,6 +114,9 @@ class ReaderSpec:
 PROCESSORS: dict[str, ProcessorSpec] = {}
 # Old block names -> current names, so saved workspaces / templates keep loading after a rename.
 RENAMED: dict[str, str] = {"Channel divider": "Channel editor"}
+# Old block name -> fn(saved params dict) -> params dict of the current block (when a rename also
+# changed the settings, e.g. two blocks merged into one).
+PARAM_UPGRADES: dict[str, Callable[[dict], dict]] = {}
 READERS: dict[str, ReaderSpec] = {}
 
 

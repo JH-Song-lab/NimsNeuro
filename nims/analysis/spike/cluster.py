@@ -15,7 +15,8 @@ from nims.data import ClusterData, SpikeData
 from nims.data.annotations import in_bad_intervals
 
 from .pca import pca_scores
-from .quality import isolation_distance, l_ratio, silhouette_per_spike
+from .quality import isolation_distance, l_ratio
+from .silhouette import cluster_silhouettes
 
 
 def cluster_labels(pcs: np.ndarray, algorithm: str, n_clusters: int) -> np.ndarray:
@@ -36,6 +37,25 @@ def cluster_labels(pcs: np.ndarray, algorithm: str, n_clusters: int) -> np.ndarr
     return np.unique(labels, return_inverse=True)[1]  # 0..k-1
 
 
+def cluster_channel(waveforms: np.ndarray, algorithm: str, n_clusters: int, n_pcs: int,
+                    silhouette: bool = True):
+    """Cluster one channel's spikes (at least 2). Returns (labels 0..k-1, PCA scores, metric rows
+    {"label", "n", "p2p", "iso", "lratio", "sil"} — the caller adds the channel).
+    silhouette=False leaves "sil" as None (computed later, when it is looked at)."""
+    X = np.asarray(waveforms, dtype=np.float64)
+    pcs = pca_scores(X, n_pcs)
+    lab = cluster_labels(pcs, algorithm, n_clusters)
+    sil = cluster_silhouettes(pcs, lab) if silhouette else {}
+    rows = []
+    for k in sorted(set(lab.tolist())):
+        m = lab == k
+        mean_wave = X[m].mean(axis=0)
+        rows.append(dict(label=int(k), n=int(m.sum()), p2p=round(float(mean_wave.max() - mean_wave.min()), 2),
+                         iso=isolation_distance(pcs, lab, k), lratio=l_ratio(pcs, lab, k),
+                         sil=sil.get(int(k)) if silhouette else None))
+    return lab, pcs, rows
+
+
 def cluster_spikes(s: SpikeData, algorithm: str = "KMeans", n_clusters: int = 3, n_pcs: int = 2,
                    channels=None, clustering: dict | None = None, op: str = "Spike Cluster") -> ClusterData:
     """Cluster each channel's spikes (channels=None: every channel with spikes)."""
@@ -49,20 +69,10 @@ def cluster_spikes(s: SpikeData, algorithm: str = "KMeans", n_clusters: int = 3,
         idx = np.flatnonzero((s.spike_channel == ch) & usable)
         if len(idx) < 2:
             continue
-        X = s.waveforms[idx].astype(np.float64)
-        pcs = pca_scores(X, n_pcs)
-        lab = cluster_labels(pcs, algorithm, n_clusters)
+        lab, pcs, rows = cluster_channel(s.waveforms[idx], algorithm, n_clusters, n_pcs)
         labels[idx] = lab
         features[idx] = pcs
-        sil = silhouette_per_spike(pcs, lab)
-        for k in sorted(set(lab.tolist())):
-            m = lab == k
-            mean_wave = X[m].mean(axis=0)
-            metrics.append(dict(channel=ch, label=int(k), n=int(m.sum()),
-                                p2p=round(float(mean_wave.max() - mean_wave.min()), 2),
-                                iso=isolation_distance(pcs, lab, k), lratio=l_ratio(pcs, lab, k),
-                                sil=float(np.nanmean(sil[m])) if m.any() and not np.all(np.isnan(sil[m]))
-                                else float("nan")))
+        metrics.extend(dict(channel=ch, **r) for r in rows)
     if clustering is None:
         clustering = dict(algorithm=algorithm, n_clusters=n_clusters, n_pcs=n_pcs)
     fields = s.spike_fields()

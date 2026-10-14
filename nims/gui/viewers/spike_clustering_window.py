@@ -1,0 +1,239 @@
+"""Live window of the "Spike Clustering" block (spike sorting step 2).
+
+    ┌ every channel: cluster average ± SEM, probe layout (click = current channel) ───────────────┐
+    ├ current channel: one panel of waveforms per cluster        │ settings · PCA scatter · quality ┤
+
+Top (spike_clustering_overview.py): compare the clusters of many channels at once; mean or median ± SEM.
+Bottom left (spike_clustering_waveforms.py): each cluster's own waveforms (thinner / fainter when many).
+Bottom right (spike_viewer_clustering.py): algorithm / clusters / PCs for all channels or this channel
+(applied with Run Clustering), the PC1 / PC2 scatter and the quality table; ticking a cluster highlights it
+in the scatter and its waveform panel. Silhouettes of the current channel are computed in the background.
+"""
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSplitter, QVBoxLayout, QWidget
+
+from nims.data import ClusterData
+from nims.viewers.spike_clustering import BLOCK_NAME, MEAN, MEDIAN, from_sorting
+from nims.viewers.spike_settings import (channel_clustering, clustered_channels, editable_clustering,
+                                         resolve_channel, sorting_signature)
+
+from ..scopes.silhouette_jobs import SilhouetteJobs
+from .base import ViewerWindow
+from .registry import register_window
+from .spike_clustering_overview import MeansOverview
+from .spike_clustering_waveforms import ClusterWaveforms
+from .spike_viewer_clustering import ClusteringPanel
+
+
+@register_window(BLOCK_NAME)
+class SpikeClusteringWindow(ViewerWindow):
+    wants_inputs = True
+    wants_outputs = True
+
+    def build(self, body: QWidget):
+        self.spikes = None       # input
+        self.clusters = None     # output
+        self.channel = None
+
+        self.overview = MeansOverview([MEAN, MEDIAN])
+        self.overview.channelClicked.connect(self.pick_channel)
+        self.overview.statChanged.connect(self._stat_changed)
+
+        self.channel_box = QComboBox()
+        self.channel_box.currentIndexChanged.connect(self._channel_box_changed)
+        prev_b, next_b = QPushButton("◀"), QPushButton("▶")
+        for b, step in ((prev_b, -1), (next_b, 1)):
+            b.setFixedWidth(30)
+            b.clicked.connect(lambda _=False, s=step: self.step_channel(s))
+        self.detail_info = QLabel("")
+        self.detail_info.setStyleSheet("color:#37474f;")
+        head = QHBoxLayout()
+        head.addWidget(QLabel("<b>Channel</b>"))
+        head.addWidget(prev_b)
+        head.addWidget(self.channel_box)
+        head.addWidget(next_b)
+        head.addWidget(self.detail_info, 1)
+        self.waves = ClusterWaveforms()
+        left = QWidget()
+        ll = QVBoxLayout(left)
+        ll.setContentsMargins(0, 0, 0, 0)
+        ll.addLayout(head)
+        ll.addWidget(self.waves, 1)
+
+        self.panel = ClusteringPanel()
+        self.panel.stop.setVisible(False)          # clustering is what this block does
+        self.panel.runRequested.connect(self.run_clustering)
+        self.panel.clearRequested.connect(self.clear_clustering)
+        self.panel.silhouetteAllToggled.connect(lambda on: self.set_params(silhouette_all=bool(on)))
+        self.panel.clusterToggled.connect(lambda k, on: self.waves.highlight(k, on))
+        self.panel.setMinimumWidth(330)
+        self.silhouettes = SilhouetteJobs(self)
+        self.silhouettes.ready.connect(self._silhouette_ready)
+
+        bottom = QSplitter(Qt.Horizontal)
+        bottom.addWidget(left)
+        bottom.addWidget(self.panel)
+        bottom.setSizes([900, 380])
+        split = QSplitter(Qt.Vertical)
+        split.addWidget(self.overview)
+        split.addWidget(bottom)
+        split.setSizes([330, 520])
+        lay = QVBoxLayout(body)
+        lay.setContentsMargins(4, 4, 4, 4)
+        lay.addWidget(split)
+        self.resize(1400, 900)
+        self.panel.load(self.params)
+
+    # data -------------------------------------------------------------------------------------------
+    def on_data(self, result: dict):
+        p = self.params
+        s = result.get("inputs", {}).get("spikes")
+        c = result.get("outputs", {}).get("clusters")
+        self.spikes = s
+        self.clusters = c if isinstance(c, ClusterData) else None
+        if isinstance(s, ClusterData) and p.sorting_id != sorting_signature(s):
+            self.set_params(**from_sorting(p, s))
+            self.status("Loaded the saved clusters: shown as saved until a channel is clustered again")
+        ref = self._ref()
+        if ref is None or not ref.channels:
+            self.detail_info.setText("Connect spikes (Spike Detection) to the block's input.")
+            return
+        self.channel = resolve_channel(ref, self.params.channel)
+        self._fill_channel_box(ref)
+        self.redraw()
+
+    def on_channel(self, channel_id):
+        ref = self._ref()
+        if ref is not None and channel_id in ref.channels:
+            self.pick_channel(channel_id, broadcast=False)
+
+    def _ref(self):
+        """The clusters when there are some, else the input spikes."""
+        return self.clusters if self.clusters is not None else self.spikes
+
+    def _labels(self, ref) -> dict:
+        return {c: ref.channel_label(i) for i, c in enumerate(ref.channels)}
+
+    def _fill_channel_box(self, ref):
+        ids = list(ref.channels)
+        if getattr(self, "_box_ids", None) != ids:
+            self._box_ids = ids
+            self.channel_box.blockSignals(True)
+            self.channel_box.clear()
+            self.channel_box.addItems([ref.channel_label(i) for i in range(ref.n_channels)])
+            self.channel_box.blockSignals(False)
+        if self.channel in ids:
+            self.channel_box.blockSignals(True)
+            self.channel_box.setCurrentIndex(ids.index(self.channel))
+            self.channel_box.blockSignals(False)
+
+    # channel -----------------------------------------------------------------------------------------
+    def _channel_box_changed(self, i):
+        ids = getattr(self, "_box_ids", [])
+        if 0 <= i < len(ids):
+            self.pick_channel(ids[i])
+
+    def pick_channel(self, channel_id, broadcast: bool = True):
+        ref = self._ref()
+        if ref is None or channel_id not in ref.channels:
+            return
+        if channel_id != self.channel:
+            self.channel = channel_id
+            self.set_params(channel=str(channel_id))
+            self._fill_channel_box(ref)
+            self.overview.set_current(channel_id)
+            self._draw_detail()
+        if broadcast:
+            self.select_channel(channel_id)
+
+    def step_channel(self, step: int):
+        ids = getattr(self, "_box_ids", [])
+        if ids:
+            i = ids.index(self.channel) if self.channel in ids else 0
+            self.pick_channel(ids[min(max(i + step, 0), len(ids) - 1)])
+
+    def _stat_changed(self, text: str):
+        self.set_params(stat=text)
+        self._draw_detail()
+
+    # clustering settings ----------------------------------------------------------------------------
+    def run_clustering(self, req: dict):
+        """Run Clustering: settings for all channels, or this channel's own; every channel or this one too."""
+        p, ch = self.params, str(self.channel)
+        settings = {k: req[k] for k in ("algorithm", "n_clusters", "n_pcs")}
+        cs = dict(p.cluster_settings)
+        changes = dict(cluster_all=bool(req["all"]))
+        if req["own"]:
+            cs[ch] = settings
+        else:
+            cs.pop(ch, None)
+            changes.update(settings)
+        changes["cluster_settings"] = cs
+        if not req["all"]:
+            chans = list(p.cluster_channels)
+            if ch not in chans:
+                chans.append(ch)
+            changes["cluster_channels"] = chans
+        self.set_params(**changes)
+
+    def clear_clustering(self):
+        p, ch = self.params, str(self.channel)
+        self.set_params(cluster_channels=[c for c in p.cluster_channels if c != ch])
+
+    # drawing ------------------------------------------------------------------------------------------
+    def redraw(self):
+        ref = self._ref()
+        if ref is None or self.channel is None:
+            return
+        self.overview.set_data(self._ref(), list(ref.channels), self._labels(ref), self.params.stat)
+        self.overview.set_current(self.channel)
+        self._draw_detail()
+
+    def _message(self) -> str:
+        p, c, ch = self.params, self.clusters, self.channel
+        if c is None:
+            return "Clustering…"
+        if c.cluster_ids(ch):
+            return ""
+        n = int(c.mask(ch).sum())
+        done = str(c.clustering.get("channels", ""))
+        done = {t.strip() for t in done.split(",")} if done != "all" else {str(k) for k in c.channels}
+        if ch in c.bad_channels:
+            return f"Channel {ch} is marked bad — not clustered."
+        if ch not in clustered_channels(p, list(c.channels), ch):
+            return f"Channel {ch} is not clustered — press Run Clustering."
+        if str(ch) not in done:
+            return "Clustering…"
+        if n < 2:
+            return f"Channel {ch}: {n} spike{'s' if n != 1 else ''} — need at least 2 to cluster."
+        return f"Channel {ch} is not clustered."
+
+    def _draw_detail(self):
+        p, c, ch = self.params, self.clusters, self.channel
+        data = c if c is not None else self.spikes
+        clustered = c is not None and bool(c.cluster_ids(ch))
+        self.panel.load(p, channel_clustering(p, ch), clustered, can_edit=self.spikes is not None)
+        checked = self.panel.checked() if getattr(self, "_detail_channel", None) == ch else set()
+        self._detail_channel = ch
+        msg = self._message()
+        stat = "median" if p.stat == MEDIAN else "mean"
+        self.waves.show_channel(data, ch, stat, highlight=checked, message=msg)
+        if clustered:
+            per = (c.clustering.get("per_channel") or {}).get(str(ch)) or {}
+            algo = per.get("algorithm") or editable_clustering(channel_clustering(p, ch))["algorithm"]
+            n = int(c.mask(ch).sum())
+            self.detail_info.setText(f"{n} spikes · {len(c.cluster_ids(ch))} clusters ({algo})")
+            self.panel.show_channel(c, ch, "", checked=checked)
+            values = self.silhouettes.request(c, ch)
+            if values is not None:
+                self.panel.set_silhouette(values)
+        else:
+            n = int(data.mask(ch).sum()) if data is not None else 0
+            self.detail_info.setText(f"{n} spikes")
+            self.panel.show_channel(None, ch, msg)
+
+    def _silhouette_ready(self, clusters, ch, values: dict):
+        if clusters is self.clusters and ch == self.channel:
+            self.panel.set_silhouette(values)

@@ -6,6 +6,7 @@ import pyqtgraph as pg
 
 from nims.data import ClusterData, SpikeData
 
+from .. import plot_theme
 from .plot_helpers import channel_color, snippets_path
 
 
@@ -19,7 +20,7 @@ class SpikePlot(pg.PlotWidget):
         self.plotItem.setDownsampling(ds=1, auto=False)
         self.plotItem.setClipToView(False)
         self.compact = compact
-        self.text = pg.TextItem("", color=(255, 255, 255), anchor=(1, 1))
+        self.text = pg.TextItem("", color=plot_theme.DARK, anchor=(1, 1))
         self.text.setParentItem(self.plotItem.getViewBox())
         self.plotItem.getViewBox().sigResized.connect(self._place_text)
         if compact:
@@ -50,7 +51,7 @@ class SpikePlot(pg.PlotWidget):
         if len(pick) > max_spikes:  # draw a random subset, keep the mean exact
             pick = np.sort(np.random.default_rng(0).choice(len(waves), max_spikes, replace=False))
         n_ch = max(s.n_channels, 1)
-        if isinstance(s, ClusterData):
+        if isinstance(s, ClusterData) and len(s.labels[m]) and s.labels[m].max() >= 0:  # channel was clustered
             labels = s.labels[m]
             n_k = max(int(labels.max()) + 1, 1) if len(labels) else 1
             for k in sorted(set(labels[pick].tolist())):
@@ -63,7 +64,7 @@ class SpikePlot(pg.PlotWidget):
             row = s.channels.index(channel_id) if channel_id in s.channels else 0
             self.plot(x, y, pen=pg.mkPen(channel_color(row, n_ch, 60)), connect="finite")
         mean = waves.mean(axis=0)
-        self.plot(t, mean, pen=pg.mkPen((255, 255, 255), width=2))
+        self.plot(t, mean, pen=pg.mkPen(plot_theme.DARK, width=2))
         p2p = round(float(mean.max() - mean.min()), 2)
         self.text.setText(f"{p2p} µV" if self.compact else f"Peak to peak: {p2p} µV")
         return mean

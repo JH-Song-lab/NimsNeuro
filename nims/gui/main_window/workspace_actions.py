@@ -1,4 +1,7 @@
-"""Workspace section: new / open / save / save as / pack / unpack."""
+"""Workspace section: new / open / save / save as / pack / unpack.
+
+A workspace is saved as a project folder (nims/graph/project.py): Save as creates the folder, Open takes
+the folder or the .nimsws inside it."""
 from __future__ import annotations
 
 import os
@@ -7,9 +10,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from nims.graph import model as M
+from nims.graph import project
 from nims.graph.package import PKG_EXT, pack, unpack
 from nims.graph.serialize import WS_EXT, Workspace
 
+from ..dialogs.project_dialog import ProjectSaveDialog, open_workspace_dialog
 from .common import APP_NAME
 
 
@@ -22,9 +27,14 @@ class WorkspaceActions:
         if not self._guard() or not self._confirm_discard():
             return
         if not path:
-            path, _ = QFileDialog.getOpenFileName(self, "Open workspace", "", f"NIMS workspace (*{WS_EXT})")
+            path = open_workspace_dialog(self)
             if not path:
                 return
+        found = project.find_workspace(path)   # a project folder → its .nimsws
+        if found is None:
+            QMessageBox.critical(self, APP_NAME, f"No NIMS workspace ({WS_EXT}) in\n{path}")
+            return
+        path = found
         try:
             self._set_workspace(Workspace.load(path))
         except Exception as e:
@@ -57,19 +67,29 @@ class WorkspaceActions:
             QMessageBox.critical(self, APP_NAME, f"Could not save workspace:\n{e}")
             return False
         self.dirty = False
+        self._discard_autosave()
         self._update_title()
         self.log(f"saved workspace {self.ws.path}")
         return True
 
     def save_workspace_as(self) -> bool:
-        path, _ = QFileDialog.getSaveFileName(self, "Save workspace", self.ws.path or f"workspace{WS_EXT}",
-                                              f"NIMS workspace (*{WS_EXT})")
-        if not path:
+        """Create a new project folder (numbered when the name is taken) and save the workspace in it."""
+        name = os.path.splitext(os.path.basename(self.ws.path))[0] if self.ws.path else "workspace"
+        location = os.path.dirname(project.project_dir(self.ws.path)) if self.ws.path else None
+        dlg = ProjectSaveDialog(self, name, location)
+        if not dlg.exec():
             return False
-        if not path.endswith(WS_EXT):
-            path += WS_EXT
+        try:
+            path = project.create(*dlg.values())
+        except Exception as e:
+            QMessageBox.critical(self, APP_NAME, f"Could not create the project folder:\n{e}")
+            return False
+        old = self.ws.path
         self.ws.path = path
-        return self.save_workspace()
+        if self.save_workspace():
+            return True
+        self.ws.path = old
+        return False
 
     def pack_workspace(self):
         if not self._guard():
@@ -109,7 +129,7 @@ class WorkspaceActions:
         dest = QFileDialog.getExistingDirectory(self, "Extract into folder", os.path.dirname(default))
         if not dest:
             return
-        dest = os.path.join(dest, os.path.basename(default))
+        dest = os.path.join(dest, project.free_folder_name(dest, os.path.basename(default)))
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             ws_path = unpack(pkg, dest)

@@ -3,6 +3,8 @@
 Legacy behaviour kept: white plots with a black trace, 200 px high, drag a plot's bottom edge to
 resize it (nIdvPlotWidget), a time scrollbar under each plot. Time axes are linked (switchable).
 New data replaces the curves in place, so plot heights and the time view survive upstream changes.
+On a plot: wheel / ← → move in time, Ctrl+wheel zooms, Shift+wheel scrolls the list, ↑ / ↓ go to the
+plot above / below.
 """
 from __future__ import annotations
 
@@ -97,7 +99,8 @@ class IdvChannels(QWidget):
         self.area.setWidget(self.container)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(2, 2, 2, 2)
-        lay.addLayout(controls_row(self.link, "Drag a plot's bottom edge to resize it"))
+        lay.addLayout(controls_row(self.link, "Drag a plot's bottom edge to resize it · wheel: time · Shift+wheel: list · "
+                                   "Ctrl+wheel: zoom · ↑↓: next plot"))
         lay.addWidget(self.area)
 
     def set_data(self, x: SignalData):
@@ -110,6 +113,8 @@ class IdvChannels(QWidget):
             p.deleteLater()
         while len(self.plots) < n:
             p = IdvChannelPlot()
+            p.view.nav.on_channel = lambda step, p=p: self._step_from(p, step)
+            p.view.nav.on_shift_wheel = self._scroll_list
             self.col.insertWidget(len(self.plots), p)
             self.plots.append(p)
         t = x.time()
@@ -125,6 +130,17 @@ class IdvChannels(QWidget):
         for p in targets:
             p.plot.setXRange(a, b, padding=0)
         self.show_row(self.highlighted, scroll=False)
+
+    def _scroll_list(self, notches: float):
+        bar = self.area.verticalScrollBar()
+        bar.setValue(bar.value() - int(notches * bar.singleStep() * 3))
+
+    def _step_from(self, plot: IdvChannelPlot, step: int):
+        """↑ / ↓: give the keys to the plot above / below and scroll it into view."""
+        i = self.plots.index(plot) + step
+        if 0 <= i < len(self.plots):
+            self.plots[i].plot.setFocus()
+            self.area.ensureWidgetVisible(self.plots[i], 0, 20)
 
     def _link(self, on: bool):
         first = self.plots[0].plot if self.plots else None

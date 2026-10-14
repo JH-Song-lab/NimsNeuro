@@ -2,6 +2,9 @@
 
 Artifact annotations are respected: channels in x.bad_channels are skipped and peaks inside
 x.bad_intervals are dropped (without annotations the result is exactly the legacy one).
+
+The per-channel helpers (channel_peaks, snippets, assemble_spikes) let the Spike Viewer detect each
+channel with its own threshold and reuse the channels whose settings did not change.
 """
 from __future__ import annotations
 
@@ -29,6 +32,46 @@ class SpikeDetectParams:
     channels: str = param("all", label="Channels")
 
 
+def window_samples(fs: float, pre_ms: float, post_ms: float) -> tuple[int, int]:
+    """(pre, post) snippet lengths in samples."""
+    pre, post = round(pre_ms / 1000 * fs), round(post_ms / 1000 * fs)
+    if pre + post <= 0:
+        raise ValueError("Pre + post interval must be > 0.")
+    return pre, post
+
+
+def channel_peaks(x: SignalData, row: int, mode: str, high: float, low: float, pre: int, post: int,
+                  merge: int) -> np.ndarray:
+    """Peak sample indices of one data row, without the peaks inside x.bad_intervals."""
+    pk = detect_peaks(x.data[row], mode, high, low, pre, post, merge)
+    if len(pk) and x.bad_intervals:
+        pk = pk[~in_bad_intervals(x, getattr(x, "t0", 0.0) + pk / x.fs)]
+    return pk
+
+
+def snippets(data: np.ndarray, peaks: np.ndarray, pre: int, post: int) -> np.ndarray:
+    """(n_peaks, pre + post) float32 waveforms around each peak."""
+    return np.asarray(data[peaks[:, None] + np.arange(-pre, post)[None, :]], dtype=np.float32).reshape(
+        len(peaks), pre + post)
+
+
+def assemble_spikes(template, parts: list, pre: int, post: int, t0: float, detection: dict,
+                    history: list) -> SpikeData:
+    """One SpikeData from [(channel id, peak indices, waveforms)] (channel order kept).
+    `template`: the object whose channels / fs / annotations the result carries."""
+    parts = [p for p in parts if len(p[1])]
+    width = pre + post
+    return SpikeData(
+        waveforms=np.concatenate([w for _, _, w in parts]).astype(np.float32, copy=False) if parts
+        else np.zeros((0, width), np.float32),
+        spike_channel=np.concatenate([np.full(len(pk), ch) for ch, pk, _ in parts]) if parts
+        else np.zeros(0, np.int64),
+        peak_index=np.concatenate([pk for _, pk, _ in parts]).astype(np.int64, copy=False) if parts
+        else np.zeros(0, np.int64),
+        pre=pre, post=post, t0=t0, detection=detection, **dict(template.inherit(), history=history),
+    )
+
+
 def detect_spikes(x: SignalData, p: SpikeDetectParams, rows: list[int] | None = None,
                   op: str = "Spike Detect") -> SpikeData:
     """Detect spikes on the given data rows (default: p.channels), skipping annotated artifacts."""
@@ -37,29 +80,11 @@ def detect_spikes(x: SignalData, p: SpikeDetectParams, rows: list[int] | None = 
     if x.bad_channels:
         bad = set(x.bad_channels)
         rows = [r for r in rows if x.channels[r] not in bad]
-    pre = round(p.pre_ms / 1000 * x.fs)
-    post = round(p.post_ms / 1000 * x.fs)
-    if pre + post <= 0:
-        raise ValueError("Pre + post interval must be > 0.")
+    pre, post = window_samples(x.fs, p.pre_ms, p.post_ms)
     merge = merge_ticks(p.mode, pre, post, p.merge_ms / 1000, x.fs)
-    t0 = getattr(x, "t0", 0.0)
-
-    waves, chans, peaks = [], [], []
-    offsets = np.arange(-pre, post)
+    parts = []
     for r in rows:
-        d = x.data[r]
-        pk = detect_peaks(d, p.mode, p.high, p.low, pre, post, merge)
-        if len(pk) and x.bad_intervals:
-            pk = pk[~in_bad_intervals(x, t0 + pk / x.fs)]
-        if len(pk):
-            waves.append(d[pk[:, None] + offsets[None, :]])
-            chans.append(np.full(len(pk), x.channels[r]))
-            peaks.append(pk)
-    width = pre + post
-    return SpikeData(
-        waveforms=np.concatenate(waves).astype(np.float32) if waves else np.zeros((0, width), np.float32),
-        spike_channel=np.concatenate(chans) if chans else np.zeros(0, np.int64),
-        peak_index=np.concatenate(peaks) if peaks else np.zeros(0, np.int64),
-        pre=pre, post=post, t0=t0, detection=to_dict(p),
-        **dict(x.inherit(), history=list(x.history) + [{"op": op, **to_dict(p)}]),
-    )
+        pk = channel_peaks(x, r, p.mode, p.high, p.low, pre, post, merge)
+        parts.append((x.channels[r], pk, snippets(x.data[r], pk, pre, post)))
+    return assemble_spikes(x, parts, pre, post, getattr(x, "t0", 0.0), to_dict(p),
+                           list(x.history) + [{"op": op, **to_dict(p)}])

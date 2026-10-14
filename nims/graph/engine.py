@@ -3,7 +3,10 @@
 Running a target (usually a RAM/Save block) pulls values through its upstream chain.
 
 Reuse, from cheapest to most expensive:
-  1. RAM/Save blocks that already hold the result for the current pipeline (checkpoints).
+  1. RAM/Save blocks that hold a result (checkpoints). Blocks downstream start from what such a
+     block holds, so nothing above it is loaded or run, even when the pipeline above it changed
+     since (the block then shows as out of date; running the block itself refreshes it, and Run all
+     runs it before the blocks below it). A Save block without an input passes on its saved file.
   2. The fingerprint cache (nims/graph/cache.py): any block whose parameters and upstream are
      unchanged returns its previous result instead of recomputing.
   3. Otherwise the block runs; raw data blocks load their file only at this point.
@@ -31,6 +34,20 @@ from .cache import OutputCache
 from .model import (DONE, ERROR, IDLE, RUNNING, CurrentFileNode, DataNode, ForEachNode, Graph, GroupInputNode,
                     GroupNode, GroupOutputNode, LoopOutputNode, Node, ProcessorNode, SinkNode)
 from .nodes.foreach_node import STATUS_PORT, display_names, loop_vars, resolve_template, stack_tables, status_table
+
+
+def _rank(graph: Graph) -> dict[str, int]:
+    """Execution order of every block, the blocks inside a group before the group itself."""
+    rank: dict[str, int] = {}
+
+    def walk(g: Graph):
+        for n in g.topo_order():
+            if isinstance(n, GroupNode):
+                walk(n.inner)
+            rank[n.id] = len(rank)
+
+    walk(graph)
+    return rank
 
 
 class EvalError(Exception):
@@ -129,7 +146,7 @@ class _Ctx:
             ports = sorted(p for p in node.inputs() if self.graph.input_link(node, p) is not None)
             f = _hash("proc", node.processor, params_key(node.params), [(p, self.input_fp(node, p)) for p in ports])
         elif isinstance(node, SinkNode):
-            f = self.input_fp(node, "in") if self.graph.input_link(node, "in") else _hash("sink", node.id)
+            f = self.engine.sink_fp(self, node)
         elif isinstance(node, GroupInputNode):
             provider = self.group_fps.get(node.name)
             f = provider() if provider else _hash("unbound", node.id)
@@ -174,8 +191,15 @@ class Engine:
         errors: list[EvalError] = []
         for ctx_, node in self._targets(ctx, targets):
             try:
-                if node.id not in ctx_.memo:
-                    ctx_.memo[node.id] = self._compute(ctx_, node)
+                if node.id in ctx_.memo:
+                    continue
+                if isinstance(node, SinkNode):
+                    held, current = self._held(ctx_, node, target=True)
+                    if held == "file" and current:  # up to date on disk: no need to read it back
+                        if node.state != DONE:
+                            node.set_state(DONE)
+                        continue
+                ctx_.memo[node.id] = self._compute(ctx_, node, target=True)
             except EvalError as e:
                 errors.append(e)
                 self.log(f"[error] {e}")
@@ -207,8 +231,13 @@ class Engine:
 
     def _targets(self, ctx: _Ctx, targets):
         if targets is not None:
-            for t in targets:
-                yield self._ctx_for(ctx, t), t
+            # upstream first, so a RAM/Save block is refreshed before the blocks that start from it
+            rank = _rank(ctx.graph)
+            for t in sorted(targets, key=lambda n: rank.get(n.id, len(rank))):
+                c = self._ctx_for(ctx, t)
+                if isinstance(t, GroupNode):  # its RAM/Save blocks inside, then its outputs
+                    yield from self._targets(c.group_ctx(t), None)
+                yield c, t
             return
         for n in ctx.graph.topo_order():
             if isinstance(n, (SinkNode, ForEachNode)):
@@ -232,14 +261,15 @@ class Engine:
         return ctx
 
     # compute --------------------------------------------------------------
-    def _compute(self, ctx: _Ctx, node: Node) -> dict:
+    def _compute(self, ctx: _Ctx, node: Node, target: bool = False) -> dict:
+        """Outputs of `node`. target=True: the block is being run itself (not pulled by a block below)."""
         if self._cancel:
             raise Cancelled()
         try:
             if isinstance(node, DataNode):
                 return {"out": self._data(node)}
             if isinstance(node, SinkNode):
-                return {"out": self._sink(ctx, node)}
+                return {"out": self._sink(ctx, node, target)}
             if isinstance(node, ProcessorNode):
                 return self._processor(ctx, node)
             if isinstance(node, GroupInputNode):
@@ -269,18 +299,51 @@ class Engine:
             node.load()
         return node.data
 
-    def _sink(self, ctx: _Ctx, node: SinkNode):
+    # RAM / Save blocks ----------------------------------------------------------------
+    @staticmethod
+    def _held(ctx: _Ctx, node: SinkNode, target: bool = False) -> tuple[str | None, bool]:
+        """What a RAM/Save block can pass on without running anything above it, and whether that is
+        up to date: ("memory" | "file" | None, current).
+
+        A file counts once this block wrote it, or when the block has no input (then the file is its
+        only source). An out-of-date result is still passed on to the blocks below (checkpoint), but
+        not when the block itself is run (target: refresh it) or inside a For-each frame (each file
+        needs its own value)."""
         connected = ctx.graph.input_link(node, "in") is not None
-        fp_in = ctx.input_fp(node, "in") if connected else None
-        current = node.state == DONE or (fp_in is not None and node.result_fp == fp_in)
-        if current and node.result is not None:
-            if node.state != DONE:
+        if node.result is not None:
+            held = "memory"
+        elif node.has_file and (not connected or node.result_fp is not None or node.state == DONE):
+            held = "file"
+        else:
+            return None, False
+        if not connected or node.state == DONE or node.result_fp == ctx.input_fp(node, "in"):
+            return held, True
+        if target or ctx.loop_vars is not None:
+            return None, False
+        return held, False
+
+    def sink_fp(self, ctx: _Ctx, node: SinkNode) -> str:
+        """Fingerprint of what a RAM/Save block passes on: what it holds, else its input."""
+        held, _ = self._held(ctx, node)
+        if held is None:
+            return ctx.input_fp(node, "in") if ctx.graph.input_link(node, "in") else _hash("sink", node.id)
+        if node.result_fp is not None:
+            return node.result_fp
+        if held == "file":
+            st = os.stat(node.path)
+            return _hash("file", node.path, st.st_size, st.st_mtime_ns)
+        return _hash("held", node.id, id(node.result))
+
+    def _sink(self, ctx: _Ctx, node: SinkNode, target: bool = False):
+        held, current = self._held(ctx, node, target)
+        if held is not None:
+            if current and node.state != DONE:
                 node.set_state(DONE)
-            return node.result
-        if current and node.has_file:
-            if node.state != DONE:
-                node.set_state(DONE)
-            return node.load_saved()
+            return node.result if held == "memory" else node.load_saved()
+        if ctx.graph.input_link(node, "in") is None:
+            what = "its file does not exist yet" if node.mode == SinkNode.SAVE else "it holds no result"
+            raise ValueError(f"No input is connected and {what}. Connect an input and run it.")
+        fp_in = ctx.input_fp(node, "in")
         value = ctx.input(node, "in")
         if not self.commit:  # preview: pass the value through without storing/writing
             return value
@@ -288,12 +351,18 @@ class Engine:
         if ctx.loop_vars is not None and node.mode == SinkNode.SAVE:  # inside a For-each frame
             if not ctx.loop_vars:
                 raise ValueError("The For-each frame has no files yet: choose a folder or files in its header.")
-            target = node.store(value, fp_in, path=resolve_template(node.path, ctx.loop_vars))
-            self.log(f"saved {target}")
+            written = node.store(value, fp_in, path=resolve_template(node.path, ctx.loop_vars))
+            self.log(f"saved {written}")
             return value
+        before = node.result_fp
         node.store(value, fp_in)
         if node.mode == SinkNode.SAVE:
             self.log(f"saved {node.path}")
+        ctx.fps[node.id] = fp_in
+        if before != fp_in and node.graph is not None:
+            # the blocks below started from the old result: they are out of date now
+            node.graph.invalidate_from(node, include_self=False)
+            node.graph.emit("result_changed", node=node)
         return value
 
     def _processor(self, ctx: _Ctx, node: ProcessorNode):

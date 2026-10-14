@@ -1,10 +1,21 @@
-"""Viewer block: manual artifact rejection — mark bad time intervals / bad channels by hand.
+"""Viewer block: Artifact rejection — mark bad time intervals / bad channels by hand and automatically.
 
-The block's window (nims/gui/viewers/artifact_manual_window.py) scrolls through the input and lets
-the user drag bad intervals and toggle bad channels. The marks are stored in the block PARAMS as
-editable text, so they are saved with the workspace, reproduced by pipeline templates and change the
-block fingerprint (everything downstream recomputes). The output is the input annotated with the marks
-(nims/data/annotations.py): the data itself is never cut; every block respects the annotations.
+One block, two sources of marks, both applied:
+  * drawn by hand: the block's window (nims/gui/viewers/artifact_rejection_window.py) scrolls through
+    the input; drag bad intervals, click channels bad. The marks are stored in the block PARAMS as
+    editable text, so they are saved with the workspace, reproduced by pipeline templates and change
+    the block fingerprint (everything downstream recomputes).
+  * automatic (Automatic detection on): amplitude / jump / flat-line detectors
+    (nims/processing/editor/_artifact_detect.py) run on the input every time the block runs, so they
+    also work file by file in a For-each frame. The window shows these marks in purple; "Copy to my
+    marks" turns them into hand marks (then editable) and switches the detection off.
+Marks already on the input (upstream) are kept (Upstream marks = add) or dropped (replace).
+
+The output is the input annotated with the marks (nims/data/annotations.py): the data itself is never
+cut; every block respects the annotations. The history step reports what the detection found.
+
+Older workspaces: "Artifact rejection (manual)" and "Artifact rejection (auto)" blocks load as this
+block (the auto block with Automatic detection on; its "replace existing" as Upstream marks = replace).
 
 Text formats (hand-editable, e.g. inline on the block):
     intervals     "12.30-12.85; 40.1-41.0"   absolute seconds (same clock as SignalData.time()),
@@ -19,13 +30,15 @@ import numbers
 import re
 from dataclasses import dataclass
 
-from nims.core.params import param
-from nims.core.registry import viewer
+from nims.core.params import param, to_dict
+from nims.core.registry import PARAM_UPGRADES, RENAMED, viewer
 from nims.core.warnings import warn
 from nims.data import SignalData
 from nims.data.annotations import annotate, merge_intervals
+from nims.processing.editor._artifact_detect import SCOPE_ANY, SCOPE_CHANNEL, auto_marks
 
-BLOCK_NAME = "Artifact rejection (manual)"
+BLOCK_NAME = "Artifact rejection"
+OLD_MANUAL, OLD_AUTO = "Artifact rejection (manual)", "Artifact rejection (auto)"
 MODES = ["add", "replace"]
 
 _NUM = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
@@ -137,21 +150,72 @@ def resolve_channels(wanted, channels) -> tuple[list, list]:
 
 
 # --- block ----------------------------------------------------------------------------------
+def _auto(p) -> bool:
+    return bool(p.auto)
+
+
 @dataclass
-class ArtifactManualParams:
+class ArtifactParams:
     intervals: str = param("", label="Bad intervals (s)",
                            help="Absolute seconds, e.g. '12.30-12.85; 40.1-41.0'. Drag in the window to edit.")
     bad_channels: str = param("", label="Bad channels", help="Channel ids, e.g. '3, 17' or '1-4'")
     mode: str = param("add", label="Upstream marks", choices=MODES,
-                      help="add: keep marks already on the input and add these; replace: only these marks")
+                      help="add: keep marks already on the input and add these; replace: only this block's marks")
+    auto: bool = param(False, label="Automatic detection",
+                       help="Also mark amplitude / jump / flat-line artifacts automatically (every run)")
+    channels: str = param("all", label="Channels to check", help='Channel ids, e.g. "all" or "1-8, 12"', show=_auto)
+    amplitude: bool = param(True, label="Amplitude detector", show=_auto)
+    amp_abs_uv: float = param(0.0, label="  Absolute threshold (µV)", min=0.0,
+                              help="Flag |x| above this value (0 = off)", show=lambda p: p.auto and p.amplitude)
+    amp_k: float = param(8.0, label="  k x robust std", min=0.0, decimals=2,
+                         help="Flag |x - median| above k x 1.4826 x MAD of the channel (0 = off)",
+                         show=lambda p: p.auto and p.amplitude)
+    jump: bool = param(True, label="Jump / gradient detector", show=_auto)
+    jump_k: float = param(10.0, label="  k x robust std of diff", min=0.0, decimals=2,
+                          help="Flag |x[i+1] - x[i]| above k x 1.4826 x MAD of the difference",
+                          show=lambda p: p.auto and p.jump)
+    flat: bool = param(True, label="Flat-line detector", show=_auto)
+    flat_window_ms: float = param(100.0, label="  Window (ms)", min=0.1, decimals=2,
+                                  show=lambda p: p.auto and p.flat)
+    flat_std_uv: float = param(0.01, label="  Std below (µV)", min=0.0, decimals=4,
+                               help="A window whose standard deviation is below this is flat",
+                               show=lambda p: p.auto and p.flat)
+    padding_ms: float = param(50.0, label="Padding (ms)", min=0.0, decimals=2,
+                              help="Added before and after every detection", show=_auto)
+    min_gap_ms: float = param(100.0, label="Merge gap (ms)", min=0.0, decimals=2,
+                              help="Detections closer than this are joined into one interval", show=_auto)
+    scope: str = param(SCOPE_ANY, label="Scope", choices=[SCOPE_ANY, SCOPE_CHANNEL], show=_auto)
+    bad_channel_fraction: float = param(50.0, label="Bad channel above (% of time)", min=0.0, max=100.0,
+                                        decimals=1, show=_auto,
+                                        help="A channel marked for more than this share of the time becomes "
+                                             "a bad channel (100 = never)")
 
 
-@viewer(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData}, params=ArtifactManualParams,
+AUTO_FIELDS = ["auto", "channels", "amplitude", "amp_abs_uv", "amp_k", "jump", "jump_k", "flat", "flat_window_ms",
+               "flat_std_uv", "padding_ms", "min_gap_ms", "scope", "bad_channel_fraction"]
+
+
+def _from_auto_block(d: dict) -> dict:
+    """Params of an old "Artifact rejection (auto)" block -> this block with the detection on."""
+    d = dict(d, auto=True)
+    if d.pop("replace_existing", False):
+        d["mode"] = "replace"
+    return d
+
+
+RENAMED.update({OLD_MANUAL: BLOCK_NAME, OLD_AUTO: BLOCK_NAME})
+PARAM_UPGRADES[OLD_AUTO] = _from_auto_block
+
+
+@viewer(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData}, params=ArtifactParams,
         category="Data Editor", window=BLOCK_NAME)
-def artifact_manual(p: ArtifactManualParams, **inputs) -> SignalData:
-    """Mark bad time intervals and bad channels by hand (open the block to scroll and mark).
-    The data is not cut: the marks travel with it as annotations that every block respects."""
+def artifact_rejection(p: ArtifactParams, **inputs) -> SignalData:
+    """Mark bad time intervals and bad channels by hand (open the block to scroll and mark) and / or
+    automatically (amplitude, jump, flat line). The data is not cut: the marks travel with it as
+    annotations that every block respects."""
     x: SignalData = inputs["in"]
+    replace = p.mode == "replace"
+    auto_iv, auto_ch, report = auto_marks(x, p, replace) if p.auto else ([], [], None)
     intervals = parse_intervals(p.intervals)
     wanted = parse_channels(p.bad_channels)
     chans, unknown = resolve_channels(wanted, list(x.channels))
@@ -162,4 +226,7 @@ def artifact_manual(p: ArtifactManualParams, **inputs) -> SignalData:
         outside = [iv for iv in intervals if iv[1] <= t_start or iv[0] >= t_end]
         if outside:
             warn(f"{len(outside)} bad interval(s) outside the data ({t_start:g}-{t_end:g} s)")
-    return annotate(x, intervals=intervals, channels=chans, replace=(p.mode == "replace"))
+    y = annotate(x, intervals=intervals + auto_iv, channels=list(dict.fromkeys(chans + auto_ch)), replace=replace)
+    if report is None:
+        return y
+    return y.derive(y.data, {"op": BLOCK_NAME, **to_dict(p), "report": report})

@@ -1,7 +1,8 @@
 """Live controller: keeps open windows (viewers, scopes) up to date with the pipeline.
 
 - Windows subscribe to a block (`subscribe(node, ...)`); they get {"inputs", "outputs"} values.
-- Any graph change (parameter edit, re-wiring) marks the affected subscriptions dirty.
+- Any graph change (parameter edit, re-wiring, a RAM/Save block refreshed by a run) marks the
+  affected subscriptions dirty.
   Live mode ON  -> recompute them in a worker thread after a short debounce and push results.
   Live mode OFF -> tell the windows they are out of date (they show a Refresh button).
 - Values are computed in preview mode through the shared fingerprint cache, so only blocks
@@ -15,7 +16,7 @@ from PySide6.QtCore import QObject, QThread, QTimer, Signal
 from nims.graph.cache import OutputCache
 from nims.graph.live import LiveSession, Subscription
 
-CHANGE_EVENTS = ("node_changed", "link_added", "link_removed", "node_removed")
+CHANGE_EVENTS = ("node_changed", "result_changed", "link_added", "link_removed", "node_removed")
 
 
 class _Worker(QThread):
@@ -164,7 +165,9 @@ class LiveController(QObject):
 
     def clear_cache(self):
         """Drop every cached block result (values are recomputed when needed)."""
+        from nims.analysis.spike.memo import clear_all
         self.cache.clear()
+        clear_all()  # per-channel spike results (small, but they hold references to old inputs)
 
     def wait(self, ms: int = 5000):
         if self._worker is not None:

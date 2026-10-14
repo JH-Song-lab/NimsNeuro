@@ -44,6 +44,25 @@ def detect_peaks(data: np.ndarray, mode: str, high: float, low: float,
     return peaks[keep].astype(np.int64)
 
 
+MAD_SCALE = 0.6745          # median(|x|) / 0.6745 = σ of Gaussian noise
+NOISE_MAX_SAMPLES = 2_000_000  # longer channels: σ from evenly spaced samples (same value to ~0.1 %)
+
+
+def noise_sigma(data: np.ndarray, keep=None) -> float:
+    """Robust noise level of one channel: median(|x|) / 0.6745 (Quiroga et al. 2004).
+
+    Spikes barely move the median, unlike the standard deviation. `keep(indices) -> bool mask` drops
+    samples (e.g. inside artifact intervals). NaN when no sample is left."""
+    data = np.asarray(data)
+    step = max(1, -(-len(data) // NOISE_MAX_SAMPLES))
+    idx = np.arange(0, len(data), step)
+    if keep is not None:
+        idx = idx[keep(idx)]
+    if len(idx) == 0:
+        return float("nan")
+    return float(np.median(np.abs(data[idx]))) / MAD_SCALE
+
+
 def merge_ticks(mode: str, pre: int, post: int, merge_window_s: float, fs: float) -> int:
     """Legacy rule: High/Low merge within (pre+post)/4 ticks; Both uses the merge window setting."""
     if mode == BOTH:

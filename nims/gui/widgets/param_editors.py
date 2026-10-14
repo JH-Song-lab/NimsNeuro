@@ -181,8 +181,8 @@ def make_editor(f: P.ParamField, value, compact: bool = False, on_pick=None) -> 
     if isinstance(w, QAbstractSpinBox):
         w.setKeyboardTracking(True)
         w.setAccelerated(True)
-        if compact:
-            w.setButtonSymbols(QAbstractSpinBox.NoButtons)
+        if compact:  # hide the arrows: NoButtons under a style sheet leaves no room for the number (Qt 6.12)
+            w.setStyleSheet("QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 0px; border: none; }")
     if f.help:
         w.setToolTip(f.help)
     return w

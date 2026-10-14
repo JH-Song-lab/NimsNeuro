@@ -16,7 +16,7 @@ Helpers
                                               # triggers recompute of everything downstream (Live mode)
     self.select_channel(ch)                   # broadcast to linked windows
     self.status(text)                         # small status text in the header
-    self.export_figure()                      # "Export figure…" (header button): PNG / SVG of a plot or the window
+    self.export_figure()                      # "Export figure…" (header button): a graph of this window (nims/gui/figures)
 
 Windows never compute pipeline values themselves: values arrive in on_data() from the live
 controller (worker thread + cache). Heavy per-view work (e.g. drawing) stays in the window.
@@ -29,7 +29,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
 
 from .. import icons
-from ..widgets.figure_export import export_figure_dialog, hook_plot_menus
+from ..figures import export_figure_dialog, hook_plot_menus
 from .channel_link import channel_bus
 
 
@@ -59,7 +59,7 @@ class ViewerWindow(QWidget):
         self.export_button.setIcon(icons.export_figure())
         self.export_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.export_button.setAutoRaise(True)
-        self.export_button.setToolTip("Save a plot of this window (PNG at 1×/2×/4× or SVG), or the whole window")
+        self.export_button.setToolTip("Save a graph of this window to the project's figures folder (as shown, or with the Pro editor)")
         self.export_button.clicked.connect(lambda: self.export_figure())
         head = QHBoxLayout()
         head.setContentsMargins(6, 6, 6, 2)
@@ -135,7 +135,7 @@ class ViewerWindow(QWidget):
         return self._last
 
     def export_figure(self, preselect=None):
-        """Ask which plot (or the whole window) to save, the format and resolution, then save it."""
+        """Ask which graph to save and its name, then save it (or open the Pro editor)."""
         hook_plot_menus(self)
         return export_figure_dialog(self, preselect)
 

@@ -393,13 +393,15 @@ def test_ica_window_components():
         assert table.table.item(0, 1).data(Qt.DecorationRole) is not None  # preview of each component
         assert table.table.item(0, 2).text() == "–"  # no reference channel yet
         assert not win.row_visible("threshold")
+        assert win.row_visible("classify") and not win.row_visible("iclabel_remove")  # ICLabel settings: when on
         # the reference channel from the input's channels: correlations appear, IC4 = the TTL pulses
         ref = win.controls["ref_channel"]
         assert ref.combo.itemText(4) == "4 (TTL)"
         ref.choose("4")
         assert ica.params.ref_channel == "4" and win.row_visible("threshold")
         assert pump(lambda: table.table.item(3, 2).text() == "+1.00", 30)
-        assert "automatically" in table.table.item(3, 3).text() and table.table.item(0, 3).text() == ""
+        assert "automatically" in table.table.item(3, 4).text() and table.table.item(0, 4).text() == ""
+        assert table.table.item(3, 3).text() == "–"  # ICLabel off
         # tick components to remove; the stored text is unchanged ("1, 3")
         table.table.setCurrentCell(2, 0)
         table.tick([1, 3])
@@ -412,6 +414,38 @@ def test_ica_window_components():
         assert win.plot_title.text().startswith("IC3")
         table.untick_all()
         assert ica.params.remove == ""
+    finally:
+        _close(w, *([win] if win else []))
+
+
+def test_ica_window_iclabel_column():
+    try:
+        import mne_icalabel  # noqa: F401  (optional package)
+    except ImportError:
+        print("    skipped: mne-icalabel not installed")
+        return
+    from test_preprocess import _eeg_with_blinks
+    w = _window()
+    win = None
+    try:
+        x, _ = _eeg_with_blinks()
+        d = _data(w, x)
+        ica = w.add_processor("ICA artifact removal", QPointF(250, 0))
+        w.graph.connect(d, "out", ica, "in")
+        w.on_double_click(ica)
+        win = w._viewer_windows[ica.id]
+        table = win.components
+        assert pump(lambda: win.sources is not None and table.table.rowCount() == 20, 60)
+        win.set_field("n_components", 19)
+        win.set_field("classify", "ICLabel (scalp EEG)")
+        assert win.row_visible("iclabel_remove") and win.row_visible("iclabel_threshold")
+        assert "labels" in ica.outputs()
+        win.set_field("iclabel_remove", ["Eye"])
+        assert ica.params.iclabel_remove == "Eye"
+        texts = lambda c: [table.table.item(r, c).text() for r in range(table.table.rowCount())]  # noqa: E731
+        assert pump(lambda: table.table.rowCount() == 19 and any(t.startswith("Eye") for t in texts(3)), 120)
+        r = next(i for i, t in enumerate(texts(3)) if t.startswith("Eye"))
+        assert "removed" in texts(4)[r] and sum("removed" in t for t in texts(4)) == 1
     finally:
         _close(w, *([win] if win else []))
 

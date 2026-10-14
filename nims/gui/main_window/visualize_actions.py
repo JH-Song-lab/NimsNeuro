@@ -21,6 +21,14 @@ def _type_label(t: type) -> str:
 
 
 class VisualizeActions:
+    def open_probe_editor(self):
+        """Probe layout editor; with a loaded data block selected, its channels are listed."""
+        from ..probes import open_probe_editor
+        node = self._single_selected()
+        data = getattr(node, "data", None) if node is not None else None
+        channels = list(getattr(data, "channels", []) or []) or None
+        self._probe_editor = open_probe_editor(None, channels, self)
+
     def open_viewer(self, node: M.ProcessorNode):
         """Open (or raise) the live window of a viewer block."""
         from ..viewers import window_for

@@ -5,3 +5,5 @@
 *.pyc
 *.DTA
 *.csv
+*.egg-info/
+__pycache__/

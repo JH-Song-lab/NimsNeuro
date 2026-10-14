@@ -1,4 +1,4 @@
-"""Data Editor: Downsample, Artifact rejection (auto), and annotation-aware Re-reference."""
+"""Data Editor: Downsample, Artifact rejection (automatic detection), and annotation-aware Re-reference."""
 import time
 
 import numpy as np
@@ -9,7 +9,7 @@ from nims.core.registry import PROCESSORS
 from nims.core.warnings import collect
 from nims.data import SignalData
 from nims.data.annotations import annotate
-from nims.processing.editor.artifact_auto import SCOPE_CHANNEL, merge_runs
+from nims.processing.editor._artifact_detect import SCOPE_CHANNEL, merge_runs
 from nims.processing.editor.downsample import DECIMATE, PICK, POLYPHASE, decimation_stages
 
 load_plugins()
@@ -95,7 +95,7 @@ def test_downsample_target_rate_exact_rational_and_errors():
             raise AssertionError(f"expected ValueError for {bad}")
 
 
-# --- Artifact rejection (auto) ---------------------------------------------------------------
+# --- Artifact rejection: automatic detection ---------------------------------------------------------------
 FS = 2000.0
 
 
@@ -117,7 +117,7 @@ def near(a, b, tol=0.003):
 
 def test_artifact_detects_spike_step_flat_and_dead_channel():
     x = artifact_signal()
-    y, w = run_warn("Artifact rejection (auto)", x, amplitude=True, amp_k=8.0, jump=True, jump_k=10.0,
+    y, w = run_warn("Artifact rejection", x, auto=True, amplitude=True, amp_k=8.0, jump=True, jump_k=10.0,
                     padding_ms=50.0, min_gap_ms=100.0)
     assert y.bad_channels == [5]
     assert y.data is x.data                                 # marks only, data untouched
@@ -132,23 +132,23 @@ def test_artifact_detects_spike_step_flat_and_dead_channel():
     assert [11.95, 13.05] in [[round(a, 4), round(b, 4)] for a, b in iv]
     assert len(iv) == 3
     rep = y.history[-1]["report"]
-    assert y.history[-1]["op"] == "Artifact rejection (auto)" and rep["new_bad_channels"] == [5]
+    assert y.history[-1]["op"] == "Artifact rejection" and rep["new_bad_channels"] == [5]
     assert rep["detections"]["flat"] > 0 and rep["detections"]["jump"] > 0 and rep["detections"]["amplitude"] > 0
     assert w == []
     rep_frac = rep["channel_marked_fraction"]
     assert rep_frac[5] == 1.0 and near(rep_frac[2], 2.1 / 20) and near(rep["marked_s"], 0.1025 + 2.1 + 1.1)
     # far too strict thresholds -> most of the recording marked -> warned
-    _, w = run_warn("Artifact rejection (auto)", x, amp_k=1.0, bad_channel_fraction=100.0)
+    _, w = run_warn("Artifact rejection", x, auto=True, amp_k=1.0, bad_channel_fraction=100.0)
     assert any("% of the recording" in m for m in w)
 
 
 def test_artifact_flat_and_jump_alone():
     x = artifact_signal(t0=100.0)
-    y = run("Artifact rejection (auto)", x, amplitude=False, jump=False, flat=True, flat_window_ms=100.0,
+    y = run("Artifact rejection", x, auto=True, amplitude=False, jump=False, flat=True, flat_window_ms=100.0,
             padding_ms=0.0, min_gap_ms=0.0)
     assert y.bad_channels == [5]
     assert len(y.bad_intervals) == 1 and near(y.bad_intervals[0][0], 112.0) and near(y.bad_intervals[0][1], 113.0)
-    y = run("Artifact rejection (auto)", x, amplitude=False, jump=True, flat=False, padding_ms=10.0, min_gap_ms=0.0)
+    y = run("Artifact rejection", x, auto=True, amplitude=False, jump=True, flat=False, padding_ms=10.0, min_gap_ms=0.0)
     # jumps: spike onset/offset (merged within padding) and both step edges; dead ch5 has no jumps
     starts = [a - 100.0 for a, _ in y.bad_intervals]
     assert len(starts) == 3 and all(near(s, e - 0.0005 - 0.01) for s, e in zip(starts, [3.0, 8.0, 10.0]))
@@ -160,14 +160,14 @@ def test_artifact_padding_and_merge_gap():
     x.data[0, 2000] += 400.0          # 1.00 s
     x.data[1, 2300] += 400.0          # 1.15 s (other channel)
     kw = dict(jump=False, flat=False, padding_ms=50.0)
-    merged = run("Artifact rejection (auto)", x, min_gap_ms=100.0, **kw).bad_intervals
+    merged = run("Artifact rejection", x, auto=True, min_gap_ms=100.0, **kw).bad_intervals
     assert len(merged) == 1 and near(merged[0][0], 0.95) and near(merged[0][1], 1.2005)
-    split = run("Artifact rejection (auto)", x, min_gap_ms=0.0, **kw).bad_intervals
+    split = run("Artifact rejection", x, auto=True, min_gap_ms=0.0, **kw).bad_intervals
     assert len(split) == 2 and near(split[0][1], 1.0505) and near(split[1][0], 1.10)
-    none = run("Artifact rejection (auto)", x, min_gap_ms=0.0, padding_ms=0.0, jump=False, flat=False,
+    none = run("Artifact rejection", x, auto=True, min_gap_ms=0.0, padding_ms=0.0, jump=False, flat=False,
                amp_k=0.0, amp_abs_uv=1000.0)
     assert none.bad_intervals == [] and none.history[-1]["report"]["intervals"] == 0
-    absolute = run("Artifact rejection (auto)", x, amp_k=0.0, amp_abs_uv=300.0, min_gap_ms=0.0, **kw)
+    absolute = run("Artifact rejection", x, auto=True, amp_k=0.0, amp_abs_uv=300.0, min_gap_ms=0.0, **kw)
     assert len(absolute.bad_intervals) == 2
 
 
@@ -176,22 +176,22 @@ def test_artifact_replace_vs_add_and_existing_bad_channels():
     x.data[6, 30000:30004] += 800.0   # spike on ch7 at 15 s, but ch7 is already marked bad
     x = annotate(x, intervals=[[0.5, 0.6]], channels=[7])
     kw = dict(jump=False, flat=False, padding_ms=0.0, min_gap_ms=0.0, channels="1, 7")
-    added = run("Artifact rejection (auto)", x, **kw)
+    added = run("Artifact rejection", x, auto=True, **kw)
     assert added.bad_channels == [7] and [0.5, 0.6] in added.bad_intervals
     assert len(added.bad_intervals) == 2 and not any(v[0] <= 15.0 <= v[1] for v in added.bad_intervals)
-    replaced = run("Artifact rejection (auto)", x, replace_existing=True, **kw)
+    replaced = run("Artifact rejection", x, auto=True, mode="replace", **kw)
     assert [0.5, 0.6] not in replaced.bad_intervals and replaced.bad_channels == []
     assert any(v[0] <= 15.0 <= v[1] for v in replaced.bad_intervals)   # ch7 checked again
     # per-channel scope: only bad channels; fraction 0 -> any detection marks the channel
-    per = run("Artifact rejection (auto)", artifact_signal(), scope=SCOPE_CHANNEL, bad_channel_fraction=0.0)
+    per = run("Artifact rejection", artifact_signal(), auto=True, scope=SCOPE_CHANNEL, bad_channel_fraction=0.0)
     assert per.bad_intervals == [] and sorted(per.bad_channels) == [1, 2, 3, 5]
-    per = run("Artifact rejection (auto)", artifact_signal(), scope=SCOPE_CHANNEL, bad_channel_fraction=8.0)
+    per = run("Artifact rejection", artifact_signal(), auto=True, scope=SCOPE_CHANNEL, bad_channel_fraction=8.0)
     assert per.bad_channels == [2, 5]  # step on ch2 covers 10.5 % of the time, flat ch3 5.5 %
-    per = run("Artifact rejection (auto)", x, scope=SCOPE_CHANNEL, bad_channel_fraction=8.0,
-              replace_existing=True, channels="1-6")
-    assert per.bad_intervals == [[0.5, 0.6]] and per.bad_channels == [2, 5]   # intervals kept
+    per = run("Artifact rejection", x, auto=True, scope=SCOPE_CHANNEL, bad_channel_fraction=8.0,
+              mode="replace", channels="1-6")
+    assert per.bad_intervals == [] and per.bad_channels == [2, 5]   # replace: upstream marks dropped
     # any-channel scope with a fraction: ch2 becomes a bad channel, its step is no interval
-    y = run("Artifact rejection (auto)", artifact_signal(), bad_channel_fraction=8.0)
+    y = run("Artifact rejection", artifact_signal(), auto=True, bad_channel_fraction=8.0)
     assert y.bad_channels == [2, 5] and not any(v[0] < 9.0 < v[1] for v in y.bad_intervals)
 
 
@@ -211,7 +211,7 @@ def test_artifact_timing_large_array():
     data[7, :] = 0
     x = SignalData(data=data, fs=fs, channels=list(range(n_ch)))
     t = time.perf_counter()
-    y = run("Artifact rejection (auto)", x)
+    y = run("Artifact rejection", x, auto=True)
     dt = time.perf_counter() - t
     print(f"    artifact_auto: {n_ch} ch x {sec:g} s x {fs:g} Hz in {dt:.2f} s "
           f"({data.size / dt / 1e6:.0f} Msamples/s incl. fixed statistics cost)")

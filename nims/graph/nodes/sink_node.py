@@ -6,12 +6,16 @@ recording (placeholders in nims/graph/nodes/foreach_node.py).
 The Save block is also the format converter: Data block -> Save(format="NWB") writes the
 recording as NWB. Formats come from the writer registry (nims/io/writers); the file is read back
 through the reader registry, so a saved block can feed the next pipeline in any format.
+
+A block that holds a result is a checkpoint: the blocks below start from it and nothing above it
+runs (nims/graph/engine.py). A Save block whose input is removed keeps passing on its file.
 """
 from __future__ import annotations
 
 import os
 
 from nims.data import DataObject
+from nims.data.base import DATA_TYPES
 
 from .base import DONE, ERROR, IDLE, MISSING, STALE, Node
 from .foreach_node import has_placeholder
@@ -31,6 +35,7 @@ class SinkNode(Node):
         self._mode, self._path, self._format = mode, path, format or DEFAULT_FORMAT
         self.result: DataObject | None = None
         self.cached_summary: dict = {}
+        self.kind = ""  # data kind of the last result (output type while nothing is connected)
         if not self.title:
             self.title = "RAM" if mode == self.RAM else (os.path.basename(path) or "Save")
 
@@ -41,7 +46,7 @@ class SinkNode(Node):
         t = type(self.result) if self.result is not None else None
         if t is None and self.graph:
             t = self.graph.upstream_type(self, "in")
-        return {"out": t or DataObject}
+        return {"out": t or DATA_TYPES.get(self.kind) or DataObject}
 
     # changing where/how the file is written means the next run must write it again
     def _set_output(self, attr: str, value):
@@ -85,6 +90,7 @@ class SinkNode(Node):
         self.result = result
         self.result_fp = fp
         self.cached_summary = result.summary()
+        self.kind = result.kind
         self.set_state(DONE)
         return written
 
@@ -101,6 +107,7 @@ class SinkNode(Node):
         else:
             self.result = spec.func(self.path)
         self.cached_summary = self.result.summary()
+        self.kind = self.result.kind
         return self.result
 
     def clear(self):
@@ -120,7 +127,7 @@ class SinkNode(Node):
 
     def to_dict(self):
         return dict(super().to_dict(), mode=self.mode, path=self.path, format=self.format,
-                    summary=self.cached_summary, saved=self.mode == self.SAVE and self.state == DONE,
+                    summary=self.cached_summary, kind=self.kind, saved=self.mode == self.SAVE and self.state == DONE,
                     result_fp=self.result_fp if self.mode == self.SAVE else None)
 
     @classmethod
@@ -128,6 +135,7 @@ class SinkNode(Node):
         n = cls(mode=d.get("mode", "ram"), path=d.get("path", ""), format=d.get("format") or DEFAULT_FORMAT)
         n._load_common(d)
         n.cached_summary = d.get("summary", {})
+        n.kind = d.get("kind", "")
         n.result_fp = d.get("result_fp")
         if n.mode == cls.SAVE and n.path and not has_placeholder(n.path):  # templates: one file per loop file
             if not os.path.exists(n.path):

@@ -1,8 +1,8 @@
 """Scope: group plot of a table — bars (mean ± SEM or SD) or box plots, with the individual values.
 
 Pick the value column and the group column from the drop-downs (the choice is kept while the data
-updates). Below the plot, n / mean / SD / SEM / median per group. "Export image…" saves the plot as
-PNG or SVG (also: right-click the plot → Export).
+updates). Below the plot, n / mean / SD / SEM / median per group. "Export image…" saves the plot to the
+project's figures folder, as shown or with the Pro editor (nims/gui/figures; also: right-click the plot).
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import html
 import numpy as np
 import pandas as pd
 import pyqtgraph as pg
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
                                QWidget)
 
 from nims.data import TableData
@@ -177,19 +177,9 @@ class GroupPlotScope(QWidget):
                                                  symbol="o", pen=pen, brush=pg.mkBrush(None)))
 
     # export -------------------------------------------------------------------------------------
-    def export(self, path: str):
-        from pyqtgraph import exporters
-        if path.lower().endswith(".svg"):
-            exporters.SVGExporter(self.plot.plotItem).export(path)
-        else:
-            ex = exporters.ImageExporter(self.plot.plotItem)
-            ex.parameters()["width"] = max(1200, int(self.plot.width()))
-            ex.export(path)
-
     def export_dialog(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export plot", "plot.png", "PNG image (*.png);;SVG image (*.svg)")
-        if path:
-            self.export(path)
+        from ..figures import export_figure_dialog
+        export_figure_dialog(self.window(), self.plot.plotItem)
 
 
 @register_scope("Group plot (bar / box)", TableData, order=20)

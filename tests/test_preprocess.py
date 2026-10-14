@@ -233,6 +233,140 @@ def test_ica_manual_removal_and_errors():
     expect_error(lambda: run("ICA artifact removal", {"in": x}, ref_channel="ECG"), '"ECG" not found')
 
 
+def _eeg_with_blinks():
+    """20 scalp channels (10-20 names, common average): frontal blinks, occipital alpha, background."""
+    import mne
+    names = ["Fp1", "Fp2", "F7", "F3", "Fz", "F4", "F8", "T7", "C3", "Cz", "C4", "T8", "P7", "P3", "Pz", "P4",
+             "P8", "O1", "Oz", "O2"]
+    from nims.processing.preprocess._iclabel import _montage_name
+    pos = mne.channels.make_standard_montage(_montage_name()).get_positions()["ch_pos"]
+    P = np.array([pos[n] for n in names])
+    fs, n = 250.0, 250 * 60
+    rng = np.random.default_rng(0)
+    t = np.arange(n) / fs
+
+    def topo(c):
+        return np.exp(-(np.linalg.norm(P - c, axis=1) / 0.06) ** 2)
+
+    def pink():
+        w = np.fft.rfft(rng.normal(size=n))
+        w[1:] /= np.sqrt(np.fft.rfftfreq(n, 1 / fs)[1:])
+        return np.fft.irfft(w, n)
+
+    blink = np.zeros(n)
+    for c in rng.integers(100, n - 100, 40):
+        blink[c - 50:c + 50] += np.hanning(100) * 100
+    alpha = 10 * np.sin(2 * np.pi * 10 * t) * (1 + 0.5 * np.sin(2 * np.pi * 0.1 * t))
+    X = (np.outer(topo((pos["Fp1"] + pos["Fp2"]) / 2), blink) + np.outer(topo(pos["Oz"]), alpha)
+         + sum(np.outer(rng.normal(size=20), pink() * 5) for _ in range(17)))
+    X -= X.mean(axis=0)
+    return SignalData(data=X.astype(np.float32), fs=fs, channels=list(range(1, 21)), channel_names=names), blink
+
+
+def test_ica_iclabel_removes_eye_components():
+    try:
+        import mne_icalabel  # noqa: F401  (optional package)
+    except ImportError:
+        print("    skipped: mne-icalabel not installed")
+        return
+    spec = PROCESSORS["ICA artifact removal"]
+    assert "labels" not in spec.outputs_for(spec.params_cls()) and "labels" in spec.outputs_for(
+        spec.params_cls(classify="ICLabel (scalp EEG)"))
+    x, blink = _eeg_with_blinks()
+    out, _ = run("ICA artifact removal", {"in": x}, n_components=19, classify="ICLabel (scalp EEG)", iclabel_remove="Eye")
+    df = out["labels"].df
+    assert list(df.columns[:3]) == ["component", "label", "probability"] and len(df) == 19
+    eye = df[df.label == "Eye"]
+    assert len(eye) == 1 and eye.probability.iloc[0] > 0.9 and eye.removed.iloc[0]
+    assert (df.label == "Brain").any() and df.removed.sum() == 1
+    assert out["out"].history[-1]["removed"] == [eye.component.iloc[0]]
+    assert abs(np.corrcoef(out["out"].data[0], blink)[0, 1]) < 0.1 < abs(np.corrcoef(x.data[0], blink)[0, 1])
+    only, _ = run("ICA artifact removal", {"in": x}, n_components=19, classify="ICLabel (scalp EEG)", iclabel_remove="")
+    assert not only["labels"].df.removed.any() and np.allclose(only["out"].data, x.data, atol=1e-3)
+    numbered = SignalData(data=x.data, fs=x.fs, channels=list(range(1, 21)))
+    expect_error(lambda: run("ICA artifact removal", {"in": numbered}, classify="ICLabel (scalp EEG)"), "10-20 system", "1, 2, 3")
+
+
+def _stn_mesh(fs=10000.0, dur=20.0, seed=0):
+    """Raw 16-channel mesh recording (4x4): beta + 1/f LFP spread over the array, 60 Hz, rat ECG
+    (360 bpm), EMG bursts, one unit under one contact, one bad contact, sensor noise."""
+    from scipy import signal as ss
+    rng = np.random.default_rng(seed)
+    n = int(fs * dur)
+    t = np.arange(n) / fs
+    rr, cc = np.meshgrid(np.arange(4), np.arange(4), indexing="ij")
+    rr, cc = rr.ravel(), cc.ravel()
+
+    def blob(r0, c0, w):
+        return np.exp(-((rr - r0) ** 2 + (cc - c0) ** 2) / (2 * w * w))
+
+    def pink(alpha):
+        w = np.fft.rfft(rng.normal(size=n))
+        w[1:] /= np.fft.rfftfreq(n, 1 / fs)[1:] ** (alpha / 2)
+        w[0] = 0
+        return np.fft.irfft(w, n)
+
+    srcs = {}
+    srcs["beta"] = (np.sin(2 * np.pi * 20 * t + np.cumsum(rng.normal(size=n)) * 0.3 / np.sqrt(fs))
+                    * (1 + 0.5 * pink(2) / pink(2).std()), 40 * blob(1.5, 1.5, 2))
+    srcs["lfp"] = (pink(2), 60 * blob(0, 3, 1.5))
+    srcs["line"] = (sum(np.sin(2 * np.pi * 60 * k * t + k) / k for k in (1, 2, 3)), 20 * (0.5 + rng.random(16)))
+    ecg = np.zeros(n)
+    beat = ss.windows.gaussian(40, 8)
+    tb = 0.05
+    while tb < dur - 0.1:
+        ecg[int(tb * fs):int(tb * fs) + 40] += beat
+        tb += 60 / 360 * (1 + 0.03 * rng.normal())
+    srcs["heart"] = (ecg, 15 * (0.8 + 0.4 * rng.random(16)))
+    env = ss.filtfilt(*ss.butter(2, 0.5, fs=fs), rng.normal(size=n))
+    srcs["emg"] = (ss.filtfilt(*ss.butter(4, [20, 450], "bandpass", fs=fs), rng.normal(size=n))
+                   * (env > 0.5 * env.std()), 30 * rng.normal(size=16))
+    unit = np.zeros(n)
+    wf = -np.diff(ss.windows.gaussian(16, 2))
+    for i in rng.integers(0, n - 20, int(15 * dur)):
+        unit[i:i + len(wf)] += wf
+    one = np.zeros(16)
+    one[5] = 1
+    srcs["unit"] = (unit, 80 * one)
+    one = np.zeros(16)
+    one[10] = 1
+    srcs["bad"] = (pink(1.5) / pink(1.5).std() + 8 * ((rng.random(n) < 1e-4).cumsum() % 2), 100 * one)
+    X = 3 * rng.normal(size=(16, n))
+    for s, m in srcs.values():
+        X += np.outer(m, s / s.std())
+    x = SignalData(data=X.astype(np.float32), fs=fs, channels=list(range(1, 17)))
+    return x, {k: v[0] for k, v in srcs.items()}
+
+
+def test_ica_electrode_rules_on_a_rat_stn_mesh():
+    x, srcs = _stn_mesh()
+    out, _ = run("ICA artifact removal", {"in": x}, classify="Electrode array (no positions)", max_iter=300)
+    df = out["labels"].df
+    S = out["sources"].data
+
+    def label_of(name):
+        r = [abs(np.corrcoef(S[j], srcs[name])[0, 1]) for j in range(len(S))]
+        j = int(np.argmax(r))
+        assert r[j] > 0.8, (name, r[j])
+        return df.label[j], bool(df.removed[j])
+
+    assert label_of("line") == ("Line noise", True)
+    assert label_of("heart") == ("Heart", True)
+    assert label_of("emg") == ("Muscle", True)
+    assert label_of("unit") == ("Neural", False)
+    assert label_of("bad") == ("Channel noise", False)  # labelled, kept unless chosen
+    assert label_of("beta")[0] == "Neural"
+    assert set(df.label[df.removed]) == {"Line noise", "Heart", "Muscle"}
+    y = out["out"].data
+    keep = abs(np.corrcoef(y[5], srcs["beta"])[0, 1]) / abs(np.corrcoef(x.data[5], srcs["beta"])[0, 1])
+    assert keep > 0.95  # the beta LFP stays
+    for name, before, after in (("line", 0.5, 0.2), ("heart", 0.25, 0.05), ("emg", 0.4, 0.05)):
+        assert abs(np.corrcoef(x.data[0], srcs[name])[0, 1]) > before
+        assert abs(np.corrcoef(y[0], srcs[name])[0, 1]) < after, name
+    assert list(df.columns[:2]) == ["component", "label"] and "line_fraction" in df.columns
+    assert "classes" in out["out"].history[-1]
+
+
 # --- whitening ------------------------------------------------------------------------------------
 def test_whitening_identity_covariance_on_clean_data():
     rng = np.random.default_rng(4)

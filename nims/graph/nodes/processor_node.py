@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from nims.core import params as P
-from nims.core.registry import PROCESSORS, RENAMED
+from nims.core.registry import PARAM_UPGRADES, PROCESSORS, RENAMED
 
 from .base import ERROR, Node
 
@@ -19,6 +19,8 @@ class ProcessorNode(Node):
 
     def __init__(self, processor: str = "", params=None, **kw):
         super().__init__(**kw)
+        if isinstance(params, dict) and processor in PARAM_UPGRADES:
+            params = PARAM_UPGRADES[processor](params)
         processor = RENAMED.get(processor, processor)
         self.processor = processor
         if not self.title:

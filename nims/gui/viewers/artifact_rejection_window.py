@@ -1,4 +1,5 @@
-"""Window of the "Artifact rejection (manual)" block: scroll through the input and mark artifacts.
+"""Window of the "Artifact rejection" block: scroll through the input and mark artifacts by hand and / or
+let the automatic detection mark them.
 
 Stacked multichannel traces (legacy "All Channels" view) of the block INPUT. Only the visible time
 window is drawn, peak-decimated (min/max per pixel), so long high-rate recordings stay fluid.
@@ -8,16 +9,22 @@ Marking
   * drag a red region / its edges                          -> move / resize it
   * right-click a region (or select it and press Delete)   -> delete it
   * click a channel label on the left axis, or tick the channel list -> bad channel (greyed)
-  * marks already on the input (e.g. from an automatic artifact block) are amber; "Import" copies
-    them into this block so they can be edited (useful with Upstream marks = replace)
+  * marks already on the input (from an earlier block) are amber; "Import" copies them into this
+    block so they can be edited (useful with Upstream marks = replace)
+
+Automatic detection (side panel): tick it and set the detectors; what it finds is purple (read-only,
+from the block's output). "Copy to my marks" turns the purple marks into hand marks (then editable:
+move, resize, delete) and switches the detection off.
 
 Keys: ←/→ scroll ¼ window (Shift: full), PgUp/PgDn full window, Home/End, ↑/↓ one channel,
+wheel = time, Shift+wheel = channels, Ctrl+wheel = time zoom (nims/gui/widgets/time_nav.py),
 +/− channel spacing, M mark mode, N/P next/previous mark, Delete remove the selected interval.
 
-Every edit is written to the block params (text, see nims/viewers/artifact_manual.py) as soon as a
+Every edit is written to the block params (text, see nims/viewers/artifact_rejection.py) as soon as a
 drag ends, so the live system recomputes everything downstream. Programmatic API (tests, scripts):
 add_interval, remove_interval, set_channel_bad, toggle_channel, import_upstream, clear_marks,
-own_intervals, own_bad_channels, jump_to, set_window, next_mark, prev_mark.
+copy_auto_marks, set_auto, own_intervals, own_bad_channels, auto_intervals, auto_bad_channels,
+jump_to, set_window, next_mark, prev_mark.
 """
 from __future__ import annotations
 
@@ -27,29 +34,37 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QFont
-from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
-                               QMenu, QPushButton, QSplitter, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget,
+                               QListWidgetItem, QMenu, QPushButton, QSplitter, QToolButton, QVBoxLayout, QWidget)
 
+from nims.core import params as P
 from nims.data import SignalData
 from nims.data.annotations import merge_intervals
-from nims.viewers.artifact_manual import (BLOCK_NAME, format_channels, format_intervals, parse_channels,
-                                          parse_intervals, resolve_channels)
+from nims.viewers.artifact_rejection import (AUTO_FIELDS, BLOCK_NAME, format_channels, format_intervals,
+                                             parse_channels, parse_intervals, resolve_channels)
 
+from .. import plot_theme
 from ..scopes.plot_helpers import channel_color
 from ..scopes.traces import auto_spacing
+from ..widgets.param_editors import editor_value_equals, make_editor, on_editor_change, read_editor, set_editor
 from ..widgets.spacing_spin import SpacingSpinBox, next_spacing
+from ..widgets.time_nav import TimeNav
 from .base import ViewerWindow
 from .registry import register_window
 
-OWN_BRUSH = (229, 57, 53, 80)
-OWN_HOVER = (229, 57, 53, 100)
-OWN_SELECTED = (255, 82, 82, 130)
-OWN_LINE = (229, 57, 53, 220)
-UP_BRUSH = (255, 170, 0, 50)
-UP_LINE = (255, 170, 0, 160)
+OWN_BRUSH = plot_theme.ARTIFACT_FILL
+OWN_HOVER = (229, 57, 53, 130)
+OWN_SELECTED = (229, 57, 53, 160)
+OWN_LINE = plot_theme.ARTIFACT_EDGE
+UP_BRUSH = plot_theme.UPSTREAM_FILL
+UP_LINE = plot_theme.UPSTREAM_EDGE
 BAD_PEN = (110, 110, 110)
 UP_BAD_PEN = (150, 120, 80)
 UP_COLOR = "#e69500"
+AUTO_BRUSH = (126, 87, 194, 80)    # automatic marks: purple, read-only
+AUTO_LINE = (94, 53, 177, 220)
+AUTO_BAD_PEN = (126, 87, 194)
+AUTO_COLOR = "#5e35b1"
 DEFAULT_WINDOW = 10.0   # s
 MARGIN = 0.25           # draw this fraction of the window beyond each side (smooth small pans)
 MAX_REGION_ITEMS = 400  # region items kept around the view at once
@@ -61,6 +76,26 @@ def _key(iv) -> tuple[float, float]:
 
 def _same(a, b, tol: float = 1e-6) -> bool:
     return abs(a[0] - b[0]) <= tol and abs(a[1] - b[1]) <= tol
+
+
+def subtract_intervals(intervals, minus, min_len: float = 1e-6) -> list[list[float]]:
+    """Parts of the (merged) intervals not covered by any of `minus`."""
+    cut = merge_intervals(minus)
+    out = []
+    for a, b in merge_intervals(intervals):
+        pieces = [[a, b]]
+        for c, d in cut:
+            if d <= a or c >= b:
+                continue
+            nxt = []
+            for x, y in pieces:
+                if x < c:
+                    nxt.append([x, min(y, c)])
+                if y > d:
+                    nxt.append([max(x, d), y])
+            pieces = nxt
+        out.extend(iv for iv in pieces if iv[1] - iv[0] > min_len)
+    return out
 
 
 class _MarkViewBox(pg.ViewBox):
@@ -101,23 +136,27 @@ class _ChannelAxis(pg.AxisItem):
 
 
 class _Region(pg.LinearRegionItem):
-    """One interval: own (editable, red) or upstream (read-only, amber)."""
+    """One interval: own (editable, red), upstream (read-only, amber) or automatic (read-only, purple)."""
 
-    def __init__(self, owner, key, own: bool, bounds):
-        brush = OWN_BRUSH if own else UP_BRUSH
-        super().__init__(values=key, brush=pg.mkBrush(brush), pen=pg.mkPen(OWN_LINE if own else UP_LINE),
+    STYLE = {"own": (OWN_BRUSH, OWN_LINE, -10), "up": (UP_BRUSH, UP_LINE, -20), "auto": (AUTO_BRUSH, AUTO_LINE, -15)}
+
+    def __init__(self, owner, key, kind: str, bounds):
+        brush, line, z = self.STYLE[kind]
+        own = kind == "own"
+        super().__init__(values=key, brush=pg.mkBrush(brush), pen=pg.mkPen(line),
                          hoverBrush=pg.mkBrush(OWN_HOVER if own else brush),
-                         hoverPen=pg.mkPen((255, 255, 255), width=2) if own else None,
+                         hoverPen=pg.mkPen((183, 28, 28), width=2) if own else None,
                          movable=own, bounds=bounds)
         self._owner = owner
         self.key = key
+        self.kind = kind
         self.own = own
-        self.setZValue(-10 if own else -20)
+        self.setZValue(z)
         if own:
             self.sigRegionChangeFinished.connect(lambda item: owner._region_finished(item))
 
     def set_selected(self, on: bool):
-        self.setBrush(pg.mkBrush(OWN_SELECTED if on else (OWN_BRUSH if self.own else UP_BRUSH)))
+        self.setBrush(pg.mkBrush(OWN_SELECTED if on else self.STYLE[self.kind][0]))
 
     def mouseClickEvent(self, ev):
         if self.moving:
@@ -130,9 +169,9 @@ class _Region(pg.LinearRegionItem):
             self._owner._region_menu(self, ev.screenPos())
 
 
-class ArtifactManualWindow(ViewerWindow):
+class ArtifactRejectionWindow(ViewerWindow):
     wants_inputs = True
-    wants_outputs = False  # the output is only the input + our params; nothing to show
+    wants_outputs = True  # the automatic marks are read from the output
 
     # UI ---------------------------------------------------------------------------------
     def build(self, body: QWidget):
@@ -141,12 +180,15 @@ class ArtifactManualWindow(ViewerWindow):
         self._own_ch: list = []                 # parsed from params.bad_channels
         self._up_iv: list[list[float]] = []     # marks already on the input
         self._up_ch: list = []
+        self._auto_iv: list[list[float]] = []   # found by the automatic detection (from the output)
+        self._auto_ch: list = []
         self._param_error = ""
         self.spacing = 500.0
         self.mark_mode = False
         self._selected: tuple[float, float] | None = None
         self._own_items: dict[tuple, _Region] = {}
         self._up_items: dict[tuple, _Region] = {}
+        self._auto_items: dict[tuple, _Region] = {}
         self._curves: list[pg.PlotCurveItem] = []
         self._drag_item: pg.LinearRegionItem | None = None
 
@@ -160,6 +202,7 @@ class ArtifactManualWindow(ViewerWindow):
         self.vb.sigYRangeChanged.connect(lambda *_: self._schedule_redraw())
         self.plot.installEventFilter(self)
         self.plot.viewport().installEventFilter(self)
+        self.nav = TimeNav(self.plot, y_step=lambda: self.spacing, keys=False)   # wheel (keys: _handle_key)
 
         self.hscroll = pg.QtWidgets.QScrollBar(Qt.Horizontal)
         self.hscroll.valueChanged.connect(self._scrolled)
@@ -212,7 +255,8 @@ class ArtifactManualWindow(ViewerWindow):
         top.addWidget(self.mode_combo)
         top.addWidget(self.import_btn)
         hint = QLabel("Shift+drag = new bad interval · drag edges to adjust · right-click = delete · "
-                      "click a channel label = bad channel · ←/→ PgUp/PgDn scroll · N/P next/prev mark")
+                      "click a channel label = bad channel · wheel / ←→ = time · Shift+wheel / ↑↓ = channels · "
+                      "Ctrl+wheel = zoom · N/P next/prev mark")
         hint.setStyleSheet("color:#78909c;")
 
         left = QWidget()
@@ -252,17 +296,73 @@ class ArtifactManualWindow(ViewerWindow):
         sl.addLayout(row)
         sl.addWidget(QLabel("<b>Channels</b> (checked = bad)"))
         sl.addWidget(self.ch_list, 2)
+        sl.addWidget(self._build_auto_panel())
 
         split = QSplitter(Qt.Horizontal)
         split.addWidget(left)
         split.addWidget(side)
         split.setStretchFactor(0, 1)
-        split.setSizes([820, 280])
+        split.setSizes([800, 320])
         lay = QVBoxLayout(body)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(split)
         self.setFocusPolicy(Qt.StrongFocus)
         self._sync_mode_combo()
+
+    def _build_auto_panel(self) -> QGroupBox:
+        """Automatic detection: on/off and the detector settings (only those that apply are shown)."""
+        box = QGroupBox("Automatic detection")
+        self._auto_form = QFormLayout(box)
+        self._auto_form.setContentsMargins(6, 4, 6, 4)
+        self._auto_fields = [f for f in P.describe(type(self.params)) if f.name in AUTO_FIELDS]
+        self._auto_controls: dict[str, QWidget] = {}
+        self._auto_syncing = False
+        for f in self._auto_fields:
+            w = make_editor(f, getattr(self.params, f.name), compact=True)
+            on_editor_change(w, lambda n=f.name: None, lambda n=f.name: self._auto_edited(n))
+            if f.help:
+                w.setToolTip(f.help)
+            self._auto_form.addRow("Detect automatically" if f.name == "auto" else f.label.strip(), w)
+            self._auto_controls[f.name] = w
+        self.copy_auto_btn = QPushButton("Copy to my marks (editable)")
+        self.copy_auto_btn.setToolTip("Turn the purple automatic marks into this block's own marks (red, editable) "
+                                      "and switch the automatic detection off")
+        self.copy_auto_btn.clicked.connect(self.copy_auto_marks)
+        self._auto_form.addRow(self.copy_auto_btn)
+        self._sync_auto_panel()
+        return box
+
+    def _auto_edited(self, name: str):
+        if self._auto_syncing:
+            return
+        f = next(f for f in self._auto_fields if f.name == name)
+        try:
+            value = read_editor(f, self._auto_controls[name])
+        except (TypeError, ValueError):
+            return
+        if value != getattr(self.params, name):
+            self.set_params(**{name: value})
+        self._sync_auto_panel()
+
+    def _sync_auto_panel(self):
+        """Show the detector settings of the params; rows that do not apply are hidden."""
+        self._auto_syncing = True
+        try:
+            for f in self._auto_fields:
+                w = self._auto_controls[f.name]
+                value = getattr(self.params, f.name)
+                if not editor_value_equals(f, w, value):
+                    set_editor(w, value)
+                self._auto_form.setRowVisible(w, f.shown(self.params))
+            self._auto_form.setRowVisible(self.copy_auto_btn, bool(self.params.auto))
+            self.copy_auto_btn.setEnabled(bool(self._auto_iv or self._auto_ch))
+        finally:
+            self._auto_syncing = False
+
+    def set_auto(self, on: bool = True, **settings):
+        """Switch the automatic detection on / off, optionally with detector settings (tests / scripts)."""
+        self.set_params(auto=bool(on), **settings)
+        self._sync_auto_panel()
 
     # data -------------------------------------------------------------------------------
     def on_data(self, result: dict):
@@ -287,6 +387,26 @@ class ArtifactManualWindow(ViewerWindow):
             self._up_items.clear()
             self._marks_changed(channels=True)
         self.sync_from_params()
+        self._take_auto_marks((result.get("outputs") or {}).get("out"))
+
+    def _take_auto_marks(self, y):
+        """What the automatic detection added: the output's marks minus the hand / upstream marks."""
+        if not self.params.auto or not isinstance(y, SignalData):
+            auto_iv, auto_ch = [], []
+        else:
+            kept_up_iv = self._up_iv if self.params.mode == "add" else []
+            kept_up_ch = self._up_ch if self.params.mode == "add" else []
+            auto_iv = subtract_intervals(y.bad_intervals, self._own + kept_up_iv)
+            known = [str(c) for c in list(self._own_ch) + list(kept_up_ch)]
+            auto_ch = [c for c in y.bad_channels if str(c) not in known]
+        changed = auto_iv != self._auto_iv or auto_ch != self._auto_ch
+        self._auto_iv, self._auto_ch = auto_iv, auto_ch
+        if changed:
+            for item in list(self._auto_items.values()):
+                self.vb.removeItem(item)
+            self._auto_items.clear()
+            self._marks_changed(channels=True)
+        self._sync_auto_panel()
 
     def _set_signal(self, old: SignalData | None):
         """New input values: rebuild curves if the channels changed, keep the user's view."""
@@ -337,6 +457,8 @@ class ArtifactManualWindow(ViewerWindow):
         except ValueError as e:
             own_ch, errors = self._own_ch, errors + [str(e)]
         self._param_error = "; ".join(errors)
+        if hasattr(self, "_auto_controls"):
+            self._sync_auto_panel()
         iv_changed = own != self._own
         ch_changed = own_ch != self._own_ch
         self._own, self._own_ch = own, own_ch
@@ -395,6 +517,24 @@ class ArtifactManualWindow(ViewerWindow):
 
     def upstream_bad_channels(self) -> list:
         return list(self._up_ch)
+
+    def auto_intervals(self) -> list[list[float]]:
+        return [list(iv) for iv in self._auto_iv]
+
+    def auto_bad_channels(self) -> list:
+        return list(self._auto_ch)
+
+    def copy_auto_marks(self):
+        """Make the automatic marks this block's own (editable) marks and switch the detection off."""
+        intervals = self._own + self._auto_iv
+        channels = list(self._own_ch) + [c for c in self._auto_ch if not self._is_own_bad(c)]
+        self.set_params(auto=False)
+        self._auto_iv, self._auto_ch = [], []
+        for item in list(self._auto_items.values()):
+            self.vb.removeItem(item)
+        self._auto_items.clear()
+        self._write(intervals=intervals, channels=channels)
+        self._sync_auto_panel()
 
     def add_interval(self, a: float, b: float):
         a, b = sorted((float(a), float(b)))
@@ -480,7 +620,7 @@ class ArtifactManualWindow(ViewerWindow):
         self.vb.setXRange(start, start + span, padding=0)
 
     def _all_marks(self) -> list[tuple[float, float]]:
-        return sorted({_key(iv) for iv in self._own + self._up_iv})
+        return sorted({_key(iv) for iv in self._own + self._up_iv + self._auto_iv})
 
     def next_mark(self):
         a, b = self.vb.viewRange()[0]
@@ -549,6 +689,10 @@ class ArtifactManualWindow(ViewerWindow):
         a, b = item.key
         if item.own:
             menu.addAction(f"Delete interval {a:.3f}–{b:.3f} s", lambda: self.remove_interval(a, b))
+        elif item.kind == "auto":
+            menu.addAction("Copy this automatic interval to my marks",
+                           lambda: self._write(intervals=self._own + [[a, b]]))
+            menu.addAction("Copy all automatic marks (and switch detection off)", self.copy_auto_marks)
         else:
             menu.addAction("Import this upstream interval",
                            lambda: self._write(intervals=self._own + [[a, b]]))
@@ -648,7 +792,7 @@ class ArtifactManualWindow(ViewerWindow):
             return
         ticks = []
         for i, c in enumerate(self.sig.channels):
-            mark = "✕ " if self._is_own_bad(c) else ("(✕) " if self._is_up_bad(c) else "")
+            mark = "✕ " if self._is_own_bad(c) else ("(✕) " if self._is_up_bad(c) or self._is_auto_bad(c) else "")
             ticks.append((-self.spacing * i, mark + self.sig.channel_label(i)))
         self.axis.setTicks([ticks])
 
@@ -723,6 +867,8 @@ class ArtifactManualWindow(ViewerWindow):
         for i, (cid, c) in enumerate(zip(self.sig.channels, self._curves)):
             if self._is_own_bad(cid):
                 pen = pg.mkPen(BAD_PEN, style=Qt.DotLine)
+            elif self._is_auto_bad(cid):
+                pen = pg.mkPen(AUTO_BAD_PEN, style=Qt.DotLine)
             elif self._is_up_bad(cid) and self.params.mode == "add":
                 pen = pg.mkPen(UP_BAD_PEN, style=Qt.DotLine)
             else:
@@ -730,14 +876,15 @@ class ArtifactManualWindow(ViewerWindow):
             c.setPen(pen)
 
     def _refresh_regions(self):
-        """Keep region items for the intervals around the view (own: editable, upstream: amber)."""
+        """Keep region items for the intervals around the view (own: editable; upstream, automatic: read-only)."""
         if self.sig is None:
             return
         a, b = self.vb.viewRange()[0]
         span = b - a
         lo, hi = a - span, b + span
         bounds = list(self._extent())
-        for store, intervals, own in ((self._own_items, self._own, True), (self._up_items, self._up_iv, False)):
+        for store, intervals, kind in ((self._own_items, self._own, "own"), (self._up_items, self._up_iv, "up"),
+                                       (self._auto_items, self._auto_iv, "auto")):
             want = [_key(iv) for iv in intervals if iv[1] >= lo and iv[0] <= hi][:MAX_REGION_ITEMS]
             wanted = set(want)
             for k in list(store):
@@ -747,10 +894,10 @@ class ArtifactManualWindow(ViewerWindow):
                     del store[k]
             for k in want:
                 if k not in store:
-                    item = _Region(self, k, own, bounds)
+                    item = _Region(self, k, kind, bounds)
                     self.vb.addItem(item)
                     store[k] = item
-            if own:
+            if kind == "own":
                 for k, item in store.items():
                     item.set_selected(self._selected is not None and _same(k, self._selected))
 
@@ -758,15 +905,19 @@ class ArtifactManualWindow(ViewerWindow):
     def _fill_interval_list(self):
         self.iv_list.blockSignals(True)
         self.iv_list.clear()
-        rows = [("own", *iv) for iv in self._own] + [("up", *iv) for iv in self._up_iv]
+        rows = ([("own", *iv) for iv in self._own] + [("up", *iv) for iv in self._up_iv]
+                + [("auto", *iv) for iv in self._auto_iv])
         rows.sort(key=lambda r: r[1])
         for kind, a, b in rows[:5000]:
             text = f"{a:.3f} – {b:.3f} s  ({b - a:.3f})"
-            it = QListWidgetItem(("↑ " if kind == "up" else "") + text)
+            it = QListWidgetItem({"up": "↑ ", "auto": "⚙ "}.get(kind, "") + text)
             it.setData(Qt.UserRole, (kind, a, b))
             if kind == "up":
                 it.setForeground(QBrush(QColor(UP_COLOR)))
                 it.setToolTip("Mark already on the input (upstream); right-click it in the plot to import")
+            elif kind == "auto":
+                it.setForeground(QBrush(QColor(AUTO_COLOR)))
+                it.setToolTip("Found by the automatic detection; right-click it in the plot to copy it to your marks")
             self.iv_list.addItem(it)
             if self._selected is not None and _same((a, b), self._selected):
                 self.iv_list.setCurrentItem(it)
@@ -794,13 +945,14 @@ class ArtifactManualWindow(ViewerWindow):
             cid = it.data(Qt.UserRole)
             it.setCheckState(Qt.Checked if self._is_own_bad(cid) else Qt.Unchecked)
             up = self._is_up_bad(cid)
-            label = self.sig.channel_label(i) + ("   ↑ upstream bad" if up else "")
+            auto = self._is_auto_bad(cid)
+            label = self.sig.channel_label(i) + ("   ⚙ automatic bad" if auto else "   ↑ upstream bad" if up else "")
             if it.text() != label:
                 it.setText(label)
             f = QFont(it.font())
-            f.setItalic(up)
+            f.setItalic(up or auto)
             it.setFont(f)
-            it.setForeground(QBrush(QColor(UP_COLOR)) if up else QBrush())
+            it.setForeground(QBrush(QColor(AUTO_COLOR)) if auto else QBrush(QColor(UP_COLOR)) if up else QBrush())
         self.ch_list.blockSignals(False)
         self._update_ticks()
         self._update_channel_pens()
@@ -816,6 +968,10 @@ class ArtifactManualWindow(ViewerWindow):
             verb = "kept" if self.params.mode == "add" else "dropped"
             parts.append(f"<span style='color:{UP_COLOR}'><b>Upstream</b> ({verb}): {len(self._up_iv)} interval(s), "
                          f"{up_t:.2f} s<br>{len(self._up_ch)} bad channel(s)</span>")
+        if self.params.auto:
+            auto_t = sum(b - a for a, b in self._auto_iv)
+            parts.append(f"<span style='color:{AUTO_COLOR}'><b>Automatic</b>: {len(self._auto_iv)} interval(s), "
+                         f"{auto_t:.2f} s<br>{len(self._auto_ch)} bad channel(s)</span>")
         if self._param_error:
             parts.append(f"<span style='color:#e53935'>Params: {self._param_error}</span>")
         self.summary.setText("<br>".join(parts))
@@ -828,5 +984,8 @@ class ArtifactManualWindow(ViewerWindow):
     def _is_up_bad(self, cid) -> bool:
         return any(c == cid or str(c) == str(cid) for c in self._up_ch)
 
+    def _is_auto_bad(self, cid) -> bool:
+        return any(c == cid or str(c) == str(cid) for c in self._auto_ch)
 
-register_window(BLOCK_NAME)(ArtifactManualWindow)
+
+register_window(BLOCK_NAME)(ArtifactRejectionWindow)

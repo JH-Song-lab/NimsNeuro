@@ -14,6 +14,7 @@ dependencies = [
     "mne",             # EDF/BDF/BrainVision/FIF, NSx fallback
     "pandas",          # CSV, result tables
     "openpyxl",        # result tables as Excel (.xlsx)
+    "matplotlib",      # figure editor (journal-ready PNG / TIFF / SVG / PDF), Spatial 3D colours
 ]
 
 [project.optional-dependencies]
@@ -23,7 +24,9 @@ tdt = ["tdt"]
 smrx = ["sonpy"]
 # optional analysis / views
 isosplit = ["isosplit6"]              # Spike Cluster: Isosplit algorithm
-spatial3d = ["PyOpenGL", "matplotlib"]  # Spatial 3D scope
+fast = ["numba"]                      # Spike Viewer: exact silhouette ~30x faster (falls back to scikit-learn)
+spatial3d = ["PyOpenGL"]  # Spatial 3D scope
+iclabel = ["mne-icalabel", "onnxruntime"]  # ICA: ICLabel classes (onnxruntime runs the network)
 dev = ["pytest", "pyflakes"]
 
 [project.scripts]
