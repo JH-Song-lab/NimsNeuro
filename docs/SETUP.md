@@ -1,0 +1,89 @@
+# 새 PC에 NIMS Neuro 설치하기
+
+Windows PC에 NIMS Neuro를 처음 설치하는 순서입니다. 프로그래밍을 몰라도 따라 할 수 있게 썼습니다.
+**`NimsNeuro` 폴더를 원하는 곳에 넣고 → `install_nims.bat` → `run_nims.bat`** 이 전부입니다.
+처음 설치는 20~30분 걸리며, 대부분은 내려받기를 기다리는 시간입니다.
+
+## 준비물
+
+- Windows 10 / 11 (64비트), 인터넷 연결, 디스크 여유 공간 약 4 GB
+- `NimsNeuro` 폴더 (1번에서 받음)
+
+## 1. NimsNeuro 폴더 받기
+
+**A. USB 등으로 폴더째 받기**: 관리자에게 받은 `NimsNeuro` 폴더를 **원하는 상위 폴더에 그대로 넣습니다**.
+예: `C:\Tools\NimsNeuro`, `D:\연구\NimsNeuro`. 설치가 이 위치를 기억하므로, 설치한 뒤에는 폴더를 옮기지 않습니다(옮겼다면 2번을 다시 실행).
+
+**B. GitHub로 받기**: 저장소 `WoojaeButterworth/NimsNeuro`는 비공개라 관리자에게 GitHub 계정으로 초대를 받아야 합니다.
+이렇게 받으면 나중에 `update_nims.bat` 더블클릭만으로 업데이트됩니다.
+
+1. [Git for Windows](https://git-scm.com/download/win)를 설치합니다(옵션은 모두 기본값).
+2. 시작 메뉴에서 **Git Bash**를 열고, 넣을 상위 폴더로 이동해 받습니다. 처음 한 번 GitHub 로그인 창이 뜹니다.
+
+   ```bash
+   cd /c/Tools               # C:\Tools 안에 넣을 때
+   git clone https://github.com/WoojaeButterworth/NimsNeuro.git
+   ```
+
+## 2. 설치: `install_nims.bat` 더블클릭
+
+- "Windows의 PC 보호" 파란 창이 뜨면 **추가 정보 ▸ 실행**을 누릅니다.
+- **conda가 없는 PC**면 `Download and install Miniforge now?`라고 묻습니다. **Y**를 누르면 Miniforge(Python 관리 프로그램, 약 100 MB)를
+  `내 사용자 폴더\miniforge3`에 설치하고 이어서 진행합니다. 관리자 권한은 필요 없습니다. 이미 Miniconda / Anaconda가 있으면 그것을 씁니다.
+- 검은 창에서 `[1/4]` … `[4/4]` 단계가 지나갑니다. 창을 닫지 말고 기다립니다.
+- 마지막에 **`NIMS Neuro 2.0.0 is ready.`**(버전 번호는 다를 수 있음)와 **`Done.`**이 보이면 끝입니다. 아무 키나 눌러 창을 닫습니다.
+- 바탕화면에 **NimsNeuro** 바로가기가 생깁니다.
+
+설치 파일이 하는 일: conda 환경 `nimsneuro`(Python 3.12, conda-forge)를 만들고, NIMS Neuro와 필요한 라이브러리를 설치하고, 바로가기를 만듭니다.
+라이브러리는 `requirements-lock.txt`에 적힌 **테스트를 통과한 버전**으로 설치합니다. 그 버전이 맞지 않는 PC면 최신 버전으로 설치하고 그렇다고 알려 줍니다.
+선택 기능(ICLabel, Isosplit, 빠른 Silhouette, 3D 보기)은 하나씩 설치하며, 설치되지 않는 것은 건너뛰고 끝에 알려 줍니다. 나머지 기능은 그대로 동작합니다.
+
+## 3. 실행: `run_nims.bat` 또는 바탕화면 NimsNeuro
+
+- 프로젝트 폴더나 `.nimsws` 파일을 바로가기 위에 끌어다 놓으면 그 프로젝트가 열립니다.
+- 다른 PC에서 만든 프로젝트는 **프로젝트 폴더째 복사**하면 그대로 열립니다(`results/`, `figures/`, `probes/` 포함). 원본 녹음 파일이 같은 경로에 없으면 데이터 블록에서 파일을 다시 지정합니다.
+- 프로젝트 폴더는 `NimsNeuro` 폴더 **밖에** 만듭니다. 업데이트할 때 `NimsNeuro` 폴더를 통째로 바꾸기 때문입니다.
+- 설치된 버전은 창 제목(예: `NIMS Neuro 2.0`)과 폴더 안 `VERSION.txt`에서 봅니다.
+
+## 4. 업데이트
+
+NIMS Neuro를 닫고 받은 방법에 따라 합니다. 환경과 프로젝트 폴더(분석 결과)는 그대로 남습니다.
+
+- **USB로 받은 경우(1-A)**: 기존 `NimsNeuro` 폴더를 지우고 새 `NimsNeuro` 폴더를 **같은 자리에** 넣은 뒤 `install_nims.bat`을 더블클릭합니다(몇 분).
+  기존 폴더 위에 덮어쓰지 않습니다. 새 버전에서 없어진 파일이 남아 오류를 낼 수 있습니다.
+- **GitHub로 받은 경우(1-B)**: `update_nims.bat`을 더블클릭합니다. 새 코드를 받아 오고, 무엇이 바뀌었는지 보여 준 뒤 라이브러리를 맞춥니다. 이미 최신이면 그렇다고 알려 줍니다.
+
+## 문제 해결
+
+| 증상 | 할 일 |
+|---|---|
+| Miniforge 내려받기 실패 (`curl: (6)`, `(7)`, `(35)` 등) | 인터넷 연결 문제입니다. 다시 실행합니다. 계속 안 되면 <https://github.com/conda-forge/miniforge>에서 Windows 설치 파일을 직접 받아 설치(기본 옵션)한 뒤 다시 실행합니다. |
+| 설치 중 `HTTP error`, `ConnectionError`, `SSL` | 인터넷 연결 문제입니다. 다시 실행하면 받은 것은 건너뛰고 이어서 설치합니다. 학교·회사 네트워크에서 계속 실패하면 다른 네트워크(휴대폰 테더링 등)에서 시도합니다. |
+| `Skipped optional features: …` | 그 기능만 빠졌습니다. `iclabel` = ICA 성분 자동 분류, `isosplit` = Isosplit 클러스터링, `fast` = Silhouette 빠른 계산(없으면 느리지만 같은 값), `spatial3d` = 3D 보기. |
+| 바로가기를 눌러도 아무것도 안 뜸 | 폴더 안의 `run_nims.bat`을 직접 실행해 검은 창의 오류 문구를 확인합니다. `does not exist`, `Conda was not found`이면 2번을 다시 합니다. |
+| 폴더를 옮긴 뒤 실행되지 않음 | 새 위치에서 `install_nims.bat`을 다시 실행합니다(바로가기도 새로 만들어짐). |
+| 업데이트 중 `The new version could not be downloaded` | 인터넷이나 GitHub 로그인 문제이거나, 폴더 안 코드를 직접 고친 경우입니다. 아무것도 바뀌지 않았으니 그대로 두고 관리자에게 알립니다. |
+| `git was not found` | 1-B의 Git for Windows를 설치하고 다시 실행합니다. |
+| 그 밖의 오류 | 검은 창을 그대로 두고 사진을 찍어 NIMS Neuro를 준 사람에게 보냅니다. |
+
+## 직접 설치 (명령어로)
+
+설치 파일 대신 **Miniforge Prompt**(또는 Anaconda Prompt)에서 직접 할 수도 있습니다.
+
+```bash
+cd C:\Tools\NimsNeuro
+conda create -n nimsneuro python=3.12 -y --override-channels -c conda-forge
+conda activate nimsneuro
+pip install -e . -c requirements-lock.txt
+pip install -e ".[iclabel,isosplit,fast,spatial3d]" -c requirements-lock.txt   # 선택 기능
+python -m nims                                          # 실행
+```
+
+Spike2 `.smrx` 파일을 읽어야 하면 `pip install -e ".[smrx]"`, 개발·테스트용 도구는 `pip install -e ".[dev]"`를 더합니다.
+GitHub로 받은 폴더(1-B)에는 테스트가 들어 있어 `python tests/run_tests.py`로 설치를 확인할 수 있습니다(모두 `passed`면 정상).
+
+## 지우기
+
+1. Miniforge Prompt(또는 Anaconda Prompt)에서 `conda env remove -n nimsneuro`를 실행합니다.
+2. `NimsNeuro` 폴더와 바탕화면 바로가기를 지웁니다. 프로젝트 폴더(분석 결과)는 따로 지우지 않는 한 남습니다.
+3. Miniforge도 지우려면 Windows 설정 ▸ 앱에서 Miniforge3를 제거합니다.
