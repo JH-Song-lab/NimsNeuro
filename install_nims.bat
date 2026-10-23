@@ -17,6 +17,26 @@ echo ============================================================
 echo  NIMS Neuro setup  (environment: %ENV_NAME%)
 echo ============================================================
 
+rem Smart App Control (Windows 11) blocks programs without a publisher signature; conda's Python has none
+set "SAC="
+for /f "tokens=3" %%V in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy" /v VerifiedAndReputablePolicyState 2^>nul') do set "SAC=%%V"
+if "%SAC%"=="0x1" (
+    echo.
+    echo Smart App Control is ON. It blocks programs that have no publisher signature, and the Python that
+    echo NIMS Neuro runs on has none, so NIMS Neuro cannot be installed or run while it is on.
+    echo Turn it off, then double-click this file again:
+    echo     Windows Security ^> App ^& browser control ^> Smart App Control settings ^> Off
+    echo See docs\SETUP.md, step 2.
+    pause
+    exit /b 1
+)
+if "%SAC%"=="0x2" (
+    echo.
+    echo Note: Smart App Control is in evaluation mode and may turn itself on later, which would block
+    echo NIMS Neuro. To be safe, turn it off: Windows Security ^> App ^& browser control ^> Smart App Control.
+    echo.
+)
+
 rem find conda (Miniforge / Miniconda / Anaconda in the usual places, else on PATH) - same search as run_nims.bat
 set "CONDA_BAT="
 for %%D in ("%USERPROFILE%\miniforge3" "%USERPROFILE%\miniconda3" "%USERPROFILE%\anaconda3" "%LOCALAPPDATA%\miniforge3" "%LOCALAPPDATA%\miniconda3" "%LOCALAPPDATA%\anaconda3" "%ProgramData%\miniforge3" "%ProgramData%\miniconda3" "%ProgramData%\anaconda3" "C:\miniforge3" "C:\miniconda3" "C:\anaconda3") do (

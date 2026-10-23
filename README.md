@@ -24,7 +24,7 @@ DGIST NIMS 신경 신호 분석 도구입니다. 녹음 파일을 **블록 다�
 
 ## 설치
 
-**새 PC에 설치하기**: `NimsNeuro` 폴더를 원하는 곳에 넣고 `install_nims.bat`(conda가 없으면 Miniforge까지 설치) → `run_nims.bat`을 더블클릭합니다. 순서, 업데이트, 문제 해결은 [docs/SETUP.md](docs/SETUP.md)에 있습니다.
+**새 PC에 설치하기**: `NimsNeuro` 폴더를 원하는 곳에 넣고, Windows 11이면 스마트 앱 컨트롤을 끈 뒤 `install_nims.bat`(conda가 없으면 Miniforge까지 설치) → `run_nims.bat`을 더블클릭합니다. 순서, 업데이트, 문제 해결은 [docs/SETUP.md](docs/SETUP.md)에 있습니다.
 
 직접 설치할 때:
 

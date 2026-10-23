@@ -209,13 +209,14 @@ python tests/run_tests.py test_my_block   # 파일 이름 일부로 골라서
 
 | 파일 | 하는 일 |
 |---|---|
-| `install_nims.bat` | conda가 없으면 Miniforge 설치를 제안, conda 환경 `nimsneuro`(Python 3.12, conda-forge)를 만들고 라이브러리 설치, 바탕화면 바로가기. 다시 실행하면 라이브러리만 맞춤 |
+| `install_nims.bat` | 스마트 앱 컨트롤이 켜져 있으면 안내하고 멈춤(conda의 Python은 서명이 없어 막힘), conda가 없으면 Miniforge 설치를 제안, conda 환경 `nimsneuro`(Python 3.12, conda-forge)를 만들고 라이브러리 설치, 바탕화면 바로가기. 다시 실행하면 라이브러리만 맞춤 |
 | `run_nims.bat` | 환경을 켜고 앱 실행 |
 | `update_nims.bat` | git 폴더에서 `git pull --ff-only` 후 `install_nims.bat`. 자기 자신도 바뀔 수 있어 `%TEMP%`의 복사본으로 실행. USB 폴더에서는 폴더를 바꾸라고 안내만 함 |
 | `requirements-lock.txt` | 테스트를 통과한 라이브러리 버전 (pip constraints). 맞지 않는 PC에서는 최신 버전으로 설치 |
 
 - **USB용 폴더 만들기**: 커밋한 뒤 `python tools/make_release.py` → `dist/NimsNeuro/`(USB에 그대로 복사)와 `dist/NimsNeuro-<버전>.zip`.
   커밋된 코드에서 사용자에게 필요한 파일(`nims/`, README, SETUP, bat, lock, `VERSION.txt`)만 담고, tests, tools, legacy, TODO, 개발 가이드, 커밋 안 한 변경은 뺍니다. `--ref main`으로 다른 브랜치를 씁니다.
+- **코드만 바뀌었으면 추가 작업 없이** 커밋 → `make_release.py`로 됩니다(`nims/` 전체가 담김). `nims/` 밖에 사용자에게 줄 파일을 새로 두면 `make_release.py`의 `INCLUDE`에 넣습니다.
 - **버전 올리기**: `nims/__init__.py`의 `__version__`. 창 제목, 패키지 버전, `VERSION.txt`가 이 값을 씁니다.
 - **GitHub로 받는 사람은 `main` 브랜치를 받습니다.** 작업 브랜치의 변경은 `main`에 합쳐 push해야 그들의 `update_nims.bat`에 잡힙니다.
 - **라이브러리를 바꿨을 때**(`pyproject.toml`에 추가 등): Python 3.12 환경에서 전체 테스트를 통과시킨 뒤 `python tools/lock_versions.py`로 `requirements-lock.txt`를 새로 만들어 같이 커밋합니다.
