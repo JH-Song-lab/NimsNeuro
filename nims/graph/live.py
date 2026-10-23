@@ -4,6 +4,12 @@ pipeline upstream of them changes.
 The GUI wraps this in nims/gui/live_controller.py (worker thread + debounce + Live mode switch).
 Values are computed in preview mode (commit=False) through the shared fingerprint cache, so a
 parameter tweak only recomputes the changed block and what lies downstream of it.
+
+RAM/Save blocks are checkpoints for windows too (auto_fill): before a window's values are computed,
+the RAM/Save blocks above it that are empty or out of date are filled (a normal committing run of just
+those blocks), then the steps before them are released from memory (nims/graph/memory.py) unless an
+open window still pulls from them. From then on the window starts from the RAM/Save block, until
+something above it changes: that makes the block out of date, and the next computation fills it again.
 """
 from __future__ import annotations
 
@@ -11,6 +17,7 @@ import itertools
 from dataclasses import dataclass, field
 from typing import Callable
 
+from . import memory
 from .cache import OutputCache
 from .engine import Engine, EvalError
 from .model import Graph, Node
@@ -58,10 +65,14 @@ def affects(changed: Node, target: Node) -> bool:
 
 
 class LiveSession:
-    def __init__(self, root: Graph, cache: OutputCache | None = None, log=lambda *_: None):
+    def __init__(self, root: Graph, cache: OutputCache | None = None, log=lambda *_: None,
+                 auto_fill: bool = True):
         self.root = root
         self.cache = cache if cache is not None else OutputCache()
         self.engine = Engine(log=log, cache=self.cache, commit=False)
+        self.auto_fill = auto_fill
+        self.can_fill: Callable[[], bool] = lambda: True  # False while a Run is writing the same blocks
+        self.on_message: Callable[[str], None] = lambda msg: None  # what auto_fill did, for the log
         self.subs: dict[int, Subscription] = {}
 
     def subscribe(self, sub: Subscription) -> Subscription:
@@ -76,9 +87,33 @@ class LiveSession:
 
     def compute(self, sub: Subscription) -> dict:
         """Evaluate one subscription now (call from a worker thread). Raises EvalError."""
+        if self.auto_fill and self.can_fill():
+            self.fill_checkpoints(sub.node)
         res = self.engine.evaluate(self.root, sub.node, inputs=sub.inputs, outputs=sub.outputs)
         sub.last_fp = res.get("fingerprint")
         return res
+
+    def fill_checkpoints(self, node: Node) -> list[Node]:
+        """Fill the RAM/Save blocks above `node` that are empty or out of date, then release the steps
+        before them. Returns the blocks filled. A block that fails is left as it is (the window's own
+        computation reports the error)."""
+        targets = memory.to_fill(node)
+        if not targets:
+            return []
+        steps: list[str] = []
+        errors = Engine(log=steps.append, cache=self.cache, commit=True).run(self.root, targets)
+        failed = {e.node.id for e in errors}
+        filled = [t for t in targets if t.id not in failed and memory.is_checkpoint(t)]
+        if not filled:
+            return []
+        keep = memory.pulled_by([s.node for s in self.subs.values() if s.node.graph is not None])
+        freed = memory.release(self.root, self.cache, Engine(log=lambda *_: None), keep=keep)
+        names = ", ".join(t.title for t in filled)
+        msg = f"filled {names} for the window on {node.title}"
+        if freed["data"] or freed["results"]:
+            msg += f"; freed {memory.format_bytes(freed['bytes'])} before it"
+        self.on_message(msg)
+        return filled
 
     def is_current(self, sub: Subscription) -> bool:
         try:

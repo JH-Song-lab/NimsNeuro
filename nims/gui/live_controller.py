@@ -9,6 +9,11 @@
   whose inputs/parameters changed are recomputed.
 - `busy` / busyChanged: a recompute is running or queued (status bar indicator).
 - subBusy(subscription id, busy): one window's values are being computed (its header shows a moving bar).
+- RAM/Save blocks above a window are filled before its values are computed and the steps before
+  them are released (nims/graph/live.py, auto_fill); `message` reports it for the log. `can_fill`
+  returns False while a Run is writing those blocks itself.
+- A RAM/Save block refreshed with the value the windows below it already show (same fingerprint)
+  does not mark them out of date.
 """
 from __future__ import annotations
 
@@ -43,6 +48,7 @@ class LiveController(QObject):
     liveChanged = Signal(bool)
     busyChanged = Signal(bool)
     subBusy = Signal(int, bool)         # subscription id, computing
+    message = Signal(str)               # a RAM/Save block was filled for a window (from the worker)
 
     DEBOUNCE_MS = 150
 
@@ -53,7 +59,10 @@ class LiveController(QObject):
         self.session: LiveSession | None = None
         self.live = True
         self.busy = False
+        self.can_fill = lambda: True
         self._pending: dict[int, Subscription] = {}
+        self._running: set[int] = set()     # subscriptions the worker is computing
+        self._recheck: set[int] = set()     # running ones whose input was refreshed meanwhile
         self._worker: _Worker | None = None
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -66,6 +75,8 @@ class LiveController(QObject):
         for sub in list(old):
             sub.on_error("Workspace changed — close this window.")
         self.session = LiveSession(graph, self.cache, self.log)
+        self.session.can_fill = lambda: self.can_fill()
+        self.session.on_message = self.message.emit  # queued to the GUI thread
         self._pending.clear()
 
     def set_live(self, on: bool):
@@ -119,6 +130,12 @@ class LiveController(QObject):
         if node is None:
             return
         subs = self.session.affected(node)
+        if event == "result_changed":  # refreshed with what the windows already show: nothing to do
+            self._recheck.update(s.id for s in subs if s.id in self._running)  # checked once delivered
+            subs = [s for s in subs if s.id not in self._running and not self.session.is_current(s)]
+        self._changed(subs)
+
+    def _changed(self, subs):
         if not subs:
             return
         if self.live:
@@ -136,6 +153,7 @@ class LiveController(QObject):
         if not subs or self.session is None:
             self._set_busy(False)
             return
+        self._running = {s.id for s in subs}
         self._worker = _Worker(self.session, subs)
         self._worker.result.connect(self._deliver)
         self._worker.error.connect(self._fail)
@@ -144,6 +162,8 @@ class LiveController(QObject):
         self._worker.start()
 
     def _finished(self):
+        self._running.clear()
+        self._recheck.clear()
         if self._pending:
             self._timer.start(0)
         else:
@@ -155,13 +175,20 @@ class LiveController(QObject):
             self.busyChanged.emit(busy)
 
     def _deliver(self, sub_id: int, result: dict):
+        self._running.discard(sub_id)
         sub = self.session.subs.get(sub_id) if self.session else None
         if sub is not None:
             if sub_id not in self._pending:      # a newer request for it is queued: it stays busy
                 self.subBusy.emit(sub_id, False)
             sub.on_result(result)
+            if sub_id in self._recheck:
+                self._recheck.discard(sub_id)
+                if not self.session.is_current(sub):
+                    self._changed([sub])
 
     def _fail(self, sub_id: int, message: str):
+        self._running.discard(sub_id)
+        self._recheck.discard(sub_id)
         sub = self.session.subs.get(sub_id) if self.session else None
         if sub is not None:
             self.subBusy.emit(sub_id, False)

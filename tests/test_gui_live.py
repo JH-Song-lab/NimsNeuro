@@ -250,10 +250,32 @@ def test_two_scope_windows_update_together():
             raw = d.data.data
             np.testing.assert_allclose(a.scope.data.data, -raw)
             np.testing.assert_allclose(b.scope.data.data, -raw)
-            assert ram.result is None
+            # the scope on the RAM block filled it; the raw data stays: scope `a` still pulls from it
+            np.testing.assert_allclose(ram.result.data, -raw)
+            assert ram.state == M.DONE and d.data is not None
             b.close()
             pump(timeout=0.1)
             assert len(w.live.subscriptions()) == 1
+        finally:
+            _close(w)
+
+
+def test_scope_below_a_ram_block_fills_it_once_and_unloads_the_file():
+    with tempfile.TemporaryDirectory() as tmp:
+        w, (d,) = _window(tmp)
+        try:
+            g = w.add_processor("_LiveGain", QPointF(300, 0), d)
+            ram = w.add_sink(M.SinkNode.RAM, QPointF(600, 0), g)
+            g2 = w.add_processor("_LiveGain", QPointF(900, 0), ram)
+            raw = d.load().data.copy()
+            sw = w.open_scope(g2, _scope_spec("Traces"), "out")
+            assert pump(lambda: sw.updates >= 1 and ram.state == M.DONE)
+            pump(timeout=0.3)
+            assert sw.updates == 1  # filling the RAM block did not make the scope draw twice
+            assert d.data is None and "filled" in w.log_view.toPlainText()
+            np.testing.assert_allclose(ram.result.data, raw * g.params.k)
+            g2.set_params(dataclasses.replace(g2.params, k=-1.0))  # below RAM: the file stays unloaded
+            assert pump(lambda: sw.updates >= 2) and d.data is None
         finally:
             _close(w)
 

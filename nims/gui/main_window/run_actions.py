@@ -1,7 +1,8 @@
 """Run section: run all / selected / step / stop / clear results.
 
 After a run, the steps before finished RAM/Save blocks are released from memory (nims/graph/memory.py):
-data blocks unload their samples and processors drop their cached results; both come back when needed."""
+data blocks unload their samples and processors drop their cached results; both come back when needed.
+What an open viewer / scope still pulls from is kept."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
@@ -79,7 +80,8 @@ class RunActions:
 
     def free_upstream_memory(self) -> dict:
         """Release what finished RAM/Save blocks made unnecessary (logged when something was freed)."""
-        freed = memory.release(self.ws.graph, self.live.cache, Engine(log=lambda *_: None))
+        keep = memory.pulled_by([s.node for s in self.live.subscriptions() if s.node.graph is not None])
+        freed = memory.release(self.ws.graph, self.live.cache, Engine(log=lambda *_: None), keep=keep)
         if freed["data"] or freed["results"]:
             parts = ([f"{freed['data']} data block(s) unloaded"] if freed["data"] else []) +                     ([f"{freed['results']} cached step(s) dropped"] if freed["results"] else [])
             self.log(f"freed {memory.format_bytes(freed['bytes'])} before finished RAM/Save blocks: "

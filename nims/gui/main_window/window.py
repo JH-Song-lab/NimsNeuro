@@ -51,6 +51,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
         self.bridge.event.connect(self._on_graph_event)
         # live windows (viewers / scopes); its cache is shared with Run
         self.live = LiveController(log=lambda m: None, parent=self)
+        self.live.can_fill = lambda: not self.busy  # a Run fills RAM/Save blocks itself
         self.scene = GraphScene(self)
         self.view = GraphView(self.scene, self)
         self.setCentralWidget(self.view)
@@ -67,6 +68,8 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
         self.scene.moved.connect(self._schedule_step)  # moves / resizes / view mode: one undo step
 
         self._build_log()
+        self.live.message.connect(self.log)
+        self.live.message.connect(lambda _m: self._mark_dirty())  # a filled Save block wrote its file
         self._build_toolbar()
         self.live_status = LiveStatus(self.live, self)
         self.statusBar().addPermanentWidget(self.live_status)

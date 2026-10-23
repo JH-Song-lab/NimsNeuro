@@ -292,7 +292,7 @@ def test_live_session_affects_and_preview_does_not_commit():
     g.connect(a, "out", ram, "in")
     assert v.is_viewer and not a.is_viewer
     assert affects(a, v) and affects(x, v) and not affects(other, v)
-    session = LiveSession(g)
+    session = LiveSession(g, auto_fill=False)
     got = []
     sub = session.subscribe(Subscription(node=v, on_result=got.append))
     assert session.affected(a) == [sub] and session.affected(other) == []
@@ -304,6 +304,45 @@ def test_live_session_affects_and_preview_does_not_commit():
     # preview on a RAM block does not store into it
     session.compute(session.subscribe(Subscription(node=ram, on_result=got.append)))
     assert ram.result is None
+
+
+def test_window_below_a_ram_block_fills_it_and_frees_the_steps_before():
+    with tempfile.TemporaryDirectory() as tmp:
+        g, d, a, ram, b, sv = _chain(tmp)
+        g.remove_node(sv)
+        v = g.add_node(ProcessorNode("_Peek"))
+        g.connect(b, "out", v, "in")
+        session = LiveSession(g, OutputCache())
+        said = []
+        session.on_message = said.append
+        sub = session.subscribe(Subscription(node=v, on_result=lambda r: None))
+        CALLS.clear()
+        res = session.compute(sub)  # opening the viewer fills the RAM block, then lets go of the raw data
+        assert ram.state == DONE and ram.result is not None and d.data is None
+        assert CALLS == [("scale", 2.0), ("scale", 3.0)] and said and "RAM" in said[0]
+        np.testing.assert_allclose(res["inputs"]["in"].data, ram.result.data * 3)
+        CALLS.clear()
+        b.set_params(ScaleParams(k=5))  # below the RAM block: runs from it, the file stays unloaded
+        session.compute(sub)
+        assert CALLS == [("scale", 5.0)] and d.data is None
+        a.set_params(ScaleParams(k=7))  # above it: the RAM block is filled again from the file
+        assert ram.state == STALE
+        CALLS.clear()
+        res = session.compute(sub)
+        assert CALLS == [("scale", 7.0), ("scale", 5.0)] and ram.state == DONE and d.data is None
+        np.testing.assert_allclose(res["inputs"]["in"].data, sig().data * 35, rtol=1e-5)
+        # a window on a block above the RAM block keeps what it pulls in memory
+        up = session.subscribe(Subscription(node=a, on_result=lambda r: None))
+        session.compute(up)
+        a.set_params(ScaleParams(k=8))
+        session.compute(sub)
+        assert ram.state == DONE and d.data is not None
+        # no auto fill while a Run is writing the blocks itself
+        session.unsubscribe(up)
+        a.set_params(ScaleParams(k=9))
+        session.can_fill = lambda: False
+        session.compute(sub)
+        assert ram.state == STALE
 
 
 @processor("_Warns", inputs={"in": SignalData}, outputs={"out": SignalData}, category="_test")
