@@ -4,6 +4,7 @@ import sys
 from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import QApplication
 
+from nims import __version__
 from nims.core.registry import load_plugins
 
 
@@ -12,6 +13,7 @@ def main():
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_UseDesktopOpenGL, True)
     app = QApplication(sys.argv)
     app.setApplicationName("NIMS Neuro")
+    app.setApplicationVersion(__version__)
     try:  # the GUI's colours assume a light theme: don't follow a dark Windows / macOS theme (Qt >= 6.8)
         app.styleHints().setColorScheme(Qt.ColorScheme.Light)
     except AttributeError:

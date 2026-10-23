@@ -16,7 +16,7 @@ from .. import project_context
 from ..live_controller import LiveController
 from ..widgets.live_status import LiveStatus
 
-from .common import APP_NAME, _snap
+from .common import APP_NAME, APP_TITLE, _snap
 from .toolbar import ToolbarMixin
 from .workspace_actions import WorkspaceActions
 from .block_actions import BlockActions
@@ -121,7 +121,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
 
     def _update_title(self):
         name = os.path.basename(self.ws.path) if self.ws.path else "untitled"
-        self.setWindowTitle(f"{name}{' *' if self.dirty else ''} — {APP_NAME}")
+        self.setWindowTitle(f"{name}{' *' if self.dirty else ''} — {APP_TITLE}")
         names = ["Workspace"] + [g.parent.title for g in self.stack[1:]]
         self.crumb.setText("  ▸  ".join(names))
         self.a_up.setEnabled(len(self.stack) > 1)

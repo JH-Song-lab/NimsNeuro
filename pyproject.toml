@@ -1,6 +1,6 @@
 [project]
 name = "nims-neuro"
-version = "0.1.0"
+dynamic = ["version"]   # nims/__init__.py __version__
 description = "Universal signal processing tools for DGIST NIMS - block-diagram workspace"
 requires-python = ">=3.10"
 dependencies = [
@@ -33,6 +33,7 @@ dev = ["pytest", "pyflakes"]
 nims = "nims.__main__:main"
 
 [tool.setuptools]
+dynamic = { version = { attr = "nims.__version__" } }
 packages = { find = { include = ["nims*"] } }
 
 [tool.pytest.ini_options]
