@@ -288,6 +288,9 @@ NWB로 저장하면 다음이 표준 형식 그대로 들어갑니다. 전극 �
 
 ## 개발자용
 
+새 모듈은 뼈대 생성기로 시작합니다: `python tools/new_module.py` (블록, 편집 창 블록, viewer, scope, 리더, 라이터, 데이터 타입).
+자세한 내용은 [docs/DEVELOPING.md](docs/DEVELOPING.md)에 있습니다.
+
 ### 폴더 구조 (블록·기능 하나당 파일 하나)
 
 ```

@@ -1,0 +1,214 @@
+# NimsNeuro 모듈 개발 가이드
+
+새 블록, viewer, scope, 파일 형식, 데이터 타입을 추가하거나 기존 것을 고칠 때 보는 문서입니다.
+사용법은 [README.md](../README.md), 앞으로 넣을 기능 후보는 [TODO.md](../TODO.md)에 있습니다.
+
+## 1. 빠른 시작: 뼈대 생성기
+
+```bash
+conda activate nimsneuro
+python tools/new_module.py                                # 종류·이름·분류를 물어봄
+python tools/new_module.py block "Spike Blanking" --category Preprocess
+python tools/new_module.py form-block "Channel Gain" --category Filter
+python tools/new_module.py viewer "Burst Viewer"
+python tools/new_module.py scope "ISI Plot"
+python tools/new_module.py reader "Plexon PL2" --ext pl2
+python tools/new_module.py writer "Plain text" --ext txt
+python tools/new_module.py datatype "Burst"
+```
+
+생성기는 알맞은 폴더에 소스 파일과 **바로 통과하는 테스트**(`tests/test_<이름>.py`)를 만듭니다.
+이미 있는 파일은 덮어쓰지 않고, 이미 쓰는 이름(블록, 형식, scope, 데이터 타입)이면 만들지 않습니다.
+
+순서는 항상 같습니다.
+
+1. 생성기로 뼈대를 만듭니다.
+2. `python tests/run_tests.py test_<이름>`으로 통과하는지 확인합니다.
+3. 파일 안의 `TODO`를 실제 계산으로 바꾸고, 테스트에 실제 기대값을 넣습니다.
+4. 앱(`run_nims.bat`)에서 블록을 놓고 확인합니다. 팔레트·편집 창·포트 검사는 선언에서 자동으로 만들어집니다.
+5. 전체 테스트(`python tests/run_tests.py`)를 돌리고 README의 블록 목록에 한 줄 추가합니다.
+
+| 종류 | 만들어지는 파일 | 언제 |
+|---|---|---|
+| `block` | `nims/processing/<분류>/<이름>.py` | 입력을 받아 계산해서 내보내는 일반 블록 |
+| `form-block` | 위와 같음 (`window="Settings form"`) | 채널·라벨처럼 입력 데이터에서 골라야 하는 설정이 있는 블록 |
+| `viewer` | `nims/viewers/<이름>.py` + `nims/gui/viewers/<이름>_window.py` | 전용 창에서 보면서 조정하는 블록 (Spike Detection 같은) |
+| `scope` | `nims/gui/scopes/<이름>.py` | 어떤 데이터 타입을 보는 새 그림 (Scope 메뉴) |
+| `reader` | `nims/io/readers/<이름>.py` | 새 파일 형식 열기 |
+| `writer` | `nims/io/writers/<이름>.py` | 새 파일 형식으로 저장 (Save 블록) |
+| `datatype` | `nims/data/<이름>.py` (+ `nims/data/__init__.py`에 한 줄) | 블록 사이를 흐르는 새 종류의 결과 |
+
+분류(`--category`)와 폴더: `Basic`→`basic/`, `Custom`→`custom/`, `Data Editor`→`editor/`, `Events`→`events/`,
+`Filter`→`filter/`, `Preprocess`→`preprocess/`, `Statistics`→`statistics/`. 새 분류 이름을 주면 폴더가 새로 생기고 팔레트에도 새 하위 메뉴가 생깁니다.
+`Data Editor`와 `Statistics` 분류는 팔레트에서 각자 전용 메뉴에 들어갑니다. `_`로 시작하는 분류는 팔레트에 보이지 않습니다(테스트용).
+
+## 2. 구조 한눈에
+
+```
+파일 ──reader──▶ DataObject ──블록(processor)──▶ DataObject ──…──▶ Save 블록 ──writer──▶ 파일
+                     │                                   │
+                     └────── scope / viewer 창이 보여줌 ───┘
+```
+
+- **블록은 순수 함수**입니다. `(params, **inputs) -> 출력`. GUI를 모르고, 같은 입력과 파라미터면 같은 결과를 냅니다.
+  그래서 Live 미리보기, 캐시, For each 병렬 실행이 블록 코드 수정 없이 동작합니다.
+- **등록은 데코레이터 한 줄**입니다. `nims/processing`, `nims/viewers`, `nims/io/readers`, `nims/io/writers`, `nims/gui/scopes`, `nims/gui/viewers` 안의 파일은
+  시작할 때 자동으로 불러옵니다. `_`로 시작하는 파일(`_common.py` 등)은 불러오지 않으니 공용 도우미를 두는 곳으로 씁니다.
+- **파일 하나에 모듈 하나**. 경로만 보고 무엇인지 알 수 있게 분류 폴더에 둡니다.
+
+### 데이터 타입
+
+포트 타입이 맞아야 연결됩니다(하위 타입도 연결 가능).
+
+| 타입 | 내용 |
+|---|---|
+| `SignalData` | 연속 신호 `data (채널, 샘플)` µV, `fs`, `t0`, 녹음 안의 이벤트 |
+| `EpochedData` | 이벤트 기준으로 자른 구간 |
+| `EventData` | 이벤트 시간과 라벨 |
+| `SpectrumData`, `SpectrogramData`, `EpochTfrData` | PSD, 스펙트로그램, 시간-주파수 |
+| `SpikeData`, `ClusterData` | 검출한 스파이크, 클러스터 |
+| `PsthData` | PSTH |
+| `TableData` | 결과 표 (`df`: pandas DataFrame). Save 블록에서 CSV / Excel로 저장 |
+
+`SignalData`, `SpectrumData`처럼 채널이 있는 타입은 `ChannelData`를 이어받아 `fs`, `channels`, `channel_names`, `bad_channels`,
+`bad_intervals`, `header`, `source`, `history`를 함께 가집니다.
+
+## 3. 블록 만들기
+
+```python
+@dataclass
+class MyParams:
+    gain: float = param(1.0, label="Gain", min=0.0, help="툴팁에 보이는 설명")
+
+@processor("My Block", inputs={"in": SignalData}, outputs={"out": SignalData},
+           params=MyParams, category="Filter")
+def my_block(p: MyParams, **inputs) -> SignalData:
+    """블록 도움말."""
+    x = inputs["in"]
+    return x.derive(x.data * p.gain, {"op": "My Block", **to_dict(p)})
+```
+
+### 출력 만들기
+
+- 같은 타입을 내보낼 때는 **`x.derive(새_data, 이력)`**을 씁니다. 채널, 이벤트, 나쁜 채널·구간 표시를 그대로 옮기고 `history`에 한 단계를 더합니다.
+  이력은 저장 파일(NWB 등)에 남으니 `{"op": 블록 이름, **to_dict(p)}`를 꼭 넣습니다.
+- 다른 타입을 내보낼 때는 **`SpectrumData(..., **x.inherit())`**처럼 `inherit()`으로 공통 정보를 옮깁니다.
+- 출력이 여러 개면 `outputs={"a": ..., "b": ...}`로 선언하고 `{"a": 값, "b": 값}`을 돌려줍니다.
+- 입력 데이터를 **제자리에서 고치지 않습니다**(`x.data *= 2` 금지). 같은 입력을 다른 블록과 캐시가 같이 씁니다. 바꿀 때는 `np.array(x.data)`로 복사합니다.
+
+### 포트
+
+| 선언 | 뜻 | 함수가 받는 값 |
+|---|---|---|
+| `{"in": SignalData}` | 꼭 연결해야 하는 입력 | `inputs["in"]` |
+| `{"events?": EventData}` | 연결 안 해도 되는 입력 | 안 하면 `inputs["events"] is None` |
+| `{"in*": SignalData}` | 연결할수록 늘어나는 입력 (in1, in2, …) | `inputs["in"]` = 리스트 |
+| `outputs_fn=lambda p: {...}` | 파라미터에 따라 바뀌는 출력 | |
+
+### 경고와 오류
+
+- `warn("…")`: 계산은 계속하고 블록에 노란 경고 표시를 붙입니다(예: "50% 구간이 바뀌었습니다").
+- `raise ValueError("…")`: 계산할 수 없을 때. 문장이 그대로 사용자에게 보이니 **무엇을 고치면 되는지** 적습니다.
+
+### 파라미터 (`param(...)`)
+
+사용자는 개발자가 아니므로 **문법을 입력하게 하지 않습니다**("1-8; 9-16" 같은 입력 금지). 숫자 칸, 드롭다운, 체크 박스, 목록에서 고르기로 만듭니다.
+
+| 옵션 | 효과 |
+|---|---|
+| `label=`, `help=` | 이름과 툴팁 |
+| `min=`, `max=`, `step=`, `decimals=` | 숫자 칸 범위 |
+| `choices=[...]` | 드롭다운 |
+| `show=lambda p: p.mode == "Add"` | 조건이 맞을 때만 보임. `lambda p, ports: "events" in ports`처럼 연결된 포트로도 판단 |
+| `pick=channel_pick("in")`, `labels_pick("in")` | 입력 데이터의 채널·라벨에서 고르기 (`nims/processing/_pickers.py`). 블록에 `window="Settings form"`을 주면 편집 창이 자동으로 생김 |
+| `pick=Pick("file")`, `Pick("times")`, `Pick("auto_number")` | 파일 찾기, 시간 목록 표, "자동 / 숫자" |
+| `view=True` | 보이는 모양만 바꾸는 값(컬러맵, 보는 채널). 캐시를 무효화하지 않아 다시 계산하지 않음 |
+| `hidden=True` | 블록 위·대화상자에 안 보이고 전용 편집 창에서만 편집 |
+
+블록 위에 값 대신 짧은 요약을 보이려면 `describe=lambda p: [("channel", p.channel or "all")]`를 줍니다(Edit… 버튼이 같이 생김).
+`form-block` 템플릿에 `pick`, `show`, `describe`가 모두 들어 있습니다.
+
+### 캐시와 다시 계산
+
+Live 모드에서는 파라미터나 입력이 바뀐 블록과 그 아래만 다시 계산합니다. 판단 기준은 블록 이름, 파라미터 값(`view=True` 제외), 입력입니다.
+그래서 **블록 함수는 파라미터와 입력 외의 것(전역 변수, 현재 시간, 파일 수정 시간)에 따라 결과가 달라지면 안 됩니다.** 난수는 시드를 파라미터로 둡니다.
+
+## 4. Viewer 블록 만들기
+
+두 파일로 나뉩니다.
+
+- `nims/viewers/<이름>.py`: `@viewer(...)`로 등록하는 **Qt 없는 계산**. For each 실행처럼 창이 없을 때도 이 부분만 돕니다.
+- `nims/gui/viewers/<이름>_window.py`: `@register_window(블록 이름)`인 `ViewerWindow` 하위 클래스.
+
+창에서 쓰는 것:
+
+| 이름 | 역할 |
+|---|---|
+| `build(body)` | 처음 한 번 위젯을 만듦 |
+| `on_data(result)` | 값이 올 때마다 호출. `result["inputs"]`, `result["outputs"]` (`wants_inputs` / `wants_outputs`로 받을지 정함) |
+| `self.params` | 지금 파라미터 |
+| `self.set_params(threshold=-60)` | 창에서 바꾼 값을 블록에 저장 → 아래 블록이 다시 계산됨 |
+| `self.select_channel(ch)` / `on_channel(ch)` | 다른 창과 선택 채널 맞추기 (Link channel) |
+| `self.status("…")` | 창 위 상태 글 |
+
+창은 계산하지 않습니다. 값은 백그라운드 작업자가 계산해서 `on_data`로 보내줍니다.
+목록을 다시 채울 때는 **사용자가 고른 것을 유지**합니다(템플릿의 `blockSignals` 부분). 고칠 때마다 선택이 풀리면 안 됩니다.
+
+## 5. Scope 만들기
+
+```python
+@register_scope("ISI Plot", SpikeData, order=200)
+def open_isi(data, title, parent) -> QWidget:
+    return IsiScope(data, parent)
+```
+
+- 그 타입(또는 하위 타입)을 내는 모든 블록의 Scope 메뉴에 나타납니다. `order`가 작을수록 위에 옵니다.
+- 위젯에 `update_data(data)`가 있으면 Live 갱신 때 위젯을 새로 만들지 않고 이것을 부릅니다. 고른 채널과 확대 상태를 유지하려면 꼭 만듭니다.
+- 공용 도구: `nims/gui/scopes/plot_helpers.py`(`ChannelPicker`, `controls_row`, `fast_plot`, `channel_color`).
+- 그림 내보내기(Pro 편집기)는 pyqtgraph 그림이면 자동으로 됩니다.
+
+## 6. 파일 형식
+
+**Reader** (`nims/io/readers/`): `@reader("이름", extensions=["pl2"])`인 함수 `(path) -> DataObject`.
+`source=source_info(path, "이름")`을 넣고, 녹음 안의 이벤트는 `event_times` / `event_labels`로 넘깁니다.
+큰 파일이면 `@reader_probe("이름")`으로 데이터를 읽지 않고 요약만 주는 함수를 더하면, 블록을 놓을 때 바로 정보가 보이고 데이터는 필요할 때 읽습니다
+(`nims/io/readers/_probe.py`의 `signal_probe` 참고). 폴더 형식이면 `folder=True`.
+
+**Writer** (`nims/io/writers/`): `@writer("이름", extension="txt", data_types=(SignalData,), options={...})`인 함수 `(obj, path, **options)`.
+경로에는 확장자가 이미 붙어 있고 폴더도 만들어져 있습니다. 저장할 수 없는 정보가 있으면 docstring에 적고, 너무 크면 `ValueError`로 다른 형식을 권합니다.
+
+## 7. 데이터 타입
+
+`DataObject`를 이어받아 `kind`(저장 파일에 기록되는 고유 이름), `label`(GUI 표시), `summary()`(블록 위 요약),
+`_arrays()` / `_meta()` / `_from_saved()`(npz 저장·불러오기)를 만듭니다. 채널이 있는 데이터면 `ChannelData`를 이어받습니다.
+생성기가 `nims/data/__init__.py`에 import 한 줄을 더합니다. 새 타입을 보여줄 scope도 하나 만들어야 열어볼 수 있습니다.
+
+## 8. 기존 모듈 고치기
+
+- **블록 찾기**: 블록 이름으로 검색합니다. `grep -rn '"Notch"' nims` (대부분 파일 맨 위에 `BLOCK_NAME = "…"`이 있음).
+- **알고리즘과 블록 분리**: 여러 블록이 쓰는 계산은 `nims/analysis/<분야>/`에 두고 블록 파일은 파라미터와 연결만 맡깁니다(예: `analysis/spike/threshold.py`).
+- **파라미터 추가**: 기본값을 주면 예전 워크스페이스도 그대로 열립니다.
+- **이름 바꾸기**: 블록 이름이나 파라미터 이름을 바꾸면 저장된 워크스페이스에서 그 블록을 찾지 못합니다.
+  필요하면 `nims/core/registry.py`의 `RENAMED`(옛 이름 → 새 이름)와 `PARAM_UPGRADES`(옛 파라미터 변환)에 한 줄 넣습니다.
+- **결과가 달라지는 수정**: 같은 입력의 예전 결과와 비교하는 테스트를 먼저 만들고 고칩니다(`tests/test_processing.py`가 레거시와 결과를 맞추는 예).
+
+## 9. 테스트
+
+```bash
+python tests/run_tests.py                 # 전체 (pytest 필요 없음)
+python tests/run_tests.py test_my_block   # 파일 이름 일부로 골라서
+```
+
+- `tests/`의 `test_*.py` 파일 안 `test_*` 함수를 모두 실행합니다. 함수 안에서 `assert`로 확인합니다.
+- 블록 테스트의 기본형: `spec = PROCESSORS["이름"]; out = spec.run(spec.params_cls(…), {"in": x})["out"]`.
+- GUI 테스트는 화면 없이(`QT_QPA_PLATFORM=offscreen`) 돕니다. 창이 실제로 열리는지까지 보려면 `tests/test_gui_live.py`의 `_window()`, `pump()`를 참고합니다.
+
+## 10. 체크리스트
+
+- [ ] 파일 하나에 모듈 하나, 맞는 분류 폴더
+- [ ] 문법 입력 없는 설정 (드롭다운, 숫자 칸, 고르기), 필요한 설정만 보이게(`show=`)
+- [ ] 수정 후에도 사용자의 선택(채널, 행, 확대)이 유지됨
+- [ ] 입력을 제자리에서 바꾸지 않음, 이력(`history`)에 한 단계 추가
+- [ ] 사용자에게 보이는 오류 문장이 무엇을 고칠지 알려 줌
+- [ ] 테스트 통과, README 블록 목록에 한 줄
+- [ ] TODO.md에서 그 항목을 "완료"로 옮김
