@@ -46,6 +46,7 @@ class SpikeClusteringParams:
     # view settings (never change the result)
     channel: str = param("", label="Current channel", view=True, hidden=True)
     stat: str = param(MEAN, label="Cluster average", choices=[MEAN, MEDIAN], view=True, hidden=True)
+    tab: str = param("", label="Window tab", view=True, hidden=True)   # the tab shown in the window
     # lines & colours of the window (nims/gui/viewers/spike_clustering_style.py)
     colors: dict = param({}, label="Cluster colours", view=True, hidden=True)        # {"0": "#rrggbb"}, "-1": not clustered
     wave_width: float = param(0.0, label="Waveform lines", view=True, hidden=True)     # px, 0 = automatic

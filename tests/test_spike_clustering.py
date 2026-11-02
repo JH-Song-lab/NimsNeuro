@@ -125,6 +125,13 @@ def test_window_overview_waveforms_and_per_channel_settings():
         w.overview.fit()
         assert not w.overview.zoomed and live[1].viewRange()[1][0] < -5
         assert w.channel == 3                                    # zooming did not pick another channel
+        # the probe map is a tab of its own; a double click there opens that channel in the Channel tab
+        assert [w.tabs.tabText(i) for i in range(w.tabs.count())] == ["Channel", "Probe map"]
+        w.tabs.setCurrentWidget(w.overview)
+        assert clu.params.tab == "Probe map"
+        w.overview.channelOpened.emit(4)
+        assert w.channel == 4 and w.tabs.currentIndex() == 0 and clu.params.tab == "Channel"
+        w.pick_channel(3)
         # channel 3 gets its own settings: 3 clusters; the others keep 2
         first = w.clusters
         w.panel.own.setChecked(True)

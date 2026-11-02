@@ -1,11 +1,13 @@
 """Live window of the "Spike Clustering" block (spike sorting step 2).
 
-    ┌ every channel: cluster average ± SEM, probe layout (click = current channel) ───────────────┐
-    ├ current channel: one panel of waveforms per cluster        │ settings · PCA scatter · quality ┤
+    [ Channel ] [ Probe map ]
+    Channel:   one panel of waveforms per cluster of the current channel  │ settings · PCA scatter · quality
+    Probe map: every channel's cluster average ± SEM laid out like the probe (click = current channel,
+               double click = open it in the Channel tab)
 
-Top (spike_clustering_overview.py): compare the clusters of many channels at once; mean or median ± SEM.
-Bottom left (spike_clustering_waveforms.py): each cluster's own waveforms (thinner / fainter when many).
-Bottom right (spike_clustering_panel.py): algorithm / clusters / PCs for all channels or this channel
+Probe map (spike_clustering_overview.py): compare the clusters of many channels at once; mean or median ± SEM.
+Channel, left (spike_clustering_waveforms.py): each cluster's own waveforms (thinner / fainter when many).
+Channel, right (spike_clustering_panel.py): algorithm / clusters / PCs for all channels or this channel
 (applied with Run Clustering), the PC1 / PC2 scatter and the quality table; ticking a cluster highlights it
 in the scatter and its waveform panel. Silhouettes of the current channel are computed in the background.
 Lines & colours… (spike_clustering_style.py): cluster colours, line widths / opacity and the PCA point size of
@@ -14,7 +16,8 @@ all three parts, kept in the block as view settings.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSplitter, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QPushButton, QSplitter, QTabWidget, QVBoxLayout,
+                               QWidget)
 
 from nims.data import ClusterData
 from nims.viewers.spike_clustering import BLOCK_NAME, MEAN, MEDIAN, from_sorting
@@ -30,6 +33,9 @@ from .spike_clustering_panel import ClusteringPanel
 from .spike_clustering_style import ClusterStyle, LinesColoursDialog, cluster_numbers
 
 
+CHANNEL_TAB, MAP_TAB = "Channel", "Probe map"
+
+
 @register_window(BLOCK_NAME)
 class SpikeClusteringWindow(ViewerWindow):
     wants_inputs = True
@@ -42,6 +48,7 @@ class SpikeClusteringWindow(ViewerWindow):
 
         self.overview = MeansOverview([MEAN, MEDIAN])
         self.overview.channelClicked.connect(self.pick_channel)
+        self.overview.channelOpened.connect(self.open_channel)
         self.overview.statChanged.connect(self._stat_changed)
 
         self.channel_box = QComboBox()
@@ -83,13 +90,16 @@ class SpikeClusteringWindow(ViewerWindow):
         bottom.addWidget(left)
         bottom.addWidget(self.panel)
         bottom.setSizes([900, 380])
-        split = QSplitter(Qt.Vertical)
-        split.addWidget(self.overview)
-        split.addWidget(bottom)
-        split.setSizes([330, 520])
+        self.tabs = QTabWidget()
+        self.tabs.addTab(bottom, CHANNEL_TAB)
+        self.tabs.addTab(self.overview, MAP_TAB)
+        self.tabs.setTabToolTip(1, "Every channel's cluster averages laid out like the probe "
+                                   "(click: current channel, double click: open it)")
+        self.tabs.setCurrentIndex(1 if self.params.tab == MAP_TAB else 0)
+        self.tabs.currentChanged.connect(lambda i: self.set_params(tab=self.tabs.tabText(i)))
         lay = QVBoxLayout(body)
         lay.setContentsMargins(4, 4, 4, 4)
-        lay.addWidget(split)
+        lay.addWidget(self.tabs)
         self.resize(1400, 900)
         self.panel.load(self.params)
 
@@ -154,6 +164,11 @@ class SpikeClusteringWindow(ViewerWindow):
             self._draw_detail()
         if broadcast:
             self.select_channel(channel_id)
+
+    def open_channel(self, channel_id):
+        """Probe map double click: that channel in the Channel tab."""
+        self.pick_channel(channel_id)
+        self.tabs.setCurrentIndex(0)
 
     def step_channel(self, step: int):
         ids = getattr(self, "_box_ids", [])

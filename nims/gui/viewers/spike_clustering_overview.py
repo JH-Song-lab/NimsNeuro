@@ -7,7 +7,7 @@ the cluster's colour; a channel that is not clustered shows all its spikes' aver
 width and band opacity follow the window's Lines & colours (spike_clustering_style.py). "Same y-range"
 makes the channels comparable. Clicking a plot makes that channel current. The mouse wheel zooms and a drag
 pans: every plot follows (time always; amplitude too with "Same y-range"), and the view stays while the data
-change. Fit (or a double click) shows everything again.
+change. Fit shows everything again. A double click opens that channel (channelOpened).
 """
 from __future__ import annotations
 
@@ -59,11 +59,11 @@ def draw_averages(plot: pg.PlotItem, t_ms: np.ndarray, rows, style: ClusterStyle
 
 
 class MeanPlot(pg.PlotWidget):
-    """One channel: a click makes it current, the wheel / a drag zoom and pan, a double click fits."""
+    """One channel: a click makes it current, a double click opens it, the wheel / a drag zoom and pan."""
 
-    def __init__(self, on_click, on_zoom=None, on_fit=None, parent=None):
+    def __init__(self, on_click, on_zoom=None, on_open=None, parent=None):
         super().__init__(parent=parent)
-        self.on_click, self.on_zoom, self.on_fit = on_click, on_zoom, on_fit
+        self.on_click, self.on_zoom, self.on_open = on_click, on_zoom, on_open
         self.channel_id = None
         self.hideAxis("bottom")
         self.hideAxis("left")
@@ -77,14 +77,15 @@ class MeanPlot(pg.PlotWidget):
         if ev.button() != Qt.LeftButton:
             return
         if ev.double():
-            if self.on_fit:
-                self.on_fit()
+            if self.on_open and self.channel_id is not None:
+                self.on_open(self.channel_id)
         elif self.channel_id is not None:
             self.on_click(self.channel_id)
 
 
 class MeansOverview(QWidget):
     channelClicked = Signal(object)
+    channelOpened = Signal(object)       # double click: show this channel's clusters
     statChanged = Signal(str)
 
     def __init__(self, stats: list[str], parent=None):
@@ -158,7 +159,7 @@ class MeansOverview(QWidget):
         rows = rows[(rows >= 0).any(axis=1)][:, (rows >= 0).any(axis=0)] if (rows >= 0).any() else rows
         for r in range(rows.shape[0]):
             for c in range(rows.shape[1]):
-                p = MeanPlot(self.channelClicked.emit, self._zoomed, self.fit)
+                p = MeanPlot(self.channelClicked.emit, self._zoomed, self.channelOpened.emit)
                 row = int(rows[r, c])
                 if row >= 0:
                     p.channel_id = self.channels[row]
