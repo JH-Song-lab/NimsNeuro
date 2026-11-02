@@ -138,8 +138,10 @@ class ContextMenus:
                 menu.addAction("Read metadata", node.probe)
             menu.addAction("Locate file…", lambda: self.relink(node))
             menu.addSeparator()
-            menu.addAction(icons.processor(), "Add Select → (channels / time)",
-                           lambda: self.add_processor("Select", None, node, "out"))
+            menu.addAction(icons.data_editor(), "Add Channel editor → (choose channels)",
+                           lambda: self.add_processor("Channel editor", None, node, "out"))
+            menu.addAction(icons.data_editor(), "Add Time editor → (cut a time range)",
+                           lambda: self.add_processor("Time editor", None, node, "out"))
             self._add_after_menu(menu, node)
             self._scope_menu(menu, node)
         elif isinstance(node, M.ProcessorNode):

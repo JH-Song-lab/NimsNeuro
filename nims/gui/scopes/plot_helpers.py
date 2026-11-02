@@ -8,13 +8,9 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QScrollBar, QVBoxL
 
 from nims.data import ChannelData
 
-from .. import plot_theme
+from ..plot_theme import channel_color  # noqa: F401  (scopes and viewers import it from here)
+from ..widgets.scrollbars import bar_range, show_range
 from ..widgets.time_nav import TimeNav
-
-
-def channel_color(i: int, n: int, alpha: int = 255):
-    """Legacy colouring pg.intColor(index, hues=n), darkened for the white background (plot_theme)."""
-    return plot_theme.channel_color(i, n, alpha)
 
 
 def fast_plot(plot: pg.PlotWidget):
@@ -69,18 +65,10 @@ class ScrollPlot(QWidget):
         self.plot.setXRange(a, a + span, padding=0)
 
     def _x_changed(self, _vb, rng):
-        a, b = rng
-        span = b - a
-        self.scroll.blockSignals(True)
-        self.scroll.setPageStep(max(1, int(span * self.SCALE)))
-        self.scroll.setRange(int(self.x_min * self.SCALE), int(max(self.x_min, self.x_max - span) * self.SCALE))
-        self.scroll.setValue(int(a * self.SCALE))
-        self.scroll.blockSignals(False)
+        show_range(self.scroll, *rng, self.x_min, self.x_max, self.SCALE)
 
     def _scrolled(self, value):
-        a = value / self.SCALE
-        span = self.scroll.pageStep() / self.SCALE
-        self.plot.setXRange(a, a + span, padding=0)
+        self.plot.setXRange(*bar_range(self.scroll, value, self.SCALE), padding=0)
 
 
 class ChannelPicker(QWidget):

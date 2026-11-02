@@ -21,6 +21,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QPushButton, QVBoxLayout)
 
+from nims.analysis.spike.detect import ALIGNS, AS_DETECTED
 from nims.viewers.spike_settings import ALL, FROM_FILE, MAD, METHODS, UV, default_detection, editable
 
 UNIT_TEXT = {UV: "µV", MAD: "× σ"}
@@ -85,6 +86,12 @@ class DetectionPanel(QFrame):
         self.merge = _spin(0, 1000, 2, 0.5)
         self.pre = _spin(0, 1000, 2, 0.5)
         self.post = _spin(0, 1000, 2, 0.5)
+        self.align = QComboBox()
+        self.align.addItems(ALIGNS)
+        self.align.setToolTip("With both thresholds some spikes are marked on their trough, others on their peak.\n"
+                              "Negative / Positive peak puts every spike on that phase (searched within ± the\n"
+                              "time next to it), so the averages and the clustering line them up.")
+        self.align_ms = _spin(0.05, 10, 2, 0.1)
         self.run = QPushButton("Run Detection")
         self.run.setToolTip("Recompute now (needed only when Live mode is off)")
         self.run.clicked.connect(self.runPressed)
@@ -105,6 +112,11 @@ class DetectionPanel(QFrame):
             common.addWidget(QLabel(text), r, 0)
             common.addWidget(box, r, 1)
             common.addWidget(QLabel("ms"), r, 2)
+        common.addWidget(QLabel("Align on"), 3, 0)
+        common.addWidget(self.align, 3, 1, 1, 2)
+        common.addWidget(QLabel("within ±"), 4, 0)
+        common.addWidget(self.align_ms, 4, 1)
+        common.addWidget(QLabel("ms"), 4, 2)
         buttons = QVBoxLayout()
         buttons.setSpacing(2)
         buttons.addWidget(self.apply_all)
@@ -141,6 +153,8 @@ class DetectionPanel(QFrame):
         self.merge.valueChanged.connect(lambda v: self._emit(merge_ms=float(v)))
         self.pre.valueChanged.connect(lambda v: self._emit(pre_ms=float(v)))
         self.post.valueChanged.connect(lambda v: self._emit(post_ms=float(v)))
+        self.align.currentTextChanged.connect(lambda t: self._emit(align=t))
+        self.align_ms.valueChanged.connect(lambda v: self._emit(align_ms=float(v)))
 
     # parameters -> widgets ------------------------------------------------------
     def load(self, p, setting: dict | None = None, sigma: float | None = None, can_revert: bool = False,
@@ -173,9 +187,12 @@ class DetectionPanel(QFrame):
             self.merge.setValue(p.merge_ms)
             self.pre.setValue(p.pre_ms)
             self.post.setValue(p.post_ms)
+            self.align.setCurrentText(p.align)
+            self.align_ms.setValue(p.align_ms)
             # without a recording only the saved sorting can be shown: nothing to edit
-            for w in self._threshold_widgets + [self.merge, self.pre, self.post]:
+            for w in self._threshold_widgets + [self.merge, self.pre, self.post, self.align, self.align_ms]:
                 w.setEnabled(can_edit)
+            self.align_ms.setEnabled(can_edit and p.align != AS_DETECTED)
             if can_edit:
                 self.high.setEnabled(e["mode"] != "Low")
                 self.low.setEnabled(e["mode"] != "High")

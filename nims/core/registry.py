@@ -3,9 +3,9 @@
 Adding a new processing block = one new file in nims/processing/<category>/ with one
 decorated function:
 
-    @processor("Bandpass", inputs={"in": SignalData}, outputs={"out": SignalData},
-               params=BandpassParams, category="Filter")
-    def bandpass(p: BandpassParams, **inputs) -> SignalData: ...
+    @processor("Frequency filter", inputs={"in": SignalData}, outputs={"out": SignalData},
+               params=FrequencyFilterParams, category="Filter")
+    def frequency_filter(p: FrequencyFilterParams, **inputs) -> SignalData: ...
 
 Inputs are passed as keyword arguments named after the input ports ("in" is a Python
 keyword, hence **inputs). A single-output processor returns the object; multi-output
@@ -117,6 +117,11 @@ RENAMED: dict[str, str] = {"Channel divider": "Channel editor"}
 # Old block name -> fn(saved params dict) -> params dict of the current block (when a rename also
 # changed the settings, e.g. two blocks merged into one).
 PARAM_UPGRADES: dict[str, Callable[[dict], dict]] = {}
+# Removed block name -> what to use instead (shown on the block when an old workspace still has it).
+REMOVED: dict[str, str] = {
+    "Select": "use a Channel editor (channels) and a Time editor (time range)",
+    "Spike Viewer": "use Spike Detection → Spike Clustering → Spike Curation",
+}
 READERS: dict[str, ReaderSpec] = {}
 
 

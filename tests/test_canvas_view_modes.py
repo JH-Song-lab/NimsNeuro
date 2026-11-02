@@ -55,7 +55,7 @@ def test_view_modes_resize_blocks_and_persist():
 def test_clicking_control_button_toggles_without_moving():
     from PySide6.QtCore import QEvent
     from PySide6.QtWidgets import QGraphicsSceneMouseEvent
-    proc = M.ProcessorNode("Highpass", pos=(100, 100))
+    proc = M.ProcessorNode("Frequency filter", pos=(100, 100))
     app, g, sc = _scene_with(proc)
     item = sc.node_items[proc.id]
     r = item.control_rects()["min"]

@@ -17,6 +17,7 @@ from __future__ import annotations
 import dataclasses
 from dataclasses import dataclass, fields
 
+from nims.analysis.spike.detect import ALIGNS, AS_DETECTED
 from nims.analysis.spike.threshold import BOTH, HIGH, LOW
 from nims.core.params import param
 from nims.core.registry import viewer
@@ -50,6 +51,12 @@ class SpikeDetectionParams:
                             show=lambda p: p.mode == BOTH)
     pre_ms: float = param(2.0, label="Pre interval (ms)", min=0.0)
     post_ms: float = param(2.0, label="Post interval (ms)", min=0.0)
+    align: str = param(AS_DETECTED, label="Align spikes on", choices=ALIGNS,
+                       help="With both thresholds a spike is marked on its larger deflection, so some sit on "
+                            "their trough and others on their peak. Negative / Positive peak puts every spike "
+                            "on that phase (searched nearby), so the averages and the clustering line them up")
+    align_ms: float = param(1.0, label="Align within ± (ms)", min=0.05, max=10.0, step=0.1,
+                            show=lambda p: p.align != AS_DETECTED)
     # per-channel thresholds, edited in the window: {"3": {"method", "mode", "high", "low", ...}}
     thresholds: dict = param({}, label="Own thresholds", hidden=True)
     sorting_id: str = param("", label="Loaded spikes", hidden=True)

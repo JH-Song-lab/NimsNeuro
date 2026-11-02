@@ -40,15 +40,15 @@ def write_signal(d: str, name="raw.npz", **kw) -> str:
 
 
 def pipeline(tmp: str):
-    """raw -> Select -> Bandpass -> RAM, and Bandpass -> Save."""
+    """raw -> Time editor -> Frequency filter -> RAM, and Frequency filter -> Save."""
     g = Graph()
     raw = g.add_node(DataNode(path=write_signal(tmp), pos=(0, 0)))
-    sel = g.add_node(ProcessorNode("Select", {"channels": "1-2", "t_start": 0.1, "t_end": 0.6}, pos=(200, 0)))
-    bp = g.add_node(ProcessorNode("Bandpass", {"low": 300, "high": 3000, "order": 4}, pos=(400, 0)))
+    sel = g.add_node(ProcessorNode("Time editor", {"ranges": "0.1-0.6"}, pos=(200, 0)))
+    bp = g.add_node(ProcessorNode("Frequency filter", {"low": 300, "high": 3000, "order": 4}, pos=(400, 0)))
     ram = g.add_node(SinkNode("ram", pos=(600, 0)))
     save = g.add_node(SinkNode("save", path=os.path.join(tmp, "out", "bp.npz"), pos=(600, 100)))
     g.connect(raw, "out", sel, "in")
-    g.connect(sel, "out", bp, "in")
+    g.connect(sel, "out1", bp, "in")
     g.connect(bp, "out", ram, "in")
     g.connect(bp, "out", save, "in")
     return g, dict(raw=raw, sel=sel, bp=bp, ram=ram, save=save)
@@ -85,10 +85,10 @@ def test_chain_matches_direct_scipy():
         raw = DataObject.load(n["raw"].path)
         a, b = int(0.1 * FS), int(0.6 * FS)
         sos = signal.butter(4, [300, 3000], btype="bandpass", fs=FS, output="sos")
-        expected = signal.sosfiltfilt(sos, raw.data[:2, a:b], axis=-1)
+        expected = signal.sosfiltfilt(sos, raw.data[:, a:b], axis=-1)
         np.testing.assert_allclose(out.data, expected, rtol=1e-4, atol=1e-4)
-        assert out.channels == [1, 2]
-        assert [h["op"] for h in out.history] == ["Select", "Bandpass"]
+        assert out.channels == [1, 2, 3, 4] and abs(out.t0 - 0.1) < 1e-12
+        assert [h["op"] for h in out.history] == ["Time editor", "Frequency filter"]
         assert n["save"].state == DONE and os.path.exists(n["save"].path)
         # processors keep nothing between runs
         assert not hasattr(n["bp"], "result")
@@ -122,7 +122,7 @@ def test_sink_is_reused_as_checkpoint():
         calls = []
         eng.log = calls.append
         eng.run(g, [ram2])
-        assert not any("Bandpass" in c for c in calls)  # upstream of the DONE sink not recomputed
+        assert not any("Frequency filter" in c for c in calls)  # upstream of the DONE sink not recomputed
         assert ram2.state == DONE
 
 
@@ -152,13 +152,13 @@ def _to_epochs(p, **inputs):
 def test_type_check_and_cycles():
     g = Graph()
     a = g.add_node(ProcessorNode("_ToEpochs"))
-    b = g.add_node(ProcessorNode("Bandpass"))
+    b = g.add_node(ProcessorNode("Frequency filter"))
     try:
         g.connect(a, "out", b, "in")  # EpochedData -> SignalData
         assert False, "expected type mismatch"
     except GraphError:
         pass
-    c = g.add_node(ProcessorNode("Bandpass"))
+    c = g.add_node(ProcessorNode("Frequency filter"))
     g.connect(b, "out", c, "in")
     try:
         g.connect(c, "out", b, "in")
@@ -170,7 +170,7 @@ def test_type_check_and_cycles():
 def test_error_is_reported_on_failing_node_only():
     with tempfile.TemporaryDirectory() as tmp:
         g, n = pipeline(tmp)
-        n["sel"].set_params(type(n["sel"].params)(channels="99"))
+        n["sel"].set_params(type(n["sel"].params)(ranges="99-100"))
         errors = Engine(log=lambda *_: None).run(g)
         assert errors and n["sel"].state == ERROR and "99" in n["sel"].error
         assert n["bp"].state != ERROR
@@ -213,7 +213,7 @@ def test_workspace_roundtrip_relative_paths():
         g2.connect(car, "out", out, "in")
         log = []
         Engine(log=log.append).run(g2, [out])
-        assert out.state == DONE and not any("Bandpass" in c for c in log)
+        assert out.state == DONE and not any("Frequency filter" in c for c in log)
 
 
 def test_missing_file_state():
@@ -239,7 +239,7 @@ def test_group_ungroup_and_template():
         n["ram"].clear()
         assert eng.run(g) == []
         np.testing.assert_allclose(n["ram"].result.data, before)
-        assert "Select" in grp.summary()["steps"]
+        assert "Time editor" in grp.summary()["steps"]
 
         # changing a param inside the group invalidates sinks outside it
         inner_bp = n["bp"]

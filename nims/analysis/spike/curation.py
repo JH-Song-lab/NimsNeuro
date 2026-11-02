@@ -8,7 +8,18 @@ workspace, shown in the window and can be removed one by one):
     {"op": "merge",  "ch": "3", "clusters": [1, 2]}            one unit split in two: keeps the lowest number
     {"op": "split",  "ch": "3", "cluster": 1, "n": 2}          two units in one: KMeans on that cluster's PCA
                                                                (deterministic); the parts get new numbers
-Spikes are named by channel + peak sample, so edits survive a re-run of the same pipeline.
+    {"op": "realign", "ch": "3", "peaks": [...], "to": 0, "within_ms": 1.0}
+                                  spikes detected at the wrong point: found again within ± within_ms where
+                                  the recording matches unit `to`'s average best (realign.py), cut there and
+                                  put in that unit; one that lands on another spike of the channel was a double
+                                  detection and is removed. Needs the signal Spike Detection got (`signal`).
+    {"op": "add", "ch": "3", "peaks": [...], "to": 0, "within_ms": 0.5}
+                                  missed spikes (clicked in the raw trace): placed within ± within_ms where the
+                                  recording matches unit `to`'s average (a new unit: on the largest sample),
+                                  cut there and added to that unit; one already detected there is not added
+                                  twice. Needs `signal` too.
+Spikes are named by channel + peak sample (a re-detected spike by its new peak), so edits survive a re-run
+of the same pipeline.
 Unit labels: groups = {"3": {"0": "good", "1": "mua", "2": "noise"}} (unlisted = "unsorted").
 
 `based_on` remembers each edited channel's input (signature of its spikes and clusters). When the input of a
@@ -22,6 +33,7 @@ isolation distance / L-ratio / silhouette.
 """
 from __future__ import annotations
 
+import dataclasses
 import zlib
 
 import numpy as np
@@ -29,12 +41,15 @@ import numpy as np
 from nims.data import ClusterData
 
 from .cluster import cluster_labels
+from .detect import snippets
 from .pca import pca_scores
 from .quality import isolation_distance, l_ratio
+from .realign import double_detections, realign_peaks, source_row
 
 GROUPS = ("good", "mua", "noise")
 UNSORTED = "unsorted"
 OP = "Spike Curation"
+DOUBLE_MS = 0.2      # a re-detected spike this close to another one is the same event
 
 
 def channel_index(c, ch) -> np.ndarray:
@@ -50,11 +65,25 @@ def channel_signature(c, ch) -> str:
     return f"{len(idx)}:{h:08x}"
 
 
-def _find(c, idx: np.ndarray, peaks) -> np.ndarray:
+def _find(peak_index: np.ndarray, idx: np.ndarray, peaks) -> np.ndarray:
     """Global spike indices (of this channel's `idx`) whose peak sample is in `peaks`."""
     if len(idx) == 0 or not len(peaks):
         return np.zeros(0, np.int64)
-    return idx[np.isin(c.peak_index[idx], np.asarray(peaks, dtype=np.int64))]
+    return idx[np.isin(peak_index[idx], np.asarray(peaks, dtype=np.int64))]
+
+
+def _projection(c, idx: np.ndarray):
+    """Waveforms -> the channel's PCA scores, for spikes cut again (None without scores). A least-squares fit
+    on the clustered spikes gives back the clustering's PCA projection (an affine map)."""
+    if c.features.ndim != 2 or len(c.features) != c.n_spikes or c.features.shape[1] == 0:
+        return None
+    sel = idx[c.labels[idx] >= 0]
+    if len(sel) < 2:
+        return None
+    w, f = c.waveforms[sel].astype(np.float64), c.features[sel].astype(np.float64)
+    w0, f0 = w.mean(axis=0), f.mean(axis=0)
+    b = np.linalg.lstsq(w - w0, f - f0, rcond=None)[0]
+    return lambda waves: (np.asarray(waves, np.float64) - w0) @ b + f0
 
 
 def duration_s(c) -> float:
@@ -109,9 +138,77 @@ def _cluster_rows(c, labels, keep, ch, n_pcs: int) -> list[dict]:
     return rows
 
 
+def _realign(cur, x, e: dict, ch, idx, labels, keep, cache: dict, counts: dict):
+    """Apply one "realign" edit to `cur` (its own copy of the arrays); False without the detection's signal.
+    cache: per channel, the signal row and the PCA projection (from the spikes as clustered)."""
+    if ch not in cache:
+        cache[ch] = (source_row(x, cur, ch, idx), _projection(cur, idx))
+    row, proj = cache[ch]
+    if row is None:
+        return False
+    hit = _find(cur.peak_index, idx, e.get("peaks", []))
+    hit = hit[keep[hit]]
+    if not len(hit):
+        return True
+    to = int(e["to"])
+    unit = idx[keep[idx] & (labels[idx] == to) & ~np.isin(idx, hit)]
+    template = cur.waveforms[unit if len(unit) else hit].mean(axis=0)   # a new unit: the picked spikes' own
+    shift = max(1, round(float(e.get("within_ms", 1.0)) / 1000 * cur.fs))
+    data = x.data[row]
+    new = realign_peaks(data, cur.peak_index[hit], template, cur.pre, cur.post, shift)
+    others = idx[keep[idx] & ~np.isin(idx, hit)]
+    dup = double_detections(new, cur.peak_index[others], max(1, round(DOUBLE_MS / 1000 * cur.fs)))
+    keep[hit[dup]] = False
+    moved, new = hit[~dup], new[~dup]
+    cur.peak_index[moved] = new
+    cur.waveforms[moved] = snippets(data, new, cur.pre, cur.post)
+    if proj is not None:
+        cur.features[moved] = proj(cur.waveforms[moved])
+    labels[moved] = to
+    counts["realign"] += int(len(moved))
+    counts["double"] += int(dup.sum())
+    return True
+
+
+def _add(cur, x, e: dict, ch, idx, labels, keep, cache: dict, counts: dict):
+    """Apply one "add" edit: (cur, labels, keep) with the new spikes appended, or None without the signal."""
+    if ch not in cache:
+        cache[ch] = (source_row(x, cur, ch, idx), _projection(cur, idx))
+    row, proj = cache[ch]
+    if row is None:
+        return None
+    data = x.data[row]
+    to = int(e["to"])
+    shift = max(1, round(float(e.get("within_ms", 0.5)) / 1000 * cur.fs))
+    pk = np.asarray(e.get("peaks", []), np.int64)
+    pk = pk[(pk - cur.pre - shift >= 0) & (pk + cur.post + shift <= len(data))]
+    unit = idx[keep[idx] & (labels[idx] == to)]
+    if len(unit):
+        pk = realign_peaks(data, pk, cur.waveforms[unit].mean(axis=0), cur.pre, cur.post, shift)
+    elif len(pk):                   # a new unit: on the largest sample nearby
+        near = pk[:, None] + np.arange(-shift, shift + 1)[None, :]
+        pk = near[np.arange(len(pk)), np.argmax(np.abs(data[near]), axis=1)]
+    dup = double_detections(pk, cur.peak_index[idx[keep[idx]]], max(1, round(DOUBLE_MS / 1000 * cur.fs)))
+    counts["double"] += int(dup.sum())
+    new = pk[~dup]
+    if not len(new):
+        return cur, labels, keep
+    waves = snippets(data, new, cur.pre, cur.post)
+    feats = cur.features
+    if feats.ndim == 2 and len(feats) == cur.n_spikes:
+        f = proj(waves) if proj is not None else np.zeros((len(new), feats.shape[1]))
+        feats = np.vstack([feats, f.astype(feats.dtype, copy=False)])
+    cur = dataclasses.replace(cur, peak_index=np.append(cur.peak_index, new),
+                              waveforms=np.concatenate([cur.waveforms, waves.astype(cur.waveforms.dtype)]),
+                              spike_channel=np.append(cur.spike_channel, np.full(len(new), ch)), features=feats)
+    counts["add"] += int(len(new))
+    return cur, np.append(labels, np.full(len(new), to)), np.append(keep, np.ones(len(new), bool))
+
+
 def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
-                   refractory_ms: float = 1.5, warn=None) -> ClusterData:
-    """The curated ClusterData (see the module docstring). `warn(text)` reports skipped edits."""
+                   refractory_ms: float = 1.5, warn=None, signal=None) -> ClusterData:
+    """The curated ClusterData (see the module docstring). `warn(text)` reports skipped edits. `signal`: the
+    recording Spike Detection got, for "realign" / "add" edits (waveforms are cut from it)."""
     if not isinstance(c, ClusterData) or len(c.labels) != c.n_spikes:
         raise ValueError("Spike Curation needs clustered spikes (connect Spike Clustering's 'clusters').")
     labels = c.labels.astype(np.int64).copy()
@@ -119,8 +216,9 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
     by_name = {str(ch): ch for ch in c.channels}
     stale = {name for name, sig in (based_on or {}).items()
              if name in by_name and sig != channel_signature(c, by_name[name])}
-    edited, counts = set(), {"delete": 0, "move": 0, "merge": 0, "split": 0}
-    skipped = 0
+    edited, counts = set(), {"delete": 0, "move": 0, "merge": 0, "split": 0, "realign": 0, "double": 0, "add": 0}
+    skipped = no_signal = 0
+    cur, cache = c, {}      # cur: c, or a copy with re-detected / added spikes
     for e in edits or []:
         name = str(e.get("ch"))
         ch = by_name.get(name)
@@ -128,9 +226,9 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
             skipped += 1
             continue
         op = e.get("op")
-        idx = channel_index(c, ch)
+        idx = channel_index(cur, ch)
         if op == "delete":
-            hit = _find(c, idx, e.get("peaks", []))
+            hit = _find(cur.peak_index, idx, e.get("peaks", []))
             keep[hit] = False
             counts["delete"] += int(len(hit))
             edited.add(ch)
@@ -139,9 +237,23 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
             skipped += 1
             continue
         if op == "move":
-            hit = _find(c, idx, e.get("peaks", []))
+            hit = _find(cur.peak_index, idx, e.get("peaks", []))
             labels[hit] = int(e["to"])
             counts["move"] += int(len(hit))
+        elif op == "realign":
+            if cur is c:
+                feats = c.features.copy() if len(c.features) == c.n_spikes else c.features
+                cur = dataclasses.replace(c, peak_index=c.peak_index.copy(), waveforms=c.waveforms.copy(),
+                                          features=feats)
+            if not _realign(cur, signal, e, ch, idx, labels, keep, cache, counts):
+                no_signal += 1
+                continue
+        elif op == "add":
+            done = _add(cur, signal, e, ch, idx, labels, keep, cache, counts)
+            if done is None:
+                no_signal += 1
+                continue
+            cur, labels, keep = done
         elif op == "merge":
             ks = [int(k) for k in e.get("clusters", [])]
             if len(ks) >= 2:
@@ -152,8 +264,8 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
             k, n = int(e["cluster"]), max(2, int(e.get("n", 2)))
             sel = idx[(labels[idx] == k) & keep[idx]]
             if len(sel) >= n:
-                n_pcs = max(1, min(3, c.waveforms.shape[1]))
-                sub = cluster_labels(pca_scores(c.waveforms[sel].astype(np.float64), n_pcs), "KMeans", n)
+                n_pcs = max(1, min(3, cur.waveforms.shape[1]))
+                sub = cluster_labels(pca_scores(cur.waveforms[sel].astype(np.float64), n_pcs), "KMeans", n)
                 top = int(labels[idx].max())
                 labels[sel] = np.where(sub == 0, k, top + sub)
                 counts["split"] += 1
@@ -168,6 +280,10 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
                  f"upstream settings back, or remove those edits.")
         elif skipped:
             warn(f"Spike Curation: {skipped} edit(s) could not be applied.")
+    if no_signal and warn is not None:
+        warn(f"Spike Curation: {no_signal} re-detection(s) / added spike(s) not applied — they cut waveforms from the "
+             f"signal Spike Detection got: connect that signal (e.g. after the filter) to the block's 'signal' "
+             f"input.")
 
     # quality rows: recomputed for edited channels, kept for the others; unit metrics for every unit
     per = (c.clustering or {}).get("per_channel") or {}
@@ -179,26 +295,26 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
     for ch in c.channels:
         if ch in edited:
             n_pcs = int((per.get(str(ch)) or {}).get("n_pcs") or c.clustering.get("n_pcs") or 2)
-            rows = _cluster_rows(c, labels, keep, ch, n_pcs)
+            rows = _cluster_rows(cur, labels, keep, ch, n_pcs)
         else:
             rows = [{k: v for k, v in r.items() if k != "channel"} for r in old_rows.get(ch, [])]
         g = {} if str(ch) in stale else (groups or {}).get(str(ch), {})
-        idx = channel_index(c, ch)
+        idx = channel_index(cur, ch)
         idx = idx[keep[idx]]
         for r in rows:
             unit = idx[labels[idx] == r["label"]]
-            r.update(unit_metrics(c, unit, c.pre, refractory_ms, dur))
+            r.update(unit_metrics(cur, unit, c.pre, refractory_ms, dur))
             r["group"] = g.get(str(r["label"]), UNSORTED)
             metrics.append(dict(r, channel=ch))
 
     record = dict(edits=len(edits or []), deleted=counts["delete"], moved=counts["move"], merges=counts["merge"],
-                  splits=counts["split"], refractory_ms=refractory_ms,
-                  groups={g: sum(1 for r in metrics if r["group"] == g) for g in GROUPS},
+                  splits=counts["split"], realigned=counts["realign"], added=counts["add"], doubles=counts["double"],
+                  refractory_ms=refractory_ms, groups={g: sum(1 for r in metrics if r["group"] == g) for g in GROUPS},
                   skipped_channels=sorted(stale))
-    fields = c.spike_fields()
+    fields = cur.spike_fields()
     for k in ("waveforms", "spike_channel", "peak_index"):
         fields[k] = fields[k][keep]
     fields["history"] = list(c.history) + [dict(op=OP, **record)]
     clustering = dict(c.clustering or {}, curation=record)
-    feats = c.features[keep] if len(c.features) == c.n_spikes else c.features
+    feats = cur.features[keep] if len(cur.features) == cur.n_spikes else cur.features
     return ClusterData(labels=labels[keep], features=feats, metrics=metrics, clustering=clustering, **fields)

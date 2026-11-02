@@ -28,6 +28,7 @@ def test_matches_cluster_spikes():
     assert all(c.cluster_ids(ch) == [0, 1] for ch in c.channels)
     # view settings (average shown, current channel) give the same result object back
     assert cluster(spikes, n_clusters=2, stat="Median ± SEM", channel="3") is c
+    assert cluster(spikes, n_clusters=2, colors={"0": "#ff0000"}, wave_width=2.0, point_size=12.0) is c
 
 
 def test_only_changed_channels_are_clustered_again():
@@ -86,6 +87,7 @@ def test_average_and_draw_style():
 
 def test_window_overview_waveforms_and_per_channel_settings():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import pyqtgraph as pg
     from PySide6.QtWidgets import QApplication
     from nims.gui.main_window.window import MainWindow
     app = QApplication.instance() or QApplication([])
@@ -112,6 +114,17 @@ def test_window_overview_waveforms_and_per_channel_settings():
         assert w.channel == 3 and clu.params.channel == "3" and w.channel_box.currentText() == "3"
         w.overview.stat_box.setCurrentText("Median ± SEM")
         assert clu.params.stat == "Median ± SEM"
+        # overview: zoom one plot (wheel / drag) and the others follow; the view stays on redraw; Fit undoes it
+        live = [q for q in w.overview.plots if q.channel_id is not None]
+        vb = live[0].plotItem.getViewBox()
+        vb.setRange(yRange=(-5, 5), padding=0)
+        vb.sigRangeChangedManually.emit([True, True])
+        assert w.overview.zoomed and abs(live[1].viewRange()[1][0] + 5) < 1e-6
+        w.overview._draw()
+        assert abs(live[0].viewRange()[1][0] + 5) < 1e-6
+        w.overview.fit()
+        assert not w.overview.zoomed and live[1].viewRange()[1][0] < -5
+        assert w.channel == 3                                    # zooming did not pick another channel
         # channel 3 gets its own settings: 3 clusters; the others keep 2
         first = w.clusters
         w.panel.own.setChecked(True)
@@ -122,6 +135,50 @@ def test_window_overview_waveforms_and_per_channel_settings():
         assert len(w.clusters.cluster_ids(4)) == 2 and sorted(w.waves.panels) == [0, 1, 2]
         w.panel.checks[1].setChecked(True)          # ticking a cluster highlights its waveform panel
         assert w.waves.panels[1].backgroundBrush().color().name() == "#fff8e1"
+
+        # lines & colours: view settings of the block, drawn by every part without clustering again
+        shown = w.clusters
+        dlg = w.open_style()
+        assert sorted(dlg.swatches) == [0, 1, 2]
+        dlg.set_color(0, "#ff0000")
+        dlg.set_mean_color("#00aa00")
+        dlg.wave_width.setValue(2.5)
+        dlg.wave_opacity.setValue(50)
+        dlg.mean_width.setValue(4.0)
+        dlg.overview_width.setValue(3.0)
+        dlg.band_opacity.setValue(0)
+        dlg.point_size.setValue(12)
+        p = clu.params
+        assert p.colors == {"0": "#ff0000"} and (p.wave_width, p.wave_opacity, p.mean_width) == (2.5, 50, 4.0)
+        waves, mean = (i.opts["pen"] for i in w.waves.panels[0].plotItem.listDataItems())
+        assert (waves.color().name(), waves.color().alpha(), waves.widthF()) == ("#ff0000", 128, 2.5), \
+            (waves.color().name(), waves.color().alpha(), waves.widthF(), dict(clu.params.colors))
+        assert mean.color().name() == "#00aa00" and mean.widthF() == 4.0
+        assert w.waves.panels[1].plotItem.listDataItems()[0].opts["pen"].widthF() == 2.5   # every cluster
+        plot = next(q for q in w.overview.plots if q.channel_id == 3)
+        lines = plot.plotItem.listDataItems()
+        assert len(lines) == 3 and lines[0].opts["pen"].color().name() == "#ff0000"       # no ± SEM band at 0 %
+        assert lines[0].opts["pen"].widthF() == 3.0
+        assert w.panel.scatter_items[0].opts["symbolSize"] == 12
+        assert pg.mkBrush(w.panel.scatter_items[0].opts["symbolBrush"]).color().name() == "#ff0000"
+        assert w.panel.scatter_items[1].opts["symbolSize"] == 16                        # still ticked: larger
+        assert dlg.swatches[0].styleSheet().count("#ff0000") == 1
+        _pump(app, lambda: False, timeout=0.5)
+        assert w.clusters is shown                                                     # nothing re-clustered
+        dlg.reset()
+        p = clu.params
+        assert p.colors == {} and p.mean_color == "" and p.wave_width == 0.0 and p.point_size == 7.0
+        assert dlg.wave_width.text() == "Auto" and dlg.band_opacity.value() == 27
+        # undo brings the colour back into the window and the dialog
+        mw.history.coalesce_s = 0.0
+        mw.flush_history()
+        dlg.set_color(1, "#0000ff")
+        assert "#0000ff" in dlg.swatches[1].styleSheet()
+        mw.flush_history()
+        mw.undo()
+        assert _pump(app, lambda: "1" not in clu.params.colors and "#0000ff" not in dlg.swatches[1].styleSheet())
+        pen = w.waves.panels[1].plotItem.listDataItems()[0].opts["pen"]
+        assert pen.color().name() != "#0000ff"
     finally:
         w.close()
         mw.live.wait(5000)

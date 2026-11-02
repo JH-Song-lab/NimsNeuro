@@ -11,7 +11,6 @@ of every file into one (adding a "file" column).
 """
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -95,6 +94,3 @@ class TableData(DataObject):
         import io
         df = pd.read_json(io.StringIO(str(arrays["table_json"])), orient="split")
         return cls(df=df, **meta)
-
-    def to_json_records(self) -> str:
-        return json.dumps(to_jsonable(self.df.to_dict(orient="records"), max_items=10 ** 9))

@@ -21,8 +21,9 @@ from nims.core.params import param, to_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import SignalData
+from nims.processing._common import per_channel
 
-from ._shared import CATEGORY, per_channel
+from ._shared import CATEGORY
 
 BLOCK_NAME = "Envelope"
 RECTIFY = "Rectify |x|"

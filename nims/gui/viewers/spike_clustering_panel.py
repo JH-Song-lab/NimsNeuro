@@ -22,8 +22,8 @@ from nims.analysis.spike.quality import RECOMMENDED
 from nims.viewers.spike_settings import ALGORITHMS, ALL, FROM_FILE, editable_clustering
 
 from .. import plot_theme
-from ..scopes.plot_helpers import channel_color
 from ..scopes.silhouette_jobs import PENDING
+from .spike_clustering_style import ClusterStyle, default_style
 
 
 def _fmt(v) -> str:
@@ -72,6 +72,7 @@ class ClusteringPanel(QWidget):
         self.checks: dict[int, QCheckBox] = {}
         self.sil_cells: dict[int, QLabel] = {}
         self.scatter_items: dict[int, pg.PlotDataItem] = {}
+        self.point_size = default_style().point_size
 
         controls = QGridLayout()
         controls.addWidget(self.own, 0, 0, 1, 2)
@@ -135,8 +136,11 @@ class ClusteringPanel(QWidget):
                                     all=self.cluster_all.isChecked()))
 
     # results ------------------------------------------------------------------
-    def show_channel(self, clusters, channel_id, message: str = "", checked: set | None = None):
+    def show_channel(self, clusters, channel_id, message: str = "", checked: set | None = None,
+                     style: ClusterStyle | None = None):
         """Draw the scatter and the quality table of one channel (clusters may be None)."""
+        style = style or default_style()
+        self.point_size = style.point_size
         self.scatter.plotItem.clear()
         self.scatter_items.clear()
         self._clear_table()
@@ -145,14 +149,12 @@ class ClusteringPanel(QWidget):
             return
         m = clusters.mask(channel_id)
         labels, pcs = clusters.labels[m], clusters.features[m]
-        ks = clusters.cluster_ids(channel_id)
-        n_k = max(len(ks), 1)
-        for k in ks:
+        for k in clusters.cluster_ids(channel_id):
             sel = labels == k
             x = pcs[sel, 0]
             y = pcs[sel, 1] if pcs.shape[1] > 1 else np.zeros(len(x))
-            self.scatter_items[k] = self.scatter.plot(x, y, pen=None, symbol="o", symbolBrush=channel_color(k, n_k),
-                                                      symbolPen=None, symbolSize=7)
+            self.scatter_items[k] = self.scatter.plot(x, y, pen=None, symbol="o", symbolBrush=style.color(k),
+                                                      symbolPen=None, symbolSize=self.point_size)
         rows = [r for r in clusters.metrics if r["channel"] == channel_id]
         for i, r in enumerate(rows, start=1):
             box = QCheckBox(f"Cluster {r['label']} (n={r['n']})")
@@ -192,7 +194,7 @@ class ClusteringPanel(QWidget):
         item = self.scatter_items.get(k)
         if item is not None:
             item.setSymbolPen(pg.mkPen(plot_theme.DARK, width=2) if on else None)
-            item.setSymbolSize(11 if on else 7)
+            item.setSymbolSize(self.point_size + 4 if on else self.point_size)
 
     def checked(self) -> set[int]:
         return {k for k, b in self.checks.items() if b.isChecked()}

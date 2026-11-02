@@ -113,7 +113,7 @@ def test_marks_reach_downstream_and_survive_workspace_save():
     d = g.add_node(DataNode())
     d.data = sig()
     m = g.add_node(ProcessorNode(BLOCK_NAME))
-    hp = g.add_node(ProcessorNode("Highpass"))
+    hp = g.add_node(ProcessorNode("Frequency filter", {"mode": "High-pass", "low": 200.0}))
     ram = g.add_node(SinkNode("ram"))
     g.connect(d, "out", m, "in")
     g.connect(m, "out", hp, "in")

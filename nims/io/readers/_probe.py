@@ -1,8 +1,6 @@
 """Helpers for metadata-only probes: build the same summary a loaded SignalData would show."""
 from __future__ import annotations
 
-import contextlib
-import io
 import json
 
 from nims.data import SignalData, format_duration
@@ -45,10 +43,3 @@ def parse_meta(text) -> dict:
     except (TypeError, ValueError):
         return {}
     return meta if isinstance(meta, dict) else {}
-
-
-@contextlib.contextmanager
-def quiet():
-    """Silence vendor loaders that print progress to stdout."""
-    with contextlib.redirect_stdout(io.StringIO()):
-        yield

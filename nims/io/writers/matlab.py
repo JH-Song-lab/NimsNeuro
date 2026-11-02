@@ -20,7 +20,7 @@ import numpy as np
 from nims.data import DataObject
 
 from . import writer
-from ._meta import META_KEY, nims_meta
+from ._meta import META_KEY, all_int_ids, nims_meta
 
 V5_LIMIT = 2 ** 31 - 2 ** 20  # bytes per variable (leave room for the tag)
 
@@ -30,10 +30,6 @@ def _cell(values) -> np.ndarray:
     for i, v in enumerate(values):
         arr[0, i] = str(v)
     return arr
-
-
-def _is_int_ids(ids) -> bool:
-    return all(isinstance(c, (int, np.integer)) and not isinstance(c, (bool, np.bool_)) for c in ids)
 
 
 def _variables(obj: DataObject) -> tuple[dict, dict]:
@@ -46,10 +42,10 @@ def _variables(obj: DataObject) -> tuple[dict, dict]:
     if hasattr(obj, "t0"):
         extra["t0"] = float(obj.t0)
     if hasattr(obj, "channels"):
-        extra["channels"] = (np.asarray(obj.channels, float) if _is_int_ids(obj.channels) else _cell(obj.channels))
+        extra["channels"] = (np.asarray(obj.channels, float) if all_int_ids(obj.channels) else _cell(obj.channels))
         extra["channel_names"] = _cell(obj.channel_names)
         extra["bad_intervals"] = np.asarray(obj.bad_intervals, float).reshape(-1, 2)
-        extra["bad_channels"] = (np.asarray(obj.bad_channels, float) if _is_int_ids(obj.bad_channels)
+        extra["bad_channels"] = (np.asarray(obj.bad_channels, float) if all_int_ids(obj.bad_channels)
                                  else _cell(obj.bad_channels))
     if hasattr(obj, "event_labels"):
         extra["event_labels"] = _cell(obj.event_labels)  # event_times is one of the arrays
@@ -74,6 +70,8 @@ def write_v73(path: str, variables: dict):
     import h5py
     with h5py.File(path, "w", userblock_size=512) as f:
         for name, v in variables.items():
+            if isinstance(v, np.ndarray) and v.dtype.kind == "U" and v.ndim == 0:
+                v = str(v)  # e.g. TableData's table_json
             if isinstance(v, str):
                 codes = np.frombuffer(v.encode("utf-16-le"), np.uint16).reshape(-1, 1)  # 1 x n char in MATLAB
                 ds = f.create_dataset(name, data=codes)

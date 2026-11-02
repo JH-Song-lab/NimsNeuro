@@ -11,14 +11,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core.params import Pick, param, to_dict
+from nims.core.params import Pick, param, split_list, to_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import EpochedData, SignalData
-
 from nims.processing._pickers import label_options
-
-from .epochs import parse_labels
 
 BLOCK_NAME = "Condition difference"
 METHODS = ["mean", "median"]
@@ -39,7 +36,7 @@ def _labels_text(x: EpochedData) -> str:
 
 
 def _rows(x: EpochedData, text: str, side: str) -> list[int]:
-    wanted = parse_labels(text)
+    wanted = split_list(text)
     if not wanted:
         raise ValueError(f"Condition difference: choose the event label(s) of condition {side} "
                          f"(double-click the block). "

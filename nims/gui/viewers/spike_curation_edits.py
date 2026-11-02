@@ -18,6 +18,13 @@ def describe(e: dict) -> str:
     if op == "move":
         n = len(e.get("peaks", []))
         return f"Ch {ch}: moved {n} spike{'s' if n != 1 else ''} → unit {e.get('to')}"
+    if op == "realign":
+        n = len(e.get("peaks", []))
+        return (f"Ch {ch}: re-detected {n} spike{'s' if n != 1 else ''} → unit {e.get('to')} "
+                f"(± {e.get('within_ms', 1.0):g} ms)")
+    if op == "add":
+        n = len(e.get("peaks", []))
+        return f"Ch {ch}: added {n} missed spike{'s' if n != 1 else ''} → unit {e.get('to')}"
     if op == "merge":
         return f"Ch {ch}: merged units {' + '.join(map(str, e.get('clusters', [])))}"
     if op == "split":
@@ -55,6 +62,9 @@ class EditLog(QWidget):
         self.list.scrollToBottom()
         n = sum(len(v) for v in (groups or {}).values())
         text = f"{n} unit label{'s' if n != 1 else ''} set" if n else "No unit labels yet"
+        if record and record.get("doubles"):
+            d = record["doubles"]
+            text += f"  ·  {d} double detection{'s' if d != 1 else ''} removed by re-detect"
         if record and record.get("skipped_channels"):
             text += ("  ·  input changed on channel(s) " + ", ".join(record["skipped_channels"])
                      + ": their edits other than deletions are not applied")

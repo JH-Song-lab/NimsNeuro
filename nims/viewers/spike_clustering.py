@@ -46,6 +46,15 @@ class SpikeClusteringParams:
     # view settings (never change the result)
     channel: str = param("", label="Current channel", view=True, hidden=True)
     stat: str = param(MEAN, label="Cluster average", choices=[MEAN, MEDIAN], view=True, hidden=True)
+    # lines & colours of the window (nims/gui/viewers/spike_clustering_style.py)
+    colors: dict = param({}, label="Cluster colours", view=True, hidden=True)        # {"0": "#rrggbb"}, "-1": not clustered
+    wave_width: float = param(0.0, label="Waveform lines", view=True, hidden=True)     # px, 0 = automatic
+    wave_opacity: int = param(0, label="Waveform opacity", view=True, hidden=True)     # %, 0 = automatic
+    mean_width: float = param(2.0, label="Average line", view=True, hidden=True)       # px
+    mean_color: str = param("", label="Average colour", view=True, hidden=True)        # "" = dark grey
+    overview_width: float = param(1.5, label="Overview lines", view=True, hidden=True)  # px
+    band_opacity: int = param(27, label="± SEM band", view=True, hidden=True)          # %
+    point_size: float = param(7.0, label="PCA points", view=True, hidden=True)         # px
 
 
 def from_sorting(p: SpikeClusteringParams, s: SpikeData) -> dict:

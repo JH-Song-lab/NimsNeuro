@@ -20,6 +20,7 @@ from scipy import fft, signal
 from nims.core.params import param, to_dict
 from nims.core.registry import processor
 from nims.data import SignalData
+from nims.processing.filter.frequency_filter import butter_sos
 
 from ._shared import CATEGORY
 
@@ -33,23 +34,6 @@ class HilbertParams:
     order: int = param(4, label="Filter order", min=1, max=10)
 
 
-def band_sos(fs: float, low: float, high: float, order: int):
-    """Butterworth SOS for the band, or None when both edges are 0."""
-    nyq = fs / 2
-    for name, f in (("Low", low), ("High", high)):
-        if f >= nyq:
-            raise ValueError(f"{name} {f:g} Hz must be below Nyquist ({nyq:g} Hz).")
-    if low > 0 and high > 0:
-        if low >= high:
-            raise ValueError(f"Low ({low:g} Hz) must be below High ({high:g} Hz).")
-        return signal.butter(order, [low, high], btype="bandpass", fs=fs, output="sos")
-    if low > 0:
-        return signal.butter(order, low, btype="highpass", fs=fs, output="sos")
-    if high > 0:
-        return signal.butter(order, high, btype="lowpass", fs=fs, output="sos")
-    return None
-
-
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"amplitude": SignalData, "phase": SignalData},
            params=HilbertParams, category=CATEGORY)
 def hilbert(p: HilbertParams, **inputs) -> dict:
@@ -58,7 +42,7 @@ def hilbert(p: HilbertParams, **inputs) -> dict:
     n = x.n_samples
     if n < 2:
         raise ValueError("Signal too short for the Hilbert transform.")
-    sos = band_sos(x.fs, p.low, p.high, p.order)
+    sos = butter_sos(x.fs, p.low, p.high, p.order)
     nfft = fft.next_fast_len(n)
     amp = np.zeros((x.n_channels, n), np.float32)
     phase = np.zeros((x.n_channels, n), np.float32)

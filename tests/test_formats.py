@@ -10,7 +10,7 @@ import numpy as np
 
 from nims.core import load_plugins
 from nims.core.registry import READERS, find_reader
-from nims.data import ClusterData, DataObject, SignalData, SpikeData
+from nims.data import ClusterData, DataObject, EventData, PsthData, SignalData, SpikeData, TableData
 from nims.graph.engine import Engine
 from nims.graph.model import DONE, STALE, DataNode, Graph, SinkNode
 from nims.graph.serialize import Workspace
@@ -172,6 +172,28 @@ def test_mat_roundtrip_v5_and_v73():
         assert m["bad_intervals"].shape == (2, 2)
 
 
+def test_mat_roundtrip_types_without_header():
+    """Events, tables and PSTHs have no `header` field: reading them back used to fail."""
+    import pandas as pd
+    ev = EventData(times=np.array([0.5, 1.25]), labels=["stim", "sham"], durations=np.array([0.0, 0.1]))
+    tb = TableData(df=pd.DataFrame({"group": ["A", "B", "A"], "value": [1.0, 2.5, 3.0]}))
+    ps = PsthData(units=["1"], unit_channel=[1], unit_cluster=[-1], bin_edges=np.linspace(-0.1, 0.2, 4),
+                  trial_times=np.array([0.5, 1.25]), trial_labels=["stim", "sham"],
+                  spike_unit=[0, 0], spike_trial=[0, 1], spike_time=[0.01, 0.05])
+    with tempfile.TemporaryDirectory() as tmp:
+        for version in ("auto", "7.3"):
+            _, e = read(write(ev, os.path.join(tmp, f"ev{version}.mat"), version=version))
+            assert isinstance(e, EventData) and e.labels == ev.labels
+            np.testing.assert_array_equal(e.times, ev.times)
+            np.testing.assert_array_equal(e.durations, ev.durations)
+            _, t = read(write(tb, os.path.join(tmp, f"tb{version}.mat"), version=version))
+            assert isinstance(t, TableData) and t.df.astype(object).equals(tb.df.astype(object))
+            _, p = read(write(ps, os.path.join(tmp, f"ps{version}.mat"), version=version))
+            assert isinstance(p, PsthData) and p.trial_labels == ps.trial_labels
+            np.testing.assert_array_equal(p.spike_time, ps.spike_time)
+            assert e.source["format"] == t.source["format"] == p.source["format"] == "mat"
+
+
 def test_mat_generic_matrix_and_rate():
     from scipy.io import savemat
     rng = np.random.default_rng(0)
@@ -233,6 +255,18 @@ def test_csv_roundtrip():
             raise AssertionError("CSV must refuse large data")
         except ValueError as e:
             assert "too large" in str(e)
+
+
+def test_csv_with_text_columns_opens():
+    """A CSV with a text column (pandas 3 reads it as StringDtype) keeps its number columns as channels."""
+    with tempfile.TemporaryDirectory() as tmp:
+        p = os.path.join(tmp, "table.csv")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write("group,value,ok,other\nA,1.5,True,2\nB,2.5,False,3\nA,3.5,True,4\n")
+        _, y = read(p)
+        assert y.data.shape == (2, 3)                   # value, other (text and True/False left out)
+        np.testing.assert_allclose(y.data[0], [1.5, 2.5, 3.5])
+        assert READERS["CSV"].probe(p)["summary"]["channels"] == 2
 
 
 def test_edf_roundtrip():

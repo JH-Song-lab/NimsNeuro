@@ -26,14 +26,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core.params import Pick, param, to_dict
+from nims.core.params import Pick, param, split_list, to_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import ClusterData, EventData, SpikeData, TableData
 from nims.data.psth import PsthData
 from nims.processing._pickers import labels_pick
-
-from .epochs import parse_labels
 
 BLOCK_NAME = "PSTH"
 UNIT_MODES = ["per cluster", "per channel"]
@@ -141,7 +139,7 @@ def psth(p: PsthParams, **inputs) -> dict:
     x: SpikeData = inputs["spikes"]
     ev: EventData = inputs["events"]
     edges = bin_edges(p.before, p.after, p.bin_ms)
-    idx = ev.select(parse_labels(p.labels))
+    idx = ev.select(split_list(p.labels))
     if p.labels.strip() and not len(idx):
         raise ValueError(f'PSTH: no events with labels "{p.labels}". '
                          f"Labels in the input: {', '.join(sorted(set(ev.labels))) or '-'}")

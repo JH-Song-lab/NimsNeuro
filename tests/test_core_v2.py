@@ -268,10 +268,12 @@ def test_annotations_helpers_and_propagation():
     assert good_segments(y) == [(0, 100), (300, 1000)]
     assert list(in_bad_intervals(y, [0.05, 0.2, 0.35])) == [False, True, False]
     # carried through processing blocks
-    z = PROCESSORS["Highpass"].run(PROCESSORS["Highpass"].params_cls(freq=10), {"in": y})["out"]
+    ff = PROCESSORS["Frequency filter"]
+    z = ff.run(ff.params_cls(mode="High-pass", low=10.0), {"in": y})["out"]
     assert z.bad_intervals == y.bad_intervals and z.bad_channels == [2]
-    sel = PROCESSORS["Select"].run(PROCESSORS["Select"].params_cls(t_start=0.2), {"in": y})["out"]
-    assert sel.bad_intervals == [[0.1, 0.3]]  # absolute time, still valid after the cut
+    te = PROCESSORS["Time editor"]
+    cut = te.run(te.params_cls(ranges="0.2-end"), {"in": y})["out1"]
+    assert cut.t0 == 0.2 and cut.bad_intervals == [[0.2, 0.3]]  # absolute time, clipped to the cut
     with tempfile.TemporaryDirectory() as tmp:
         y.save(os.path.join(tmp, "y.npz"))
         from nims.data import DataObject

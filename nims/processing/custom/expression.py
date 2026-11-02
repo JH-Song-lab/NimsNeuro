@@ -231,7 +231,7 @@ def evaluate(f: Formula, x: SignalData, y: SignalData | None = None) -> np.ndarr
 def check_same_shape(x: SignalData, y: SignalData):
     if y.data.shape != x.data.shape:
         raise ValueError(f"x and y must have the same size: x has {x.n_channels} channels × {x.n_samples} samples, "
-                         f"y has {y.n_channels} channels × {y.n_samples} samples. Use a Channel editor / Time divider "
+                         f"y has {y.n_channels} channels × {y.n_samples} samples. Use a Channel editor / Time editor "
                          f"to make them match.")
 
 

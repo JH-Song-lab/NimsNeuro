@@ -7,7 +7,7 @@ import dataclasses
 import json
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import QSettings
+from nims.gui.settings import app_settings
 
 # (name, width mm, height mm or None to keep the plot's shape)
 SIZE_PRESETS = [
@@ -84,7 +84,7 @@ class FigureStyle:
 def load_default() -> FigureStyle:
     s = FigureStyle()
     try:
-        saved = json.loads(QSettings("NIMS Neuro", "NIMS Neuro").value(_KEY, "{}", type=str) or "{}")
+        saved = json.loads(app_settings().value(_KEY, "{}", type=str) or "{}")
     except (ValueError, TypeError):
         saved = {}
     for k in _PERSIST:
@@ -94,4 +94,4 @@ def load_default() -> FigureStyle:
 
 
 def save_default(s: FigureStyle):
-    QSettings("NIMS Neuro", "NIMS Neuro").setValue(_KEY, json.dumps({k: getattr(s, k) for k in _PERSIST}))
+    app_settings().setValue(_KEY, json.dumps({k: getattr(s, k) for k in _PERSIST}))

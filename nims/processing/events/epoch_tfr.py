@@ -22,14 +22,12 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.signal import fftconvolve
 
-from nims.core.params import param, to_dict
+from nims.core.params import param, split_list, to_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import EpochedData
 from nims.data.epoch_tfr import EpochTfrData
 from nims.processing._pickers import labels_pick
-
-from .epochs import parse_labels
 
 BLOCK_NAME = "Epoch time-frequency"
 SPACINGS = ["log", "linear"]
@@ -115,7 +113,7 @@ def apply_baseline(power: np.ndarray, t: np.ndarray, mode: str, length: float) -
 def epoch_tfr(p: EpochTfrParams, **inputs) -> EpochTfrData:
     """ERSP (power change from the pre-onset baseline) and inter-trial coherence with Morlet wavelets."""
     x: EpochedData = inputs["in"]
-    wanted = set(parse_labels(p.labels))
+    wanted = set(split_list(p.labels))
     rows = [i for i in range(x.n_epochs) if not wanted or (i < len(x.epoch_labels) and x.epoch_labels[i] in wanted)]
     if not rows:
         raise ValueError(f'Epoch time-frequency: no epochs with labels "{p.labels}". '

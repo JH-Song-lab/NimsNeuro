@@ -25,14 +25,14 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 
-from nims.core.params import param, to_dict
+from nims.core.params import param, split_list, to_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import EventData, SignalData
 
 from nims.processing._pickers import labels_pick
 
-from ._shared import CATEGORY, parse_labels
+from ._shared import CATEGORY
 
 BLOCK_NAME = "Stim artifact removal"
 LINEAR = "Linear interpolation"
@@ -70,7 +70,7 @@ def pulse_samples(x: SignalData, ev: EventData | None, labels_text: str) -> np.n
     if not len(times):
         raise ValueError("Stim artifact removal: no stimulation events. Connect an Events block to the "
                          "'events' input, or use a recording that stores its stimulation events.")
-    wanted = parse_labels(labels_text)
+    wanted = split_list(labels_text)
     if wanted:
         keep = np.array([s in set(wanted) for s in labels], bool)
         if not keep.any():

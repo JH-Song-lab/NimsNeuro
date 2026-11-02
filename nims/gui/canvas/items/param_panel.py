@@ -10,7 +10,7 @@ Hidden parameters are left out. Conditional ones (param(show=...)) appear / disa
 parameter they depend on (or a connection) changes; the expander counts only the rows that apply.
 Picked parameters (param(pick=...)) show their current choice on a button that opens the editor window
 (or a file dialog for files). Blocks with an editor window and a describe function (Channel /
-Time divider) show their summary lines ("out1: 0–10 s") and an "Edit…" button instead.
+Time editor) show their summary lines ("out1: 0–10 s") and an "Edit…" button instead.
 """
 from __future__ import annotations
 

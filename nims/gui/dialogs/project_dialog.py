@@ -11,23 +11,19 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QVBoxLayout)
 
 from nims.graph.project import find_workspace, free_folder_name, name_error
 from nims.graph.serialize import WS_EXT
+from nims.gui.settings import app_settings
 
 ERROR_STYLE = "QLineEdit { border: 1px solid #c62828; }"
 _KEY = "project/last_parent"
 
 
-def _settings() -> QSettings:
-    return QSettings("NIMS Neuro", "NIMS Neuro")
-
-
 def last_parent() -> str:
-    d = _settings().value(_KEY, "", type=str)
+    d = app_settings().value(_KEY, "", type=str)
     if d and os.path.isdir(d):
         return d
     docs = os.path.join(os.path.expanduser("~"), "Documents")
@@ -35,7 +31,7 @@ def last_parent() -> str:
 
 
 def remember_parent(folder: str):
-    _settings().setValue(_KEY, folder)
+    app_settings().setValue(_KEY, folder)
 
 
 class ProjectSaveDialog(QDialog):

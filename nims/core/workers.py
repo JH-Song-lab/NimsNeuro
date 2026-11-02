@@ -167,28 +167,6 @@ class ComputePool:
         finally:
             self._leave()
 
-    def warm(self, fn=None):
-        """Start the workers in the background (and run `fn()` once in each, e.g. to import libraries),
-        so the first real job does not wait for them."""
-        if not self.enabled or self.running:
-            return
-
-        def start():
-            ex = self._executor()
-            if ex is None:
-                return
-            self._enter()
-            try:
-                if fn is not None:
-                    for f in [ex.submit(fn) for _ in range(self._n)]:
-                        f.result()
-            except Exception:
-                pass
-            finally:
-                self._leave()
-
-        threading.Thread(target=start, name="nims-pool-warmup", daemon=True).start()
-
     def shutdown(self, wait: bool = False):
         with self._lock:
             ex, self._ex = self._ex, None

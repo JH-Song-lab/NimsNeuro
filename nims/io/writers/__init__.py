@@ -108,11 +108,6 @@ def find_writer(name_or_path: str) -> WriterSpec | None:
     return next((s for s in WRITERS.values() if ext and s.extension == ext), None)
 
 
-def writers_for(obj_or_type) -> list[WriterSpec]:
-    load_writers()
-    return [s for s in WRITERS.values() if s.accepts(obj_or_type)]
-
-
 def write(obj: DataObject, path: str, format: str | None = None, **options) -> str:
     """Write `obj` with the writer named `format` (or chosen by the extension of `path`)."""
     spec = find_writer(format or path)

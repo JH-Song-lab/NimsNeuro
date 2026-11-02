@@ -25,6 +25,8 @@ from nims.core.warnings import warn
 from nims.data import SignalData
 from nims.data.annotations import merge_intervals
 
+from ._stitch import check_same_rate, input_label
+
 
 @dataclass
 class StitchTimeParams:
@@ -33,17 +35,6 @@ class StitchTimeParams:
                                   "can be excluded downstream")
     join_guard_ms: float = param(10.0, label="Join guard (ms)", min=0.0, decimals=2,
                                  help="Half-width of the bad interval marked on each side of a join")
-
-
-def _label(x: SignalData, k: int) -> str:
-    return str(x.source.get("name") or f"in{k}")
-
-
-def _check_fs(xs: list[SignalData]):
-    fs0 = float(xs[0].fs)
-    if any(abs(float(x.fs) - fs0) > 1e-9 * max(1.0, fs0) for x in xs[1:]):
-        rates = ", ".join(f"in{k + 1}: {x.fs:g} Hz" for k, x in enumerate(xs))
-        raise ValueError(f"Sampling rates differ ({rates}). Resample the inputs to the same rate first.")
 
 
 def _rows_in_order(x: SignalData, ids: list, k: int, ref_label: str) -> list[int] | None:
@@ -73,7 +64,7 @@ def stitch_time(p: StitchTimeParams, **inputs) -> SignalData:
     xs: list[SignalData] = list(inputs["in"])
     if not xs:
         raise ValueError("Connect at least one recording to in1.")
-    _check_fs(xs)
+    check_same_rate(xs)
     first = xs[0]
     fs = float(first.fs)
     ids = list(first.channels)
@@ -98,7 +89,7 @@ def stitch_time(p: StitchTimeParams, **inputs) -> SignalData:
         n = x.n_samples
         out[:, pos:pos + n] = x.data if r is None else x.data[r]
         start, end = t0 + pos / fs, t0 + (pos + n) / fs
-        segments.append({"source": _label(x, k), "start_s": start, "end_s": end, "samples": int(n)})
+        segments.append({"source": input_label(x, k), "start_s": start, "end_s": end, "samples": int(n)})
         shift = start - float(x.t0)
         for a, b in x.bad_intervals:
             a2, b2 = max(start, a + shift), min(end, b + shift)

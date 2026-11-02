@@ -145,3 +145,52 @@ def test_default_threshold_is_mad_minus_4_5_sigma():
     assert all(abs(per[str(c)]["low_uv"] + 4.5 * per[str(c)]["sigma"]) < 1e-6 for c in (1, 2, 3))
     # every injected spike on every channel, whatever its noise level (at most a stray crossing on the loudest)
     assert s.counts()[1] == s.counts()[2] == 19 and 19 <= s.counts()[3] <= 21
+
+
+def _biphasic(fs=20000.0, seconds=2.0, seed=3):
+    """Spikes with a trough and, 0.4 ms later, a peak; every 2nd one has the larger peak (Both mode marks it
+    there). Returns (signal, trough samples)."""
+    from nims.data import SignalData
+    rng = np.random.default_rng(seed)
+    n = int(fs * seconds)
+    data = rng.normal(0, 2, size=(1, n))
+    t = np.arange(-20, 30)
+    troughs = np.arange(1000, n - 1000, 1100)
+    for k, at in enumerate(troughs):
+        up = 90.0 if k % 2 else 40.0
+        data[0, at + t] += -60 * np.exp(-0.5 * (t / 2.0) ** 2) + up * np.exp(-0.5 * ((t - 8) / 2.0) ** 2)
+    return SignalData(data=data.astype(np.float32), fs=fs, channels=[1]), troughs
+
+
+def test_align_puts_both_threshold_spikes_on_one_phase():
+    from nims.analysis.spike.detect import NEGATIVE, POSITIVE, align_peaks
+    from spike_fixtures import detect
+    x, troughs = _biphasic()
+    plain = detect(x, mode="Both", high=30, low=-30)
+    assert plain.n_spikes == len(troughs)
+    assert not np.array_equal(plain.peak_index, troughs)                  # half of them sit on the peak
+    neg = detect(x, mode="Both", high=30, low=-30, align=NEGATIVE)
+    assert len(neg.peak_index) == len(troughs) and np.abs(neg.peak_index - troughs).max() <= 1   # on the trough
+    assert (np.argmin(neg.waveforms, axis=1) == neg.pre).all()
+    assert neg.detection["align"] == NEGATIVE
+    pos = detect(x, mode="Both", high=30, low=-30, align=POSITIVE)
+    assert len(pos.peak_index) == len(troughs) and np.abs(pos.peak_index - troughs - 8).max() <= 1
+    # two marks of one spike land on one sample: counted once; windows leaving the data are dropped
+    assert align_peaks(x.data[0], np.array([troughs[0], troughs[0] + 8]), NEGATIVE, 20, 40, 40).tolist() == \
+        [troughs[0]]
+    assert align_peaks(x.data[0], np.array([5]), NEGATIVE, 3, 40, 40).tolist() == []
+
+
+def test_detection_panel_align_setting():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    from nims.gui.viewers.spike_detection_panel import DetectionPanel
+    from nims.viewers.spike_detection import SpikeDetectionParams
+    QApplication.instance() or QApplication([])
+    panel = DetectionPanel()
+    got = []
+    panel.changed.connect(got.append)
+    panel.load(SpikeDetectionParams())
+    assert panel.align.currentText() == "Detected peak" and not panel.align_ms.isEnabled()
+    panel.align.setCurrentText("Negative peak")
+    assert got[-1] == {"align": "Negative peak"}

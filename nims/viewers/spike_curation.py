@@ -5,6 +5,8 @@ spike in its raw trace. In the window (nims/gui/viewers/spike_curation_window.py
     label units good / MUA / noise, merge units, split a unit,
     select single spikes (click, drag a line across waveforms, or a box in the PCA view) and delete them
     (wrong detections) or move them to another or a new cluster,
+    re-detect spikes marked at the wrong point: found again where they match a unit's shape and put in it
+    (needs the signal Spike Detection got at "signal"; nims/analysis/spike/realign.py),
     check units with firing rate, ISI violations, SNR, ISI histogram and auto / cross-correlograms.
 Units past the limits in the block settings (ISI violations, SNR, isolation, L-ratio) are marked red; the limits
 and the refractory period are the user's choice (lab criteria differ).
@@ -42,6 +44,10 @@ class SpikeCurationParams:
     # view settings (never change the result)
     channel: str = param("", label="Current channel", view=True, hidden=True)
     units: list = param([], label="Selected units", view=True, hidden=True)
+    # waveform lines behind the average (nims/gui/widgets/line_controls.py)
+    wave_opacity: int = param(0, label="Waveform opacity", view=True, hidden=True)   # %, 0 = automatic
+    wave_width: float = param(0.0, label="Waveform lines", view=True, hidden=True)   # px, 0 = automatic
+    max_drawn: int = param(1200, label="Waveforms drawn", view=True, hidden=True)    # per unit
 
 
 @viewer(BLOCK_NAME, inputs={"clusters": ClusterData, "signal?": SignalData}, outputs={"clusters": ClusterData},
@@ -52,4 +58,5 @@ def spike_curation(p: SpikeCurationParams, **inputs) -> dict:
     c = inputs.get("clusters")
     if c is None:
         raise ValueError("Connect clusters (Spike Clustering) to the block.")
-    return {"clusters": apply_curation(c, p.edits, p.groups, p.based_on, p.refractory_ms, warn=warn)}
+    return {"clusters": apply_curation(c, p.edits, p.groups, p.based_on, p.refractory_ms, warn=warn,
+                                       signal=inputs.get("signal"))}

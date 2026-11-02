@@ -24,7 +24,7 @@ import zlib
 import numpy as np
 
 from nims.analysis.spike.cluster import cluster_channel
-from nims.analysis.spike.detect import assemble_spikes, channel_peaks, snippets, window_samples
+from nims.analysis.spike.detect import AS_DETECTED, align_peaks, assemble_spikes, channel_peaks, snippets, window_samples
 from nims.analysis.spike.memo import ChannelMemo, WeakResults
 from nims.analysis.spike.silhouette import cluster_silhouettes
 from nims.analysis.spike.threshold import merge_ticks, noise_sigma
@@ -133,6 +133,7 @@ def _detect(p, x, s):
     t0 = float(getattr(x, "t0", 0.0)) if x is not None else float(s.t0)
     saved = _Saved(s, x, pre, post, p.merge_ms) if s is not None else None
     bad = set(ref.bad_channels)
+    align = getattr(p, "align", AS_DETECTED)
 
     def detect(ch):
         """(peaks, waveforms, detection info) of one channel."""
@@ -150,6 +151,8 @@ def _detect(p, x, s):
         merge = merge_ticks(e["mode"], pre, post, p.merge_ms / 1000, fs)
         dkey = ("peaks", row, e["mode"], hi, lo, pre, post, merge, _bad_key(x))
         pk = MEMO.get(x, dkey, lambda: channel_peaks(x, row, e["mode"], hi, lo, pre, post, merge))
+        if align != AS_DETECTED:
+            pk = align_peaks(x.data[row], pk, align, round(p.align_ms / 1000 * fs), pre, post)
         return pk, snippets(x.data[row], pk, pre, post), dict(e, sigma=sigma, high_uv=hi, low_uv=lo)
 
     chans = [ch for ch in ref.channels if ch not in bad]
@@ -160,6 +163,8 @@ def _detect(p, x, s):
 
     detection = dict(default_detection(p), merge_ms=p.merge_ms, pre_ms=p.pre_ms, post_ms=p.post_ms,
                      channels="all", per_channel=per_channel)
+    if align != AS_DETECTED:
+        detection.update(align=align, align_ms=p.align_ms)
     if x is not None:
         detection["duration_s"] = round(x.n_samples / x.fs, 6)   # recording length: firing rates downstream
     elif s is not None and (s.detection or {}).get("duration_s"):
@@ -259,8 +264,3 @@ def cluster_job(work):
     lab, pcs, rows = cluster_channel(waves, algorithm, n_clusters, n_pcs, silhouette=False)
     lab, rows = by_amplitude(lab.astype(np.int64), rows)
     return lab, pcs.astype(np.float32), rows
-
-
-def warm_up():
-    """Import the clustering libraries once in a worker (POOL.warm), so the first Run Clustering is quick."""
-    cluster_job((np.random.default_rng(0).normal(size=(20, 8)).astype(np.float32), "KMeans", 2, 2))

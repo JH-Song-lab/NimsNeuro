@@ -54,7 +54,8 @@ def _layout(df):
     """(channel columns, time column or None) of a table."""
     ch_cols = [c for c in df.columns if re.fullmatch(r"ch\d*", str(c).strip(), re.I)]
     if not ch_cols:
-        ch_cols = [c for c in df.columns if np.issubdtype(df[c].dtype, np.number)]
+        from pandas.api.types import is_bool_dtype, is_numeric_dtype  # text columns: StringDtype in pandas 3
+        ch_cols = [c for c in df.columns if is_numeric_dtype(df[c]) and not is_bool_dtype(df[c])]
     time_col = next((c for c in df.columns if str(c).strip().lower() in TIME_COLUMNS), None)
     if time_col is not None:
         ch_cols = [c for c in ch_cols if c != time_col]

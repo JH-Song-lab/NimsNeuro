@@ -8,6 +8,8 @@ Bottom left (spike_clustering_waveforms.py): each cluster's own waveforms (thinn
 Bottom right (spike_clustering_panel.py): algorithm / clusters / PCs for all channels or this channel
 (applied with Run Clustering), the PC1 / PC2 scatter and the quality table; ticking a cluster highlights it
 in the scatter and its waveform panel. Silhouettes of the current channel are computed in the background.
+Lines & colours… (spike_clustering_style.py): cluster colours, line widths / opacity and the PCA point size of
+all three parts, kept in the block as view settings.
 """
 from __future__ import annotations
 
@@ -25,6 +27,7 @@ from .registry import register_window
 from .spike_clustering_overview import MeansOverview
 from .spike_clustering_waveforms import ClusterWaveforms
 from .spike_clustering_panel import ClusteringPanel
+from .spike_clustering_style import ClusterStyle, LinesColoursDialog, cluster_numbers
 
 
 @register_window(BLOCK_NAME)
@@ -49,12 +52,17 @@ class SpikeClusteringWindow(ViewerWindow):
             b.clicked.connect(lambda _=False, s=step: self.step_channel(s))
         self.detail_info = QLabel("")
         self.detail_info.setStyleSheet("color:#37474f;")
+        self.style_dialog = None
+        self.style_button = QPushButton("Lines && colours…")
+        self.style_button.setToolTip("Cluster colours, line widths and opacity, PCA point size")
+        self.style_button.clicked.connect(self.open_style)
         head = QHBoxLayout()
         head.addWidget(QLabel("<b>Channel</b>"))
         head.addWidget(prev_b)
         head.addWidget(self.channel_box)
         head.addWidget(next_b)
         head.addWidget(self.detail_info, 1)
+        head.addWidget(self.style_button)
         self.waves = ClusterWaveforms()
         left = QWidget()
         ll = QVBoxLayout(left)
@@ -181,14 +189,38 @@ class SpikeClusteringWindow(ViewerWindow):
         p, ch = self.params, str(self.channel)
         self.set_params(cluster_channels=[c for c in p.cluster_channels if c != ch])
 
+    # lines & colours ----------------------------------------------------------------------------------
+    def cluster_style(self) -> ClusterStyle:
+        return ClusterStyle.of(self.params, self._ref())
+
+    def open_style(self):
+        if self.style_dialog is None:
+            self.style_dialog = LinesColoursDialog(self)
+            self.style_dialog.changed.connect(self.set_style)
+        self._load_style()
+        self.style_dialog.show()
+        self.style_dialog.raise_()
+        return self.style_dialog
+
+    def set_style(self, changes: dict | None = None, **more):
+        """Change lines & colours (view settings of the block): colors={"0": "#d03535"}, wave_width=1.0, …"""
+        changes = dict(changes or {}, **more)
+        self.set_params(**changes)
+        self.redraw()
+
+    def _load_style(self):
+        if self.style_dialog is not None:
+            self.style_dialog.load(self.cluster_style(), cluster_numbers(self._ref()))
+
     # drawing ------------------------------------------------------------------------------------------
     def redraw(self):
         ref = self._ref()
         if ref is None or self.channel is None:
             return
-        self.overview.set_data(self._ref(), list(ref.channels), self._labels(ref), self.params.stat)
+        self.overview.set_data(ref, list(ref.channels), self._labels(ref), self.params.stat, self.cluster_style())
         self.overview.set_current(self.channel)
         self._draw_detail()
+        self._load_style()
 
     def _message(self) -> str:
         p, c, ch = self.params, self.clusters, self.channel
@@ -218,13 +250,14 @@ class SpikeClusteringWindow(ViewerWindow):
         self._detail_channel = ch
         msg = self._message()
         stat = "median" if p.stat == MEDIAN else "mean"
-        self.waves.show_channel(data, ch, stat, highlight=checked, message=msg)
+        style = self.cluster_style()
+        self.waves.show_channel(data, ch, stat, highlight=checked, message=msg, style=style)
         if clustered:
             per = (c.clustering.get("per_channel") or {}).get(str(ch)) or {}
             algo = per.get("algorithm") or editable_clustering(channel_clustering(p, ch))["algorithm"]
             n = int(c.mask(ch).sum())
             self.detail_info.setText(f"{n} spikes · {len(c.cluster_ids(ch))} clusters ({algo})")
-            self.panel.show_channel(c, ch, "", checked=checked)
+            self.panel.show_channel(c, ch, "", checked=checked, style=style)
             values = self.silhouettes.request(c, ch)
             if values is not None:
                 self.panel.set_silhouette(values)

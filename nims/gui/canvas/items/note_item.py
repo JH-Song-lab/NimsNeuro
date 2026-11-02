@@ -6,7 +6,7 @@ to resize. Notes have no ports and are not part of the pipeline.
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF, QTextCursor
+from PySide6.QtGui import QColor, QPainter, QPen, QTextCursor
 from PySide6.QtWidgets import QGraphicsItem, QGraphicsTextItem
 
 from nims.graph import model as M
@@ -207,14 +207,6 @@ class NoteItem(QGraphicsItem):
         else:
             self.note.size = size
         self.refresh()
-
-    def set_color(self, color: str):
-        g = self._graph()
-        if g is not None and self.note.id in g.notes:
-            g.update_note(self.note, color=color)
-        else:
-            self.note.color = color
-        self.update()
 
     def itemChange(self, change, value):
         if change == QGraphicsItem.ItemPositionHasChanged:

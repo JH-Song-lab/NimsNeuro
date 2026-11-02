@@ -32,6 +32,7 @@ from ..widgets.spacing_spin import SpacingSpinBox, next_spacing
 from ..widgets.lazy_curve import LazyCurve
 from ..widgets.spike_marks import SpikeMarks
 from ..widgets.stack_scale import StackScale
+from ..widgets.scrollbars import bar_range, show_range
 from ..widgets.time_nav import TimeNav
 from .signal_viewer_traces import BAD_PEN, ChannelBand
 
@@ -355,15 +356,7 @@ class DetectionTraces(QWidget):
 
     # scrollbar -----------------------------------------------------------------------------------
     def _x_changed(self, _vb, rng):
-        a, b = rng
-        span = b - a
-        t0, t1 = self._t_span()
-        self.scroll_h.blockSignals(True)
-        self.scroll_h.setPageStep(max(1, int(span * self.SCALE)))
-        self.scroll_h.setRange(int(t0 * self.SCALE), int(max(t0, t1 - span) * self.SCALE))
-        self.scroll_h.setValue(int(a * self.SCALE))
-        self.scroll_h.blockSignals(False)
+        show_range(self.scroll_h, *rng, *self._t_span(), self.SCALE)
 
     def _scroll_h(self, v):
-        a = v / self.SCALE
-        self.plot.setXRange(a, a + self.scroll_h.pageStep() / self.SCALE, padding=0)
+        self.plot.setXRange(*bar_range(self.scroll_h, v, self.SCALE), padding=0)

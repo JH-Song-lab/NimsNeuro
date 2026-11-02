@@ -512,12 +512,6 @@ class ArtifactRejectionWindow(ViewerWindow):
     def own_bad_channels(self) -> list:
         return list(self._own_ch)
 
-    def upstream_intervals(self) -> list[list[float]]:
-        return [list(iv) for iv in self._up_iv]
-
-    def upstream_bad_channels(self) -> list:
-        return list(self._up_ch)
-
     def auto_intervals(self) -> list[list[float]]:
         return [list(iv) for iv in self._auto_iv]
 

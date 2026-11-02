@@ -1,4 +1,4 @@
-"""Data Editor: Channel editor and Time divider blocks (param-dependent outputs, annotations, errors)."""
+"""Data Editor: Channel editor and Time editor blocks (param-dependent outputs, annotations, errors)."""
 import os
 import tempfile
 
@@ -15,7 +15,7 @@ from nims.graph.serialize import Workspace
 load_plugins()
 FS = 1000.0
 CD = "Channel editor"
-TD = "Time divider"
+TD = "Time editor"
 
 
 def sig(n_ch=20, n=5000, t0=0.0):
@@ -151,8 +151,8 @@ def test_channel_divider_workspace_roundtrip():
     assert [l.src_port for l in g2.output_links(n)] == ["out3"]
 
 
-# --- Time divider ------------------------------------------------------------------
-def test_time_divider_ports_follow_params():
+# --- Time editor ------------------------------------------------------------------
+def test_time_editor_ports_follow_params():
     spec = PROCESSORS[TD]
     assert spec.category == "Data Editor"
     P = spec.params_cls
@@ -167,7 +167,7 @@ def test_time_divider_ports_follow_params():
     assert len(spec.outputs_for(P(mode="Equal parts", parts=10 ** 6))) == 256
 
 
-def test_time_divider_ranges_t0_and_annotations():
+def test_time_editor_ranges_t0_and_annotations():
     x = sig(n_ch=3, n=5000, t0=100.0)   # 5 s starting at absolute 100 s
     x.bad_intervals = [[100.5, 101.2], [103.9, 104.1], [104.8, 106.0]]
     x.bad_channels = [2]
@@ -186,7 +186,7 @@ def test_time_divider_ranges_t0_and_annotations():
     assert run_block(TD, x, ranges="4-")["out1"].n_samples == 1000
 
 
-def test_time_divider_equal_parts_and_fixed_length():
+def test_time_editor_equal_parts_and_fixed_length():
     x = sig(n_ch=2, n=5000, t0=10.0)
     out = run_block(TD, x, mode="Equal parts", parts=3)
     lens = [out[f"out{i}"].n_samples for i in (1, 2, 3)]
@@ -206,7 +206,7 @@ def test_time_divider_equal_parts_and_fixed_length():
     expect_error(lambda: run_block(TD, sig(n=3), mode="Equal parts", parts=5), "3 samples into 5 parts")
 
 
-def test_time_divider_errors_and_clipping():
+def test_time_editor_errors_and_clipping():
     x = sig(n_ch=2, n=5000)
     with collect() as w:
         y = run_block(TD, x, ranges="4-10")["out1"]
@@ -219,7 +219,7 @@ def test_time_divider_errors_and_clipping():
     expect_error(lambda: run_block(TD, x, mode="Bogus"), "unknown mode")
 
 
-def test_time_divider_in_graph_outputs_change_and_unconnected_ignored():
+def test_time_editor_in_graph_outputs_change_and_unconnected_ignored():
     x = sig(n_ch=2, n=5000, t0=2.0)
     g, d, td = pipeline(TD, x, ranges="0-1; 1-2; 2-3")
     rams = [g.add_node(SinkNode("ram")) for _ in range(3)]

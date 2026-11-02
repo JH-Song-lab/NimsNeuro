@@ -13,8 +13,8 @@ Sources
                 EDF+/FIF/BrainVision annotations, NWB trials / annotations, Intan digital inputs and
                 stimulation, …). `Only labels` keeps some of them ("DIN1, stim ch5"; empty = all).
 
-Manual, Periodic and File times are seconds from the start of the input data (like the Select and
-Time divider blocks) when "Relative to data start" is on and a signal is connected; otherwise they are
+Manual, Periodic and File times are seconds from the start of the input data (like the Time editor
+block) when "Relative to data start" is on and a signal is connected; otherwise they are
 absolute seconds. The output always holds absolute times (same clock as SignalData.time()).
 Events without a ":label" get the `label` parameter.
 

@@ -11,6 +11,9 @@ setlocal
 set "HERE=%~2"
 cd /d "%HERE%"
 
+rem clicking in this window must not pause it (console QuickEdit mode off for this window)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$k=Add-Type -Name C -Namespace QuickEdit -PassThru -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern System.IntPtr GetStdHandle(int h); [DllImport(\"kernel32.dll\")] public static extern bool GetConsoleMode(System.IntPtr h, out int m); [DllImport(\"kernel32.dll\")] public static extern bool SetConsoleMode(System.IntPtr h, int m);'; $h=$k::GetStdHandle(-10); $m=0; if ($k::GetConsoleMode($h, [ref]$m)) { [void]$k::SetConsoleMode($h, ($m -bor 0x80) -band (-bnot 0x40)) }" >nul 2>&1
+
 echo ============================================================
 echo  NIMS Neuro update
 echo ============================================================

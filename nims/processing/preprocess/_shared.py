@@ -8,11 +8,6 @@ from nims.data.annotations import good_mask
 CATEGORY = "Preprocess"
 
 
-def parse_labels(text: str) -> list[str]:
-    """'stim, tone' -> ['stim', 'tone'] (empty text -> [])."""
-    return [s.strip() for s in str(text or "").replace(";", ",").split(",") if s.strip()]
-
-
 def parse_numbers(text: str, what: str) -> list[int]:
     """'1, 3 5' -> [1, 3, 5]; ranges '2-4' are allowed. Raises a readable ValueError."""
     out: list[int] = []
@@ -53,10 +48,3 @@ def find_channel(x, text: str) -> int:
     names = [x.channel_label(i) for i in range(min(x.n_channels, 12))]
     raise ValueError(f'Channel "{t}" not found. Use a channel id or name, e.g. {", ".join(names)}'
                      + (" ..." if x.n_channels > 12 else ""))
-
-
-def per_channel(data: np.ndarray, fn, rows=None) -> np.ndarray:
-    """float32 array with fn applied to each row (float64 work, one channel at a time)."""
-    rows = range(data.shape[0]) if rows is None else rows
-    out = [np.asarray(fn(np.asarray(data[i], np.float64)), np.float32) for i in rows]
-    return np.stack(out) if out else np.zeros((0, data.shape[1]), np.float32)

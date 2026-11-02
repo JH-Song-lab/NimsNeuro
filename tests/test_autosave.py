@@ -29,7 +29,7 @@ def test_recovery_copy_round_trip_keeps_paths():
         g = M.Graph()
         d = g.add_node(M.DataNode(path=raw))
         s = g.add_node(M.SinkNode("save", path=os.path.join(tmp, "out.npz")))
-        g.add_node(M.ProcessorNode("Highpass"))
+        g.add_node(M.ProcessorNode("Frequency filter"))
         ws = Workspace(g, os.path.join(tmp, "w.nimsws"))
         path = autosave.new_session_path()
         text = autosave.write(ws, path)
@@ -50,7 +50,7 @@ def test_window_autosaves_and_recovers_after_a_crash():
     with tempfile.TemporaryDirectory() as tmp:
         a = MainWindow()
         assert not a.autosave_now()  # nothing unsaved
-        node = a.graph.add_node(M.ProcessorNode("Highpass"))
+        node = a.graph.add_node(M.ProcessorNode("Frequency filter"))
         assert a.dirty and a.autosave_now() and not a.autosave_now()  # second time: unchanged
         assert autosave.recovery_files() == [a._autosave_path]
         # saving removes the copy; the next change makes a new one
@@ -79,7 +79,7 @@ def test_window_autosaves_and_recovers_after_a_crash():
         assert autosave.recovery_files() == []  # closed normally: no copy left
         # "Discard" removes a crashed copy
         c = MainWindow()
-        c.graph.add_node(M.ProcessorNode("Highpass"))
+        c.graph.add_node(M.ProcessorNode("Frequency filter"))
         c.autosave_now()
         c._autosave_lock.unlock()
         d = MainWindow()

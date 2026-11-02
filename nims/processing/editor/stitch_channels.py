@@ -33,6 +33,8 @@ from nims.core.warnings import warn
 from nims.data import SignalData
 from nims.data.annotations import merge_intervals
 
+from ._stitch import check_same_rate, input_label
+
 LENGTH_MODES = ["Error", "Truncate to shortest", "Pad with zeros"]
 ID_MODES = ["Keep, renumber if duplicated", "Keep (must be unique)", "Renumber 1..N"]
 
@@ -43,17 +45,6 @@ class StitchChannelsParams:
                                  help="What to do when the inputs have different numbers of samples")
     ids: str = param(ID_MODES[0], label="Channel ids", choices=ID_MODES,
                      help="Keep the original channel ids or renumber them 1..N")
-
-
-def _label(x: SignalData, k: int) -> str:
-    return str(x.source.get("name") or f"in{k}")
-
-
-def _check_fs(xs: list[SignalData]):
-    fs0 = float(xs[0].fs)
-    if any(abs(float(x.fs) - fs0) > 1e-9 * max(1.0, fs0) for x in xs[1:]):
-        rates = ", ".join(f"in{k + 1}: {x.fs:g} Hz" for k, x in enumerate(xs))
-        raise ValueError(f"Sampling rates differ ({rates}). Resample the inputs to the same rate first.")
 
 
 def _length(xs: list[SignalData], mode: str, fs: float) -> int:
@@ -109,7 +100,7 @@ def stitch_channels(p: StitchChannelsParams, **inputs) -> SignalData:
     xs: list[SignalData] = list(inputs["in"])
     if not xs:
         raise ValueError("Connect at least one recording to in1.")
-    _check_fs(xs)
+    check_same_rate(xs)
     first = xs[0]
     fs = float(first.fs)
     t0 = float(first.t0)
@@ -135,7 +126,7 @@ def stitch_channels(p: StitchChannelsParams, **inputs) -> SignalData:
         own = [str(s) for s in x.channel_names] if len(x.channel_names) == c else [""] * c
         for cid, nm in zip(x.channels, own):
             names.append(nm or (f"in{k}:{cid}" if renumbered else ""))
-        mapping.append({"source": _label(x, k), "original_channels": list(x.channels), "channels": list(new)})
+        mapping.append({"source": input_label(x, k), "original_channels": list(x.channels), "channels": list(new)})
         bad_ch += [old_to_new[b] for b in x.bad_channels if b in old_to_new and old_to_new[b] not in bad_ch]
         shift = t0 - float(x.t0)
         intervals += [[a + shift, b + shift] for a, b in x.bad_intervals]

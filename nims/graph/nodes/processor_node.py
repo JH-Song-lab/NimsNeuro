@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from nims.core import params as P
-from nims.core.registry import PARAM_UPGRADES, PROCESSORS, RENAMED
+from nims.core.registry import PARAM_UPGRADES, PROCESSORS, REMOVED, RENAMED
 
 from .base import ERROR, Node
 
@@ -111,5 +111,7 @@ class ProcessorNode(Node):
             n.title = RENAMED[n.title]
         if n.spec is None:  # plugin not available: keep params so saving doesn't lose them
             n._raw_params = d.get("params", {})
-            n.state, n.error = ERROR, f"Unknown processor '{n.processor}' (plugin not loaded?)"
+            n.state, n.error = ERROR, (f"The '{n.processor}' block was removed: {REMOVED[n.processor]}."
+                                       if n.processor in REMOVED else
+                                       f"Unknown processor '{n.processor}' (plugin not loaded?)")
         return n

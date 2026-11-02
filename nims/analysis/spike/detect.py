@@ -5,6 +5,10 @@ x.bad_intervals are dropped (without annotations the result is exactly the legac
 
 The per-channel helpers (channel_peaks, snippets, assemble_spikes) let Spike Detection detect each
 channel with its own threshold and reuse the channels whose settings did not change.
+
+align_peaks puts every spike on the same phase: with both thresholds a spike is marked where its larger
+deflection is, so biphasic spikes end up on their trough or on their peak; aligned on the negative (or
+positive) peak nearby, every waveform lines up for the averages and the clustering.
 """
 from __future__ import annotations
 
@@ -47,6 +51,25 @@ def channel_peaks(x: SignalData, row: int, mode: str, high: float, low: float, p
     if len(pk) and x.bad_intervals:
         pk = pk[~in_bad_intervals(x, getattr(x, "t0", 0.0) + pk / x.fs)]
     return pk
+
+
+AS_DETECTED, NEGATIVE, POSITIVE = "Detected peak", "Negative peak", "Positive peak"
+ALIGNS = [AS_DETECTED, NEGATIVE, POSITIVE]
+
+
+def align_peaks(data: np.ndarray, peaks: np.ndarray, align: str, within: int, pre: int, post: int) -> np.ndarray:
+    """Peaks moved onto the lowest (NEGATIVE) or highest (POSITIVE) sample within ± `within` samples; spikes
+    that land on the same sample count once, and those whose window would leave the data are dropped."""
+    peaks = np.asarray(peaks, np.int64)
+    if align == AS_DETECTED or within <= 0 or len(peaks) == 0:
+        return peaks
+    n = len(data)
+    near = np.clip(peaks[:, None] + np.arange(-within, within + 1)[None, :], 0, n - 1)
+    values = np.asarray(data)[near]
+    pick = np.argmin(values, axis=1) if align == NEGATIVE else np.argmax(values, axis=1)
+    new = near[np.arange(len(peaks)), pick]
+    new = new[(new - pre > 0) & (new + post < n - 1)]
+    return np.unique(new)
 
 
 def snippets(data: np.ndarray, peaks: np.ndarray, pre: int, post: int) -> np.ndarray:

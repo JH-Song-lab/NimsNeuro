@@ -1,7 +1,7 @@
 """For-each frame item: a resizable C-shaped frame (Scratch-like) around ordinary blocks.
 
     ┌ ⟳ For each file ─ [D:/rec/*.rhs ▾] 40 files  preview [rec01 ▾]  cores [6]  [▶ Run] ┐
-    │  Current file → Bandpass → Measure → Loop output ─────────────────────────────▶ table
+    │  Current file → Frequency filter → Measure → Loop output ─────────────────────▶ table
     │                     └→ Save {name}_filt.nwb                                     ▶ status
     └ 12/40 done ████████░░░░░░  1 failed ─────────────────────────────────────── ◢ ┘
 
@@ -85,11 +85,6 @@ class ForEachItem(NodeItem):
     def frame_rect(self) -> QRectF:
         """The frame's rectangle in scene coordinates (membership test)."""
         return self.mapRectToScene(self.body)
-
-    def interior_rect(self) -> QRectF:
-        b = self.body
-        return self.mapRectToScene(QRectF(b.left() + self.LEFT, b.top() + self.HEADER,
-                                          b.width() - self.LEFT - self.RIGHT, b.height() - self.HEADER - self.FOOTER))
 
     def member_items(self) -> list:
         sc = self.scene()

@@ -27,6 +27,7 @@ from nims.core.params import param, to_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import SignalData
+from nims.processing._common import per_channel
 
 POLYPHASE = "Polyphase (resample_poly)"
 DECIMATE = "Decimate (IIR, zero phase)"
@@ -73,12 +74,6 @@ def decimation_stages(q: int) -> list[int]:
         else:
             stages.append(f)
     return sorted(stages, reverse=True)
-
-
-def _per_channel(data: np.ndarray, fn) -> np.ndarray:
-    """Apply fn to each row (keeps peak memory at one channel of float64 work arrays)."""
-    rows = [np.asarray(fn(np.asarray(data[i], np.float64)), np.float32) for i in range(data.shape[0])]
-    return np.stack(rows) if rows else np.zeros((0, 0), np.float32)
 
 
 @processor("Downsample", inputs={"in": SignalData}, outputs={"out": SignalData},
@@ -133,9 +128,9 @@ def downsample(p: DownsampleParams, **inputs) -> SignalData:
                                      "use Polyphase.")
                 row = signal.decimate(row, q, ftype="iir", zero_phase=True)
             return row
-        y = _per_channel(data, fn)
+        y = per_channel(data, fn)
     else:
-        y = _per_channel(data, lambda row: signal.resample_poly(row, up, down))
+        y = per_channel(data, lambda row: signal.resample_poly(row, up, down))
 
     step = {"op": "Downsample", **to_dict(p), "method_used": method, "up": up, "down": down,
             "fs_in": x.fs, "fs_out": fs_out}

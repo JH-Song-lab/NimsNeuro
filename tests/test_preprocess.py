@@ -33,7 +33,7 @@ def sine(f, n, fs=FS, amp=1.0, phase=0.0):
 
 
 def test_blocks_registered_in_preprocess():
-    for name in ["Stim artifact removal", "Bad channel interpolation", "Line noise removal", "Envelope",
+    for name in ["Stim artifact removal", "Bad channel interpolation", "Envelope",
                  "Hilbert (amplitude & phase)", "ICA artifact removal", "Whitening"]:
         assert PROCESSORS[name].category == "Preprocess", name
 

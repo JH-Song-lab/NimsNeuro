@@ -9,10 +9,10 @@ from PySide6.QtGui import QColor, QFontMetricsF, QPainterPath
 from nims.graph import model as M
 
 from .style import SUBTEXT, _font
-from .node_base import NodeItem, _detail_lines, _summary_lines
+from .node_base import TextNodeItem, _detail_lines, _summary_lines
 
 
-class DataItem(NodeItem):
+class DataItem(TextNodeItem):
     """Raw file block: header with the file name, brief summary below."""
 
     W = 210
@@ -23,17 +23,6 @@ class DataItem(NodeItem):
         if mode == "min":
             return []
         return _detail_lines(self.node) if mode == "max" else _summary_lines(self.node.summary())
-
-    def layout(self):
-        self._lines = lines = self._mode_lines()
-        fm = QFontMetricsF(_font(8.5))
-        if self.view_mode == "min":
-            h = float(self.HEADER)
-        else:
-            h = self.HEADER + 8 + max(1, len(lines)) * fm.height() + 8
-        self.body = QRectF(0, 0, self.W, h)
-        self.extra = QRectF()
-        super().layout()
 
     def draw_body(self, p):
         b = self.body

@@ -11,7 +11,9 @@ from scipy.ndimage import gaussian_filter1d
 
 from nims.core import load_plugins
 from nims.core.registry import PROCESSORS
+from nims.core.warnings import collect
 from nims.data import ClusterData, DataObject, SignalData, SpectrogramData, SpectrumData, SpikeData
+from nims.graph.model import ProcessorNode
 from nims.analysis.spectral.band_power import band_power
 from nims.analysis.spike.threshold import detect_peaks, merge_ticks
 
@@ -113,18 +115,73 @@ def test_spike_detect_block_waveforms():
     assert set(s.counts()) == {1, 2, 3, 4}
 
 
+def test_frequency_filter_types_and_nyquist():
+    x = spiky_signal(n_ch=2, seconds=0.5)
+    d64 = x.data.astype(np.float64)
+    cases = [("Band-pass", dict(low=300.0, high=3000.0), ([300, 3000], "bandpass")),
+             ("High-pass", dict(low=300.0, high=3000.0), (300, "highpass")),   # High cut ignored
+             ("Low-pass", dict(low=300.0, high=3000.0), (3000, "lowpass"))]
+    for mode, kw, (wn, btype) in cases:
+        sos = signal.butter(4, wn, btype=btype, fs=FS, output="sos")
+        np.testing.assert_allclose(run("Frequency filter", x, mode=mode, **kw).data,
+                                   signal.sosfiltfilt(sos, d64, axis=-1), rtol=1e-4, atol=1e-3, err_msg=mode)
+    with collect() as w:  # High cut above Nyquist: high-pass only, with a warning
+        y = run("Frequency filter", x, low=300.0, high=15000.0)
+    assert any("Nyquist" in m for m in w.messages)
+    sos = signal.butter(4, 300, btype="highpass", fs=FS, output="sos")
+    np.testing.assert_allclose(y.data, signal.sosfiltfilt(sos, d64, axis=-1), rtol=1e-4, atol=1e-3)
+    for kw, fragment in ((dict(mode="Low-pass", high=15000.0), "below Nyquist"),
+                         (dict(low=3000.0, high=300.0), "must be below High cut"),
+                         (dict(mode="High-pass", low=0.0), "above 0 Hz")):
+        try:
+            run("Frequency filter", x, **kw)
+            raise AssertionError(kw)
+        except ValueError as e:
+            assert fragment in str(e), (kw, str(e))
+
+
+def test_old_blocks_load_as_their_replacements():
+    """Saved workspaces with Bandpass / Highpass / Lowpass / Notch / Time divider / Select blocks."""
+    def load(name, params):
+        d = dict(ProcessorNode("Smooth").to_dict(), processor=name, title=name, params=params)
+        return ProcessorNode.from_dict(d)
+    hp = load("Highpass", {"freq": 150.0})
+    assert hp.processor == hp.title == "Frequency filter"
+    assert (hp.params.mode, hp.params.low, hp.params.order, hp.params.zero_phase) == ("High-pass", 150.0, 1, False)
+    lp = load("Lowpass", {"freq": 900.0, "order": 3, "zero_phase": True})
+    assert (lp.params.mode, lp.params.high, lp.params.order, lp.params.zero_phase) == ("Low-pass", 900.0, 3, True)
+    bp = load("Bandpass", {"low": 300.0, "high": 6000.0, "order": 4, "zero_phase": True})
+    assert (bp.params.mode, bp.params.low, bp.params.high) == ("Band-pass", 300.0, 6000.0)
+    assert load("Bandpass", {"low": 0.0, "high": 3000.0}).params.mode == "Low-pass"   # 0 = that side off
+    assert load("Bandpass", {"low": 5.0, "high": 0.0}).params.mode == "High-pass"
+    nt = load("Notch", {"freq": 50.0, "harmonics": 2})
+    assert nt.processor == "Line noise removal"
+    assert (nt.params.freq, nt.params.harmonics, nt.params.q, nt.params.method) == (50.0, 2, 30.0,
+                                                                             "Notch filter bank (causal)")
+    assert load("Notch", {"zero_phase": True}).params.method == "Notch filter bank (zero phase)"
+    td = load("Time divider", {"ranges": "0-1; 2-end"})
+    assert td.processor == "Time editor" and set(td.outputs()) == {"out1", "out2"}
+    sel = load("Select", {"channels": "1-2"})
+    assert sel.spec is None and "Channel editor" in sel.error and "Time editor" in sel.error
+    assert sel.to_dict()["params"] == {"channels": "1-2"}   # kept, so saving loses nothing
+
+
 def test_filters_match_legacy():
     x = spiky_signal(n_ch=2, seconds=0.5)
     d64 = x.data.astype(np.float64)
     b, a = signal.butter(1, 200, "high", fs=FS)
-    np.testing.assert_allclose(run("Highpass", x).data, signal.lfilter(b, a, d64, axis=-1), rtol=1e-4, atol=1e-3)
+    legacy = dict(order=1, zero_phase=False)  # legacy Highpass / Lowpass: 1st order, causal
+    np.testing.assert_allclose(run("Frequency filter", x, mode="High-pass", low=200.0, **legacy).data,
+                               signal.lfilter(b, a, d64, axis=-1), rtol=1e-4, atol=1e-3)
     b, a = signal.butter(1, 2000, "low", fs=FS)
-    np.testing.assert_allclose(run("Lowpass", x).data, signal.lfilter(b, a, d64, axis=-1), rtol=1e-4, atol=1e-3)
+    np.testing.assert_allclose(run("Frequency filter", x, mode="Low-pass", high=2000.0, **legacy).data,
+                               signal.lfilter(b, a, d64, axis=-1), rtol=1e-4, atol=1e-3)
     ref = d64
     for h in (1, 2):
         b, a = signal.iirnotch(60 * h, 30, FS)
         ref = signal.lfilter(b, a, ref)
-    np.testing.assert_allclose(run("Notch", x, harmonics=2).data, ref, rtol=1e-4, atol=1e-3)
+    notch = run("Line noise removal", x, freq=60.0, harmonics=2, q=30.0, method="Notch filter bank (causal)")
+    np.testing.assert_allclose(notch.data, ref, rtol=1e-4, atol=1e-3)
     for method in ("Median", "Gaussian", "Savitzky-Golay"):
         got = run("Smooth", x, method=method, window=6, order=3, sigma=2.0).data
         ref = np.stack([legacy_smooth(r, method, 6, 3, 2.0) for r in d64])

@@ -10,7 +10,7 @@ PCA, does not rotate the channels).
 `Epsilon` is a fraction of the mean channel variance added to the eigenvalues: it stops weak,
 noise-only directions from being amplified a lot (0 = exact whitening). The output is unitless
 (standard deviations); bad channels are passed through unchanged. Use high-pass filtered data
-(e.g. Bandpass 300–6000 Hz for spikes).
+(e.g. Frequency filter 300–6000 Hz for spikes).
 """
 from __future__ import annotations
 

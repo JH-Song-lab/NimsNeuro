@@ -32,6 +32,7 @@ from ..widgets.lazy_curve import LazyCurve
 from ..widgets.spacing_spin import SpacingSpinBox, next_spacing
 from ..widgets.spike_marks import SpikeMarks
 from ..widgets.stack_scale import StackScale
+from ..widgets.scrollbars import bar_range, show_range
 from ..widgets.time_nav import TimeNav
 
 LEGACY_VIEW_S = 10.0                       # nPlotWidget initial x range
@@ -377,27 +378,13 @@ class StackedTraces(QWidget):
 
     # scrollbars (legacy nPlotWidget) ----------------------------------------------------
     def _x_changed(self, _vb, rng):
-        a, b = rng
-        span = b - a
-        t0, t1 = self._t_span()
-        self.scroll_h.blockSignals(True)
-        self.scroll_h.setPageStep(max(1, int(span * self.SCALE)))
-        self.scroll_h.setRange(int(t0 * self.SCALE), int(max(t0, t1 - span) * self.SCALE))
-        self.scroll_h.setValue(int(a * self.SCALE))
-        self.scroll_h.blockSignals(False)
+        show_range(self.scroll_h, *rng, *self._t_span(), self.SCALE)
 
     def _y_changed(self, _vb, rng):
-        a, b = rng
-        span = b - a
-        self.scroll_v.blockSignals(True)
-        self.scroll_v.setPageStep(max(1, int(span)))
-        self.scroll_v.setRange(int(self.y_min), int(max(self.y_min, self.y_max - span)))
-        self.scroll_v.setValue(int(a))
-        self.scroll_v.blockSignals(False)
+        show_range(self.scroll_v, *rng, self.y_min, self.y_max)
 
     def _scroll_h(self, v):
-        a = v / self.SCALE
-        self.plot.setXRange(a, a + self.scroll_h.pageStep() / self.SCALE, padding=0)
+        self.plot.setXRange(*bar_range(self.scroll_h, v, self.SCALE), padding=0)
 
     def _scroll_v(self, v):
-        self.plot.setYRange(v, v + self.scroll_v.pageStep(), padding=0)
+        self.plot.setYRange(*bar_range(self.scroll_v, v), padding=0)

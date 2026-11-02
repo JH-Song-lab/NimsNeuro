@@ -47,11 +47,6 @@ class DataNode(Node):
                 self.title = os.path.basename(os.path.normpath(self.path))
 
     @property
-    def is_folder(self) -> bool:
-        spec = READERS.get(self.reader or "")
-        return bool(spec and spec.folder)
-
-    @property
     def loaded(self) -> bool:
         return self.data is not None
 

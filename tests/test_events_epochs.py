@@ -1,4 +1,4 @@
-"""Virtual channels (Channel editor), joined time pieces (Time divider), Events / Epochs / Epoch average
+"""Virtual channels (Channel editor), joined time pieces (Time editor), Events / Epochs / Epoch average
 blocks, the divider editor windows and the new scopes (offscreen GUI)."""
 import dataclasses
 import os
@@ -30,7 +30,7 @@ from nims.gui.scopes import SCOPES, load_scopes  # noqa: E402
 
 load_scopes()
 FS = 1000.0
-CD, TD = "Channel editor", "Time divider"
+CD, TD = "Channel editor", "Time editor"
 
 
 def sig(n_ch=8, n=5000, t0=0.0, **kw):
@@ -127,7 +127,7 @@ def test_old_channel_divider_name_still_loads():
     assert named.processor == CD and named.title == "My split"
 
 
-def test_time_divider_one_range_per_output():
+def test_time_editor_one_range_per_output():
     x = sig(n_ch=2, n=5000, t0=10.0)
     out = run(TD, {"in": x}, ranges="0-1; 3-end")
     assert [(y.t0, y.n_samples) for y in out.values()] == [(10.0, 1000), (13.0, 2000)]
@@ -305,7 +305,7 @@ def test_channel_divider_window():
             _close(w, win)
 
 
-def test_time_divider_window():
+def test_time_editor_window():
     with tempfile.TemporaryDirectory() as tmp:
         w, data = _window(tmp, n_ch=2)  # 5 s recording
         node = w.add_processor(TD, QPointF(200, 0))

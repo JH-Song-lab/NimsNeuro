@@ -8,7 +8,7 @@ Marking never cuts data. Each block decides how to respect the marks, using thes
     keep = ~in_bad_intervals(x, t)      # drop events (e.g. spike peaks) inside bad intervals
 
 Blocks that create or edit marks return `annotate(x, intervals=..., channels=...)`.
-Time is absolute seconds (same clock as SignalData.time()), so marks survive Select / time cuts.
+Time is absolute seconds (same clock as SignalData.time()), so marks survive Time editor cuts.
 """
 from __future__ import annotations
 
@@ -76,7 +76,3 @@ def in_bad_intervals(x, times) -> np.ndarray:
     for a, b in x.bad_intervals:
         out |= (times >= a) & (times < b)
     return out
-
-
-def clean_fraction(x) -> float:
-    return float(good_mask(x).mean()) if x.n_samples else 1.0

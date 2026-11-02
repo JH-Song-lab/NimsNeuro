@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core.params import param, to_dict
+from nims.core.params import param, split_list, to_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import EpochedData, EventData, SignalData
@@ -54,10 +54,6 @@ class EpochsParams:
                         show=_without_events)
 
 
-def parse_labels(text: str) -> list[str]:
-    return [s.strip() for s in str(text or "").replace(";", ",").split(",") if s.strip()]
-
-
 @processor(BLOCK_NAME, inputs={"in": SignalData, "events?": EventData}, outputs={"out": EpochedData},
            params=EpochsParams, category="Events", window="Settings form")
 def epochs(p: EpochsParams, **inputs) -> EpochedData:
@@ -67,7 +63,7 @@ def epochs(p: EpochsParams, **inputs) -> EpochedData:
     fs = x.fs
     if ev is not None:
         n_pre, n_post = int(round(p.before * fs)), int(round(p.after * fs))
-        idx = ev.select(parse_labels(p.labels))
+        idx = ev.select(split_list(p.labels))
         if p.labels.strip() and not len(idx):
             raise ValueError(f'Epochs: no events with labels "{p.labels}". '
                              f"Labels in the input: {', '.join(sorted(set(ev.labels))) or '-'}")

@@ -2,8 +2,10 @@
 
 WaveformView  the units' waveforms in their colours (the more lines the thinner / fainter) with the average;
               click a waveform to pick it, or draw a cut line across waveforms (✂ button or Ctrl+drag) to pick
-              every spike that crosses it. Shift adds to the picked spikes.
-FeatureView   PC1 / PC2 of the same spikes; click a point or draw a box (▭ button or Ctrl+drag).
+              every spike that crosses it. Shift adds to the picked spikes. The Lines row above the plot
+              (widgets/line_controls.py) sets the opacity / width / number of the waveform lines while looking.
+FeatureView   PC1 / PC2 of the same spikes; click a point, or draw a polygon (⬠ button: click the corners,
+              double click or click the first corner to close; right click or Esc drops it).
 Both pick among every spike of the shown units (not only the drawn subset) and show the picked spikes in
 black. Other units of the channel can be shown in grey for comparison.
 """
@@ -14,14 +16,13 @@ import pyqtgraph as pg
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from nims.analysis.spike.selection import crossing_line, inside_box, nearest_waveform
-from nims.analysis.spike.waveform_stats import draw_style
+from nims.analysis.spike.selection import crossing_line, inside_polygon, nearest_waveform
 
 from .. import plot_theme
 from ..scopes.plot_helpers import channel_color, snippets_path
+from ..widgets.line_controls import LineControls
 from .spike_curation_select import SelectPlot
 
-MAX_DRAWN = 1200
 MAX_PICKED_DRAWN = 600
 GREY = (144, 164, 174)
 
@@ -85,6 +86,9 @@ class WaveformView(_PickView):
                                                "(or hold Ctrl and drag). Shift adds.", parent)
         self.plot.setLabel("bottom", "Time (ms)")
         self.plot.setLabel("left", "Amplitude (µV)")
+        self.lines = LineControls()
+        self.lines.previewed.connect(self.redraw)
+        self.layout().insertWidget(1, self.lines)
 
     def redraw(self):
         p = self.plot
@@ -98,19 +102,25 @@ class WaveformView(_PickView):
         rng = np.random.default_rng(0)
         shown = set(self.units) if self.units else set(lab.tolist())
         pools = []
+        most = 0                                  # lines of the largest shown unit (for the Auto values)
+        drawn = self.lines.drawn
         for k in sorted(set(lab.tolist())):
             sel = idx[lab == k]
             on = k in shown
             if not on and not self.others.isChecked():
                 continue
-            pick = sel if len(sel) <= MAX_DRAWN else np.sort(rng.choice(sel, MAX_DRAWN, replace=False))
-            alpha, width = draw_style(len(pick))
+            pick = sel if len(sel) <= drawn else np.sort(rng.choice(sel, drawn, replace=False))
+            alpha, width = self.lines.draw_style(len(pick))
             color = unit_color(k, n_colors, alpha if on else max(4, alpha // 3))
             x, y = snippets_path(t, c.waveforms[pick])
             p.plot(x, y, pen=pg.mkPen(color, width=width), connect="finite")
             if on:
+                most = max(most, len(pick))
                 pools.append(sel)
-                p.plot(t, c.waveforms[sel].mean(axis=0), pen=pg.mkPen(unit_color(k, n_colors), width=2.5))
+                mean = c.waveforms[sel].mean(axis=0)
+                p.plot(t, mean, pen=pg.mkPen("w", width=5))    # a white edge keeps it apart from dense lines
+                p.plot(t, mean, pen=pg.mkPen(unit_color(k, n_colors), width=2.5))
+        self.lines.show_auto(most)
         self.pool = np.concatenate(pools) if pools else np.zeros(0, np.int64)
         picked = self.picked[np.isin(self.picked, idx)]
         if len(picked):
@@ -135,10 +145,20 @@ class WaveformView(_PickView):
 
 class FeatureView(_PickView):
     def __init__(self, parent=None):
-        super().__init__("box", "▭ Box", "Draw a box around PCA points to pick those spikes "
-                                        "(or hold Ctrl and drag). Shift adds.", parent)
+        super().__init__("polygon", "⬠ Polygon",
+                         "Click the corners of a polygon around PCA points; double click (or click the first "
+                         "corner)\nto pick the spikes inside. Right click or Esc drops it. Shift adds.", parent)
         self.plot.setLabel("bottom", "PC1")
         self.plot.setLabel("left", "PC2")
+        self.poly_mode = self.mode
+        self.mode.toggled.connect(lambda _: self.plot.cancel_polygon())
+        self.plot.polygon.connect(self._polygon)
+
+    def _polygon(self, corners, additive):
+        if self.c is None or not len(self.pool):
+            return
+        x, y = self._xy(self.pool)
+        self.spikesPicked.emit(self.pool[inside_polygon(x, y, corners)], additive)
 
     def _xy(self, sel):
         f = self.c.features
@@ -173,12 +193,6 @@ class FeatureView(_PickView):
             p.plot(x, y, pen=None, symbol="o", symbolSize=8, symbolBrush=None,
                    symbolPen=pg.mkPen(plot_theme.DARK, width=1.5))
         self.info.setText(f"{len(picked)} picked" if len(picked) else "")
-
-    def _gesture(self, kind, p0, p1, additive):
-        if self.c is None or not len(self.pool):
-            return
-        x, y = self._xy(self.pool)
-        self.spikesPicked.emit(self.pool[inside_box(x, y, p0, p1)], additive)
 
     def _click(self, x, y, additive):
         if self.c is None or not len(self.pool):

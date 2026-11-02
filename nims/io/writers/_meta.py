@@ -12,6 +12,11 @@ from nims.data import DataObject, to_jsonable
 META_KEY = "nims_meta"  # name used for the JSON metadata in every format that has room for it
 
 
+def all_int_ids(ids) -> bool:
+    """All channel ids are integers (not bools), so a format can store them as numbers."""
+    return all(isinstance(c, (int, np.integer)) and not isinstance(c, (bool, np.bool_)) for c in ids)
+
+
 def nims_meta(obj: DataObject, drop=()) -> dict:
     """Everything needed to rebuild `obj` besides its arrays (kind, channels, history, ...).
     `drop`: meta keys left out (e.g. "event_labels" when the format stores the events itself)."""
@@ -43,15 +48,6 @@ def recording_events(obj, fmt: str) -> tuple[np.ndarray, list[str]]:
     idx = np.flatnonzero(ok)
     idx = idx[np.argsort(times[idx], kind="stable")]
     return times[idx], [labels[i] for i in idx]
-
-
-def events_outside(obj, times: np.ndarray) -> int:
-    """How many event times lie outside the data ([t0, t0 + duration])."""
-    if not len(times):
-        return 0
-    a = float(getattr(obj, "t0", 0.0))
-    b = a + float(getattr(obj, "duration", 0.0))
-    return int(np.sum((times < a) | (times > b)))
 
 
 def not_bad(label: str, fmt: str, renamed: list) -> str:

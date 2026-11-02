@@ -31,8 +31,9 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # palette category -> folder under nims/processing/ (other categories get a folder of their own)
-CATEGORY_FOLDERS = {"Basic": "basic", "Custom": "custom", "Data Editor": "editor", "Events": "events",
-                    "Filter": "filter", "Preprocess": "preprocess", "Statistics": "statistics"}
+CATEGORY_FOLDERS = {"Custom": "custom", "Data Editor": "editor", "Events": "events",
+                    "Filter": "filter", "Generator": "generator", "Preprocess": "preprocess",
+                    "Statistics": "statistics"}
 KINDS = ["block", "form-block", "viewer", "scope", "reader", "writer", "datatype"]
 
 

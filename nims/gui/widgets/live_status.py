@@ -7,11 +7,13 @@ recently used results are dropped and recomputed when needed.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QSettings, QTimer
+from PySide6.QtCore import QTimer
 from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QProgressBar, QToolButton, QWidget
 
 from nims.core import workers
+from nims.graph.memory import format_bytes
+from nims.gui.settings import app_settings
 
 from .. import icons
 
@@ -19,10 +21,6 @@ CACHE_SIZES_GB = [1, 2, 4, 8, 16, 32]
 SETTINGS_KEY = "cache/budget_gb"
 WORKERS_KEY = "compute/workers"
 WORKER_CHOICES = [2, 4, 8, 16]
-
-
-def _settings() -> QSettings:
-    return QSettings("NIMS Neuro", "NIMS Neuro")
 
 
 def total_ram() -> int | None:
@@ -50,14 +48,6 @@ def total_ram() -> int | None:
     return None
 
 
-def format_bytes(n: int) -> str:
-    if n < 1024 ** 2:
-        return f"{n / 1024:.0f} KB"
-    if n < 1024 ** 3:
-        return f"{n / 1024 ** 2:.1f} MB"
-    return f"{n / 1024 ** 3:.2f} GB"
-
-
 class LiveStatus(QWidget):
     REFRESH_MS = 1000
 
@@ -78,12 +68,12 @@ class LiveStatus(QWidget):
         self.cache.setPopupMode(QToolButton.InstantPopup)
         self.cache.setMenu(self._cache_menu())
         try:
-            saved = float(_settings().value(SETTINGS_KEY, 0) or 0)
+            saved = float(app_settings().value(SETTINGS_KEY, 0) or 0)
         except (TypeError, ValueError):
             saved = 0
         if saved > 0:
             controller.cache.set_budget(int(saved * 1024 ** 3))
-        n = _settings().value(WORKERS_KEY, None)
+        n = app_settings().value(WORKERS_KEY, None)
         if n not in (None, "", "auto"):
             try:
                 workers.set_max_workers(int(n))
@@ -170,7 +160,7 @@ class LiveStatus(QWidget):
     def set_workers(self, n: int | None):
         """Number of worker processes for per-channel work (None = automatic), now and from the next start on."""
         workers.set_max_workers(n)
-        _settings().setValue(WORKERS_KEY, "auto" if n is None else int(n))
+        app_settings().setValue(WORKERS_KEY, "auto" if n is None else int(n))
 
     def _check_size(self):
         gb = self.controller.cache.budget / 1024 ** 3
@@ -183,5 +173,5 @@ class LiveStatus(QWidget):
     def set_cache_size(self, gb: float):
         """Use a cache of `gb` GB now and from the next start on."""
         self.controller.cache.set_budget(int(gb * 1024 ** 3))
-        _settings().setValue(SETTINGS_KEY, gb)
+        app_settings().setValue(SETTINGS_KEY, gb)
         self.update_cache()

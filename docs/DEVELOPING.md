@@ -38,8 +38,8 @@ python tools/new_module.py datatype "Burst"
 | `writer` | `nims/io/writers/<이름>.py` | 새 파일 형식으로 저장 (Save 블록) |
 | `datatype` | `nims/data/<이름>.py` (+ `nims/data/__init__.py`에 한 줄) | 블록 사이를 흐르는 새 종류의 결과 |
 
-분류(`--category`)와 폴더: `Basic`→`basic/`, `Custom`→`custom/`, `Data Editor`→`editor/`, `Events`→`events/`,
-`Filter`→`filter/`, `Preprocess`→`preprocess/`, `Statistics`→`statistics/`. 새 분류 이름을 주면 폴더가 새로 생기고 팔레트에도 새 하위 메뉴가 생깁니다.
+분류(`--category`)와 폴더: `Custom`→`custom/`, `Data Editor`→`editor/`, `Events`→`events/`,
+`Filter`→`filter/`, `Generator`→`generator/`, `Preprocess`→`preprocess/`, `Statistics`→`statistics/`. 새 분류 이름을 주면 폴더가 새로 생기고 팔레트에도 새 하위 메뉴가 생깁니다.
 `Data Editor`와 `Statistics` 분류는 팔레트에서 각자 전용 메뉴에 들어갑니다. `_`로 시작하는 분류는 팔레트에 보이지 않습니다(테스트용).
 
 ## 2. 구조 한눈에
@@ -185,11 +185,13 @@ def open_isi(data, title, parent) -> QWidget:
 
 ## 8. 기존 모듈 고치기
 
-- **블록 찾기**: 블록 이름으로 검색합니다. `grep -rn '"Notch"' nims` (대부분 파일 맨 위에 `BLOCK_NAME = "…"`이 있음).
+- **블록 찾기**: 블록 이름으로 검색합니다. `grep -rn '"Line noise removal"' nims` (대부분 파일 맨 위에 `BLOCK_NAME = "…"`이 있음).
 - **알고리즘과 블록 분리**: 여러 블록이 쓰는 계산은 `nims/analysis/<분야>/`에 두고 블록 파일은 파라미터와 연결만 맡깁니다(예: `analysis/spike/threshold.py`).
 - **파라미터 추가**: 기본값을 주면 예전 워크스페이스도 그대로 열립니다.
 - **이름 바꾸기**: 블록 이름이나 파라미터 이름을 바꾸면 저장된 워크스페이스에서 그 블록을 찾지 못합니다.
   필요하면 `nims/core/registry.py`의 `RENAMED`(옛 이름 → 새 이름)와 `PARAM_UPGRADES`(옛 파라미터 변환)에 한 줄 넣습니다.
+  블록 두 개를 하나로 합칠 때도 같습니다(예: Bandpass·Highpass·Lowpass → Frequency filter, Notch → Line noise removal).
+  블록을 없앨 때는 `REMOVED`에 대신 쓸 블록을 적어 두면, 옛 워크스페이스의 그 블록에 그 문장이 오류로 보입니다.
 - **결과가 달라지는 수정**: 같은 입력의 예전 결과와 비교하는 테스트를 먼저 만들고 고칩니다(`tests/test_processing.py`가 레거시와 결과를 맞추는 예).
 
 ## 9. 테스트
@@ -209,7 +211,7 @@ python tests/run_tests.py test_my_block   # 파일 이름 일부로 골라서
 
 | 파일 | 하는 일 |
 |---|---|
-| `install_nims.bat` | 스마트 앱 컨트롤이 켜져 있으면 안내하고 멈춤(conda의 Python은 서명이 없어 막힘), conda가 없으면 Miniforge 설치를 제안, conda 환경 `nimsneuro`(Python 3.12, conda-forge)를 만들고 라이브러리 설치, 바탕화면 바로가기. 다시 실행하면 라이브러리만 맞춤 |
+| `install_nims.bat` | 콘솔 빠른 편집 모드 끔(창을 클릭해도 멈추지 않게). 스마트 앱 컨트롤이 켜져 있으면 안내하고 멈춤(conda의 Python은 서명이 없어 막힘). USB 드라이브(이동식 또는 USB 연결 디스크)에서 실행되면 폴더를 골라 `<폴더>\NimsNeuro`로 복사(`nims/`, `docs/` 미러링: 같은 폴더면 업데이트)한 뒤 그 복사본으로 설치(`NIMS_INSTALL_TO=<폴더>`로 묻지 않고 같은 동작). 환경이 다른 폴더의 NimsNeuro를 쓰고 있었으면 끝에 알림. conda가 없으면 Miniforge 설치를 제안, conda 환경 `nimsneuro`(Python 3.12, conda-forge)를 만들고 라이브러리 설치, 바탕화면 바로가기. 다시 실행하면 라이브러리만 맞춤 |
 | `run_nims.bat` | 환경을 켜고 앱 실행 |
 | `update_nims.bat` | git 폴더에서 `git pull --ff-only` 후 `install_nims.bat`. 자기 자신도 바뀔 수 있어 `%TEMP%`의 복사본으로 실행. USB 폴더에서는 폴더를 바꾸라고 안내만 함 |
 | `requirements-lock.txt` | 테스트를 통과한 라이브러리 버전 (pip constraints). 맞지 않는 PC에서는 최신 버전으로 설치 |

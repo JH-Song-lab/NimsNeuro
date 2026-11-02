@@ -240,6 +240,22 @@ class NodeItem(QGraphicsItem):
         e.accept()
 
 
+class TextNodeItem(NodeItem):
+    """A block drawn as a header (subclass HEADER, W) above the key/value lines of its `_mode_lines()`
+    (Data and RAM / Save blocks)."""
+
+    def layout(self):
+        self._lines = lines = self._mode_lines()
+        fm = QFontMetricsF(_font(8.5))
+        if self.view_mode == "min":
+            h = float(self.HEADER)
+        else:
+            h = self.HEADER + 8 + max(1, len(lines)) * fm.height() + 8
+        self.body = QRectF(0, 0, self.W, h)
+        self.extra = QRectF()
+        super().layout()
+
+
 def _summary_lines(summary: dict, skip=()) -> list[tuple[str, str]]:
     return [(str(k), _fmt(v)) for k, v in summary.items() if k not in skip]
 

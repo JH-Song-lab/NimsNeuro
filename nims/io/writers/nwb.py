@@ -28,11 +28,7 @@ import numpy as np
 from nims.data import ClusterData, SignalData, SpikeData
 
 from . import writer
-from ._meta import META_KEY, meta_json, recording_events
-
-
-def _is_int_ids(ids) -> bool:
-    return all(isinstance(c, (int, np.integer)) and not isinstance(c, (bool, np.bool_)) for c in ids)
+from ._meta import META_KEY, all_int_ids, meta_json, recording_events
 
 
 def _add_electrodes(nwb, obj):
@@ -42,7 +38,7 @@ def _add_electrodes(nwb, obj):
     nwb.add_electrode_column(name="channel_id", description="NIMS channel id")
     nwb.add_electrode_column(name="channel_name", description="channel name")
     nwb.add_electrode_column(name="bad_channel", description="channel marked bad in NIMS")
-    int_ids = _is_int_ids(obj.channels)
+    int_ids = all_int_ids(obj.channels)
     bad = set(obj.bad_channels)
     for i, cid in enumerate(obj.channels):
         name = str(obj.channel_names[i]) if i < len(obj.channel_names) else ""
@@ -138,7 +134,7 @@ def _add_units(nwb, obj: SpikeData):
         for k in metric_keys:
             nwb.add_unit_column(name=f"metric_{k}", description=f"NIMS quality metric {k}")
     metrics = {(m.get("channel"), m.get("label")): m for m in obj.metrics} if clusters else {}
-    int_ids = _is_int_ids(obj.channels)
+    int_ids = all_int_ids(obj.channels)
     times = obj.peak_times
     has_wf = obj.waveforms.ndim == 2 and obj.waveforms.shape[1] > 0
     for cid, label, m in _unit_groups(obj):

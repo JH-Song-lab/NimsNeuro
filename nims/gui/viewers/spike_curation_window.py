@@ -1,14 +1,19 @@
 """Live window of the "Spike Curation" block (spike sorting step 3: the human check).
 
     ┌ units of every channel ┐┌ waveforms of the picked units ───────────┐┌ PCA of the same spikes ───────┐
-    │ label · rate · ISI ·   ││ click / ✂ cut line picks spikes          ││ click / ▭ box picks spikes     │
-    │ SNR · quality          ││ [n picked] Delete · Move to ▾ · Clear    │├ Correlograms │ Raw trace │ Edits ┤
+    │ label · rate · ISI ·   ││ click / ✂ cut line picks spikes          ││ click / ⬠ polygon picks spikes │
+    │ SNR · quality          ││ [n picked] Pick all · Clear · Delete     │├ Correlograms │ Raw trace │ Edits ┤
+    │                        ││ Move to ▾ · Move · Re-detect & move ± ms │                                │
     └ Good MUA Noise Merge Split ┘└─────────────────────────────────────────┘└───────────────────────────────┘
 
 Pick units in the table (several with Ctrl / Shift; they must share a channel for the waveform / PCA views,
 which show the first picked unit's channel). Pick spikes in the waveform or PCA view, then delete them (wrong
-detections) or move them to another or a new unit. Keys: Delete, G / U / N (label), M (merge), Esc (clear
-the picked spikes), Ctrl+Z (undo the last change made here).
+detections), move them to another or a new unit, or re-detect them (marked at the wrong point: found again
+where they match the target unit's shape, cut there and put in it — needs the signal Spike Detection got at
+the block's "signal" input). Missed spikes: Raw trace tab, ◀ ▶ to look, "+ Add spike" and click one (it joins
+the "Move to" unit). Keys: Delete, G / U / N (label), M (merge), R (re-detect), Ctrl+A (pick all),
+Esc (clear the picked spikes), Ctrl+Z (undo the last change made here). The Lines row over the waveforms sets the opacity /
+width / number of the waveform lines while looking (view settings of the block).
 Every change goes into the block's edit list (shown under "Edits", removable one by one) and the curated
 output is recomputed live.
 """
@@ -17,10 +22,11 @@ from __future__ import annotations
 import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QPushButton, QSplitter, QTabWidget, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QPushButton, QSplitter, QTabWidget,
+                               QVBoxLayout, QWidget)
 
-from nims.analysis.spike.curation import UNSORTED, channel_signature
+from nims.analysis.spike.curation import UNSORTED, channel_index, channel_signature
+from nims.analysis.spike.realign import source_row
 from nims.data import ClusterData
 from nims.viewers.spike_curation import BLOCK_NAME
 
@@ -34,6 +40,13 @@ from .spike_curation_views import FeatureView, WaveformView
 
 NEW_UNIT = "New unit"
 UNDO_DEPTH = 100
+REDETECT_MS = 1.0
+ADD_MS = 0.5
+REDETECT_TIP = ("For spikes marked at the wrong point (e.g. on their other phase): each picked spike is found again\n"
+                "nearby where the recording matches the 'Move to' unit's average best, its waveform is cut there\n"
+                "and it joins that unit. One that lands on another spike was detected twice and is removed.")
+NEEDS_SIGNAL = ("Re-detect cuts the waveforms again from the recording: connect the signal Spike Detection got "
+                "(e.g. after the filter) to the block's 'signal' input.")
 
 
 @register_window(BLOCK_NAME)
@@ -62,34 +75,56 @@ class SpikeCurationWindow(ViewerWindow):
         self.head.setStyleSheet("color:#37474f; font-weight:bold;")
         self.waves = WaveformView()
         self.waves.spikesPicked.connect(self.pick_spikes)
+        self.waves.lines.committed.connect(self._lines_changed)
+        self._load_lines()
         self.n_picked = QLabel("No spikes picked")
         self.delete_btn = QPushButton("Delete picked (Del)")
         self.delete_btn.setToolTip("Remove the picked spikes from the output (wrong detections)")
         self.delete_btn.clicked.connect(self.delete_picked)
         self.move_to = QComboBox()
+        self.move_to.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.move_btn = QPushButton("Move")
         self.move_btn.setToolTip("Put the picked spikes into this unit (or a new one)")
         self.move_btn.clicked.connect(self.move_picked)
+        self.redetect_btn = QPushButton("Re-detect && move (R)")
+        self.redetect_btn.clicked.connect(self.redetect_picked)
+        self.within = QDoubleSpinBox()
+        self.within.setRange(0.1, 5.0)
+        self.within.setSingleStep(0.1)
+        self.within.setValue(REDETECT_MS)
+        self.within.setPrefix("± ")
+        self.within.setSuffix(" ms")
+        self.within.setToolTip("How far from where it was marked a spike may be found again")
+        pick_all = QPushButton("Pick all (Ctrl+A)")
+        pick_all.setToolTip("Pick every spike of the units shown")
+        pick_all.clicked.connect(self.pick_all)
         clear = QPushButton("Clear (Esc)")
         clear.clicked.connect(self.clear_picked)
         bar = QHBoxLayout()
         bar.addWidget(self.n_picked, 1)
-        bar.addWidget(self.delete_btn)
-        bar.addWidget(QLabel("Move to"))
-        bar.addWidget(self.move_to)
-        bar.addWidget(self.move_btn)
+        bar.addWidget(pick_all)
         bar.addWidget(clear)
+        bar.addWidget(self.delete_btn)
+        move = QHBoxLayout()
+        move.addStretch()
+        move.addWidget(QLabel("Move to"))
+        move.addWidget(self.move_to)
+        move.addWidget(self.move_btn)
+        move.addWidget(self.redetect_btn)
+        move.addWidget(self.within)
         centre = QWidget()
         cl = QVBoxLayout(centre)
         cl.setContentsMargins(0, 0, 0, 0)
         cl.addWidget(self.head)
         cl.addWidget(self.waves, 1)
         cl.addLayout(bar)
+        cl.addLayout(move)
 
         self.features = FeatureView()
         self.features.spikesPicked.connect(self.pick_spikes)
         self.checks = Correlograms()
         self.trace = RawTrace()
+        self.trace.addRequested.connect(self.add_spike)
         self.edits = EditLog()
         self.edits.removeRequested.connect(self.remove_edit)
         self.edits.undoRequested.connect(self.undo)
@@ -116,7 +151,8 @@ class SpikeCurationWindow(ViewerWindow):
         self.silhouettes.ready.connect(self._silhouette_ready)
         for keys, slot in ((QKeySequence.Delete, self.delete_picked), ("G", lambda: self.label_units("good")),
                            ("U", lambda: self.label_units("mua")), ("N", lambda: self.label_units("noise")),
-                           ("M", self.merge_units), ("Esc", self.clear_picked), (QKeySequence.Undo, self.undo)):
+                           ("M", self.merge_units), ("Esc", self.clear_picked), (QKeySequence.Undo, self.undo),
+                           ("R", self.redetect_picked), (QKeySequence.SelectAll, self.pick_all)):
             a = QAction(self)
             a.setShortcut(QKeySequence(keys))
             a.triggered.connect(slot)
@@ -127,6 +163,7 @@ class SpikeCurationWindow(ViewerWindow):
     def on_data(self, result: dict):
         ins, outs = result.get("inputs", {}), result.get("outputs", {})
         self.input, self.signal = ins.get("clusters"), ins.get("signal")
+        self._load_lines()
         out = outs.get("clusters")
         if out is not self.out:
             self.picked = np.zeros(0, np.int64)    # spike indices of the previous output no longer apply
@@ -180,8 +217,14 @@ class SpikeCurationWindow(ViewerWindow):
             self.trace.show_spike(self.signal, self.out, int(idx[-1]) if len(idx) else int(self.picked[-1]))
 
     def clear_picked(self):
+        self.features.plot.cancel_polygon()     # Esc also drops a polygon being drawn
         self.picked = np.zeros(0, np.int64)
         self._draw_views(keep_checks=True)
+
+    def pick_all(self):
+        """Every spike of the units shown in the waveform view."""
+        if len(self.waves.pool):
+            self.pick_spikes(self.waves.pool, False)
 
     # changes (each one: an undo point, then the block parameters) ----------------------------------------
     def _snapshot(self):
@@ -265,6 +308,46 @@ class SpikeCurationWindow(ViewerWindow):
             self.units = [(ch, edits[0]["to"])]
         self.picked = np.zeros(0, np.int64)
 
+    def redetect_picked(self):
+        """Find the picked spikes again where they match the "Move to" unit's average (± within), cut them there
+        and put them in that unit (spikes marked at the wrong point; nims/analysis/spike/realign.py)."""
+        if not len(self.picked) or self.out is None:
+            return
+        groups = self._picked_by_channel()
+        missing = [ch for ch in groups if source_row(self.signal, self.out, ch, channel_index(self.out, ch)) is None]
+        if missing:
+            self.status(NEEDS_SIGNAL, error=True)
+            return
+        target = self.move_to.currentData()
+        edits = []
+        for ch, pk in groups.items():
+            labels = self.out.labels[self.out.spike_channel == ch]
+            to = int(labels.max()) + 1 if target is None else int(target)
+            edits.append({"op": "realign", "ch": str(ch), "peaks": pk, "to": to,
+                          "within_ms": round(float(self.within.value()), 2)})
+        self._add_edits(edits, groups)
+        n = len(self.picked)
+        if len(groups) == 1:
+            ch = next(iter(groups))
+            self.units = [(ch, edits[0]["to"])]
+        self.picked = np.zeros(0, np.int64)
+        self.status(f"Re-detected {n} spike{'s' if n != 1 else ''} into unit {edits[0]['to']} — one that lands on "
+                    f"another spike is a double detection and is removed (Edits tab)")
+
+    def add_spike(self, ch, sample: int):
+        """Add a missed spike near `sample` of channel `ch` (clicked in the raw trace) to the "Move to" unit."""
+        if self.out is None:
+            return
+        if source_row(self.signal, self.out, ch, channel_index(self.out, ch)) is None:
+            self.status(NEEDS_SIGNAL, error=True)
+            return
+        target = self.move_to.currentData() if ch == self.channel else None
+        labels = self.out.labels[self.out.spike_channel == ch]
+        to = (int(labels.max()) + 1 if len(labels) else 0) if target is None else int(target)
+        self._add_edits([{"op": "add", "ch": str(ch), "peaks": [int(sample)], "to": to, "within_ms": ADD_MS}], [ch])
+        t = float(getattr(self.signal, "t0", 0.0)) + sample / self.signal.fs
+        self.status(f"Added a spike at {t:.4f} s to unit {to} (not added when one is already detected there)")
+
     def remove_edit(self, i: int):
         edits = list(self.params.edits)
         if 0 <= i < len(edits):
@@ -296,6 +379,8 @@ class SpikeCurationWindow(ViewerWindow):
         if o is None:
             return
         units = [k for c, k in self.units if c == ch]
+        if self.trace.c is not o or self.trace.ch != ch:
+            self.trace.show_channel(self.signal, o, ch)
         self.waves.show_units(o, ch, units, self.picked)
         self.features.show_units(o, ch, units, self.picked)
         name = self.names().get(ch, str(ch))
@@ -329,6 +414,8 @@ class SpikeCurationWindow(ViewerWindow):
         on = len(self.picked) > 0
         self.delete_btn.setEnabled(on)
         self.move_btn.setEnabled(on)
+        self.redetect_btn.setEnabled(on and self.signal is not None)
+        self.redetect_btn.setToolTip(REDETECT_TIP if self.signal is not None else NEEDS_SIGNAL)
 
     def _set_sil(self, ch, values: dict):
         for k, v in values.items():
@@ -338,3 +425,15 @@ class SpikeCurationWindow(ViewerWindow):
     def _silhouette_ready(self, clusters, ch, values: dict):
         if clusters is self.out:
             self._set_sil(ch, values)
+
+    # waveform lines (view settings: the Lines row redraws while a slider moves, then they are stored) -------
+    def _load_lines(self):
+        p = self.params
+        self.waves.lines.set_values(p.wave_opacity, p.wave_width, p.max_drawn)
+
+    def _lines_changed(self, v: dict):
+        self.set_params(wave_opacity=int(v["opacity"]), wave_width=float(v["width"]), max_drawn=int(v["drawn"]))
+
+    def closeEvent(self, e):
+        self.waves.lines.flush()
+        super().closeEvent(e)

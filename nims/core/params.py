@@ -4,7 +4,7 @@ A processor declares its parameters as a dataclass. Each field may carry metadat
 (via `param(...)`) that the GUI uses to build the parameter dialog automatically.
 
     @dataclass
-    class BandpassParams:
+    class FrequencyFilterParams:
         low: float = param(300.0, label="Low cut (Hz)", min=0)
         high: float = param(6000.0, label="High cut (Hz)", min=0)
         zero_phase: bool = param(True, label="Zero phase (filtfilt)")
@@ -45,6 +45,11 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 
+def split_list(text) -> list[str]:
+    """Stored list text -> values: 'stim, tone; x' -> ['stim', 'tone', 'x'] (empty text -> [])."""
+    return [s.strip() for s in str(text or "").replace(";", ",").split(",") if s.strip()]
+
+
 @dataclass(frozen=True)
 class Pick:
     """How a text parameter is chosen in the GUI (see the module docstring).
@@ -69,7 +74,7 @@ class Pick:
 
     def split(self, value) -> list[str]:
         """Stored text -> list of values (many)."""
-        return [s.strip() for s in str(value or "").replace(";", ",").split(",") if s.strip()]
+        return split_list(value)
 
     @staticmethod
     def join(values) -> str:

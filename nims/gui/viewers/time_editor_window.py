@@ -1,4 +1,4 @@
-"""Editor window of the "Time divider" block (double-click the block, or "Edit…" on it).
+"""Editor window of the "Time editor" block (double-click the block, or "Edit…" on it).
 
   * How to split: "Set each output" (default), "Equal parts" (N) or "Fixed length" (L s × N).
   * Set each output: one row per output port with its Start and End time in seconds from the start
@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QButtonGroup, QCheckBox, QCombo
                                QVBoxLayout, QWidget)
 
 from nims.core.warnings import collect
-from nims.processing.editor.time_divider import (BLOCK_NAME, MAX_PARTS, fmt_time, format_ranges, parse_range,
+from nims.processing.editor.time_editor import (BLOCK_NAME, MAX_PARTS, fmt_time, format_ranges, parse_range,
                                                  range_texts, segments)
 
 from ..scopes.plot_helpers import channel_color
@@ -82,7 +82,7 @@ class _Row:
 
 
 @register_window(BLOCK_NAME)
-class TimeDividerWindow(ViewerWindow):
+class TimeEditorWindow(ViewerWindow):
     wants_inputs = True
     wants_outputs = False  # previews are computed here from the input length
 
@@ -322,12 +322,6 @@ class TimeDividerWindow(ViewerWindow):
     def _min_len(self) -> float:
         x = self.input
         return 1.0 / x.fs if x is not None and x.fs else 0.001
-
-    def set_range(self, i: int, start: float, end: float | None):
-        """Set output i's range (tests / scripts)."""
-        ranges = self.ranges()
-        ranges[i] = (start, end)
-        self.write_ranges(ranges)
 
     def add_output(self):
         ranges = self.ranges()

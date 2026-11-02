@@ -57,12 +57,12 @@ def write_recs(folder, n=3, n_ch=3, n_samp=4000):
 
 
 def loop_graph(folder, save=None):
-    """Graph with a frame over folder/*.npz: Current file -> Bandpass -> Measure -> Loop output 'table'
-    (+ an optional Save block with the given path template after Bandpass)."""
+    """Graph with a frame over folder/*.npz: Current file -> Frequency filter -> Measure -> Loop output 'table'
+    (+ an optional Save block with the given path template after the filter)."""
     g = M.Graph()
     fr = F.new_frame(g, pos=(0, 0), pattern=os.path.join(folder, "*.npz"))
     cur = fr.current_node()
-    bp = fr.inner.add_node(M.ProcessorNode("Bandpass", dict(BP), pos=(220, 120)))
+    bp = fr.inner.add_node(M.ProcessorNode("Frequency filter", dict(BP), pos=(220, 120)))
     ms = fr.inner.add_node(M.ProcessorNode("Measure", dict(MEASURE), pos=(440, 120)))
     fr.inner.connect(cur, "out", bp, "in")
     fr.inner.connect(bp, "out", ms, "signal")
@@ -78,7 +78,7 @@ def single_file_table(path):
     """The same measurement on one file with an ordinary pipeline (no frame)."""
     g = M.Graph()
     d = g.add_node(M.DataNode(path=path))
-    bp = g.add_node(M.ProcessorNode("Bandpass", dict(BP)))
+    bp = g.add_node(M.ProcessorNode("Frequency filter", dict(BP)))
     ms = g.add_node(M.ProcessorNode("Measure", dict(MEASURE)))
     ram = g.add_node(M.SinkNode("ram"))
     g.connect(d, "out", bp, "in")
@@ -264,21 +264,21 @@ def test_wrap_move_and_undo_redo():
         paths = write_recs(tmp)
         g = M.Graph()
         d = g.add_node(M.DataNode(path=paths[1], pos=(0, 0)))
-        bp = g.add_node(M.ProcessorNode("Bandpass", dict(BP), pos=(250, 0)))
+        bp = g.add_node(M.ProcessorNode("Frequency filter", dict(BP), pos=(250, 0)))
         ms = g.add_node(M.ProcessorNode("Measure", dict(MEASURE), pos=(450, 0)))
         ram = g.add_node(M.SinkNode("ram", pos=(900, 0)))
-        sel = g.add_node(M.ProcessorNode("Select", pos=(250, 300)))
+        sm = g.add_node(M.ProcessorNode("Smooth", pos=(250, 300)))
         g.connect(d, "out", bp, "in")
         g.connect(bp, "out", ms, "signal")
         g.connect(ms, "out", ram, "in")
-        g.connect(bp, "out", sel, "in")
+        g.connect(bp, "out", sm, "in")
         h = History(g)
         g.listeners.append(h)
         before = h.states[0].key
         fr, report = F.wrap_in_foreach(g, {d.id, bp.id, ms.id})
-        assert set(g.nodes) == {fr.id, ram.id, sel.id}
+        assert set(g.nodes) == {fr.id, ram.id, sm.id}
         assert fr.pattern == os.path.join(tmp, "*.npz") and fr.preview == os.path.normpath(paths[1])
-        assert len(report) == 1 and "Select" in report[0]          # signal link leaving the frame: removed
+        assert len(report) == 1 and "Smooth" in report[0]          # signal link leaving the frame: removed
         cur = fr.current_node()
         assert fr.inner.output_links(cur)[0].dst == bp.id          # the data block became Current file
         assert [(l.src_port, l.dst) for l in g.links.values()] == [("table", ram.id)]
@@ -287,7 +287,7 @@ def test_wrap_move_and_undo_redo():
         fr.set_workers(2)
         assert h.record()
         lost = F.move_out(fr, [ms.id])                             # Measure leaves the frame
-        assert ms.graph is g and len(lost) == 2                    # Bandpass->Measure, Measure->Loop output
+        assert ms.graph is g and len(lost) == 2                    # filter->Measure, Measure->Loop output
         assert h.record()
         h.undo()
         assert ms.graph is fr.inner and fr.inner.input_link(ms, "signal") is not None
@@ -295,7 +295,7 @@ def test_wrap_move_and_undo_redo():
         assert fr.mode == M.ForEachNode.PATTERN and fr.workers == 0
         h.undo()
         assert h.states[h.index].key == before
-        assert set(g.nodes) == {d.id, bp.id, ms.id, ram.id, sel.id} and g.nodes[d.id] is d  # same objects back
+        assert set(g.nodes) == {d.id, bp.id, ms.id, ram.id, sm.id} and g.nodes[d.id] is d  # same objects back
         assert g.input_link(bp, "in").src == d.id
         h.redo()
         h.redo()
@@ -334,7 +334,7 @@ def test_gui_wrap_run_in_background_and_undo():
         try:
             w.add_data_files([paths[0]], QPointF(0, 0))
             d = next(n for n in w.graph.nodes.values() if isinstance(n, M.DataNode))
-            bp = w.add_processor("Bandpass", QPointF(300, 0), after=d)
+            bp = w.add_processor("Frequency filter", QPointF(300, 0), after=d)
             bp.set_params(type(bp.params)(**BP))
             ms = w.add_processor("Measure", QPointF(520, 0))
             ms.set_params(type(ms.params)(**MEASURE))
@@ -394,7 +394,7 @@ def test_gui_membership_by_geometry_and_links_across():
             assert len(fr.resolved_files()) == 3 and fr.current_node().path.endswith("rec0.npz")
             item = w.scene.node_items[fr.id]
             # placing a block inside the frame's rectangle puts it in the frame
-            bp = w.add_processor("Bandpass", QPointF(220, 120))
+            bp = w.add_processor("Frequency filter", QPointF(220, 120))
             assert bp.graph is fr.inner
             fr.inner.connect(fr.current_node(), "out", bp, "in")
             out = w.add_processor("Measure", QPointF(fr.size[0] + 300, 400))

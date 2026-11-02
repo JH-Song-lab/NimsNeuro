@@ -9,10 +9,10 @@ from PySide6.QtGui import QColor, QFontMetricsF
 from nims.graph import model as M
 
 from .style import SUBTEXT, _font
-from .node_base import NodeItem, _detail_lines, _summary_lines
+from .node_base import TextNodeItem, _detail_lines, _summary_lines
 
 
-class SinkItem(NodeItem):
+class SinkItem(TextNodeItem):
     """RAM (keep in memory) or Save (write to file) block."""
 
     W = 190
@@ -26,17 +26,6 @@ class SinkItem(NodeItem):
         if self.node.mode == M.SinkNode.SAVE and mode != "max":
             lines = [("file", os.path.basename(self.node.path) or "(not set)")] + lines
         return lines
-
-    def layout(self):
-        self._lines = lines = self._mode_lines()
-        fm = QFontMetricsF(_font(8.5))
-        if self.view_mode == "min":
-            h = float(self.HEADER)
-        else:
-            h = self.HEADER + 8 + max(1, len(lines)) * fm.height() + 8
-        self.body = QRectF(0, 0, self.W, h)
-        self.extra = QRectF()
-        super().layout()
 
     def draw_body(self, p):
         b = self.body

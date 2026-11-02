@@ -3,7 +3,8 @@
 Each panel overlays the cluster's waveforms in its colour with the average on top. The more waveforms a
 cluster has, the thinner and more transparent the lines (nims/analysis/spike/waveform_stats.draw_style),
 so a dense cluster shows where most waveforms run. Large clusters draw a random subset (the average and
-counts use every spike). Panels share the y-range; a ticked cluster (quality table) is highlighted.
+counts use every spike). Colours, widths and opacity can be set in the window's Lines & colours
+(spike_clustering_style.py). Panels share the y-range; a ticked cluster (quality table) is highlighted.
 """
 from __future__ import annotations
 
@@ -11,15 +12,14 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtWidgets import QGridLayout, QLabel, QVBoxLayout, QWidget
 
-from nims.analysis.spike.waveform_stats import average_waveform, draw_style
+from nims.analysis.spike.waveform_stats import average_waveform
 from nims.data import ClusterData
 
-from .. import plot_theme
-from ..scopes.plot_helpers import channel_color, snippets_path
+from ..scopes.plot_helpers import snippets_path
+from .spike_clustering_style import ClusterStyle, default_style
 
 MAX_DRAWN = 1500
 COLUMNS = 4
-GREY = (120, 144, 156)
 BG, BG_HIGHLIGHT = "#ffffff", "#fff8e1"
 
 
@@ -44,8 +44,10 @@ class ClusterWaveforms(QWidget):
             p.deleteLater()
         self.panels = {}
 
-    def show_channel(self, s, ch, stat: str = "mean", highlight: set | None = None, message: str = ""):
+    def show_channel(self, s, ch, stat: str = "mean", highlight: set | None = None, message: str = "",
+                     style: ClusterStyle | None = None):
         """s: ClusterData / SpikeData (or None). One panel per cluster (or one for unclustered spikes)."""
+        style = style or default_style()
         self._clear()
         self.message.setText(message)
         if s is None:
@@ -61,7 +63,6 @@ class ClusterWaveforms(QWidget):
             groups = [(int(k), labels == k) for k in sorted(set(labels[labels >= 0].tolist()))]
             if (labels < 0).any():
                 groups.append((-1, labels < 0))
-        n_k = len([g for g in groups if g[0] >= 0])
         t_ms = s.waveform_time() * 1000
         st = "median" if stat.lower().startswith("median") else "mean"
         rng = np.random.default_rng(0)
@@ -71,18 +72,15 @@ class ClusterWaveforms(QWidget):
             w = waves[sel]
             n = len(w)
             pick = np.sort(rng.choice(n, MAX_DRAWN, replace=False)) if n > MAX_DRAWN else np.arange(n)
-            alpha, width = draw_style(len(pick))
-            color = pg.mkColor(GREY if k < 0 else channel_color(k, max(n_k, 1)))
-            color.setAlpha(alpha)
             p = pg.PlotWidget()
             p.setAntialiasing(True)
             p.setMenuEnabled(False)
             p.setMinimumSize(140, 110)
             p.plotItem.setDownsampling(ds=1, auto=False)
             x, y = snippets_path(t_ms, w[pick])
-            p.plot(x, y, pen=pg.mkPen(color, width=width), connect="finite")
+            p.plot(x, y, pen=style.wave_pen(k, len(pick)), connect="finite")
             c, se = average_waveform(w, st)
-            p.plot(t_ms, c, pen=pg.mkPen(plot_theme.DARK, width=2))
+            p.plot(t_ms, c, pen=style.mean_pen())
             share = 100.0 * n / len(waves)
             name = "Not clustered" if k < 0 else f"Cluster {k}"
             drawn = f", {len(pick)} drawn" if len(pick) < n else ""

@@ -3,7 +3,7 @@
     crossing_line(waves, t, p0, p1)   waveforms that cross the segment p0 → p1 (a "cut" across the lines;
                                       a vertical cut picks the waveforms whose value at that time lies on it)
     nearest_waveform(waves, t, x, y)  the waveform passing closest to a clicked point (vertical distance)
-    inside_box(x, y, p0, p1)          points inside the rectangle p0 / p1 (PCA view)
+    inside_polygon(x, y, vertices)    points inside a polygon of clicked corners (PCA view; even-odd rule)
 waves: (n, samples); t: the snippet time axis (same units as the clicked x). All return indices into waves.
 """
 from __future__ import annotations
@@ -44,6 +44,16 @@ def nearest_waveform(waves: np.ndarray, t: np.ndarray, x: float, y: float) -> in
     return int(np.argmin(np.abs(waves[:, i] - y)))
 
 
-def inside_box(x: np.ndarray, y: np.ndarray, p0, p1) -> np.ndarray:
-    (ax, ay), (bx, by) = p0, p1
-    return np.flatnonzero((x >= min(ax, bx)) & (x <= max(ax, bx)) & (y >= min(ay, by)) & (y <= max(ay, by)))
+def inside_polygon(x: np.ndarray, y: np.ndarray, vertices) -> np.ndarray:
+    """Indices of the points inside the polygon [(x, y), ...] (closed automatically; ray casting)."""
+    v = np.asarray(vertices, np.float64).reshape(-1, 2)
+    x, y = np.asarray(x, np.float64), np.asarray(y, np.float64)
+    if len(v) < 3 or len(x) == 0:
+        return np.zeros(0, np.int64)
+    inside = np.zeros(len(x), bool)
+    for (ax, ay), (bx, by) in zip(v, np.roll(v, -1, axis=0)):
+        crosses = (ay > y) != (by > y)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            at = ax + (y - ay) * (bx - ax) / (by - ay)
+        inside ^= crosses & (x < at)
+    return np.flatnonzero(inside)

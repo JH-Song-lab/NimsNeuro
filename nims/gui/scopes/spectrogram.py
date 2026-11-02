@@ -65,7 +65,8 @@ class SpectrogramScope(QWidget):
         self.image.setImage(sxx_db.T, autoLevels=False)
         if len(d.times) > 1 and len(d.freqs) > 1:
             self.image.setRect(QRectF(d.times[0], d.freqs[0], d.times[-1] - d.times[0], d.freqs[-1] - d.freqs[0]))
-        self.colorbar.setLevels(values=(float(sxx_db.min()), float(sxx_db.max())))
+        finite = sxx_db[np.isfinite(sxx_db)]  # frames over bad intervals are NaN
+        self.colorbar.setLevels(values=(float(finite.min()), float(finite.max())) if finite.size else (0.0, 1.0))
         self.plot.setYRange(0, self.f_hi.value(), padding=0)
 
 

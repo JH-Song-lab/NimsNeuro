@@ -96,6 +96,20 @@ def test_spectrogram_frames_over_bad_intervals_are_nan():
     np.testing.assert_allclose(s.sxx[:, :, ~bad], ref[:, :, ~bad], rtol=1e-5)
 
 
+def test_spectrogram_scope_opens_with_bad_interval_frames():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    from nims.gui.scopes.spectrogram import SpectrogramScope
+    app = QApplication.instance() or QApplication([])
+    s = run_analysis("Spectrogram", annotate(tone_signal(n_ch=2, seconds=4.0), intervals=[[1.0, 1.5]]),
+                     window=256, overlap=50)
+    w = SpectrogramScope(s)                               # NaN frames used to give a [nan, nan] colour range
+    lo, hi = w.colorbar.levels()
+    assert np.isfinite([lo, hi]).all() and lo < hi
+    w.close()
+    app.processEvents()
+
+
 # --- viewer blocks (compute) ---------------------------------------------------------------
 def test_spectral_viewer_outputs_and_selected_channel():
     x = tone_signal()
@@ -119,7 +133,8 @@ def test_spectral_viewer_outputs_and_selected_channel():
 
 def test_spectral_viewer_raw_filtered_choice():
     raw = tone_signal(seed=1)
-    filt = run("Highpass", PROCESSORS["Highpass"].params_cls(freq=30.0), **{"in": raw})["out"]
+    hp = PROCESSORS["Frequency filter"].params_cls(mode="High-pass", low=30.0)
+    filt = run("Frequency filter", hp, **{"in": raw})["out"]
     p = viewer_params(segment=2.0, psd_source="Raw data", spec_source="Filtered data")
     out = run("Spectral Viewer", p, **{"in": filt, "raw": raw})
     np.testing.assert_array_equal(out["psd"].psd, signal.welch(raw.data, fs=FS, nperseg=2000, axis=-1)[1])
@@ -163,7 +178,7 @@ def _pump(app, cond, timeout=20.0):
 
 
 def build_pipeline(n_ch=8, seconds=20.0):
-    """MainWindow + Data → Highpass → {Signal Viewer (+ clustered spikes), Spectral Viewer (+ raw)}."""
+    """MainWindow + Data → Frequency filter → {Signal Viewer (+ clustered spikes), Spectral Viewer (+ raw)}."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
     from nims.gui.main_window.window import MainWindow
@@ -172,7 +187,7 @@ def build_pipeline(n_ch=8, seconds=20.0):
     g: Graph = mw.graph
     d = g.add_node(DataNode())
     d.data = annotate(tone_signal(n_ch=n_ch, seconds=seconds, spikes=True), intervals=[[4.0, 5.0]], channels=[3])
-    hp = g.add_node(ProcessorNode("Highpass", {"freq": 1.0}))
+    hp = g.add_node(ProcessorNode("Frequency filter", {"mode": "High-pass", "low": 1.0}))
     spk = g.add_node(ProcessorNode("Spike Detection", {"method": "µV", "mode": "Low", "low": -100.0}))
     clu = g.add_node(ProcessorNode("Spike Clustering", {"n_clusters": 2}))
     sv = g.add_node(ProcessorNode("Signal Viewer"))
@@ -215,7 +230,7 @@ def test_signal_viewer_window_live_update_keeps_view():
         view = tr.plot.viewRange()
         # upstream parameter change → new data arrives, view kept
         hp = n["hp"]
-        hp.set_params(dataclasses.replace(hp.params, freq=300.0))
+        hp.set_params(dataclasses.replace(hp.params, low=300.0))
         assert _pump(app, lambda: w.data is not first), w._status.text()
         np.testing.assert_allclose(tr.plot.viewRange()[0], view[0], atol=1e-6)
         np.testing.assert_allclose(tr.plot.viewRange()[1], view[1], atol=1e-6)
@@ -227,7 +242,7 @@ def test_signal_viewer_window_live_update_keeps_view():
         # one channel in detail follows a new upstream signal, and the linked channel
         tr.set_single(2)
         second = w.data
-        hp.set_params(dataclasses.replace(hp.params, freq=200.0))
+        hp.set_params(dataclasses.replace(hp.params, low=200.0))
         assert _pump(app, lambda: w.data is not second)
         assert tr.single_row == 2 and tr.curves[2].isVisible() and not tr.curves[0].isVisible()
         w.on_channel(w.data.channels[5])
@@ -269,10 +284,10 @@ def test_spectral_viewer_window_params_and_channel_link():
         w.psd_source.setCurrentText("Raw data")
         assert node.params.psd_source == "Raw data"
         assert _pump(app, lambda: w.last_result["outputs"]["psd"].history[-1]["op"] == "PSD"
-                     and len(w._psd.history) == 1)             # raw: Data → PSD, no Highpass step
+                     and len(w._psd.history) == 1)             # raw: Data → PSD, no filter step
         # upstream change → spectrogram (filtered) updates, raw PSD is not recomputed
         psd, sg = w._psd, w._sg
-        n["hp"].set_params(dataclasses.replace(n["hp"].params, freq=100.0))
+        n["hp"].set_params(dataclasses.replace(n["hp"].params, low=100.0))
         assert _pump(app, lambda: w._sg is not sg)
         assert w._psd is psd
     finally:

@@ -241,9 +241,6 @@ class ChannelEditorWindow(ViewerWindow):
             self.outputs = fresh
         self._refresh_all()
 
-    def _input_ids(self) -> list:
-        return list(self.input.channels) if self.input is not None else []
-
     def _label(self, src: str) -> str:
         x = self.input
         if x is not None:
@@ -422,9 +419,6 @@ class ChannelEditorWindow(ViewerWindow):
         if 0 <= row < len(self.outputs):
             self.current = row
             self._fill_table()
-
-    def choose_output(self, i: int):
-        self.out_list.setCurrentRow(i)
 
     def new_output(self):
         ids = self.selected_input_ids()
