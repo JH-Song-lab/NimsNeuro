@@ -1,4 +1,4 @@
-"""Live controller: keeps open windows (viewers, scopes) up to date with the pipeline.
+"""Live controller: keeps open windows (block windows, views) up to date with the pipeline.
 
 - Windows subscribe to a block (`subscribe(node, ...)`); they get {"inputs", "outputs"} values.
 - Any graph change (parameter edit, re-wiring, a RAM/Save block refreshed by a run) marks the

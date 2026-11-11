@@ -1,7 +1,7 @@
 """Block: Epoch average — mean (or median) over epochs, as a signal (e.g. an evoked response / ERP).
 
 The output is a continuous signal whose time axis is relative to the onset (t0 = -before), so every
-signal block, viewer and scope can show it. `labels` averages only some epochs ("stim"; empty = all),
+signal block and the Signal view can show it. `labels` averages only some epochs ("stim"; empty = all),
 ticked in the editor window (double-click the block) from the labels present in the epochs.
 """
 from __future__ import annotations

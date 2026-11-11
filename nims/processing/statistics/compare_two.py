@@ -15,6 +15,10 @@ left out, with a warning); without a pairing column, rows are paired in table or
 Output: one row per value column with n, means, SDs, medians, difference (B − A), the test statistic,
 df, p, Cohen's d (independent: pooled SD; paired: d_z = mean difference / SD of differences), its size
 in words, "significant" (p < alpha) and a plain-language conclusion. All tests are two-sided.
+
+Several value columns = several tests at once. "Correct for several tests" (default None) then adds
+"p (corrected)" and "significant (corrected)" (Bonferroni, Holm, FDR Benjamini-Hochberg or
+Benjamini-Yekutieli over the rows of the result), and the conclusions use the corrected p.
 """
 from __future__ import annotations
 
@@ -24,12 +28,13 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from nims.core.params import param, to_dict
+from nims.core.params import param, result_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import TableData
 
-from ._common import (Field, as_text, check_columns, d_label, fmt, get_table, levels, load_list, need, numbers,
+from ._common import (CORRECTIONS, NO_CORRECTION, Field, add_correction, adjust_p, as_text, check_columns,
+                      correction_field, correction_note, d_label, fmt, get_table, levels, load_list, need, numbers,
                       result, short_list, significant, verdict)
 
 BLOCK_NAME = "Compare two groups"
@@ -49,6 +54,9 @@ class CompareTwoParams:
     test: str = param("Welch t-test", label="Test", choices=TESTS, hidden=True)
     pair_by: str = param("", label="Pairing column", hidden=True)
     alpha: float = param(0.05, label="Alpha", min=0.0001, max=0.5, hidden=True)
+    # view-only while None: blocks saved before the option existed keep their result key
+    correction: str = param(NO_CORRECTION, label="Multiple-test correction", choices=CORRECTIONS, hidden=True,
+                            view=lambda p: p.correction == NO_CORRECTION)
 
 
 def _paired(p) -> bool:
@@ -70,6 +78,7 @@ FORM = [
           help="Column that identifies the subject (e.g. animal). (none) = pair rows in table order."),
     Field("alpha", "Significance level", "number", min=0.0001, max=0.5, decimals=4,
           help="A difference is called significant when p is below this value (usually 0.05)."),
+    correction_field(),
 ]
 
 
@@ -78,7 +87,7 @@ def describe(p: CompareTwoParams) -> list[tuple[str, str]]:
     a, b = p.group_a or "auto", p.group_b or "auto"
     return [("values", short_list(vals) if vals else "(choose)"),
             ("groups", f"{p.group}: {a} vs {b}" if p.group else "(choose)"),
-            ("test", p.test)]
+            ("test", p.test + ("" if p.correction == NO_CORRECTION else f", {p.correction}"))]
 
 
 def choose_groups(p: CompareTwoParams, labels: pd.Series) -> tuple[str, str]:
@@ -153,12 +162,12 @@ def compare(xa: np.ndarray, xb: np.ndarray, test: str) -> tuple[float, float, fl
     return float(r.statistic), float(df), float(r.pvalue), d
 
 
-def conclusion(var, a, b, xa, xb, test, p, d, alpha) -> str:
+def conclusion(var, a, b, xa, xb, test, p, d, alpha, note: str = "") -> str:
     use_median = test in RANK_TESTS
     stat = np.median if use_median else np.mean
     word = "median" if use_median else "mean"
     ma, mb = float(stat(xa)), float(stat(xb))
-    head = f"{verdict(p, alpha)}: "
+    head = (f"{note}, " if note else "") + f"{verdict(p, alpha)}: "
     if significant(p, alpha):
         direction = "higher" if mb > ma else "lower"
         text = (f"{var} is {direction} in {b} ({word} {fmt(mb)}) than in {a} ({word} {fmt(ma)})")
@@ -184,7 +193,7 @@ def compare_two(p: CompareTwoParams, **inputs) -> TableData:
     check_columns(df, [group] + values + ([pair_by] if pair_by else []), WHERE)
     labels = as_text(df[group])
     a, b = choose_groups(p, labels)
-    rows = []
+    rows, samples = [], []
     for col in values:
         if _paired(p):
             xa, xb = pair_up(df, col, labels, a, b, pair_by)
@@ -192,6 +201,7 @@ def compare_two(p: CompareTwoParams, **inputs) -> TableData:
             v = numbers(df, col, WHERE)
             xa, xb = v[labels == a].dropna().to_numpy(), v[labels == b].dropna().to_numpy()
         stat, dof, pv, d = compare(xa, xb, p.test)
+        samples.append((col, xa, xb, pv, d))
         rows.append({
             "variable": col, "group A": a, "group B": b, "n A": len(xa), "n B": len(xb),
             "mean A": float(np.mean(xa)), "mean B": float(np.mean(xb)),
@@ -200,6 +210,11 @@ def compare_two(p: CompareTwoParams, **inputs) -> TableData:
             "difference (B - A)": float(np.mean(xb) - np.mean(xa)),
             "test": p.test, "statistic": stat, "df": dof, "p": pv, "Cohen's d": d, "effect size": d_label(d),
             "significant": "yes" if significant(pv, p.alpha) else "no",
-            "conclusion": conclusion(col, a, b, xa, xb, p.test, pv, d, p.alpha),
         })
-    return result(t, pd.DataFrame(rows), {"op": BLOCK_NAME, **to_dict(p)})
+    # the conclusion uses the corrected p when the rows are corrected for several tests
+    shown = adjust_p([s[3] for s in samples], p.correction)
+    note = correction_note(p.correction, int(np.isfinite(shown).sum()))
+    for row, (col, xa, xb, _, d), pc in zip(rows, samples, shown):
+        row["conclusion"] = conclusion(col, a, b, xa, xb, p.test, float(pc), d, p.alpha, note)
+    out = add_correction(pd.DataFrame(rows), p.correction, p.alpha)
+    return result(t, out, {"op": BLOCK_NAME, **result_dict(p)})

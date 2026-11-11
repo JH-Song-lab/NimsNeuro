@@ -10,7 +10,14 @@ which groups to include (default: all, in table order), the test and the post-ho
                               with Kruskal-Wallis, Bonferroni is used instead, with a warning)
     Bonferroni (pairwise)     every pair with Welch t-tests (ANOVA) or Mann-Whitney U (Kruskal-Wallis),
                               p multiplied by the number of pairs (capped at 1)
+    Holm (pairwise)           the same pairwise tests, Holm-corrected (same guarantee, less strict)
+    FDR (pairwise)            the same pairwise tests, Benjamini-Hochberg false discovery rate
     None                      no post-hoc table
+The post-hoc p-values are corrected over the pairs of one value column.
+
+Several value columns = several overall tests at once. "Correct for several tests" (default None) then
+adds "p (corrected)" and "significant (corrected)" to 'out' (Bonferroni, Holm, FDR Benjamini-Hochberg
+or Benjamini-Yekutieli over its rows), and the conclusions use the corrected p.
 
 Outputs:
     out       one row per value column: groups, n, test, statistic, df, p, effect size, conclusion
@@ -25,18 +32,24 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from nims.core.params import param, to_dict
+from nims.core.params import param, result_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import TableData
 
-from ._common import (Field, as_text, check_columns, fmt, get_table, levels, load_list, need, numbers, p_text,
-                      result, short_list, significant, verdict)
+from ._common import (BONFERRONI, CORRECTION_HELP, CORRECTIONS, FDR_BH, HOLM, NO_CORRECTION, Field,
+                      add_correction, adjust_p, as_text, check_columns, correction_field, correction_note, fmt,
+                      get_table, levels, load_list, need, numbers, p_text, result, short_list, significant,
+                      verdict)
 
 BLOCK_NAME = "Compare 3+ groups"
 WHERE = BLOCK_NAME
 TESTS = ["One-way ANOVA", "Kruskal-Wallis"]
-POSTHOC = ["Tukey HSD", "Bonferroni (pairwise)", "None"]
+POSTHOC = ["Tukey HSD", "Bonferroni (pairwise)", "Holm (pairwise)", "FDR (pairwise)", "None"]
+PAIRWISE = {"Bonferroni (pairwise)": BONFERRONI, "Holm (pairwise)": HOLM, "FDR (pairwise)": FDR_BH}
+CORRECTION_HELP_GROUPS = ("Several value columns = several overall tests (ANOVA / Kruskal-Wallis) at once: this "
+                          "corrects their p-values (the post-hoc pairs are corrected by the post-hoc method).\n"
+                          + CORRECTION_HELP)
 POSTHOC_COLUMNS = ["variable", "group A", "group B", "mean A", "mean B", "difference (B - A)", "method",
                    "p (adjusted)", "significant", "conclusion"]
 
@@ -49,6 +62,9 @@ class CompareGroupsParams:
     test: str = param("One-way ANOVA", label="Test", choices=TESTS, hidden=True)
     posthoc: str = param("Tukey HSD", label="Post-hoc", choices=POSTHOC, hidden=True)
     alpha: float = param(0.05, label="Alpha", min=0.0001, max=0.5, hidden=True)
+    # view-only while None: blocks saved before the option existed keep their result key
+    correction: str = param(NO_CORRECTION, label="Multiple-test correction", choices=CORRECTIONS, hidden=True,
+                            view=lambda p: p.correction == NO_CORRECTION)
 
 
 FORM = [
@@ -60,9 +76,11 @@ FORM = [
     Field("test", "Test", "choice", choices=TESTS,
           help="One-way ANOVA compares means (normal data); Kruskal-Wallis compares ranks (no normality assumed)."),
     Field("posthoc", "Which pairs differ (post-hoc)", "choice", choices=POSTHOC,
-          help="Tukey HSD (after ANOVA) or Bonferroni-corrected pairwise tests. Results: 'posthoc' output."),
+          help="Tukey HSD (after ANOVA), or pairwise tests corrected with Bonferroni, Holm or FDR "
+               "(Benjamini-Hochberg). Results: 'posthoc' output."),
     Field("alpha", "Significance level", "number", min=0.0001, max=0.5, decimals=4,
           help="A difference is called significant when p is below this value (usually 0.05)."),
+    correction_field(help=CORRECTION_HELP_GROUPS),
 ]
 
 
@@ -70,7 +88,8 @@ def describe(p: CompareGroupsParams) -> list[tuple[str, str]]:
     vals, groups = load_list(p.values), load_list(p.groups)
     return [("values", short_list(vals) if vals else "(choose)"),
             ("groups", (f"{p.group}: " + (short_list(groups) if groups else "all")) if p.group else "(choose)"),
-            ("test", p.test + ("" if p.posthoc == "None" else f" + {p.posthoc.split(' (')[0]}"))]
+            ("test", p.test + ("" if p.posthoc == "None" else f" + {p.posthoc.split(' (')[0]}")
+             + ("" if p.correction == NO_CORRECTION else f", {p.correction}"))]
 
 
 def samples_by_group(df, col, labels, groups) -> dict[str, np.ndarray]:
@@ -106,14 +125,14 @@ def pairwise(samples: dict, test: str, method: str) -> list[tuple[str, str, floa
         r = stats.tukey_hsd(*samples.values())
         return [(names[i], names[j], float(r.pvalue[i, j])) for i, j in combinations(range(len(names)), 2)]
     pairs = list(combinations(names, 2))
-    out = []
+    raw = []
     for a, b in pairs:
         if test == "One-way ANOVA":
             pv = stats.ttest_ind(samples[a], samples[b], equal_var=False).pvalue
         else:
             pv = stats.mannwhitneyu(samples[a], samples[b], alternative="two-sided").pvalue
-        out.append((a, b, min(1.0, float(pv) * len(pairs))))
-    return out
+        raw.append(float(pv))
+    return [(a, b, float(pa)) for (a, b), pa in zip(pairs, adjust_p(raw, PAIRWISE[method]))]
 
 
 @processor(BLOCK_NAME, inputs={"in": TableData}, outputs={"out": TableData, "posthoc": TableData},
@@ -149,18 +168,23 @@ def compare_groups(p: CompareGroupsParams, **inputs) -> dict:
              f"after Kruskal-Wallis")
         method = "Bonferroni (pairwise)"
 
+    tested = [(col, samples_by_group(df, col, labels, groups)) for col in values]
+    omni = [omnibus(samples, p.test) for _, samples in tested]
+    # several value columns: the conclusion (and the post-hoc note) use the corrected overall p
+    shown = adjust_p([o[2] for o in omni], p.correction)
+    note = correction_note(p.correction, int(np.isfinite(shown).sum()))
     rows, post = [], []
-    for col in values:
-        samples = samples_by_group(df, col, labels, groups)
-        stat, dof, pv, eff, eff_name = omnibus(samples, p.test)
-        sig = significant(pv, p.alpha)
+    for (col, samples), (stat, dof, pv, eff, eff_name), pc in zip(tested, omni, shown):
+        pc = float(pc)
+        sig = significant(pc, p.alpha)
         what = "means" if p.test == "One-way ANOVA" else "values"
-        text = (f"{verdict(pv, p.alpha)}: " +
+        text = ((f"{note}, " if note else "") + f"{verdict(pc, p.alpha)}: " +
                 (f"the {what} of {col} differ between the groups (see 'posthoc' for which pairs)." if sig
                  else f"no evidence that {col} differs between the groups."))
         rows.append({"variable": col, "groups": ", ".join(groups), "n": int(sum(len(x) for x in samples.values())),
                      "test": p.test, "statistic": stat, "df": dof, "p": pv, "effect size": eff,
-                     "effect measure": eff_name, "significant": "yes" if sig else "no", "conclusion": text})
+                     "effect measure": eff_name, "significant": "yes" if significant(pv, p.alpha) else "no",
+                     "conclusion": text})
         if method == "None":
             continue
         for a, b, pa in pairwise(samples, p.test, method):
@@ -174,6 +198,7 @@ def compare_groups(p: CompareGroupsParams, **inputs) -> dict:
             post.append({"variable": col, "group A": a, "group B": b, "mean A": ma, "mean B": mb,
                          "difference (B - A)": mb - ma, "method": method, "p (adjusted)": pa,
                          "significant": "yes" if significant(pa, p.alpha) else "no", "conclusion": text})
-    step = {"op": BLOCK_NAME, **to_dict(p)}
-    return {"out": result(t, pd.DataFrame(rows), step),
+    step = {"op": BLOCK_NAME, **result_dict(p)}
+    out = add_correction(pd.DataFrame(rows), p.correction, p.alpha)
+    return {"out": result(t, out, step),
             "posthoc": result(t, pd.DataFrame(post, columns=POSTHOC_COLUMNS), dict(step, output="posthoc"))}

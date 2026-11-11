@@ -9,6 +9,10 @@ Pick in the editor window (double-click the block): the X and Y columns, the met
 Output: group …, x, y, method, n, r, p, strength (|r| < 0.1 negligible, < 0.3 weak, < 0.5 moderate,
 else strong), direction, significant (p < alpha) and a plain-language conclusion. Groups with fewer
 than 3 rows are skipped with a warning.
+
+Group by = one test per group, i.e. several tests at once. "Correct for several tests" (default None)
+then adds "p (corrected)" and "significant (corrected)" (Bonferroni, Holm, FDR Benjamini-Hochberg or
+Benjamini-Yekutieli over the rows of the result), and the conclusions use the corrected p.
 """
 from __future__ import annotations
 
@@ -18,12 +22,13 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from nims.core.params import param, to_dict
+from nims.core.params import param, result_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import TableData
 
-from ._common import (Field, check_columns, fmt, get_table, load_list, need, numbers, r_label, result, short_list,
+from ._common import (CORRECTIONS, NO_CORRECTION, Field, add_correction, adjust_p, check_columns, correction_field,
+                      correction_note, fmt, get_table, load_list, need, numbers, r_label, result, short_list,
                       significant, verdict)
 
 BLOCK_NAME = "Correlation"
@@ -38,6 +43,9 @@ class CorrelationParams:
     method: str = param("Pearson", label="Method", choices=METHODS, hidden=True)
     group_by: str = param("", label="Group by", hidden=True)
     alpha: float = param(0.05, label="Alpha", min=0.0001, max=0.5, hidden=True)
+    # view-only while None: blocks saved before the option existed keep their result key
+    correction: str = param(NO_CORRECTION, label="Multiple-test correction", choices=CORRECTIONS, hidden=True,
+                            view=lambda p: p.correction == NO_CORRECTION)
 
 
 FORM = [
@@ -48,6 +56,7 @@ FORM = [
     Field("group_by", "Group by (optional)", "columns", help="One correlation per group, e.g. per condition."),
     Field("alpha", "Significance level", "number", min=0.0001, max=0.5, decimals=4,
           help="A correlation is called significant when p is below this value (usually 0.05)."),
+    correction_field(),
 ]
 
 
@@ -56,6 +65,8 @@ def describe(p: CorrelationParams) -> list[tuple[str, str]]:
     out = [("x / y", f"{p.x or '?'} / {p.y or '?'}"), ("method", p.method)]
     if groups:
         out.append(("by", short_list(groups)))
+    if p.correction != NO_CORRECTION:
+        out.append(("correction", p.correction))
     return out
 
 
@@ -66,10 +77,10 @@ def correlate(x: np.ndarray, y: np.ndarray, method: str) -> tuple[float, float]:
     return float(r.statistic), float(r.pvalue)
 
 
-def conclusion(xn, yn, r, pv, alpha) -> str:
+def conclusion(xn, yn, r, pv, alpha, note: str = "") -> str:
     if not np.isfinite(r):
         return "cannot be computed: one of the columns has the same value in every row."
-    head = f"r = {fmt(r, 2)}, {verdict(pv, alpha)}: "
+    head = f"r = {fmt(r, 2)}, " + (f"{note}, " if note else "") + f"{verdict(pv, alpha)}: "
     if not significant(pv, alpha):
         return head + f"no evidence that {yn} changes with {xn}."
     sign, trend = ("positive", "up") if r > 0 else ("negative", "down")
@@ -103,10 +114,15 @@ def correlation(p: CorrelationParams, **inputs) -> TableData:
                      "strength": r_label(r),
                      "direction": ("n/a" if not np.isfinite(r) else "positive" if r > 0
                                    else "negative" if r < 0 else "none"),
-                     "significant": "yes" if significant(pv, p.alpha) else "no",
-                     "conclusion": conclusion(xn, yn, r, pv, p.alpha)})
+                     "significant": "yes" if significant(pv, p.alpha) else "no"})
     if skipped:
         warn(f"{WHERE}: fewer than 3 complete rows, skipped: {short_list(skipped, 5)}")
     if not rows:
         raise ValueError(f"{WHERE}: a correlation needs at least 3 rows with both '{xn}' and '{yn}'.")
-    return result(t, pd.DataFrame(rows), {"op": BLOCK_NAME, **to_dict(p)})
+    # the conclusion uses the corrected p when the rows (groups) are corrected for several tests
+    shown = adjust_p([row["p"] for row in rows], p.correction)
+    note = correction_note(p.correction, int(np.isfinite(shown).sum()))
+    for row, pc in zip(rows, shown):
+        row["conclusion"] = conclusion(xn, yn, row["r"], float(pc), p.alpha, note)
+    out = add_correction(pd.DataFrame(rows), p.correction, p.alpha)
+    return result(t, out, {"op": BLOCK_NAME, **result_dict(p)})

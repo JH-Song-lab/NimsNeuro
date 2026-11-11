@@ -4,7 +4,8 @@ Each panel overlays the cluster's waveforms in its colour with the average on to
 cluster has, the thinner and more transparent the lines (nims/analysis/spike/waveform_stats.draw_style),
 so a dense cluster shows where most waveforms run. Large clusters draw a random subset (the average and
 counts use every spike). Colours, widths and opacity can be set in the window's Lines & colours
-(spike_clustering_style.py). Panels share the y-range; a ticked cluster (quality table) is highlighted.
+(spike_clustering_style.py). Panels share the x- and y-range (zoom one, the others follow); a ticked
+cluster (quality table) is highlighted.
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from PySide6.QtWidgets import QGridLayout, QLabel, QVBoxLayout, QWidget
 from nims.analysis.spike.waveform_stats import average_waveform
 from nims.data import ClusterData
 
-from ..scopes.plot_helpers import snippets_path
+from ..scopes.plot_helpers import RangeSync, snippets_path
 from .spike_clustering_style import ClusterStyle, default_style
 
 MAX_DRAWN = 1500
@@ -33,6 +34,7 @@ class ClusterWaveforms(QWidget):
         self.grid.setSpacing(4)
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.panels: dict[int, pg.PlotWidget] = {}
+        self.sync = RangeSync()     # zoom / pan one panel: the others follow
         lay = QVBoxLayout(self)
         lay.setContentsMargins(2, 2, 2, 2)
         lay.addWidget(self.message)
@@ -66,7 +68,6 @@ class ClusterWaveforms(QWidget):
         t_ms = s.waveform_time() * 1000
         st = "median" if stat.lower().startswith("median") else "mean"
         rng = np.random.default_rng(0)
-        first = None
         lo, hi = [], []
         for i, (k, sel) in enumerate(groups):
             w = waves[sel]
@@ -86,18 +87,14 @@ class ClusterWaveforms(QWidget):
             drawn = f", {len(pick)} drawn" if len(pick) < n else ""
             p.setTitle(f"{name} · n = {n} ({share:.0f} %){drawn}", size="8pt")
             p.setLabel("bottom", "ms")
-            if first is None:
-                first = p
-            else:
-                p.setYLink(first)
-                p.setXLink(first)
             lo.append(float(np.percentile(w[pick], 0.5)))
             hi.append(float(np.percentile(w[pick], 99.5)))
             self.grid.addWidget(p, i // COLUMNS, i % COLUMNS)
             self.panels[k] = p
-        if first is not None:
-            pad = 0.05 * (max(hi) - min(lo) or 1)
-            first.setYRange(min(lo) - pad, max(hi) + pad, padding=0)
+        self.sync.set_plots(self.panels.values())
+        if self.panels:
+            pad, span = 0.05 * (max(hi) - min(lo) or 1), 0.02 * (t_ms[-1] - t_ms[0] or 1)
+            self.sync.set_range((float(t_ms[0]) - span, float(t_ms[-1]) + span), (min(lo) - pad, max(hi) + pad))
         for k in highlight or ():
             self.highlight(k, True)
 

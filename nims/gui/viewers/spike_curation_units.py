@@ -1,28 +1,35 @@
 """Spike Curation part: every unit of every channel in one table, with the unit actions.
 
-Columns: channel, unit, label (good / MUA / noise / unsorted), spikes, firing rate, ISI violations, SNR, peak to
-peak, isolation distance, L-ratio, silhouette. Click a column to sort; pick several rows with Ctrl / Shift.
+Columns: channel, unit (with its colour), label (good / MUA / noise / unsorted), spikes, firing rate, ISI
+violations, SNR, peak to peak, isolation distance, L-ratio, silhouette. Click a column to sort.
 Values past the limits set in the block (default: ISI violations > 1 %, SNR < 3, isolation < 20,
 L-ratio > 0.05) are red.
-The table is refreshed in place: the picked units and the sort order stay.
+Picking units: the check box in front of each unit adds / removes it (units of one channel at a time: checking
+one on another channel unchecks the others); a click elsewhere on a row picks only that unit. Picked rows are
+bold. The table is refreshed in place: the picked units and the sort order stay.
 
 Buttons (and keys): Good (G), MUA (U), Noise (N), Unsorted; Merge (M) the picked units of one channel;
-Split a unit into n.
+Split a unit into n; Colour ▾ of the picked units (the same unit number has that colour on every channel;
+"Palette colour" goes back); Renumber a unit (a number already taken: the two units swap numbers).
 """
 from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QHBoxLayout, QHeaderView, QLabel,
-                               QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QBrush, QColor, QIcon, QPixmap
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QHBoxLayout, QHeaderView,
+                               QLabel, QMenu, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QToolButton,
+                               QVBoxLayout, QWidget)
+
+from .spike_curation_views import unit_color
 
 COLUMNS = ["Ch", "Unit", "Label", "Spikes", "Rate (Hz)", "ISI viol (%)", "SNR", "P2P (µV)", "Isolation",
            "L-ratio", "Silhouette"]
 GROUP_COLORS = {"good": QColor("#e8f5e9"), "mua": QColor("#fff8e1"), "noise": QColor("#eceff1")}
 RED = QColor("#c62828")
 FILTERS = ["All units", "unsorted", "good", "mua", "noise"]
+MAX_UNIT = 999
 
 
 DEFAULT_LIMITS = {"isi_viol": 1.0, "snr": 3.0, "iso": 20.0, "lratio": 0.05}
@@ -40,6 +47,12 @@ def limits_text(limits: dict) -> str:
             f"isolation < {limits['iso']:g}, L-ratio > {limits['lratio']:g} (limits in the block settings)")
 
 
+def swatch(color: QColor, size: int = 12) -> QIcon:
+    pm = QPixmap(size, size)
+    pm.fill(color)
+    return QIcon(pm)
+
+
 class _Num(QTableWidgetItem):
     """Sorts by number (empty / n/a last)."""
 
@@ -55,20 +68,24 @@ class UnitTable(QWidget):
     labelRequested = Signal(str)          # "good" / "mua" / "noise" / "unsorted"
     mergeRequested = Signal()
     splitRequested = Signal(int)          # into n
+    colorRequested = Signal(str)          # "#rrggbb" for the picked units, "" = the palette colour again
+    renumberRequested = Signal(int)       # the picked unit's new number
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._keys: list = []
         self._updating = False
+        self._toggled = False      # a check box was just clicked (its row click must not pick only that unit)
+        self._colors: dict = {}    # (channel, label) -> QColor shown
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels(COLUMNS)
         self.table.verticalHeader().setVisible(False)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.table.setSelectionMode(QAbstractItemView.NoSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.table.setSortingEnabled(True)
-        self.table.itemSelectionChanged.connect(self._selection_changed)
+        self.table.itemChanged.connect(self._item_changed)
+        self.table.cellClicked.connect(self._cell_clicked)
         self.filter = QComboBox()
         self.filter.addItems(FILTERS)
         self.filter.currentIndexChanged.connect(lambda _: self._apply_filter())
@@ -90,11 +107,32 @@ class UnitTable(QWidget):
         self.split = QPushButton("Split into")
         self.split.setToolTip("Divide the picked unit into this many units (KMeans on its PCA)")
         self.split.clicked.connect(lambda: self.splitRequested.emit(int(self.split_n.value())))
+        self.color_button = QToolButton()
+        self.color_button.setText("Colour")
+        self.color_button.setToolTip("Colour of the picked units (a unit number has its colour on every channel)")
+        self.color_button.setPopupMode(QToolButton.InstantPopup)
+        menu = QMenu(self.color_button)
+        choose, palette = QAction("Choose colour…", menu), QAction("Palette colour", menu)
+        choose.triggered.connect(self.choose_color)
+        palette.triggered.connect(lambda: self.colorRequested.emit(""))
+        menu.addAction(choose)
+        menu.addAction(palette)
+        self.color_button.setMenu(menu)
+        self.number = QSpinBox()
+        self.number.setRange(0, MAX_UNIT)
+        self.number.setToolTip("The picked unit's new number (taken by another unit: the two swap numbers)")
+        self.renumber = QPushButton("Renumber")
+        self.renumber.setToolTip("Give the picked unit the number on the left (a number already taken: the two "
+                                 "units swap numbers)")
+        self.renumber.clicked.connect(lambda: self.renumberRequested.emit(int(self.number.value())))
         units_row = QHBoxLayout()
         units_row.addWidget(self.merge)
-        units_row.addStretch()
         units_row.addWidget(self.split)
         units_row.addWidget(self.split_n)
+        units_row.addStretch()
+        units_row.addWidget(self.color_button)
+        units_row.addWidget(self.renumber)
+        units_row.addWidget(self.number)
         top = QHBoxLayout()
         top.addWidget(QLabel("Show"))
         top.addWidget(self.filter)
@@ -112,12 +150,13 @@ class UnitTable(QWidget):
         lay.addWidget(hint)
         lay.addLayout(buttons)
         lay.addLayout(units_row)
-        self._selection_changed()
+        self._enable()
 
     # rows ---------------------------------------------------------------------------------------------
-    def update_units(self, metrics: list, names: dict, sil: dict | None = None, limits: dict | None = None):
+    def update_units(self, metrics: list, names: dict, sil: dict | None = None, limits: dict | None = None,
+                     colors: dict | None = None):
         """metrics rows (curated output); names: {channel: text}; sil: {(channel, label): value} known so far;
-        limits: {"isi_viol", "snr", "iso", "lratio"} for the red marks."""
+        limits: {"isi_viol", "snr", "iso", "lratio"} for the red marks; colors: the user's unit colours."""
         if limits is not None:
             self.limits = dict(limits)
             self.hint.setText(limits_text(self.limits))
@@ -128,9 +167,14 @@ class UnitTable(QWidget):
         self.table.setSortingEnabled(False)
         self.table.setRowCount(len(metrics))
         self._keys = []
+        top: dict = {}
+        for m in metrics:
+            top[m["channel"]] = max(top.get(m["channel"], -1), int(m["label"]))
+        self._colors = {}
         for r, m in enumerate(metrics):
             ch, k = m["channel"], int(m["label"])
             self._keys.append((ch, k))
+            self._colors[(ch, k)] = unit_color(k, top[ch] + 1, colors=colors)
             s = (sil or {}).get((ch, k), m.get("sil"))
             values = [(names.get(ch, str(ch)), ch if isinstance(ch, (int, float)) else None), (str(k), k),
                       (m.get("group", "unsorted"), None), (str(m.get("n", "")), m.get("n")),
@@ -143,6 +187,12 @@ class UnitTable(QWidget):
                 item = _Num(text)
                 item.setData(Qt.UserRole + 1, num)
                 item.setData(Qt.UserRole, (ch, k))
+                if col == 0:
+                    item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+                    item.setCheckState(Qt.Unchecked)
+                    item.setToolTip("Tick to add this unit to the picked units (one channel at a time)")
+                if col == 1:
+                    item.setIcon(swatch(self._colors[(ch, k)]))
                 if col >= 3:
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 if key and _bad(key, num, self.limits):
@@ -179,21 +229,34 @@ class UnitTable(QWidget):
         if self.only_current.isChecked():
             self._apply_filter()
 
-    # selection ------------------------------------------------------------------------------------------
+    def color_of(self, key) -> QColor | None:
+        return self._colors.get(key)
+
+    # picking (check boxes) ------------------------------------------------------------------------------
     def selected(self) -> list:
-        rows = sorted({i.row() for i in self.table.selectedIndexes()})
-        return [self._row_key(r) for r in rows if self._row_key(r) is not None]
+        """The picked (ticked) units [(channel, label)], in the table's order."""
+        out = []
+        for r in range(self.table.rowCount()):
+            item = self.table.item(r, 0)
+            if item is not None and item.checkState() == Qt.Checked:
+                out.append(item.data(Qt.UserRole))
+        return out
 
     def _select(self, keys):
-        self.table.blockSignals(True)
-        self.table.clearSelection()
-        mode = self.table.selectionMode()
-        self.table.setSelectionMode(QAbstractItemView.MultiSelection)
+        """Tick exactly these units (no signal)."""
+        was, self._updating = self._updating, True
         for r in range(self.table.rowCount()):
-            if self._row_key(r) in keys:
-                self.table.selectRow(r)
-        self.table.setSelectionMode(mode)
-        self.table.blockSignals(False)
+            on = self._row_key(r) in keys
+            for col in range(self.table.columnCount()):
+                item = self.table.item(r, col)
+                if item is None:
+                    continue
+                if col == 0:
+                    item.setCheckState(Qt.Checked if on else Qt.Unchecked)
+                font = item.font()
+                font.setBold(on)
+                item.setFont(font)
+        self._updating = was
         self._enable()
 
     def select_units(self, keys: list):
@@ -202,13 +265,50 @@ class UnitTable(QWidget):
         if rows:
             self.table.scrollToItem(self.table.item(rows[0], 0))
 
+    def _item_changed(self, item):
+        if self._updating or item.column() != 0:
+            return
+        self._toggled = True               # the row click that follows (mouse) must not pick only this unit
+        QTimer.singleShot(0, lambda: setattr(self, "_toggled", False))   # (Space: no click follows)
+        key = item.data(Qt.UserRole)
+        keys = set(self.selected())
+        if item.checkState() == Qt.Checked:
+            keys = {k for k in keys if k[0] == key[0]} | {key}     # one channel at a time
+        else:
+            keys.discard(key)
+        self._select(keys)
+        self.unitsSelected.emit(self.selected())
+
+    def _cell_clicked(self, row, col):
+        if self._toggled:              # the click was on the check box: done
+            self._toggled = False
+            return
+        key = self._row_key(row)
+        if key is None:
+            return
+        if col == 0:                   # on the channel name: like the check box
+            item = self.table.item(row, 0)
+            item.setCheckState(Qt.Unchecked if item.checkState() == Qt.Checked else Qt.Checked)
+            self._toggled = False
+            return
+        self._select({key})
+        self.unitsSelected.emit(self.selected())
+
     def _enable(self):
         sel = self.selected()
         same_channel = len({k[0] for k in sel}) == 1
         self.merge.setEnabled(len(sel) >= 2 and same_channel)
         self.split.setEnabled(len(sel) == 1)
+        self.renumber.setEnabled(len(sel) == 1)
+        self.number.setEnabled(len(sel) == 1)
+        self.color_button.setEnabled(bool(sel))
+        if len(sel) == 1:
+            self.number.setValue(int(sel[0][1]))
 
-    def _selection_changed(self):
-        self._enable()
-        if not self._updating:
-            self.unitsSelected.emit(self.selected())
+    def choose_color(self):
+        sel = self.selected()
+        if not sel:
+            return
+        c = QColorDialog.getColor(self._colors.get(sel[0], QColor("#1e88e5")), self, "Unit colour")
+        if c.isValid():
+            self.colorRequested.emit(c.name())

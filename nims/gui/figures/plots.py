@@ -24,14 +24,15 @@ def plot_label(item: pg.PlotItem, index: int) -> str:
 
 
 def find_plots(root: QWidget) -> list[tuple[str, pg.PlotItem]]:
-    """Visible pyqtgraph plots inside `root` as (label, PlotItem), in creation order."""
+    """Visible pyqtgraph plots inside `root` as (label, PlotItem), in creation order (colour bars left out)."""
     out = []
     views = ([root] if isinstance(root, pg.GraphicsView) else []) + root.findChildren(pg.GraphicsView)
     for view in views:
         if not (view.isVisibleTo(root) or view.isVisible()) or view.scene() is None:
             continue
         for item in view.scene().items():
-            if isinstance(item, pg.PlotItem) and item.isVisible():
+            # a colour bar is a PlotItem too, but it belongs to its plot (inserted in its layout, exported with it)
+            if isinstance(item, pg.PlotItem) and not isinstance(item, pg.ColorBarItem) and item.isVisible():
                 out.append(item)
     seen, plots = set(), []
     for item in out:

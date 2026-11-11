@@ -1,6 +1,9 @@
 """Processor block item: Simulink-style triangle with its name and inline parameter editors below.
 
-Blocks of the "Data Editor" category get a violet tint. Ports can change at any time (variadic
+Blocks of the "Data Editor" category are violet with scissors inside; computing blocks whose window draws
+their data (Spectral analysis, Spike Detection, PSTH, …) are light blue with a small chart inside
+(block_marks.py); display-only view blocks are monitors (viewer_item.py). The block widens when its port
+names and the mark need the room. Ports can change at any time (variadic
 inputs in1, in2, …; outputs that depend on the parameters): refresh() re-syncs and re-lays them out.
 """
 from __future__ import annotations
@@ -10,12 +13,15 @@ from PySide6.QtGui import QColor, QFontMetricsF, QPainterPath, QPolygonF
 
 from nims.graph import model as M
 
+from .block_marks import EDITOR, PLOT, block_shows_plot, draw_mark, mark_size
 from .style import SUBTEXT, TEXT, _font
 from .node_base import NodeItem, _summary_lines
 from .param_panel import ParamPanel, ParamProxy
 
 EDITOR_CATEGORY = "Data Editor"
-FILL = {"processor": QColor("#fff8e1"), "editor": QColor("#f3e5f5"), "error": QColor("#ffebee")}
+FILL = {"processor": QColor("#fff8e1"), "editor": QColor("#f3e5f5"), "plot": QColor("#e1f0fd"),
+        "error": QColor("#ffebee")}
+LABEL_GAP = 6.0     # between a port name and the mark
 
 
 class ProcessorItem(NodeItem):
@@ -72,7 +78,31 @@ class ProcessorItem(NodeItem):
     # geometry -----------------------------------------------------------------
     def body_size(self, n_in: int, n_out: int) -> tuple[float, float]:
         h = max(64.0, self.PORT_STEP * max(n_in, n_out) + 16)
-        return (78.0 if n_out <= 1 else 96.0), h
+        w = 78.0 if n_out <= 1 else 96.0
+        lw_in, lw_out = self._label_widths()
+        mw, mh = mark_size(self.mark)
+        x0 = 6 + lw_in + LABEL_GAP if lw_in else 13.0
+        self._mark_rect = QRectF(x0, h / 2 - mh / 2, mw, mh) if mw else QRectF()
+        if n_out <= 1:
+            if mw:   # the triangle must still be tall enough where the mark ends
+                w = max(w, (x0 + mw) / max(1 - (mh + 8) / h, 0.2))
+        else:        # arrow block: left names | mark | right names, all clear of each other
+            w = max(w, x0 + mw + (LABEL_GAP if mw else 0) + lw_out + 12, x0 + mw + 22)
+        return w, h
+
+    def _label_widths(self) -> tuple[float, float]:
+        """Widths of the port names drawn inside the block (only when a side has several ports)."""
+        fm = QFontMetricsF(_font(7))
+        ins, outs = list(self.node.inputs()), list(self.node.outputs())
+        width = lambda names: max((fm.horizontalAdvance(n) for n in names), default=0.0) if len(names) > 1 else 0.0
+        return width(ins), width(outs)
+
+    @property
+    def mark(self) -> str:
+        """What is drawn inside: "editor" (Data Editor), "plot" (its window draws the data) or nothing."""
+        if self.is_editor:
+            return EDITOR
+        return PLOT if block_shows_plot(self.node.spec) else ""
 
     def caption_top(self) -> float:
         return self.body.bottom() + 4
@@ -138,6 +168,10 @@ class ProcessorItem(NodeItem):
 
     # painting -----------------------------------------------------------------
     @property
+    def shows_plot(self) -> bool:
+        return self.mark == PLOT
+
+    @property
     def is_editor(self) -> bool:
         spec = self.node.spec
         return bool(spec and spec.category == EDITOR_CATEGORY)
@@ -145,17 +179,15 @@ class ProcessorItem(NodeItem):
     def fill_color(self) -> QColor:
         if self.node.state == M.ERROR:
             return FILL["error"]
-        return FILL["editor"] if self.is_editor else FILL["processor"]
+        return FILL.get(self.mark, FILL["processor"])
 
     def draw_body(self, p):
         p.setPen(self.outline_pen())
         p.setBrush(self.fill_color())
         p.drawPath(self.shape_path())
-        if self.is_editor:  # small pencil mark for data editor blocks
-            b = self.body
-            p.setPen(QColor("#8e24aa"))
-            p.setFont(_font(9, bold=True))
-            p.drawText(QRectF(b.left() + 4, b.top() + 2, 18, 16), Qt.AlignLeft | Qt.AlignTop, "✎")
+        rect = getattr(self, "_mark_rect", QRectF())
+        if not rect.isNull():
+            draw_mark(p, rect, self.mark)
         self.draw_port_labels(p, SUBTEXT)
         self.draw_caption(p)
 
@@ -167,7 +199,8 @@ class ProcessorItem(NodeItem):
                 p.drawText(QRectF(6, port.pos().y() - 7, 40, 14), Qt.AlignLeft | Qt.AlignVCenter, name)
         if len(self.out_ports) > 1:
             for name, port in self.out_ports.items():
-                p.drawText(QRectF(port.pos().x() - 50, port.pos().y() - 7, 40, 14),
+                w = max(40.0, QFontMetricsF(p.font()).horizontalAdvance(name) + 2)
+                p.drawText(QRectF(port.pos().x() - 10 - w, port.pos().y() - 7, w, 14),
                            Qt.AlignRight | Qt.AlignVCenter, name)
 
     def draw_caption(self, p):

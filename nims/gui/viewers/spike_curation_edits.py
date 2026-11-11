@@ -29,6 +29,8 @@ def describe(e: dict) -> str:
         return f"Ch {ch}: merged units {' + '.join(map(str, e.get('clusters', [])))}"
     if op == "split":
         return f"Ch {ch}: split unit {e.get('cluster')} into {e.get('n')}"
+    if op == "renumber":
+        return f"Ch {ch}: unit {e.get('cluster')} renumbered → {e.get('to')} (a unit {e.get('to')} gets {e.get('cluster')})"
     return f"Ch {ch}: {op}"
 
 

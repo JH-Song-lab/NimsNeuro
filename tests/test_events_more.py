@@ -1,5 +1,5 @@
 """Recording events from files (MNE annotations, NWB trials / annotations), the Events "From recording"
-source, PSTH + raster, Measure (and its editor window), Condition difference, Epoch time-frequency
+source, PSTH (table), Measure (and its editor window), Condition difference, Epoch time-frequency
 (ERSP / ITC) and their scopes (offscreen GUI)."""
 import dataclasses
 import os
@@ -18,17 +18,17 @@ from nims.core.registry import PROCESSORS, find_reader
 from nims.core.warnings import collect
 from nims.data import ClusterData, DataObject, EpochedData, EventData, SignalData, SpikeData, TableData
 from nims.data.epoch_tfr import EpochTfrData
-from nims.data.psth import PsthData
 from nims.graph import model as M
 from nims.graph.engine import Engine
+from nims.processing._block_plot import plot_of
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
 
 from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
-from nims.gui.scopes import SCOPES, load_scopes  # noqa: E402
+from nims.gui.views import VIEWS, load_views  # noqa: E402
 
-load_scopes()
+load_views()
 FS = 1000.0
 
 
@@ -59,7 +59,7 @@ def pump(cond=lambda: False, timeout=5.0) -> bool:
 
 
 def scope(name):
-    return next(s for s in SCOPES if s.name == name)
+    return VIEWS[name]
 
 
 def bump_epochs(n_ch=2, fs=FS):
@@ -167,8 +167,10 @@ def test_psth_counts_and_rates():
     sp = SpikeData(fs=FS, channels=[1, 2, 3], spike_channel=np.r_[c1, c2][order],
                    peak_index=np.round(times[order] * FS).astype(np.int64), waveforms=np.zeros((len(times), 4)))
     out = run("PSTH", {"spikes": sp, "events": ev}, before=0.05, after=0.1, bin_ms=10)
-    p, table = out["psth"], out["table"]
-    assert isinstance(p, PsthData) and isinstance(table, TableData)
+    assert list(out) == ["table"]
+    table = out["table"]
+    p = plot_of(table)                       # what the block window draws
+    assert isinstance(table, TableData)
     assert p.units == ["1", "2"] and p.n_trials == 10 and len(p.bin_edges) == 16
     df = table.df
     assert list(df.columns) == ["unit", "channel", "label", "bin_start", "bin_end", "count", "trials", "rate_hz"]
@@ -186,20 +188,20 @@ def test_psth_counts_and_rates():
     assert set(df.label) == {"s", "t"} and set(df.unit) == {"1"} and set(df.trials) == {5}
     assert df[df.label == "s"]["count"].sum() == 15
     out = run("PSTH", {"spikes": sp, "events": ev}, labels="t", bin_ms=50)
-    assert out["psth"].n_trials == 5 and out["psth"].labels() == ["t"]
+    assert plot_of(out["table"]).n_trials == 5 and plot_of(out["table"]).labels() == ["t"]
+    assert set(out["table"].df.trials) == {5}
     expect_error(lambda: run("PSTH", {"spikes": sp, "events": ev}, units="9"), "unknown unit", "Units: 1, 2")
     expect_error(lambda: run("PSTH", {"spikes": sp, "events": ev}, labels="zz"), "no events with labels")
     # trials overlapping a bad interval are dropped
     sp.bad_intervals = [[2.9, 3.05]]
     with collect() as w:
         out = run("PSTH", {"spikes": sp, "events": ev}, before=0.05, after=0.1, bin_ms=10)
-    assert out["psth"].n_trials == 9 and any("bad interval" in m for m in w.messages)
-    with tempfile.TemporaryDirectory() as tmp:
+    assert set(out["table"].df.trials) == {9} and any("bad interval" in m for m in w.messages)
+    with tempfile.TemporaryDirectory() as tmp:   # the table saves and loads like any table
         f = os.path.join(tmp, "p.npz")
-        out["psth"].save(f)
+        out["table"].save(f)
         back = DataObject.load(f)
-        assert isinstance(back, PsthData) and back.units == out["psth"].units
-        assert np.array_equal(back.histogram(0)[0], out["psth"].histogram(0)[0])
+        assert isinstance(back, TableData) and list(back.df["count"]) == list(out["table"].df["count"])
 
 
 def test_psth_per_cluster():
@@ -208,12 +210,13 @@ def test_psth_per_cluster():
     cl = ClusterData(fs=FS, channels=[4], spike_channel=np.full(7, 4), peak_index=np.round(t * FS).astype(np.int64),
                      waveforms=np.zeros((7, 4)), labels=np.array([0, 1, 0, 1, 0, -1, 1]))
     out = run("PSTH", {"spikes": cl, "events": ev}, before=0.0, after=0.05, bin_ms=50)
-    assert out["psth"].units == ["4/0", "4/1"] and "cluster" in out["table"].df.columns
+    assert list(out["table"].df.unit) == ["4/0", "4/1"] and "cluster" in out["table"].df.columns
     assert list(out["table"].df["count"]) == [3, 2]  # the unclustered spike (-1) is left out
     out = run("PSTH", {"spikes": cl, "events": ev}, before=0.0, after=0.05, bin_ms=50, unit_mode="per channel")
-    assert out["psth"].units == ["4"] and list(out["table"].df["count"]) == [6]
+    assert list(out["table"].df.unit) == ["4"] and list(out["table"].df["count"]) == [6]
+    assert "cluster" not in out["table"].df.columns
     out = run("PSTH", {"spikes": cl, "events": ev}, before=0.0, after=0.05, bin_ms=50, units="4/1")
-    assert out["psth"].units == ["4/1"]
+    assert list(out["table"].df.unit) == ["4/1"] and plot_of(out["table"]).units == ["4/1"]
 
 
 # --- Measure ----------------------------------------------------------------------------------------
@@ -318,19 +321,8 @@ def test_epoch_tfr_ersp_itc():
 
 # --- scopes -------------------------------------------------------------------------------------------
 def test_new_scopes():
-    ev = EventData(times=np.arange(6) * 1.0 + 0.5, labels=["s", "t"] * 3)
-    t = np.sort(np.add.outer(ev.times, [0.01, 0.02]).ravel())
-    sp = SpikeData(fs=FS, channels=[1], spike_channel=np.ones(len(t), int), peak_index=np.round(t * FS).astype(int),
-                   waveforms=np.zeros((len(t), 4)))
-    p = run("PSTH", {"spikes": sp, "events": ev}, before=0.1, after=0.1, bin_ms=10)["psth"]
-    s = scope("PSTH + raster").factory(p, "t", None)
-    assert "6 trials" in s.info.text() and "12 spikes" in s.info.text()
-    s.label_combo.setCurrentText("t")
-    assert s.chosen_labels() == ["t"] and "3 trials" in s.info.text()
-    s.update_data(p)
-    s.close()
     r = run("Epoch time-frequency", {"in": burst_epochs(n=5)}, fmin=10, fmax=30, n_freqs=5)["out"]
-    s = scope("Epoch time-frequency").factory(r, "t", None)
+    s = scope("Time-frequency view").factory(r, "t", None)
     assert s.values().shape == (5, len(r.times))
     s.show_itc(True)
     assert np.allclose(s.values(), r.itc[0])
@@ -339,7 +331,7 @@ def test_new_scopes():
     s.update_data(r)
     s.close()
     E = bump_epochs()
-    s = scope("Epochs (overlay + average)").factory(E, "t", None)
+    s = scope("Epochs view").factory(E, "t", None)
     s.overlay_box.setChecked(True)
     assert len(s.label_curves) == 2 and not s.label_combo.isEnabled()
     assert np.allclose(s.label_curves[0].yData, E.data[[0, 2, 4], 0].astype(np.float64).mean(axis=0))

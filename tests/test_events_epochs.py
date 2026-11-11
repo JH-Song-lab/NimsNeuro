@@ -26,9 +26,9 @@ APP = QApplication.instance() or QApplication([])
 load_plugins()
 
 from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
-from nims.gui.scopes import SCOPES, load_scopes  # noqa: E402
+from nims.gui.views import VIEWS, load_views  # noqa: E402
 
-load_scopes()
+load_views()
 FS = 1000.0
 CD, TD = "Channel editor", "Time editor"
 
@@ -351,17 +351,17 @@ def test_time_editor_window():
             _close(w, win)
 
 
-def test_scopes_for_epochs_and_events():
-    names = {s.name for s in SCOPES}
-    assert "Epochs (overlay + average)" in names and "Event raster" in names
+def test_views_for_epochs_and_events():
+    names = set(VIEWS)
+    assert "Epochs view" in names and "Event view" in names
     ev = EventData(times=[0.5, 1.5, 2.5], labels=["a", "b", "a"])
     E = run("Epochs", {"in": sig(n_ch=2), "events": ev}, before=0.1, after=0.2)["out"]
-    scope = next(s for s in SCOPES if s.name.startswith("Epochs")).factory(E, "t", None)
+    scope = VIEWS["Epochs view"].factory(E, "t", None)
     scope.label_combo.setCurrentText("a")
     assert scope.epoch_rows() == [0, 2]
     scope.image_box.setChecked(True)
     scope.update_data(E)
-    raster = next(s for s in SCOPES if s.name == "Event raster").factory(ev, "t", None)
+    raster = VIEWS["Event view"].factory(ev, "t", None)
     assert "3 events" in raster.info.text()
     scope.close()
     raster.close()

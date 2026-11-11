@@ -7,6 +7,9 @@
 Long curves are thinned to the output resolution keeping each pixel column's min and max (the same
 peak downsampling the screen uses), so a 30-minute recording still gives a small SVG / PDF.
 Text stays text in SVG (editable) and PDF uses TrueType fonts (journal requirement).
+Points sized in data units (electrodes in µm) are drawn as circles / squares of that size; a plot with a locked
+aspect ratio keeps it (squares stay square); "Colour bar" draws the image's colour bar, or else the plot's own
+colour scale (spec.colorscale: coloured cells / points of a map), with its label.
 """
 from __future__ import annotations
 
@@ -17,7 +20,7 @@ import re
 
 import numpy as np
 
-from .extract import Bars, Image, Line, PlotSpec, Points, RefLine, Span, Text
+from .extract import Bars, ColorScale, Image, Line, PlotSpec, Points, RefLine, Span, Text
 from .style import FigureStyle
 
 logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)   # missing fonts fall back quietly
@@ -137,6 +140,8 @@ def _draw(ax, fig, spec: PlotSpec, style: FigureStyle):
                     linestyle=it.style if color else "none", **kw)
             if it.fill_level is not None and it.fill_color is not None:
                 ax.fill_between(x, y, it.fill_level, color=it.fill_color, linewidth=0, zorder=z - 0.5)
+        elif isinstance(it, Points) and it.data_units:
+            ax.add_collection(_data_unit_markers(ax, it, z))
         elif isinstance(it, Points):
             ax.scatter(it.x, it.y, s=(it.size * 0.6) ** 2, c=it.colors, marker=it.marker,
                        edgecolors=it.edge or "none", linewidths=0.3, zorder=z, label=it.name or None)
@@ -181,6 +186,8 @@ def _draw(ax, fig, spec: PlotSpec, style: FigureStyle):
         ax.set_yscale("log")
     ax.set_xlim(x0, x1)
     ax.set_ylim((y1, y0) if spec.y_inverted else (y0, y1))
+    if spec.aspect_locked:
+        ax.set_aspect("equal", adjustable="box")    # keep the ranges; the axes box takes the data's shape
     title = spec.title if style.title is None else style.title
     if title:
         ax.set_title(title, fontsize=style.font_size * 1.1)
@@ -213,11 +220,35 @@ def _draw(ax, fig, spec: PlotSpec, style: FigureStyle):
         else:
             ax.yaxis.set_visible(False)
             ax.spines["left"].set_visible(False)
-    if image is not None and style.colorbar:
-        cb = fig.colorbar(image, ax=ax, fraction=0.05, pad=0.02)
+    scale = spec.colorscale
+    if style.colorbar and (image is not None or scale is not None):
+        mappable = image if image is not None else _scale_mappable(scale)
+        cb = fig.colorbar(mappable, ax=ax, fraction=0.05, pad=0.02)
         cb.ax.tick_params(labelsize=style.font_size * 0.85)
+        if scale is not None and scale.label:
+            cb.set_label(scale.label, fontsize=style.font_size * 0.9)
     if style.legend and any(getattr(i, "name", "") for i in spec.items):
         ax.legend(frameon=False, fontsize=style.font_size * 0.85)
+
+
+def _data_unit_markers(ax, it: Points, z: float):
+    """Points whose size is a diameter in data units: circles (or squares) of exactly that size."""
+    from matplotlib.collections import EllipseCollection, PolyCollection
+    kw = dict(facecolors=it.colors, edgecolors=it.edge or "none", linewidths=0.4 if it.edge else 0, zorder=z)
+    if it.marker == "s":
+        h = it.size / 2
+        verts = np.stack([np.column_stack([it.x - h, it.y - h]), np.column_stack([it.x + h, it.y - h]),
+                          np.column_stack([it.x + h, it.y + h]), np.column_stack([it.x - h, it.y + h])], axis=1)
+        return PolyCollection(verts, **kw)
+    return EllipseCollection(it.size, it.size, np.zeros(len(it.x)), units="xy", offsets=np.column_stack([it.x, it.y]),
+                             offset_transform=ax.transData, **kw)
+
+
+def _scale_mappable(scale: ColorScale):
+    """A colour-bar source for a plot's own colour scale (no image)."""
+    from matplotlib.cm import ScalarMappable
+    from matplotlib.colors import ListedColormap, Normalize
+    return ScalarMappable(norm=Normalize(*scale.levels), cmap=ListedColormap(np.clip(scale.lut, 0, 1)))
 
 
 def _scale_bars(ax, spec, style: FigureStyle, xr, yr):

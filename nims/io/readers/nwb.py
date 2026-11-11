@@ -300,14 +300,17 @@ def _read_units(f, info: dict | None, path: str) -> ClusterData:
         e_start = np.concatenate([[0], e_end[:-1]])
         unit_ch = [ids[e_rows[a]] if b > a else uid for a, b, uid in zip(e_start, e_end, unit_ids)]
     fs = info["fs"] if info else 30000.0
+    quality = _values(u["quality"]) if "quality" in u else [None] * len(unit_ids)   # curation label, if any
     spike_channel, peak, labels, metrics, per_ch = [], [], [], [], {}
-    for a, b, uid, ch in zip(starts, ends, unit_ids, unit_ch):
+    for a, b, uid, ch, q in zip(starts, ends, unit_ids, unit_ch, quality):
         k = per_ch.setdefault(ch, 0)
         per_ch[ch] += 1
         spike_channel += [ch] * int(b - a)
         peak.append(np.round(times[a:b] * fs).astype(np.int64))
         labels += [k] * int(b - a)
         metrics.append({"channel": ch, "label": k, "n": int(b - a), "unit_id": uid})
+        if q:
+            metrics[-1]["group"] = str(q).strip().lower()
     order = np.argsort(np.concatenate(peak), kind="stable") if peak else np.zeros(0, np.int64)
     peak_index = (np.concatenate(peak) if peak else np.zeros(0, np.int64))[order]
     header = _header(f, info, {})

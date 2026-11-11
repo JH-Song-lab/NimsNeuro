@@ -77,9 +77,9 @@ def test_parse_and_format_channels():
     assert resolve_channels(["7"], ["7", "8"]) == (["7"], [])
 
 
-def test_block_registered_as_data_editor_viewer():
+def test_block_registered_as_preprocess_block_with_a_window():
     spec = PROCESSORS[BLOCK_NAME]
-    assert spec.kind == "viewer" and spec.category == "Data Editor" and spec.window == BLOCK_NAME
+    assert spec.category == "Preprocess" and spec.window == BLOCK_NAME   # marks artifacts, keeps the data's structure
     assert spec.params_cls is ArtifactParams
     assert set(spec.fixed_inputs()) == {"in"} and set(spec.outputs) == {"out"}
 

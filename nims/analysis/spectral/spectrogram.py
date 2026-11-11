@@ -1,7 +1,9 @@
-"""Analysis: spectrogram (short-time Fourier power), used by the Spectral Viewer. Legacy UItest.spectrogram.
+"""Analysis: spectrogram (short-time Fourier power), used by the Spectral analysis. Legacy UItest.spectrogram.
 
 Annotation aware: time frames whose window overlaps a bad interval are set to NaN (shown blank).
 Without annotations the result is exactly scipy.signal.spectrogram (legacy).
+This is the "STFT" method; the Morlet wavelet and multitaper alternatives are in wavelet.py and
+multitaper.py (chosen through tfr_methods.py). `bad_frames` is shared with the multitaper method.
 """
 from __future__ import annotations
 

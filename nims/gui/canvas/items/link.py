@@ -1,4 +1,9 @@
-"""Link items: the arrow between two ports, and the temporary one while dragging."""
+"""Link items: the arrow between two ports, and the temporary one while dragging.
+
+A link is drawn in the colour of the data type that flows through it (its source port's type; type_colors.py);
+a selected link gets a light blue halo. Hovering shows the type; a double click opens a small note with the
+type, where it comes from and goes to, and what that type is (link_info.py).
+"""
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, Qt
@@ -9,6 +14,9 @@ from nims.graph import model as M
 
 from .style import PORT_R
 from .port import PortItem
+from .type_colors import type_color, type_name
+
+HALO = QColor(30, 136, 229, 90)
 
 
 def _link_path(p1: QPointF, p2: QPointF) -> QPainterPath:
@@ -26,8 +34,12 @@ class LinkItem(QGraphicsPathItem):
         src.links.append(self)
         dst.links.append(self)
         self.setFlag(QGraphicsItem.ItemIsSelectable)
+        self.setAcceptHoverEvents(True)
         self.setZValue(-1)
         self.update_path()
+
+    def flow_type(self):
+        return self.src.flow_type()
 
     def update_path(self):
         self.prepareGeometryChange()
@@ -49,14 +61,27 @@ class LinkItem(QGraphicsPathItem):
 
     def paint(self, p: QPainter, *_):
         p.setRenderHint(QPainter.Antialiasing)
-        color = QColor("#1e88e5") if self.isSelected() else QColor("#546e7a")
-        p.setPen(QPen(color, 2.4 if self.isSelected() else 1.8))
+        color = type_color(self.flow_type())
         p.setBrush(Qt.NoBrush)
+        if self.isSelected():
+            p.setPen(QPen(HALO, 7.0, Qt.SolidLine, Qt.RoundCap))
+            p.drawPath(self.path())
+        p.setPen(QPen(color, 2.6 if self.isSelected() else 2.0))
         p.drawPath(self.path())
         end = self.path().pointAtPercent(1.0)
         p.setBrush(color)
         p.setPen(Qt.NoPen)
         p.drawPolygon(QPolygonF([end, end + QPointF(-9, -5), end + QPointF(-9, 5)]))
+
+
+    def hoverEnterEvent(self, e):
+        self.setToolTip(f"{type_name(self.flow_type())} — double-click for details")
+        super().hoverEnterEvent(e)
+
+    def mouseDoubleClickEvent(self, e):
+        from .link_info import show_link_info
+        show_link_info(self, e.screenPos())
+        e.accept()
 
 
 class DragLinkItem(QGraphicsPathItem):
@@ -65,7 +90,7 @@ class DragLinkItem(QGraphicsPathItem):
     def __init__(self, port: PortItem):
         super().__init__()
         self.port = port
-        pen = QPen(QColor("#1e88e5"), 1.8, Qt.DashLine)
+        pen = QPen(type_color(port.flow_type()), 2.0, Qt.DashLine)
         self.setPen(pen)
         self.setZValue(5)
 

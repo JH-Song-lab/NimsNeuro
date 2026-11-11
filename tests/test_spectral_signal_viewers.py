@@ -1,9 +1,10 @@
-"""Spectral Viewer / Signal Viewer blocks, annotation-aware PSD / spectrogram, and their live windows."""
+"""Spectral analysis / Signal view blocks, annotation-aware PSD / spectrogram, and their live windows."""
 import dataclasses
 import os
 import time
 
 import numpy as np
+from PySide6.QtCore import Qt
 from scipy import signal
 
 from nims.core import load_plugins
@@ -39,7 +40,7 @@ def run(name, p=None, **inputs):
 
 
 def viewer_params(**kw):
-    return PROCESSORS["Spectral Viewer"].params_cls(**kw)
+    return PROCESSORS["Spectral analysis"].params_cls(**kw)
 
 
 # --- annotation-aware processing --------------------------------------------------------
@@ -96,7 +97,7 @@ def test_spectrogram_frames_over_bad_intervals_are_nan():
     np.testing.assert_allclose(s.sxx[:, :, ~bad], ref[:, :, ~bad], rtol=1e-5)
 
 
-def test_spectrogram_scope_opens_with_bad_interval_frames():
+def test_spectrogram_view_widget_opens_with_bad_interval_frames():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
     from nims.gui.scopes.spectrogram import SpectrogramScope
@@ -113,22 +114,31 @@ def test_spectrogram_scope_opens_with_bad_interval_frames():
 # --- viewer blocks (compute) ---------------------------------------------------------------
 def test_spectral_viewer_outputs_and_selected_channel():
     x = tone_signal()
-    out = run("Spectral Viewer", viewer_params(segment=2.0, channel="3"), **{"in": x})
+    out = run("Spectral analysis", viewer_params(segment=2.0, channel="3"), **{"in": x})
     psd, sg = out["psd"], out["spectrogram"]
     assert isinstance(psd, SpectrumData) and isinstance(sg, SpectrogramData)
     np.testing.assert_array_equal(psd.psd, signal.welch(x.data, fs=FS, nperseg=2000, axis=-1)[1])
-    assert sg.channels == [3] and sg.sxx.shape[0] == 1
-    np.testing.assert_allclose(sg.sxx[0], signal.spectrogram(x.data[2], fs=FS, nperseg=256, noverlap=128)[2],
-                               rtol=1e-5)
+    assert sg.channels == list(x.channels) and sg.sxx.shape[0] == x.n_channels     # every channel by default
+    for row in range(x.n_channels):
+        np.testing.assert_allclose(sg.sxx[row], signal.spectrogram(x.data[row], fs=FS, nperseg=256, noverlap=128)[2],
+                                   rtol=1e-5)
+    shown = run("Spectral analysis", viewer_params(segment=2.0, channel="3", sg_channels="Shown channel"),
+                **{"in": x})["spectrogram"]
+    assert shown.channels == [3] and shown.sxx.shape[0] == 1
+    chosen = run("Spectral analysis", viewer_params(segment=2.0, sg_channels="Chosen channels", sg_chosen="2, 4"),
+                 **{"in": x})["spectrogram"]
+    assert chosen.channels == [2, 4]
     # 60 Hz peak only on odd rows (channels 2, 4), 10 Hz everywhere
     f = psd.freqs
     assert psd.psd[1, np.argmin(abs(f - 60))] > 100 * psd.psd[0, np.argmin(abs(f - 60))]
-    avg = run("Spectral Viewer", viewer_params(segment=2.0, average=True), **{"in": x})["psd"]
+    avg = run("Spectral analysis", viewer_params(segment=2.0, average=True), **{"in": x})["psd"]
     assert avg.averaged and avg.psd.shape[0] == 1
     np.testing.assert_allclose(avg.psd[0], psd.psd.mean(axis=0), rtol=1e-5)
-    # default channel = first good channel
+    # bad channels are left out; the shown channel defaults to the first good one
     y = annotate(x, channels=[1])
-    assert run("Spectral Viewer", viewer_params(segment=2.0), **{"in": y})["spectrogram"].channels == [2]
+    assert 1 not in run("Spectral analysis", viewer_params(segment=2.0), **{"in": y})["spectrogram"].channels
+    assert run("Spectral analysis", viewer_params(segment=2.0, sg_channels="Shown channel"),
+               **{"in": y})["spectrogram"].channels == [2]
 
 
 def test_spectral_viewer_raw_filtered_choice():
@@ -136,12 +146,12 @@ def test_spectral_viewer_raw_filtered_choice():
     hp = PROCESSORS["Frequency filter"].params_cls(mode="High-pass", low=30.0)
     filt = run("Frequency filter", hp, **{"in": raw})["out"]
     p = viewer_params(segment=2.0, psd_source="Raw data", spec_source="Filtered data")
-    out = run("Spectral Viewer", p, **{"in": filt, "raw": raw})
+    out = run("Spectral analysis", p, **{"in": filt, "raw": raw})
     np.testing.assert_array_equal(out["psd"].psd, signal.welch(raw.data, fs=FS, nperseg=2000, axis=-1)[1])
     np.testing.assert_allclose(out["spectrogram"].sxx[0],
                                signal.spectrogram(filt.data[0], fs=FS, nperseg=256, noverlap=128)[2], rtol=1e-5)
     with collect() as w:  # raw not connected: falls back to "in" with a warning
-        out = run("Spectral Viewer", p, **{"in": filt})
+        out = run("Spectral analysis", p, **{"in": filt})
     np.testing.assert_array_equal(out["psd"].psd, signal.welch(filt.data, fs=FS, nperseg=2000, axis=-1)[1])
     assert any("not connected" in m for m in w.messages)
 
@@ -149,20 +159,20 @@ def test_spectral_viewer_raw_filtered_choice():
 def test_spectral_viewer_display_params_do_not_redo_welch():
     x = tone_signal()
     p = viewer_params(segment=2.0)
-    a = run("Spectral Viewer", p, **{"in": x})
-    b = run("Spectral Viewer", dataclasses.replace(p, channel="2", colormap="turbo", f_max=100.0), **{"in": x})
-    assert b["psd"] is a["psd"] and b["spectrogram"].channels == [2]
-    c = run("Spectral Viewer", dataclasses.replace(p, segment=1.0), **{"in": x})
+    a = run("Spectral analysis", p, **{"in": x})
+    b = run("Spectral analysis", dataclasses.replace(p, channel="2", colormap="turbo", f_max=100.0), **{"in": x})
+    assert b["psd"] is a["psd"] and b["spectrogram"] is a["spectrogram"]   # every channel is there already
+    c = run("Spectral analysis", dataclasses.replace(p, segment=1.0), **{"in": x})
     assert c["psd"] is not a["psd"] and len(c["psd"].freqs) == 501
 
 
 def test_signal_viewer_passes_input_through():
     x = tone_signal()
-    assert run("Signal Viewer", **{"in": x})["out"] is x
-    spec = PROCESSORS["Signal Viewer"]
-    assert spec.kind == "viewer" and spec.optional_inputs() == {"spikes"}
-    assert PROCESSORS["Spectral Viewer"].optional_inputs() == {"raw"}
-    assert set(PROCESSORS["Spectral Viewer"].outputs) == {"psd", "spectrogram"}
+    assert run("Signal view", **{"in": x})["out"] is x
+    spec = PROCESSORS["Signal view"]
+    assert spec.kind == "view" and spec.icon == "traces" and spec.optional_inputs() == {"spikes"}
+    assert PROCESSORS["Spectral analysis"].optional_inputs() == {"raw"}
+    assert set(PROCESSORS["Spectral analysis"].outputs) == {"psd", "spectrogram", "bands"}
 
 
 # --- live windows (offscreen) --------------------------------------------------------------
@@ -178,7 +188,7 @@ def _pump(app, cond, timeout=20.0):
 
 
 def build_pipeline(n_ch=8, seconds=20.0):
-    """MainWindow + Data → Frequency filter → {Signal Viewer (+ clustered spikes), Spectral Viewer (+ raw)}."""
+    """MainWindow + Data → Frequency filter → {Signal view (+ clustered spikes), Spectral analysis (+ raw)}."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
     from nims.gui.main_window.window import MainWindow
@@ -190,8 +200,8 @@ def build_pipeline(n_ch=8, seconds=20.0):
     hp = g.add_node(ProcessorNode("Frequency filter", {"mode": "High-pass", "low": 1.0}))
     spk = g.add_node(ProcessorNode("Spike Detection", {"method": "µV", "mode": "Low", "low": -100.0}))
     clu = g.add_node(ProcessorNode("Spike Clustering", {"n_clusters": 2}))
-    sv = g.add_node(ProcessorNode("Signal Viewer"))
-    fv = g.add_node(ProcessorNode("Spectral Viewer", {"segment": 2.0}))
+    sv = g.add_node(ProcessorNode("Signal view"))
+    fv = g.add_node(ProcessorNode("Spectral analysis", {"segment": 2.0}))
     g.connect(d, "out", hp, "in")
     g.connect(hp, "out", spk, "in")
     g.connect(spk, "spikes", clu, "spikes")
@@ -267,11 +277,22 @@ def test_spectral_viewer_window_params_and_channel_link():
         assert np.isnan(w._sg.sxx).any()                       # bad interval blank
         assert w.psd_source.model().item(1).isEnabled()        # raw connected
         assert len(w.band_plot.plotItem.items) == 6
-        first_sg = w._sg
-        # channel from another window (legacy channelSelected)
+        # channel from another window (legacy channelSelected): every channel is in the output, so the window
+        # just draws another one (no recompute of the spectrogram)
+        assert 4 in w._sg.channels
         channel_bus.channelSelected.emit(4, None)
-        assert node.params.channel == "4"
-        assert _pump(app, lambda: w._sg is not first_sg and w._sg.channels == [4])
+        assert node.params.channel == "4" and not w.sg_plot.plotItem.titleLabel.isVisible()
+        # the output holds only the chosen channels: the window says when the shown one is not among them
+        w.sg_channels.setCurrentText("Chosen channels")
+        assert w._sg_form.isRowVisible(w.sg_chosen) and node.params.sg_channels == "Chosen channels"
+        item = next(w.sg_chosen.item(i) for i in range(w.sg_chosen.count()) if w.sg_chosen.item(i).data(Qt.UserRole) == "2")
+        item.setCheckState(Qt.Checked)
+        assert node.params.sg_chosen == "2"
+        assert _pump(app, lambda: w._sg.channels == [2])
+        title = w.sg_plot.plotItem.titleLabel
+        assert title.isVisible() and "not in the spectrogram output" in title.text
+        w.sg_channels.setCurrentText("All channels")
+        assert _pump(app, lambda: len(w._sg.channels) > 1 and not w.sg_plot.plotItem.titleLabel.isVisible())
         # parameter edits from the panel → params → recompute
         sg = w._sg
         w.sg_plot.setXRange(2.0, 6.0, padding=0)
@@ -292,3 +313,23 @@ def test_spectral_viewer_window_params_and_channel_link():
         assert w._psd is psd
     finally:
         _close(mw, w)
+
+
+def test_spectrogram_of_every_channel_stays_within_its_memory_budget():
+    import nims.viewers.spectral_viewer as sv
+    from nims.viewers.spectral_viewer import thin_frames
+    x = tone_signal()
+    full = run("Spectral analysis", viewer_params(segment=2.0), **{"in": x})["spectrogram"]
+    limit = len(full.times) // 3
+    thin = thin_frames(full, limit)
+    k = int(np.ceil(len(full.times) / limit))                   # frames averaged per group
+    assert len(thin.times) <= limit + 1 and thin.sxx.shape[:2] == full.sxx.shape[:2]
+    np.testing.assert_allclose(thin.sxx[:, :, 0], full.sxx[:, :, :k].mean(axis=-1), rtol=1e-5)
+    budget, sv.SG_BUDGET_MB = sv.SG_BUDGET_MB, 0.05      # a tiny budget: frames get averaged, with a warning
+    try:
+        with collect() as w:
+            small = run("Spectral analysis", viewer_params(segment=2.0, window=300), **{"in": x})["spectrogram"]
+    finally:
+        sv.SG_BUDGET_MB = budget
+    assert small.sxx.nbytes <= 0.05e6 * 1.05 and len(small.times) < len(full.times)
+    assert any("frames averaged" in m for m in w.messages)

@@ -1,13 +1,15 @@
-"""Window of the Signal Viewer block: all channels (or one in detail) and the probe surface.
+"""Window of the Signal view block: all channels (or one in detail) and the probe surface.
 
   Channels     stacked traces with a µV scale in every row, spacing (+/-), scrollbars, clickable channel bands,
                spike marks, bad intervals / bad channels; double-click a channel to see it alone, large, with a
                µV axis (double-click again to go back) (nims/gui/viewers/signal_viewer_traces.py)
-  Spatial 3D   probe surface over time (reuses the Spatial 3D scope; needs PyOpenGL)
+  Spatial 3D   probe surface over time (nims/gui/widgets/spatial_3d.py; needs PyOpenGL)
 
-The legacy "Idv Channels" tab (one plot per channel) is replaced by the single-channel view; the same list is
-still available as the "Channels (individual)" scope.
-Clicking a channel band selects it here and in every linked window (Spectral Viewer, spike sorting ...).
+The legacy "Idv Channels" tab (one plot per channel) is replaced by the single-channel view.
+The Signal view is the view block for signals: it also opens as a temporary View on any block that gives a
+signal (right-click → View ▸ Signal view); the followed output is then its "in" input and there are no
+spike marks (no "spikes" input).
+Clicking a channel band selects it here and in every linked window (Spectral analysis, spike sorting ...).
 When the pipeline upstream changes, the new data replaces the curves in place: zoom, scroll, spacing, the open
 tab and the selected channel are kept. The 3D tab is (re)built lazily, only while it is visible (legacy
 ensureSpatialSignalWidget).
@@ -29,6 +31,8 @@ TAB_ALL, TAB_3D = 0, 1
 class SignalViewerWindow(ViewerWindow):
     wants_inputs = True
     wants_outputs = False   # the output is the input itself
+    temporary_ok = True     # View ▸ Signal view on any signal output
+    view_order = 10         # first in the View ▸ menu of a signal
 
     def build(self, body: QWidget):
         self.data = None
@@ -67,11 +71,11 @@ class SignalViewerWindow(ViewerWindow):
             self._build_spatial()
 
     def _build_spatial(self):
-        from ..scopes.spatial_3d import open_spatial_3d
+        from ..widgets.spatial_3d import open_spatial_3d
         old = self.spatial
         frame = getattr(getattr(old, "scroll", None), "value", lambda: 0)()
         try:
-            w = open_spatial_3d(self.data, self.node.title, self.spatial_host)
+            w = open_spatial_3d(self.data, self.spatial_host)
         except Exception as e:  # e.g. no OpenGL context
             w = QLabel(f"3D view unavailable: {type(e).__name__}: {e}")
             w.setMargin(20)

@@ -262,28 +262,13 @@ class Engine:
 
     # compute --------------------------------------------------------------
     def _compute(self, ctx: _Ctx, node: Node, target: bool = False) -> dict:
-        """Outputs of `node`. target=True: the block is being run itself (not pulled by a block below)."""
+        """Outputs of `node`. target=True: the block is being run itself (not pulled by a block below).
+        The types of the outputs are kept on the node (node.out_types: port -> type, not saved) so the canvas
+        can colour a link by what actually flows through it (e.g. a Python block's "any data" output)."""
         if self._cancel:
             raise Cancelled()
         try:
-            if isinstance(node, DataNode):
-                return {"out": self._data(node)}
-            if isinstance(node, SinkNode):
-                return {"out": self._sink(ctx, node, target)}
-            if isinstance(node, ProcessorNode):
-                return self._processor(ctx, node)
-            if isinstance(node, GroupInputNode):
-                provider = ctx.group_inputs.get(node.name)
-                if provider is None:
-                    raise EvalError(node, "group input is not connected outside the group")
-                return {"out": provider()}
-            if isinstance(node, (GroupOutputNode, LoopOutputNode)):
-                return {"out": ctx.input(node, "in")}
-            if isinstance(node, GroupNode):
-                return self._group(ctx, node)
-            if isinstance(node, ForEachNode):
-                return self._foreach(ctx, node)
-            raise EvalError(node, f"cannot evaluate node type {node.type_name}")
+            outs = self._dispatch(ctx, node, target)
         except (EvalError, Cancelled):
             if node.state == RUNNING:
                 node.set_state(IDLE)
@@ -291,6 +276,28 @@ class Engine:
         except Exception as e:  # error raised by this node itself
             node.set_state(ERROR, f"{type(e).__name__}: {e}")
             raise EvalError(node, f"{type(e).__name__}: {e}") from e
+        node.out_types = {k: type(v) for k, v in (outs or {}).items() if v is not None}
+        return outs
+
+    def _dispatch(self, ctx: _Ctx, node: Node, target: bool) -> dict:
+        if isinstance(node, DataNode):
+            return {"out": self._data(node)}
+        if isinstance(node, SinkNode):
+            return {"out": self._sink(ctx, node, target)}
+        if isinstance(node, ProcessorNode):
+            return self._processor(ctx, node)
+        if isinstance(node, GroupInputNode):
+            provider = ctx.group_inputs.get(node.name)
+            if provider is None:
+                raise EvalError(node, "group input is not connected outside the group")
+            return {"out": provider()}
+        if isinstance(node, (GroupOutputNode, LoopOutputNode)):
+            return {"out": ctx.input(node, "in")}
+        if isinstance(node, GroupNode):
+            return self._group(ctx, node)
+        if isinstance(node, ForEachNode):
+            return self._foreach(ctx, node)
+        raise EvalError(node, f"cannot evaluate node type {node.type_name}")
 
     def _data(self, node: DataNode):
         if node.data is None:

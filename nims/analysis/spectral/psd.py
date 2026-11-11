@@ -1,4 +1,4 @@
-"""Analysis: power spectral density (Welch), used by the Spectral Viewer. Legacy UItest.psd / pushButton_runPSD_pressed.
+"""Analysis: power spectral density (Welch), used by the Spectral analysis. Legacy UItest.psd / pushButton_runPSD_pressed.
 
 Annotation aware: bad channels are skipped and bad time intervals are left out — Welch runs on
 every clean segment separately and the segment PSDs are averaged, weighted by segment length.

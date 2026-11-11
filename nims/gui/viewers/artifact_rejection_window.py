@@ -45,7 +45,7 @@ from nims.viewers.artifact_rejection import (AUTO_FIELDS, BLOCK_NAME, format_cha
 
 from .. import plot_theme
 from ..scopes.plot_helpers import channel_color
-from ..scopes.traces import auto_spacing
+from ..widgets.auto_spacing import auto_spacing
 from ..widgets.param_editors import editor_value_equals, make_editor, on_editor_change, read_editor, set_editor
 from ..widgets.spacing_spin import SpacingSpinBox, next_spacing
 from ..widgets.time_nav import TimeNav
@@ -170,6 +170,7 @@ class _Region(pg.LinearRegionItem):
 
 
 class ArtifactRejectionWindow(ViewerWindow):
+    shows_plot = True
     wants_inputs = True
     wants_outputs = True  # the automatic marks are read from the output
 

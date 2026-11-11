@@ -8,6 +8,8 @@ workspace, shown in the window and can be removed one by one):
     {"op": "merge",  "ch": "3", "clusters": [1, 2]}            one unit split in two: keeps the lowest number
     {"op": "split",  "ch": "3", "cluster": 1, "n": 2}          two units in one: KMeans on that cluster's PCA
                                                                (deterministic); the parts get new numbers
+    {"op": "renumber", "ch": "3", "cluster": 16, "to": 3}      unit 16 is called 3 from here on; when 3 is
+                                                               taken, the two units swap numbers (none merge)
     {"op": "realign", "ch": "3", "peaks": [...], "to": 0, "within_ms": 1.0}
                                   spikes detected at the wrong point: found again within ± within_ms where
                                   the recording matches unit `to`'s average best (realign.py), cut there and
@@ -205,6 +207,33 @@ def _add(cur, x, e: dict, ch, idx, labels, keep, cache: dict, counts: dict):
     return cur, np.append(labels, np.full(len(new), to)), np.append(keep, np.ones(len(new), bool))
 
 
+def keep_groups(c: ClusterData, keep, op: str = "Unit Filter") -> ClusterData:
+    """Only the units whose label is in `keep` ({"good", "mua", "unsorted", "noise"}); not clustered spikes
+    (-1) count as "unsorted". The units keep their numbers and metrics rows."""
+    keep = {str(g) for g in keep}
+    group = {(m.get("channel"), int(m.get("label", -2))): str(m.get("group") or UNSORTED) for m in c.metrics}
+    labels = c.labels.astype(np.int64)
+    ok = np.ones(c.n_spikes, bool)
+    for ch in c.channels:
+        idx = channel_index(c, ch)
+        if not len(idx):
+            continue
+        for k in np.unique(labels[idx]).tolist():
+            if group.get((ch, int(k)), UNSORTED) not in keep:
+                ok[idx[labels[idx] == k]] = False
+    metrics = [m for m in c.metrics if str(m.get("group") or UNSORTED) in keep]
+    fields = c.spike_fields()
+    for k in ("waveforms", "spike_channel", "peak_index"):
+        fields[k] = fields[k][ok]
+    dropped = sorted({g for g in group.values() if g not in keep})
+    fields["history"] = list(c.history) + [dict(op=op, kept=sorted(keep), units=len(metrics),
+                                                removed_units=len(c.metrics) - len(metrics),
+                                                removed_spikes=int((~ok).sum()), removed_labels=dropped)]
+    feats = c.features[ok] if len(c.features) == c.n_spikes else c.features
+    return ClusterData(labels=labels[ok], features=feats, metrics=metrics, clustering=dict(c.clustering or {}),
+                       **fields)
+
+
 def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
                    refractory_ms: float = 1.5, warn=None, signal=None) -> ClusterData:
     """The curated ClusterData (see the module docstring). `warn(text)` reports skipped edits. `signal`: the
@@ -216,7 +245,8 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
     by_name = {str(ch): ch for ch in c.channels}
     stale = {name for name, sig in (based_on or {}).items()
              if name in by_name and sig != channel_signature(c, by_name[name])}
-    edited, counts = set(), {"delete": 0, "move": 0, "merge": 0, "split": 0, "realign": 0, "double": 0, "add": 0}
+    edited, counts = set(), {"delete": 0, "move": 0, "merge": 0, "split": 0, "realign": 0, "double": 0, "add": 0,
+                             "renumber": 0}
     skipped = no_signal = 0
     cur, cache = c, {}      # cur: c, or a copy with re-detected / added spikes
     for e in edits or []:
@@ -269,6 +299,12 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
                 top = int(labels[idx].max())
                 labels[sel] = np.where(sub == 0, k, top + sub)
                 counts["split"] += 1
+        elif op == "renumber":
+            k, to = int(e["cluster"]), int(e["to"])
+            if k != to and to >= 0:
+                a, b = idx[labels[idx] == k], idx[labels[idx] == to]
+                labels[a], labels[b] = to, k
+                counts["renumber"] += 1
         else:
             skipped += 1
             continue
@@ -309,6 +345,7 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
 
     record = dict(edits=len(edits or []), deleted=counts["delete"], moved=counts["move"], merges=counts["merge"],
                   splits=counts["split"], realigned=counts["realign"], added=counts["add"], doubles=counts["double"],
+                  renumbered=counts["renumber"],
                   refractory_ms=refractory_ms, groups={g: sum(1 for r in metrics if r["group"] == g) for g in GROUPS},
                   skipped_channels=sorted(stale))
     fields = cur.spike_fields()

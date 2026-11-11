@@ -1,4 +1,4 @@
-"""Figures: export graphs (never window parts) from viewer and scope windows.
+"""Figures: export graphs (never window parts) from block and view windows.
 
     export_dialog.py   quick export (as shown) + right-click menu hooks
     editor.py          Pro editor: redraw from data with matplotlib (size mm, dpi, fonts, colours)

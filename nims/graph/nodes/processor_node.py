@@ -1,6 +1,7 @@
 """Processor block: one registered processing function (triangle on the canvas).
 
-Also used for viewer blocks (spec.kind == "viewer"), which open a live window.
+Also used for view blocks (spec.kind == "view": display only, drawn as a monitor) and for blocks with a
+window of their own (spec.window).
 Ports can be variadic (in1, in2, ... growing as links are added) and outputs can depend on
 the parameters (e.g. a channel divider with one output per group).
 """
@@ -42,8 +43,13 @@ class ProcessorNode(Node):
         return PROCESSORS.get(self.processor)
 
     @property
-    def is_viewer(self) -> bool:
-        return bool(self.spec and self.spec.kind == "viewer")
+    def is_view(self) -> bool:
+        """A display-only view block (Viewer menu, drawn as a monitor)."""
+        return bool(self.spec and self.spec.kind == "view")
+
+    @property
+    def has_window(self) -> bool:
+        return bool(self.spec and self.spec.window)
 
     # ports ----------------------------------------------------------------
     def variadic_ports(self, base: str) -> list[str]:

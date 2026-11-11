@@ -292,7 +292,7 @@ def test_live_session_affects_and_preview_does_not_commit():
     g.connect(a, "out", v, "in")
     g.connect(x, "out", other, "in")
     g.connect(a, "out", ram, "in")
-    assert v.is_viewer and not a.is_viewer
+    assert v.has_window and not a.has_window and not v.is_view
     assert affects(a, v) and affects(x, v) and not affects(other, v)
     session = LiveSession(g, auto_fill=False)
     got = []

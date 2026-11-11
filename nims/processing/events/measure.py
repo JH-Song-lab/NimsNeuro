@@ -16,7 +16,7 @@ Measurements (per channel, inside the window)
 Rows: "each epoch" gives one row per channel × epoch (with its event label); "label average" first
 averages the epochs of each label and measures that waveform (one row per channel × label, the usual
 way to measure ERP peaks). A signal input gives one row per channel. Bad channels are skipped when
-"Skip bad channels" is on. The output is a table (Table scope, Save as CSV / Excel).
+"Skip bad channels" is on. The output is a table (Table view, Save as CSV / Excel).
 """
 from __future__ import annotations
 

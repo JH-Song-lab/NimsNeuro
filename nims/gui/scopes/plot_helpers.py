@@ -1,4 +1,5 @@
-"""Shared building blocks for scopes: plot with a synced scrollbar, channel picker, colours."""
+"""Shared building blocks for view widgets and viewer windows: plot with a synced scrollbar, channel picker,
+colours."""
 from __future__ import annotations
 
 import numpy as np
@@ -8,7 +9,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QScrollBar, QVBoxL
 
 from nims.data import ChannelData
 
-from ..plot_theme import channel_color  # noqa: F401  (scopes and viewers import it from here)
+from ..plot_theme import channel_color  # noqa: F401  (view widgets and viewers import it from here)
 from ..widgets.scrollbars import bar_range, show_range
 from ..widgets.time_nav import TimeNav
 
@@ -29,6 +30,41 @@ def snippets_path(t: np.ndarray, waves: np.ndarray):
     return x[: len(waves) * (n + 1)], y
 
 
+class RangeSync:
+    """Plots side by side that zoom and pan together: a wheel / drag in one copies its exact range to the others.
+
+    pyqtgraph's setXLink lines linked plots up by where they are on screen, so plots in other grid cells (or
+    not laid out yet) get shifted ranges — e.g. 0 ms at the left edge instead of the middle. This copies."""
+
+    def __init__(self):
+        self.plots: list = []
+        self.y = True            # also the amplitude range
+
+    def set_plots(self, plots, y: bool = True):
+        self.plots, self.y = list(plots), y
+        for p in self.plots:
+            if getattr(p, "_range_sync", None) is not self:
+                p._range_sync = self
+                p.plotItem.getViewBox().sigRangeChangedManually.connect(lambda *_, src=p: self.follow(src))
+
+    def follow(self, src):
+        if src not in self.plots:
+            return
+        (x0, x1), (y0, y1) = src.plotItem.getViewBox().viewRange()
+        for p in self.plots:
+            if p is not src:
+                p.setXRange(x0, x1, padding=0)
+                if self.y:
+                    p.setYRange(y0, y1, padding=0)
+
+    def set_range(self, x: tuple, y: tuple | None = None):
+        """The same range on every plot (y None: each plot keeps its own amplitude range)."""
+        for p in self.plots:
+            p.setXRange(*x, padding=0)
+            if y is not None:
+                p.setYRange(*y, padding=0)
+
+
 class ScrollPlot(QWidget):
     """PlotWidget with a horizontal scrollbar kept in sync with the x range (legacy nSingleChannelWidget).
 
@@ -36,10 +72,12 @@ class ScrollPlot(QWidget):
 
     SCALE = 1000
 
-    def __init__(self, x_min: float, x_max: float, window: float = 10.0, parent=None):
+    def __init__(self, x_min: float, x_max: float, window: float = 10.0, parent=None,
+                 plot: pg.PlotWidget | None = None):
+        """plot: a PlotWidget of one's own (e.g. with a view box that selects), else a plain one."""
         super().__init__(parent)
         self.x_min, self.x_max = x_min, x_max
-        self.plot = pg.PlotWidget()
+        self.plot = plot if plot is not None else pg.PlotWidget()
         fast_plot(self.plot)
         self.scroll = QScrollBar(Qt.Horizontal)
         lay = QVBoxLayout(self)

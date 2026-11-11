@@ -1,4 +1,4 @@
-"""The open workspace's project, for windows that do not know the main window (viewers, scopes, editors).
+"""The open workspace's project, for windows that do not know the main window (block windows, views, editors).
 
 The main window registers how to get the workspace path and how to save it as a project:
 

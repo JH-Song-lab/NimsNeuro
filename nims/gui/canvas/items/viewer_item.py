@@ -1,14 +1,16 @@
-"""Viewer block item: a small monitor (screen + stand). Double-click opens its live window."""
+"""View block item: a small monitor (screen + stand) whose screen shows what the view shows (view_icons.py:
+traces, spectrum, table, …). Only display-only view blocks look like this; computing blocks — with a window
+or not — are drawn as processors. Double-click opens the view's live window."""
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QColor, QPainterPath, QPolygonF
 
 from .processor_item import ProcessorItem
+from .view_icons import draw_screen
 
 FRAME = QColor("#37474f")
 SCREEN = QColor("#1c313a")
-TRACE = QColor("#76ff03")
 STAND_H = 10.0
 
 
@@ -42,15 +44,8 @@ class ViewerItem(ProcessorItem):
         p.setPen(Qt.NoPen)
         p.setBrush(SCREEN)
         p.drawRoundedRect(screen, 3, 3)
-        # little trace on the screen
-        p.setPen(QPen(TRACE, 1.6))
-        path = QPainterPath(QPointF(screen.left() + 6, screen.center().y()))
-        n = 9
-        for i in range(1, n + 1):
-            x = screen.left() + 6 + (screen.width() - 12) * i / n
-            dy = (-1) ** i * (screen.height() * (0.32 if i in (4, 5) else 0.12))
-            path.lineTo(x, screen.center().y() + dy)
-        p.setBrush(Qt.NoBrush)
-        p.drawPath(path)
+        # what the view shows
+        spec = self.node.spec
+        draw_screen(p, screen, getattr(spec, "icon", "") if spec is not None else "")
         self.draw_port_labels(p, QColor("#b0bec5"))
         self.draw_caption(p)

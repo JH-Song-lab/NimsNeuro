@@ -1,4 +1,4 @@
-"""Channel selection by id text ("all", "1-8, 12") shared by blocks and scopes."""
+"""Channel selection by id text ("all", "1-8, 12") shared by blocks and views."""
 from __future__ import annotations
 
 from .params import parse_id_list

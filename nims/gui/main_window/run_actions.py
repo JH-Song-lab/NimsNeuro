@@ -2,7 +2,7 @@
 
 After a run, the steps before finished RAM/Save blocks are released from memory (nims/graph/memory.py):
 data blocks unload their samples and processors drop their cached results; both come back when needed.
-What an open viewer / scope still pulls from is kept."""
+What an open window or view still pulls from is kept."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt

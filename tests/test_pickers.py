@@ -302,7 +302,8 @@ def test_psth_window_units_and_labels():
         assert [labels.list.item(i).text() for i in range(labels.list.count())] == ["stim  (2)", "tone  (1)"]
         labels.tick(["tone"])
         assert ps.params.labels == "tone"
-        assert pump(lambda: "units 2" in win.result_text() or "PSTH" in win.result_text(), 5)
+        assert pump(lambda: "table" in win.result_text() and getattr(win.view, "units", None) == ["4/1", "7/0"],
+                    5)
         # per channel: the unit list follows the setting, the ticked ones that no longer exist stay visible
         win.controls["unit_mode"].setCurrentText("per channel")
         assert ps.params.unit_mode == "per channel"

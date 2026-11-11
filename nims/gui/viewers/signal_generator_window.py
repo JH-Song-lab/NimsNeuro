@@ -9,7 +9,7 @@ Set up like a function generator:
     several selected channels ticks them all) and its settings. Only the settings that apply are shown
     (e.g. duty cycle for a square wave, deviation for FM).
   * Preview (bottom): the chosen signal alone on one of its channels, over a few cycles / one sweep /
-    two bursts. Connect a Scope to the block to see the whole recording.
+    two bursts. Right-click the block → View ▸ Signal view to see the whole recording.
 
 Every change is stored in the block at once (Live mode recomputes downstream); undo works as usual.
 """
@@ -197,6 +197,7 @@ class _ChannelTicks(QWidget):
 
 @register_window(BLOCK_NAME)
 class SignalGeneratorWindow(ResultEditorWindow):
+    shows_plot = True
 
     # UI ---------------------------------------------------------------------------------
     def build(self, body: QWidget):
@@ -605,7 +606,7 @@ class SignalGeneratorWindow(ResultEditorWindow):
         t0, t1 = preview_span(self.params, s)
         off = "" if s.on else " — switched off, not in the output"
         self.preview_info.setText(f"{html.escape(title(s))} alone on channel {ch}, {t0:g}–{t1:g} s{off}. "
-                                  "Connect a Scope to the block for the whole recording.")
+                                  "Right-click the block → View ▸ Signal view for the whole recording.")
 
     def preview_data(self):
         """(times, values) shown in the preview (tests)."""

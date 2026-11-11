@@ -3,7 +3,7 @@
 Typical use: "deviant" − "standard" (mismatch negativity), "stim" − "sham". Tick the labels of each
 condition in the editor window (double-click the block): the lists hold the labels present in the
 epochs. Several labels may be pooled on one side ("tone1, tone2"). The output is a signal with time 0 at the event onset (like
-Epoch average), so every signal block, viewer and scope can show it; Measure can then measure it.
+Epoch average), so every signal block and the Signal view can show it; Measure can then measure it.
 """
 from __future__ import annotations
 

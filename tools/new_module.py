@@ -4,7 +4,7 @@
     python tools/new_module.py block "Spike Blanking" --category Preprocess
     python tools/new_module.py form-block "Channel Gain" --category Filter
     python tools/new_module.py viewer "Burst Viewer"
-    python tools/new_module.py scope "ISI Plot"
+    python tools/new_module.py view "ISI View"
     python tools/new_module.py reader "Plexon PL2" --ext pl2
     python tools/new_module.py writer "Plain text" --ext txt
     python tools/new_module.py datatype "Burst"
@@ -12,8 +12,8 @@
 Kinds
     block       processing block: Continuous in -> Continuous out, number parameters
     form-block  processing block with an editor window (Settings form): channel picker, block-face summary
-    viewer      viewer block (Qt-free compute) + its live window
-    scope       a view of one data type (Scope menu / live scope windows)
+    viewer      block with its own live window (Qt-free compute + window), in the Processor menu
+    view        view block: shows one data type, no result (Viewer menu, right-click View ▸)
     reader      file format reader (Data block)
     writer      file format writer (Save block)
     datatype    a new data type that flows between blocks
@@ -34,7 +34,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATEGORY_FOLDERS = {"Custom": "custom", "Data Editor": "editor", "Events": "events",
                     "Filter": "filter", "Generator": "generator", "Preprocess": "preprocess",
                     "Statistics": "statistics"}
-KINDS = ["block", "form-block", "viewer", "scope", "reader", "writer", "datatype"]
+KINDS = ["block", "form-block", "viewer", "view", "reader", "writer", "datatype"]
 
 
 def slug(name: str) -> str:
@@ -130,7 +130,7 @@ def __SLUG__(p: __CLASS__Params, **inputs) -> SignalData:
     return x.derive(y, {"op": BLOCK_NAME, **to_dict(p)})
 '''
 
-VIEWER = '''"""Viewer block: __NAME__ — TODO what the window shows.
+VIEWER = '''"""Block with a window: __NAME__ (Processor ▸ __CATEGORY__) — TODO what the window shows.
 
 Inputs  "in"   SignalData
 Outputs "out"  TableData, one row per channel (TODO)
@@ -159,7 +159,7 @@ class __CLASS__Params:
 
 
 @viewer(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": TableData}, params=__CLASS__Params,
-        category="Viewer")
+        category="__CATEGORY__")
 def __SLUG__(p: __CLASS__Params, **inputs) -> TableData:
     """TODO: shown as the block's help text."""
     x: SignalData = inputs["in"]
@@ -219,7 +219,27 @@ class __CLASS__Window(ViewerWindow):
             self.channel.setCurrentText(str(channel_id))
 '''
 
-SCOPE = '''"""Scope: __NAME__ — TODO what it shows."""
+VIEW_BLOCK = '''\"\"\"View block: __NAME__.
+
+Shows TODO (what the window shows, in one or two lines).
+
+Input   "in"   SignalData
+Output  "out"  the input unchanged (bypass), so the view can sit in the middle of a pipeline.
+The widget is nims/gui/scopes/__SLUG__.py. Right-click a block → View ▸ __NAME__ opens the same window
+without adding a block.
+\"\"\"
+from __future__ import annotations
+
+from nims.data import SignalData
+
+from . import view_block
+
+BLOCK_NAME = "__NAME__"
+
+view_block(BLOCK_NAME, SignalData, icon="traces", doc="TODO: shown as the block's help text.")
+'''
+
+VIEW_WIDGET = '''\"\"\"Widget of the __NAME__ view block (nims/viewers/views/__SLUG__.py): TODO what it shows.\"\"\"
 from __future__ import annotations
 
 import numpy as np
@@ -227,12 +247,13 @@ import pyqtgraph as pg
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from nims.data import SignalData
+from nims.viewers.views.__SLUG__ import BLOCK_NAME
 
+from ..views.registry import register_view
 from .plot_helpers import ChannelPicker, controls_row, fast_plot
-from .registry import register_scope
 
 
-class __CLASS__Scope(QWidget):
+class __CLASS__View(QWidget):
     def __init__(self, data: SignalData, parent=None):
         super().__init__(parent)
         self.data = data
@@ -247,7 +268,7 @@ class __CLASS__Scope(QWidget):
         self.show_row(0)
 
     def update_data(self, data: SignalData):
-        """Live update: keep the selected channel."""
+        \"\"\"Live update: keep the selected channel.\"\"\"
         self.data = data
         self.show_row(max(self.picker.set_data(data), 0))
 
@@ -259,9 +280,9 @@ class __CLASS__Scope(QWidget):
         self.plot.plot(edges, counts, stepMode="center", fillLevel=0, brush=(30, 136, 229, 80))
 
 
-@register_scope("__NAME__", SignalData, order=200)
+@register_view(BLOCK_NAME, order=200)
 def open___SLUG__(data: SignalData, title: str, parent) -> QWidget:
-    return __CLASS__Scope(data, parent)
+    return __CLASS__View(data, parent)
 '''
 
 READER = '''"""Reader: __NAME__ (.__EXT__) — TODO describe the format.
@@ -406,16 +427,19 @@ def test___SLUG___window_registered():
     assert "__NAME__" in WINDOWS
 '''
 
-TEST_SCOPE = '''
+TEST_VIEW = '''
 
-def test___SLUG___scope_opens_and_updates():
+def test___SLUG___view_block_opens_and_updates():
+    spec = PROCESSORS["__NAME__"]
+    x = _signal()
+    assert spec.category == "Viewer" and spec.run(spec.params_cls(), {"in": x})["out"] is x   # bypass
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
     QApplication.instance() or QApplication([])
-    from nims.gui.scopes import SCOPES, load_scopes
-    load_scopes()
-    spec = next(s for s in SCOPES if s.name == "__NAME__")
-    w = spec.factory(_signal(), "test", None)
+    from nims.gui.views import VIEWS, load_views, views_for
+    load_views()
+    assert "__NAME__" in [s.name for s in views_for(SignalData)]    # offered under View ▸
+    w = VIEWS["__NAME__"].factory(x, "test", None)
     w.update_data(_signal(n_ch=2))
     w.close()
 '''
@@ -466,9 +490,9 @@ def plan(kind: str, name: str, category: str, ext: str) -> list[tuple[str, str]]
     elif kind == "viewer":
         files += [(f"nims/viewers/{s}.py", VIEWER), (f"nims/gui/viewers/{s}_window.py", VIEWER_WINDOW)]
         test = TEST_VIEWER
-    elif kind == "scope":
-        files.append((f"nims/gui/scopes/{s}.py", SCOPE))
-        test = TEST_SCOPE
+    elif kind == "view":
+        files += [(f"nims/viewers/views/{s}.py", VIEW_BLOCK), (f"nims/gui/scopes/{s}.py", VIEW_WIDGET)]
+        test = TEST_VIEW
     elif kind == "reader":
         files.append((f"nims/io/readers/{s}.py", READER))
         test = TEST_READER
@@ -492,13 +516,8 @@ def plan(kind: str, name: str, category: str, ext: str) -> list[tuple[str, str]]
 
 
 def name_taken(kind: str, name: str, root: str = ROOT) -> bool:
-    """A block / reader / writer / scope / data type of this name is already registered (it would be
+    """A block / view / reader / writer / data type of this name is already registered (it would be
     replaced silently: the registries are keyed by name)."""
-    if kind == "scope":
-        pattern = re.compile(r"register_scope\(\s*[\"']" + re.escape(name) + r"[\"']")
-        folder = os.path.join(root, "nims", "gui", "scopes")
-        return any(pattern.search(open(os.path.join(folder, f), encoding="utf-8").read())
-                   for f in os.listdir(folder) if f.endswith(".py"))
     if root not in sys.path:
         sys.path.insert(0, root)
     from nims.core.registry import PROCESSORS, READERS, load_plugins
@@ -556,7 +575,7 @@ def main(argv=None):
     if not name:
         ap.error("a name is needed")
     category = a.category or (_ask(f"Category ({' / '.join(CATEGORY_FOLDERS)} or a new one)", "Filter")
-                              if kind in ("block", "form-block") and a.kind is None else "Filter")
+                              if kind in ("block", "form-block", "viewer") and a.kind is None else "Filter")
     ext = a.ext or (_ask("File extension (without dot)") if kind in ("reader", "writer") else "")
     try:
         made = create(kind, name, category, ext)

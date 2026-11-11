@@ -250,12 +250,14 @@ def viewer():
 
 
 def data_editor():
-    """Data editor block: triangle with a pencil."""
+    """Data editor block: violet triangle with scissors (the same mark as on the canvas)."""
+    from .canvas.items.block_marks import EDITOR, draw_mark
+
     def d(p):
-        p.setPen(_pen(QColor("#8e24aa"))); p.setBrush(QColor("#f3e5f5"))
-        p.drawPolygon(QPolygonF([QPointF(6, 8), QPointF(48, 32), QPointF(6, 56)]))
-        p.setPen(_pen(INK, 6)); p.drawLine(34, 56, 58, 30)
-        p.setPen(_pen(ORANGE, 4)); p.drawLine(36, 54, 56, 32)
+        p.setPen(_pen(QColor("#8e24aa"), 4)); p.setBrush(QColor("#f3e5f5"))
+        p.drawPolygon(QPolygonF([QPointF(4, 4), QPointF(62, 32), QPointF(4, 60)]))
+        p.scale(1.45, 1.45)
+        draw_mark(p, QRectF(6, 12, 22, 20), EDITOR)
     return _icon(d)
 
 
@@ -367,4 +369,60 @@ def probe():
         for r in range(4):
             for c in range(2):
                 p.drawEllipse(QPointF(25 + c * 14, 12 + r * 10), 4, 4)
+    return _icon(d)
+
+
+def copy():
+    """Two blocks, one on top of the other."""
+    def d(p):
+        p.setPen(_pen(INK, 4)); p.setBrush(QColor("#eceff1"))
+        p.drawRoundedRect(QRectF(6, 6, 34, 34), 5, 5)
+        p.setPen(_pen(ACCENT, 4)); p.setBrush(QColor("#e3f2fd"))
+        p.drawRoundedRect(QRectF(24, 24, 34, 34), 5, 5)
+    return _icon(d)
+
+
+def paste():
+    """A clipboard with a block on it."""
+    def d(p):
+        p.setPen(_pen(INK, 4)); p.setBrush(QColor("#fff8e1"))
+        p.drawRoundedRect(QRectF(10, 10, 44, 50), 5, 5)
+        p.setBrush(QColor("#cfd8dc")); p.drawRoundedRect(QRectF(22, 4, 20, 12), 3, 3)
+        p.setPen(_pen(ACCENT, 4)); p.setBrush(QColor("#e3f2fd"))
+        p.drawRoundedRect(QRectF(20, 26, 24, 22), 4, 4)
+    return _icon(d)
+
+
+def arrange():
+    """Three blocks lined up on a guide line."""
+    def d(p):
+        p.setPen(QPen(ACCENT, 3, Qt.DashLine)); p.drawLine(4, 32, 60, 32)
+        p.setPen(_pen(INK, 4)); p.setBrush(QColor("#fff8e1"))
+        for x, h in ((6, 22), (25, 34), (44, 16)):
+            p.drawRoundedRect(QRectF(x, 32 - h / 2, 14, h), 3, 3)
+    return _icon(d)
+
+
+def snap():
+    """A block on grid dots."""
+    def d(p):
+        p.setPen(Qt.NoPen); p.setBrush(QColor("#90a4ae"))
+        for x in (10, 32, 54):
+            for y in (10, 32, 54):
+                p.drawEllipse(QPointF(x, y), 3, 3)
+        p.setPen(_pen(ACCENT, 4)); p.setBrush(QColor("#e3f2fd"))
+        p.drawRoundedRect(QRectF(10, 10, 22, 22), 3, 3)
+    return _icon(d)
+
+
+def minimap():
+    """A small map with the visible box."""
+    def d(p):
+        p.setPen(_pen(INK, 4)); p.setBrush(QColor("#fafafa"))
+        p.drawRoundedRect(QRectF(4, 8, 56, 48), 5, 5)
+        p.setPen(Qt.NoPen); p.setBrush(QColor("#ffcc80"))
+        for x, y in ((12, 18), (28, 30), (44, 20), (40, 40)):
+            p.drawRect(QRectF(x, y, 8, 6))
+        p.setPen(_pen(ACCENT, 3)); p.setBrush(Qt.NoBrush)
+        p.drawRect(QRectF(22, 14, 28, 24))
     return _icon(d)

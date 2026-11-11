@@ -1,4 +1,8 @@
-"""Right-click menus on the canvas, blocks and links, and the drop-a-link-on-empty menu."""
+"""Right-click menus on the canvas, blocks and links, and the drop-a-link-on-empty menu.
+
+A block's menu ends with View ▸: the view blocks that can show its output, opened as temporary windows
+(nims/gui/main_window/visualize_actions.py).
+"""
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF
@@ -40,6 +44,11 @@ class ContextMenus:
             self._empty_menu(menu, scene_pos)
         elif hasattr(item, "link"):
             menu.addAction("Delete link", self.delete_selected)
+            g = self.scene.link_graph(item.link)
+            src = g.nodes.get(item.link.src) if g is not None else None
+            if src is not None:   # View ▸ what flows through the link
+                menu.addSeparator()
+                self._view_menu(menu, src, port=item.link.src_port)
         elif hasattr(item, "note"):
             if len(self.scene.selected_nodes()) + len(self.scene.selected_notes()) > 1:
                 self._multi_menu(menu, self.scene.selected_nodes())
@@ -73,6 +82,9 @@ class ContextMenus:
             menu.addAction("Group output", lambda: self._add_group_port(M.GroupOutputNode, pos))
             menu.addAction(icons.up(), "Leave group", self.exit_group)
         menu.addSeparator()
+        paste = menu.addAction(icons.paste(), "Paste here", lambda: self.paste(at=pos))
+        paste.setEnabled(self._clipboard_payload() is not None)
+        menu.addAction(icons.arrange(), "Tidy up all blocks", self.tidy_up)
         menu.addAction(icons.fit(), "Fit view", self.view.fit_all)
 
     def _multi_menu(self, menu: QMenu, sel: list[M.Node]):
@@ -82,9 +94,23 @@ class ContextMenus:
             menu.addAction(icons.foreach(), "Wrap in For each file", self.wrap_selected_in_foreach)
         if any(isinstance(n, (M.SinkNode, M.GroupNode, M.ForEachNode)) for n in sel):
             menu.addAction(icons.run_selected(), "Run selected", self.run_selected)
-        menu.addAction("Duplicate", self.duplicate_selected)
+        menu.addSeparator()
+        self._edit_entries(menu)
+        arrange = menu.addMenu(icons.arrange(), "Arrange")
+        arrange.setToolTipsVisible(True)
+        self.fill_arrange_menu(arrange)
         menu.addSeparator()
         menu.addAction("Delete", self.delete_selected)
+
+    def _edit_entries(self, menu: QMenu):
+        for name in ("copy", "cut", "duplicate"):
+            menu.addAction(self.clip_actions[name])
+
+    def _chain_menu(self, menu: QMenu):
+        sub = menu.addMenu("Select")
+        sub.addAction("Upstream (what feeds this)", lambda: self.select_chain(up=True, down=False))
+        sub.addAction("Downstream (what this feeds)", lambda: self.select_chain(up=False, down=True))
+        sub.addAction("Whole chain", lambda: self.select_chain(up=True, down=True))
 
     def _add_after_menu(self, menu: QMenu, node: M.Node):
         outs = node.outputs()
@@ -118,14 +144,14 @@ class ContextMenus:
         if isinstance(node, M.ForEachNode):
             self._frame_menu(menu, node)
             menu.addSeparator()
-            self._scope_menu(menu, node)
+            self._view_menu(menu, node)
             menu.addAction(icons.template_save(), "Save as pipeline template…", lambda: self._save_template(node))
             menu.addAction(icons.ungroup(), "Remove frame (keep the blocks)", lambda: self.remove_frame(node))
         elif isinstance(node, M.CurrentFileNode):
             menu.addAction("Details…", lambda: self.on_double_click(node))
             menu.addSeparator()
             self._add_after_menu(menu, node)
-            self._scope_menu(menu, node)
+            self._view_menu(menu, node)
         elif isinstance(node, M.LoopOutputNode):
             pass
         elif isinstance(node, M.DataNode):
@@ -143,16 +169,18 @@ class ContextMenus:
             menu.addAction(icons.data_editor(), "Add Time editor → (cut a time range)",
                            lambda: self.add_processor("Time editor", None, node, "out"))
             self._add_after_menu(menu, node)
-            self._scope_menu(menu, node)
+            self._view_menu(menu, node)
         elif isinstance(node, M.ProcessorNode):
-            if node.is_viewer:
-                menu.addAction(icons.viewer(), "Open viewer window", lambda: self.open_viewer(node))
+            if node.is_view:
+                menu.addAction(icons.viewer(), "Open window", lambda: self.open_viewer(node))
             elif self._has_editor_window(node):
-                menu.addAction(icons.data_editor(), "Open editor…", lambda: self.open_viewer(node))
+                editor = node.spec.category == "Data Editor"
+                menu.addAction(icons.data_editor() if editor else icons.processor(),
+                               "Open editor…" if editor else "Open window", lambda: self.open_viewer(node))
             menu.addAction("Parameters…", lambda: self.edit_params(node))
             menu.addSeparator()
             self._add_after_menu(menu, node)
-            self._scope_menu(menu, node)
+            self._view_menu(menu, node)
         elif isinstance(node, M.SinkNode):
             menu.addAction(icons.run_selected(), "Run this output", lambda: self.run_targets([node]))
             menu.addAction("Details…", lambda: self.show_sink_details(node))
@@ -161,7 +189,7 @@ class ContextMenus:
                 menu.addAction("Clear from memory", node.clear)
             menu.addSeparator()
             self._add_after_menu(menu, node)
-            self._scope_menu(menu, node)
+            self._view_menu(menu, node)
         elif isinstance(node, M.GroupNode):
             menu.addAction("Open group", lambda: self.enter_group(node))
             menu.addAction(icons.run_selected(), "Run group", lambda: self.run_targets([node]))
@@ -170,13 +198,14 @@ class ContextMenus:
                                                                  self.scene.sync_frames()))
             menu.addSeparator()
             self._add_after_menu(menu, node)
-            self._scope_menu(menu, node)
+            self._view_menu(menu, node)
         menu.addSeparator()
         if node.graph is self.graph and foreach.can_be_member(node):
             menu.addAction(icons.foreach(), "Wrap in For each file", self.wrap_selected_in_foreach)
         menu.addAction("Rename…", lambda: self.rename(node))
         menu.addAction(icons.note(), "Memo…", lambda: self.edit_memo(node))
         if not isinstance(node, (M.GroupInputNode, M.GroupOutputNode, M.CurrentFileNode)):
-            menu.addAction("Duplicate", self.duplicate_selected)
+            self._edit_entries(menu)
+        self._chain_menu(menu)
         if not isinstance(node, M.CurrentFileNode):
             menu.addAction("Delete", self.delete_selected)

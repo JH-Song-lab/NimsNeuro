@@ -6,7 +6,7 @@ Blocks
                    Outputs: one stacked table per Loop output (a "file" column first) and "status"
                    (one row per file: file, status, error, seconds, path).
   CurrentFileNode  "Current file", the source inside the frame (one per frame). While editing it is
-                   the frame's preview file, so viewers / scopes / Live mode inside the frame work
+                   the frame's preview file, so block windows / views / Live mode inside the frame work
                    exactly like with a normal data block; during a loop run it is each file in turn.
   LoopOutputNode   "Loop output", inside the frame. A table connected here leaves the frame: the
                    tables of every file are stacked into one. Only tables can leave a loop; other

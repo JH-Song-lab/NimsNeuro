@@ -4,7 +4,7 @@ Block definitions (Qt-free compute + params) live in nims/viewers/; their window
 """
 from .base import ViewerWindow
 from .channel_link import channel_bus
-from .registry import WINDOWS, register_window, window_for
+from .registry import WINDOWS, register_window, shows_plot, window_for
 
 _loaded = False
 

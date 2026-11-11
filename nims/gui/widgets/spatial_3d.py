@@ -1,7 +1,8 @@
-"""Scope: 3D surface of the probe grid over time (legacy "Spatial Signal" tab, nSpatialSignalWidget).
+"""Widget: 3D surface of the probe grid over time (legacy "Spatial Signal" tab, nSpatialSignalWidget).
 
-Needs PyOpenGL (pyqtgraph.opengl). Use a Select block upstream to pick the time range.
-Fixes the legacy double division by the z-scale after the first frame.
+Shown in the Signal view's "Spatial 3D" tab (nims/gui/viewers/signal_viewer_window.py). Needs PyOpenGL
+(pyqtgraph.opengl); open_spatial_3d() gives a plain message instead when it is missing. Use a Time editor
+block upstream to pick the time range. Fixes the legacy double division by the z-scale after the first frame.
 """
 from __future__ import annotations
 
@@ -14,8 +15,7 @@ from nims.data import SignalData
 from nims.data.probe import row_grid
 
 from ..probes import LayoutPicker
-from .plot_helpers import controls_row
-from .registry import register_scope
+from ..scopes.plot_helpers import controls_row
 
 
 def gl_format() -> QSurfaceFormat:
@@ -26,7 +26,7 @@ def gl_format() -> QSurfaceFormat:
     return fmt
 
 
-class Spatial3DScope(QWidget):
+class Spatial3DView(QWidget):
     def __init__(self, data: SignalData, gl, parent=None):
         super().__init__(parent)
         import matplotlib
@@ -139,12 +139,12 @@ class Spatial3DScope(QWidget):
         self.scroll.setValue(nxt)
 
 
-@register_scope("Spatial 3D (probe surface)", SignalData, order=30)
-def open_spatial_3d(data: SignalData, title: str, parent):
+def open_spatial_3d(data: SignalData, parent=None) -> QWidget:
+    """The 3D view, or a message saying what is missing (PyOpenGL)."""
     try:
         import pyqtgraph.opengl as gl
     except Exception as e:  # PyOpenGL missing or no GL
         w = QLabel(f"3D view needs PyOpenGL:\n    pip install PyOpenGL\n\n({type(e).__name__}: {e})")
         w.setMargin(20)
         return w
-    return Spatial3DScope(data, gl, parent)
+    return Spatial3DView(data, gl, parent)

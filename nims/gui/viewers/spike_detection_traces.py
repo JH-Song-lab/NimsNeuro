@@ -1,7 +1,7 @@
 """Spike Detection part: stacked channel traces, each with its own draggable threshold lines and spike boxes.
 
 Shows any set of channels (all of them, or the chosen ones). Every channel row has
-    the trace (offset by -spacing × row, like the Signal Viewer)
+    the trace (offset by -spacing × row, like the Signal view)
     its threshold line(s) at row offset + threshold (drag one: thresholdMoved / thresholdFinished with
     the channel and the value relative to the channel's zero line, in µV)
     spike marks over the detected spikes, only in the visible time range (nims/gui/widgets/spike_marks.py)
@@ -27,7 +27,7 @@ from nims.data import ClusterData, SignalData, SpikeData
 
 from .. import plot_theme
 from ..scopes.plot_helpers import controls_row, fast_plot
-from ..scopes.traces import auto_spacing
+from ..widgets.auto_spacing import auto_spacing
 from ..widgets.spacing_spin import SpacingSpinBox, next_spacing
 from ..widgets.lazy_curve import LazyCurve
 from ..widgets.spike_marks import SpikeMarks

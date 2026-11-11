@@ -35,6 +35,7 @@ from .spike_detection_panel import DetectionPanel
 
 @register_window(BLOCK_NAME)
 class SpikeDetectionWindow(ViewerWindow):
+    shows_plot = True
     wants_inputs = True
     wants_outputs = True
 

@@ -2,7 +2,7 @@
 
 Input "clusters" (Spike Clustering, or a saved Clusters file); optional "signal" (the recording) shows each
 spike in its raw trace. In the window (nims/gui/viewers/spike_curation_window.py) you
-    label units good / MUA / noise, merge units, split a unit,
+    label units good / MUA / noise, merge units, split a unit, give a unit another number or colour,
     select single spikes (click, drag a line across waveforms, or a box in the PCA view) and delete them
     (wrong detections) or move them to another or a new cluster,
     re-detect spikes marked at the wrong point: found again where they match a unit's shape and put in it
@@ -21,7 +21,7 @@ from dataclasses import dataclass
 
 from nims.analysis.spike.curation import apply_curation
 from nims.core.params import param
-from nims.core.registry import viewer
+from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import ClusterData, SignalData
 
@@ -48,10 +48,12 @@ class SpikeCurationParams:
     wave_opacity: int = param(0, label="Waveform opacity", view=True, hidden=True)   # %, 0 = automatic
     wave_width: float = param(0.0, label="Waveform lines", view=True, hidden=True)   # px, 0 = automatic
     max_drawn: int = param(1200, label="Waveforms drawn", view=True, hidden=True)    # per unit
+    colors: dict = param({}, label="Unit colours", view=True, hidden=True)          # {"3": "#rrggbb"}, every channel
+    correlogram_ms: int = param(0, label="Correlogram window", view=True, hidden=True)   # ms, 0 = automatic
 
 
-@viewer(BLOCK_NAME, inputs={"clusters": ClusterData, "signal?": SignalData}, outputs={"clusters": ClusterData},
-        params=SpikeCurationParams, category="Spike")
+@processor(BLOCK_NAME, inputs={"clusters": ClusterData, "signal?": SignalData}, outputs={"clusters": ClusterData},
+           params=SpikeCurationParams, category="Spike", window=BLOCK_NAME)
 def spike_curation(p: SpikeCurationParams, **inputs) -> dict:
     """Spike sorting step 3: label units (good / MUA / noise), merge / split units, delete or move single
     spikes, check ISI / correlograms. Every edit is listed and can be undone one by one."""

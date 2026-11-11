@@ -23,6 +23,6 @@ ITEM_FOR = {
 
 
 def make_item(node: M.Node) -> NodeItem:
-    if isinstance(node, M.ProcessorNode) and node.is_viewer:
+    if isinstance(node, M.ProcessorNode) and node.is_view:
         return ViewerItem(node)
     return ITEM_FOR.get(type(node), NodeItem)(node)

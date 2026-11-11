@@ -160,7 +160,7 @@ def _read_nims(path: str, vars_: dict, meta: dict) -> DataObject:
     arrays = {k: np.asarray(loaded[k]).reshape(shape).astype(dtype, copy=False)
               for k, (shape, dtype) in specs.items()}
     cls = DATA_TYPES[meta.pop("kind")]
-    if "header" in {f.name for f in dataclasses.fields(cls)}:  # EventData / TableData / PsthData have none
+    if "header" in {f.name for f in dataclasses.fields(cls)}:  # EventData / TableData have none
         header = dict(meta.get("header") or {})
         if meta.get("source"):
             header["original_source"] = meta["source"]

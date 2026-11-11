@@ -20,7 +20,7 @@ Errors are reported with the line number in your code. The code runs inside Nims
 This is fine for a local desktop tool, but do not open workspaces with Python blocks from unknown sources.
 
 The `returns` parameter (set by the window from the last result, view-only) gives the output port its
-type, so the matching scopes and blocks are offered.
+type, so the matching views and blocks are offered.
 """
 from __future__ import annotations
 

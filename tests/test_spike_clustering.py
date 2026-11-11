@@ -110,6 +110,21 @@ def test_window_overview_waveforms_and_per_channel_settings():
         assert "2 cl" in w.overview.plots[0].plotItem.titleLabel.text or \
             any("2 cl" in p.plotItem.titleLabel.text for p in w.overview.plots if p.channel_id is not None)
         assert sorted(w.waves.panels) == [0, 1] and w.channel == 1
+        # every plot shows the whole snippet with 0 ms (the peak) in the middle, the same range in each plot
+        # (pyqtgraph's view links shifted plots of other grid cells: 0 ms at the left edge)
+        t = w.clusters.waveform_time() * 1000
+        for plots in ([q for q in w.overview.plots if q.channel_id is not None], list(w.waves.panels.values())):
+            ranges = {tuple(round(v, 9) for v in q.viewRange()[0]) for q in plots}
+            (x0, x1), = ranges
+            assert x0 < t[0] and x1 > t[-1] and abs((x0 + x1) / 2 - (t[0] + t[-1]) / 2) < 0.1
+        # probe map plot size: fixed px (scrolls when too big) or fitted to the window; kept in the block
+        w.overview.width_box.setValue(250)
+        w.overview.height_box.setValue(120)
+        assert (clu.params.map_width, clu.params.map_height) == (250, 120)
+        assert all(q.minimumWidth() == q.maximumWidth() == 250 and q.maximumHeight() == 120 for q in w.overview.plots)
+        w.overview.width_box.setValue(0)
+        assert clu.params.map_width == 0 and w.overview.width_box.text() == "Fit"
+        assert all(q.minimumWidth() == 60 and q.maximumWidth() > 10000 for q in w.overview.plots)
         w.overview.channelClicked.emit(3)
         assert w.channel == 3 and clu.params.channel == "3" and w.channel_box.currentText() == "3"
         w.overview.stat_box.setCurrentText("Median ± SEM")

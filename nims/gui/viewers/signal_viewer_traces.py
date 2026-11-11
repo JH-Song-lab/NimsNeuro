@@ -1,4 +1,4 @@
-"""Signal Viewer "All Channels" tab: stacked traces, or one channel in detail (double-click switches).
+"""Signal view "All Channels" tab: stacked traces, or one channel in detail (double-click switches).
 
 Stacked (legacy nPlotWidget):
   * channel i drawn at -spacing × i; + / - keys step the spacing (fine below 1000 µV, coarse above; legacy adjustChan2Chan)
@@ -27,7 +27,7 @@ from nims.data import ClusterData, SignalData, SpikeData
 
 from .. import plot_theme
 from ..scopes.plot_helpers import controls_row, fast_plot
-from ..scopes.traces import auto_spacing
+from ..widgets.auto_spacing import auto_spacing
 from ..widgets.lazy_curve import LazyCurve
 from ..widgets.spacing_spin import SpacingSpinBox, next_spacing
 from ..widgets.spike_marks import SpikeMarks

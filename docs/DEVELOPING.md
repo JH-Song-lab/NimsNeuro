@@ -1,6 +1,6 @@
 # NimsNeuro 모듈 개발 가이드
 
-새 블록, viewer, scope, 파일 형식, 데이터 타입을 추가하거나 기존 것을 고칠 때 보는 문서입니다.
+새 블록, 창이 있는 블록, view 블록, 파일 형식, 데이터 타입을 추가하거나 기존 것을 고칠 때 보는 문서입니다.
 사용법은 [README.md](../README.md), 앞으로 넣을 기능 후보는 [TODO.md](../TODO.md)에 있습니다.
 
 ## 1. 빠른 시작: 뼈대 생성기
@@ -10,15 +10,15 @@ conda activate nimsneuro
 python tools/new_module.py                                # 종류·이름·분류를 물어봄
 python tools/new_module.py block "Spike Blanking" --category Preprocess
 python tools/new_module.py form-block "Channel Gain" --category Filter
-python tools/new_module.py viewer "Burst Viewer"
-python tools/new_module.py scope "ISI Plot"
+python tools/new_module.py viewer "Burst Viewer" --category Spike
+python tools/new_module.py view "ISI View"
 python tools/new_module.py reader "Plexon PL2" --ext pl2
 python tools/new_module.py writer "Plain text" --ext txt
 python tools/new_module.py datatype "Burst"
 ```
 
 생성기는 알맞은 폴더에 소스 파일과 **바로 통과하는 테스트**(`tests/test_<이름>.py`)를 만듭니다.
-이미 있는 파일은 덮어쓰지 않고, 이미 쓰는 이름(블록, 형식, scope, 데이터 타입)이면 만들지 않습니다.
+이미 있는 파일은 덮어쓰지 않고, 이미 쓰는 이름(블록, 형식, view, 데이터 타입)이면 만들지 않습니다.
 
 순서는 항상 같습니다.
 
@@ -32,27 +32,30 @@ python tools/new_module.py datatype "Burst"
 |---|---|---|
 | `block` | `nims/processing/<분류>/<이름>.py` | 입력을 받아 계산해서 내보내는 일반 블록 |
 | `form-block` | 위와 같음 (`window="Settings form"`) | 채널·라벨처럼 입력 데이터에서 골라야 하는 설정이 있는 블록 |
-| `viewer` | `nims/viewers/<이름>.py` + `nims/gui/viewers/<이름>_window.py` | 전용 창에서 보면서 조정하는 블록 (Spike Detection 같은) |
-| `scope` | `nims/gui/scopes/<이름>.py` | 어떤 데이터 타입을 보는 새 그림 (Scope 메뉴) |
+| `viewer` | `nims/viewers/<이름>.py` + `nims/gui/viewers/<이름>_window.py` | 전용 창에서 보면서 조정하거나 결과를 보는 블록 (Spike Detection, PSTH 같은). 팔레트에서는 분류(`--category`)대로 Processor 메뉴에 들어감 |
+| `view` | `nims/viewers/views/<이름>.py` + `nims/gui/scopes/<이름>.py` | 한 데이터 타입을 보여 주기만 하는 view 블록 (Viewer 메뉴, 우클릭 View ▸) |
 | `reader` | `nims/io/readers/<이름>.py` | 새 파일 형식 열기 |
 | `writer` | `nims/io/writers/<이름>.py` | 새 파일 형식으로 저장 (Save 블록) |
 | `datatype` | `nims/data/<이름>.py` (+ `nims/data/__init__.py`에 한 줄) | 블록 사이를 흐르는 새 종류의 결과 |
 
 분류(`--category`)와 폴더: `Custom`→`custom/`, `Data Editor`→`editor/`, `Events`→`events/`,
 `Filter`→`filter/`, `Generator`→`generator/`, `Preprocess`→`preprocess/`, `Statistics`→`statistics/`. 새 분류 이름을 주면 폴더가 새로 생기고 팔레트에도 새 하위 메뉴가 생깁니다.
-`Data Editor`와 `Statistics` 분류는 팔레트에서 각자 전용 메뉴에 들어갑니다. `_`로 시작하는 분류는 팔레트에 보이지 않습니다(테스트용).
+팔레트는 블록 종류가 아니라 분류로 나뉩니다. **Processor** 메뉴: 분석·처리 블록 전부(창이 있든 없든) 분류별로.
+**Editor** 메뉴: `Data Editor` 분류 = 데이터 구조(채널·시간·샘플링 속도)를 바꾸는 블록만. **Statistics** 메뉴: `Statistics` 분류.
+**Viewer** 메뉴: `Viewer` 분류 = 보여 주기만 하는 view 블록. `_`로 시작하는 분류는 팔레트에 보이지 않습니다(테스트용).
+결과를 눈으로 봐야 하는 분석은 자기 창에 그림을 그리고, 출력은 결과 표 하나(`table`)로 냅니다. 그림만을 위한 데이터 타입은 만들지 않습니다.
 
 ## 2. 구조 한눈에
 
 ```
 파일 ──reader──▶ DataObject ──블록(processor)──▶ DataObject ──…──▶ Save 블록 ──writer──▶ 파일
                      │                                   │
-                     └────── scope / viewer 창이 보여줌 ───┘
+                     └──── 블록 창 / view 창이 보여줌 ───┘
 ```
 
 - **블록은 순수 함수**입니다. `(params, **inputs) -> 출력`. GUI를 모르고, 같은 입력과 파라미터면 같은 결과를 냅니다.
   그래서 Live 미리보기, 캐시, For each 병렬 실행이 블록 코드 수정 없이 동작합니다.
-- **등록은 데코레이터 한 줄**입니다. `nims/processing`, `nims/viewers`, `nims/io/readers`, `nims/io/writers`, `nims/gui/scopes`, `nims/gui/viewers` 안의 파일은
+- **등록은 데코레이터 한 줄**입니다. `nims/processing`, `nims/viewers`, `nims/io/readers`, `nims/io/writers`, `nims/gui/scopes`(view 위젯), `nims/gui/viewers` 안의 파일은
   시작할 때 자동으로 불러옵니다. `_`로 시작하는 파일(`_common.py` 등)은 불러오지 않으니 공용 도우미를 두는 곳으로 씁니다.
 - **파일 하나에 모듈 하나**. 경로만 보고 무엇인지 알 수 있게 분류 폴더에 둡니다.
 
@@ -67,7 +70,6 @@ python tools/new_module.py datatype "Burst"
 | `EventData` | 이벤트 시간과 라벨 |
 | `SpectrumData`, `SpectrogramData`, `EpochTfrData` | PSD, 스펙트로그램, 시간-주파수 |
 | `SpikeData`, `ClusterData` | 검출한 스파이크, 클러스터 |
-| `PsthData` | PSTH |
 | `TableData` | 결과 표 (`df`: pandas DataFrame). Save 블록에서 CSV / Excel로 저장 |
 
 `SignalData`, `SpectrumData`처럼 채널이 있는 타입은 `ChannelData`를 이어받아 `fs`, `channels`, `channel_names`, `bad_channels`,
@@ -133,8 +135,13 @@ def my_block(p: MyParams, **inputs) -> SignalData:
 Live 모드에서는 파라미터나 입력이 바뀐 블록과 그 아래만 다시 계산합니다. 판단 기준은 블록 이름, 파라미터 값(`view=True` 제외), 입력입니다.
 그래서 **블록 함수는 파라미터와 입력 외의 것(전역 변수, 현재 시간, 파일 수정 시간)에 따라 결과가 달라지면 안 됩니다.** 난수는 시드를 파라미터로 둡니다.
 
-## 4. Viewer 블록 만들기
+## 4. 창이 있는 연산 블록 만들기
 
+결과를 계산해 내보내면서 파라미터를 정하려고 창을 띄우는 블록입니다(Spectral analysis, Spike Detection 등).
+**이름에 view / viewer를 쓰지 않고**, 캔버스에서 일반 연산 블록 모양(모니터 아님)으로 그려집니다.
+`@viewer(...)`는 `@processor(..., window=이름)`과 같습니다. 창이 데이터를 그림으로 보여 주면 창 클래스에
+`shows_plot = True`를 두어 캔버스에서 하늘색 삼각형 안에 그래프 표시로 그려지게 합니다(`SettingsPlotWindow`는 기본으로 켜짐;
+표시 그림은 `nims/gui/canvas/items/block_marks.py`).
 두 파일로 나뉩니다.
 
 - `nims/viewers/<이름>.py`: `@viewer(...)`로 등록하는 **Qt 없는 계산**. For each 실행처럼 창이 없을 때도 이 부분만 돕니다.
@@ -154,15 +161,27 @@ Live 모드에서는 파라미터나 입력이 바뀐 블록과 그 아래만 �
 창은 계산하지 않습니다. 값은 백그라운드 작업자가 계산해서 `on_data`로 보내줍니다.
 목록을 다시 채울 때는 **사용자가 고른 것을 유지**합니다(템플릿의 `blockSignals` 부분). 고칠 때마다 선택이 풀리면 안 됩니다.
 
-## 5. Scope 만들기
+## 5. View 블록 만들기
+
+view 블록은 데이터를 보여 주기만 합니다(결과를 만들지 않음, 입력을 그대로 내보내는 bypass 출력 `out`만 있음).
+이름은 `"~ view"`로 짓고(예: `Spike waveform view`), 캔버스에서는 **모니터 모양**에 `icon`의 화면 그림으로 그려집니다.
+아이콘: traces, epochs, events, spectrum, spectrogram, tfr, map, spike, probe, scatter, table, bars
+(`nims/gui/canvas/items/view_icons.py`, 새 그림은 여기에 더함). 이름을 바꿀 때는 `old_names=("옛 이름",)`로 옛 작업공간을 엽니다.
+`python tools/new_module.py view "ISI view"`가 두 파일을 만듭니다.
 
 ```python
-@register_scope("ISI Plot", SpikeData, order=200)
+# nims/viewers/views/isi_view.py  — 블록 (Qt 없음)
+BLOCK_NAME = "ISI view"
+view_block(BLOCK_NAME, SpikeData, icon="spike")
+
+# nims/gui/scopes/isi_view.py  — 그림
+@register_view(BLOCK_NAME, order=200)
 def open_isi(data, title, parent) -> QWidget:
-    return IsiScope(data, parent)
+    return IsiView(data, parent)
 ```
 
-- 그 타입(또는 하위 타입)을 내는 모든 블록의 Scope 메뉴에 나타납니다. `order`가 작을수록 위에 옵니다.
+- Viewer 메뉴에 들어가고, 그 타입(또는 하위 타입)을 내는 모든 블록의 **우클릭 → View ▸**에도 나타납니다(블록을 놓지 않고 창만 엶).
+  `order`가 작을수록 위에 옵니다.
 - 위젯에 `update_data(data)`가 있으면 Live 갱신 때 위젯을 새로 만들지 않고 이것을 부릅니다. 고른 채널과 확대 상태를 유지하려면 꼭 만듭니다.
 - 공용 도구: `nims/gui/scopes/plot_helpers.py`(`ChannelPicker`, `controls_row`, `fast_plot`, `channel_color`).
 - 그림 내보내기(Pro 편집기)는 pyqtgraph 그림이면 자동으로 됩니다.
@@ -181,7 +200,7 @@ def open_isi(data, title, parent) -> QWidget:
 
 `DataObject`를 이어받아 `kind`(저장 파일에 기록되는 고유 이름), `label`(GUI 표시), `summary()`(블록 위 요약),
 `_arrays()` / `_meta()` / `_from_saved()`(npz 저장·불러오기)를 만듭니다. 채널이 있는 데이터면 `ChannelData`를 이어받습니다.
-생성기가 `nims/data/__init__.py`에 import 한 줄을 더합니다. 새 타입을 보여줄 scope도 하나 만들어야 열어볼 수 있습니다.
+생성기가 `nims/data/__init__.py`에 import 한 줄을 더합니다. 새 타입을 보여 줄 view 블록도 하나 만들어야 열어볼 수 있습니다.
 
 ## 8. 기존 모듈 고치기
 

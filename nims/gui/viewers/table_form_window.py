@@ -340,7 +340,7 @@ class TableFormWindow(ResultEditorWindow):
                 lines.append(head + html.escape(str(row["conclusion"])))
         if not lines:
             n = sum(t.n_rows for t in tables.values())
-            lines = [f"Output table: {n} rows. Open it with Scope → Table, or save it with a Save block "
+            lines = [f"Output table: {n} rows. Open it with right-click → View ▸ Table view, or save it with a Save block "
                      f"(CSV / Excel)."]
         self.conclusion.setStyleSheet("font-size:10.5pt; padding:6px; background:#f5f7f8; border-radius:4px;")
         self.conclusion.setText("<br>".join(lines))

@@ -50,6 +50,7 @@ def _spin() -> QDoubleSpinBox:
 
 @register_window(BLOCK_NAME)
 class MeasureWindow(ViewerWindow):
+    shows_plot = True
     wants_inputs = True
     wants_outputs = False  # the preview is computed here from the input
 

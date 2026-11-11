@@ -2,7 +2,8 @@
 
     crossing_line(waves, t, p0, p1)   waveforms that cross the segment p0 → p1 (a "cut" across the lines;
                                       a vertical cut picks the waveforms whose value at that time lies on it)
-    nearest_waveform(waves, t, x, y)  the waveform passing closest to a clicked point (vertical distance)
+    nearest_waveform(waves, t, x, y)  the waveform passing closest to a clicked point (vertical distance; None
+                                      when none passes within max_dist)
     inside_polygon(x, y, vertices)    points inside a polygon of clicked corners (PCA view; even-odd rule)
 waves: (n, samples); t: the snippet time axis (same units as the clicked x). All return indices into waves.
 """
@@ -37,11 +38,14 @@ def crossing_line(waves: np.ndarray, t: np.ndarray, p0, p1) -> np.ndarray:
     return np.flatnonzero((change & span[None, :]).any(axis=1))
 
 
-def nearest_waveform(waves: np.ndarray, t: np.ndarray, x: float, y: float) -> int | None:
+def nearest_waveform(waves: np.ndarray, t: np.ndarray, x: float, y: float,
+                     max_dist: float | None = None) -> int | None:
     if len(waves) == 0:
         return None
     i = int(np.clip(np.searchsorted(t, x), 0, len(t) - 1))
-    return int(np.argmin(np.abs(waves[:, i] - y)))
+    d = np.abs(waves[:, i] - y)
+    k = int(np.argmin(d))
+    return k if max_dist is None or d[k] <= max_dist else None
 
 
 def inside_polygon(x: np.ndarray, y: np.ndarray, vertices) -> np.ndarray:

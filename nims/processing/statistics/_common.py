@@ -12,6 +12,13 @@ Form fields
     `show_if(params) -> bool` hides a field when it does not apply (e.g. the pairing column).
 
 Column lists are stored as JSON text in hidden str parameters, so any column name (commas, "=") works.
+
+Multiple-comparison correction
+    adjust_p(p, method) corrects a set of p-values tested together (one family): Bonferroni, Holm
+    (step-down, family-wise error), FDR Benjamini-Hochberg or Benjamini-Yekutieli (false discovery
+    rate; BY also holds under any dependence). add_correction(df, ...) adds the columns
+    "p (corrected)" and "significant (corrected)" to a result table. Used by the test blocks (rows of
+    one result = one family) and the "Correct p-values" block (any table).
 """
 from __future__ import annotations
 
@@ -155,3 +162,87 @@ def fmt(v, digits=3) -> str:
     if v is None or (isinstance(v, float) and not np.isfinite(v)):
         return "n/a"
     return f"{v:.{digits}g}"
+
+
+# multiple-comparison correction ---------------------------------------------------------------------
+NO_CORRECTION, BONFERRONI, HOLM = "None", "Bonferroni", "Holm"
+FDR_BH, FDR_BY = "FDR (Benjamini-Hochberg)", "FDR (Benjamini-Yekutieli)"
+CORRECTIONS = [NO_CORRECTION, BONFERRONI, HOLM, FDR_BH, FDR_BY]
+CORRECTION_HELP = ("When several tests are made at once (one per row), some come out 'significant' by chance.\n"
+                   "Bonferroni: p × number of tests (strict). Holm: same guarantee, less strict (recommended).\n"
+                   "FDR (Benjamini-Hochberg): controls the share of false discoveries (good for many tests, "
+                   "e.g. channels or frequency bands). Benjamini-Yekutieli: FDR for strongly dependent tests.\n"
+                   "Adds the columns 'p (corrected)' and 'significant (corrected)'; the conclusion uses the "
+                   "corrected p.")
+P_CORRECTED, SIG_CORRECTED = "p (corrected)", "significant (corrected)"
+
+
+def adjust_p(pvalues, method: str) -> np.ndarray:
+    """Corrected p-values of one family of tests (same order; missing / non-finite p stay NaN and do not
+    count as tests). Bonferroni: min(1, m·p). Holm: step-down, running max of (m − i + 1)·p(i).
+    Benjamini-Hochberg: step-up, running min of m/i·p(i). Benjamini-Yekutieli: BH × Σ 1/k (k = 1..m).
+    Same values as R's p.adjust / statsmodels multipletests."""
+    p = np.asarray(pvalues, dtype=float).ravel()
+    out = np.full(p.shape, np.nan)
+    ok = np.isfinite(p)
+    q = p[ok]
+    m = len(q)
+    if method == NO_CORRECTION or m == 0:
+        out[ok] = q
+        return out
+    if method == BONFERRONI:
+        adj = np.minimum(1.0, q * m)
+    elif method == HOLM:
+        order = np.argsort(q, kind="stable")
+        steps = np.maximum.accumulate((m - np.arange(m)) * q[order])
+        adj = np.empty(m)
+        adj[order] = np.minimum(1.0, steps)
+    elif method in (FDR_BH, FDR_BY):
+        order = np.argsort(q, kind="stable")[::-1]           # largest p first
+        scale = np.sum(1.0 / np.arange(1, m + 1)) if method == FDR_BY else 1.0
+        ranks = np.arange(m, 0, -1)                           # rank of each p in ascending order
+        steps = np.minimum.accumulate(q[order] * m * scale / ranks)
+        adj = np.empty(m)
+        adj[order] = np.minimum(1.0, steps)
+    else:
+        raise ValueError(f"Unknown correction '{method}'. Use one of: {', '.join(CORRECTIONS)}")
+    out[ok] = adj
+    return out
+
+
+def correction_note(method: str, m: int) -> str:
+    """ "Holm-corrected for 3 tests" ("" without correction)."""
+    if method == NO_CORRECTION:
+        return ""
+    name = {FDR_BH: "FDR (Benjamini-Hochberg)", FDR_BY: "FDR (Benjamini-Yekutieli)"}.get(method, method)
+    return f"{name}-corrected for {m} test{'s' if m != 1 else ''}"
+
+
+def add_correction(df: pd.DataFrame, method: str, alpha: float, p_col: str = "p", by=None) -> pd.DataFrame:
+    """df with "p (corrected)" and "significant (corrected)" columns (after `p_col`'s "significant" column
+    when there is one). `by`: columns whose value combinations are corrected separately (one family each);
+    None = the whole table is one family. Without correction (method None) df is returned unchanged."""
+    if method == NO_CORRECTION:
+        return df
+    if method not in CORRECTIONS:
+        raise ValueError(f"Unknown correction '{method}'. Use one of: {', '.join(CORRECTIONS)}")
+    if p_col in (P_CORRECTED, SIG_CORRECTED):
+        raise ValueError(f"'{p_col}' is already corrected: choose the column of the uncorrected p-values.")
+    p = pd.to_numeric(df[p_col], errors="coerce").to_numpy(float)
+    corrected = np.full(len(df), np.nan)
+    families = df.groupby(list(by), sort=False, dropna=False).indices.values() if by else [np.arange(len(df))]
+    for rows in families:
+        corrected[rows] = adjust_p(p[rows], method)
+    sig = ["yes" if significant(v, alpha) else "no" if np.isfinite(v) else "n/a" for v in corrected]
+    out = df.drop(columns=[c for c in (P_CORRECTED, SIG_CORRECTED) if c in df.columns])
+    cols = list(out.columns)
+    at = cols.index("significant") + 1 if "significant" in cols else cols.index(p_col) + 1
+    out.insert(at, P_CORRECTED, corrected)
+    out.insert(at + 1, SIG_CORRECTED, sig)
+    return out
+
+
+def correction_field(**kw) -> Field:
+    """The editor field of the multiple-comparison correction (same in every test block)."""
+    kw.setdefault("help", CORRECTION_HELP)
+    return Field("correction", "Correct for several tests", "choice", choices=CORRECTIONS, **kw)

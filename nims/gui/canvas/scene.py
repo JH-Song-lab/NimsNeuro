@@ -26,8 +26,9 @@ from nims.graph.graph import GraphError
 
 from .items import DragLinkItem, ForEachItem, LinkItem, NodeItem, NoteItem, PortItem, make_item
 from .items.note_item import NoteText
+from .snap import GRID, GridSnap
 
-GRID = 20
+NUDGE = 5     # arrow keys move the selection this far (Shift + arrow: one grid step)
 
 
 class GraphScene(QGraphicsScene):
@@ -38,6 +39,8 @@ class GraphScene(QGraphicsScene):
     deleteRequested = Signal()
     message = Signal(str)
     moved = Signal()
+    nudgeRequested = Signal(float, float)   # arrow keys: move the selection by (dx, dy)
+    fitRequested = Signal()                 # F: fit the selection in the view
     frameAction = Signal(object, str)                     # ForEachNode, "run"|"stop"|"folder"|"files"|"pattern"
 
     def __init__(self, parent=None):
@@ -48,6 +51,7 @@ class GraphScene(QGraphicsScene):
         self.note_items: dict[str, NoteItem] = {}
         self.busy = False
         self.show_params = True   # inline parameter editors on processor / viewer blocks
+        self.snap = GridSnap()    # grid snap while dragging blocks (View ▸ Snap)
         self._drag: DragLinkItem | None = None
         self._moving = False
         self.setSceneRect(QRectF(-5000, -5000, 10000, 10000))
@@ -291,6 +295,12 @@ class GraphScene(QGraphicsScene):
                 item.refresh()
                 # ports may have changed (e.g. sink output type); re-attach links
         self._reattach_links()
+        # a block that ran knows its outputs' actual types: its links and the inputs they feed take that colour
+        ids = set(ids)
+        for li in self.link_items.values():
+            if li.link.src in ids or li.link.dst in ids:
+                li.update()
+                li.dst.update()
 
     def _reattach_links(self):
         for lid, li in list(self.link_items.items()):
@@ -368,6 +378,13 @@ class GraphScene(QGraphicsScene):
                 e.accept()
                 return
         super().mousePressEvent(e)
+        if e.button() == Qt.LeftButton:
+            hits = self.items(e.scenePos())
+            anchor = next((it for it in hits if isinstance(it, (NodeItem, NoteItem))), None)
+            if hits and isinstance(hits[0], QGraphicsProxyWidget):
+                anchor = None   # pressing into a parameter editor never drags the block
+            moving = [i for i in self.selectedItems() if isinstance(i, (NodeItem, NoteItem))]
+            self.snap.begin(anchor, moving, e.modifiers())
 
     def mouseMoveEvent(self, e):
         if self._drag is not None:
@@ -387,6 +404,7 @@ class GraphScene(QGraphicsScene):
             e.accept()
             return
         super().mouseReleaseEvent(e)
+        self.snap.end()
         if self._moving:
             self._moving = False
             self.moved.emit()
@@ -464,6 +482,17 @@ class GraphScene(QGraphicsScene):
             return
         if e.key() in (Qt.Key_Delete, Qt.Key_Backspace) and not self.busy:
             self.deleteRequested.emit()
+            e.accept()
+            return
+        arrows = {Qt.Key_Left: (-1, 0), Qt.Key_Right: (1, 0), Qt.Key_Up: (0, -1), Qt.Key_Down: (0, 1)}
+        if e.key() in arrows and self.selectedItems() and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier):
+            step = GRID if e.modifiers() & Qt.ShiftModifier else NUDGE
+            dx, dy = arrows[e.key()]
+            self.nudgeRequested.emit(dx * step, dy * step)
+            e.accept()
+            return
+        if e.key() == Qt.Key_F and not e.modifiers():
+            self.fitRequested.emit()
             e.accept()
             return
         super().keyPressEvent(e)

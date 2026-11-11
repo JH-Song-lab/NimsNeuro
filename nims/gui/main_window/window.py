@@ -28,18 +28,20 @@ from .note_actions import NoteActions
 from .undo import UndoActions
 from .foreach_actions import ForEachActions
 from .autosave_actions import AutosaveActions
+from .clipboard_actions import ClipboardActions
+from .arrange_actions import ArrangeActions
 from .run_thread import GraphBridge, RunThread
 
 
-class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, ForEachActions, RunActions, VisualizeActions, ContextMenus, NoteActions, UndoActions, AutosaveActions, QMainWindow):
+class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions, ArrangeActions, PipelineActions,
+                 ForEachActions, RunActions, VisualizeActions, ContextMenus, NoteActions, UndoActions, AutosaveActions,
+                 QMainWindow):
     def __init__(self):
         super().__init__()
         from nims.core.registry import load_plugins
-        from ..scopes import load_scopes
-        from ..viewers import load_windows
+        from ..views import load_views
         load_plugins()
-        load_scopes()
-        load_windows()
+        load_views()   # view block widgets + every block window
         self.resize(1600, 900)
         self.ws = Workspace()
         self.stack: list[M.Graph] = []
@@ -49,7 +51,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
 
         self.bridge = GraphBridge()
         self.bridge.event.connect(self._on_graph_event)
-        # live windows (viewers / scopes); its cache is shared with Run
+        # live windows (block windows / temporary views); its cache is shared with Run
         self.live = LiveController(log=lambda m: None, parent=self)
         self.live.can_fill = lambda: not self.busy  # a Run fills RAM/Save blocks itself
         self.scene = GraphScene(self)
@@ -70,13 +72,17 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, PipelineActions, 
         self._build_log()
         self.live.message.connect(self.log)
         self.live.message.connect(lambda _m: self._mark_dirty())  # a filled Save block wrote its file
+        self.scene.nudgeRequested.connect(self.nudge_selected)
+        self.scene.fitRequested.connect(self.fit_selection)
+        self._setup_clipboard_actions()
+        self._setup_arrange_actions()
         self._build_toolbar()
         self.live_status = LiveStatus(self.live, self)
         self.statusBar().addPermanentWidget(self.live_status)
         self.statusBar().showMessage("Load data (toolbar or drag files onto the canvas) to start.")
         self._setup_autosave()
         self._set_workspace(Workspace())
-        # figures / probe layouts from viewer and scope windows go to this workspace's project folder
+        # figures / probe layouts from block windows and views go to this workspace's project folder
         project_context.set_source(lambda: self.ws.path, lambda: self.save_workspace_as() and self.ws.path)
 
     def _act(self, text, icon, slot, shortcut=None, tip=None):

@@ -192,6 +192,7 @@ class ComponentTable(PickControl):
 
 @register_window(BLOCK_NAME)
 class IcaWindow(SettingsFormWindow):
+    shows_plot = True
     wide_fields = {"remove"}
     order = ["n_components", "ref_channel", "threshold", "classify", "rules_remove", "line_freq", "iclabel_remove",
              "iclabel_threshold", "max_iter", "remove"]

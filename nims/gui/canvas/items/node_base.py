@@ -227,7 +227,11 @@ class NodeItem(QGraphicsItem):
 
     # interaction ------------------------------------------------------------
     def itemChange(self, change, value):
-        if change == QGraphicsItem.ItemPositionHasChanged:
+        if change == QGraphicsItem.ItemPositionChange:
+            snap = getattr(self.scene(), "snap", None)
+            if snap is not None:
+                value = snap.adjust(self, value)   # grid snap while dragged with the mouse
+        elif change == QGraphicsItem.ItemPositionHasChanged:
             self.node.pos = (self.pos().x(), self.pos().y())
             self.update_links()
         elif change == QGraphicsItem.ItemSelectedHasChanged:

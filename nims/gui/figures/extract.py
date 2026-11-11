@@ -4,8 +4,9 @@ extract(plot_item) -> PlotSpec with every visible item in view coordinates:
 
     Line      curves (PlotDataItem / PlotCurveItem): full-resolution data (not the screen's
               downsampled copy), pen colour / width / style, markers, fill under the curve
-    Points    ScatterPlotItem
+    Points    ScatterPlotItem (marker sizes in screen px, or in data units when the plot draws them so)
     Bars      BarGraphItem (spike boxes, bar charts)
+    Line      ErrorBarItem too: each error bar as line segments (the bar and its two beams)
     Span      LinearRegionItem (artifacts, selected ranges); almost transparent bands are skipped
     RefLine   InfiniteLine (thresholds, markers) with its label
     Image     ImageItem (spectrograms) with its levels and colour table
@@ -14,6 +15,10 @@ extract(plot_item) -> PlotSpec with every visible item in view coordinates:
 Item offsets (stacked traces use setPos) are applied, so the data sits where it is drawn. A curve
 moved onto a custom y tick (stacked channels) is named after that tick. Log axes keep raw values and
 set `log` on the axis. Items of other types are listed in `skipped`.
+Also read: a locked aspect ratio (maps, probe layouts: squares stay square) and the plot's colour scale — a
+pyqtgraph ColorBarItem in the plot, or any item in the plot's layout with `figure_scale()` returning
+(colour table N x 4 in 0..1, (low, high), label) — so the redrawn figure gets the same colour bar for coloured
+cells / points, not only for images.
 """
 from __future__ import annotations
 
@@ -26,7 +31,7 @@ from PySide6.QtCore import Qt
 from .plots import plain
 
 RGBA = tuple  # (r, g, b, a) in 0..1
-MIN_SPAN_ALPHA = 0.04   # bands fainter than this are click targets, not drawing (Signal Viewer channel bands)
+MIN_SPAN_ALPHA = 0.04   # bands fainter than this are click targets, not drawing (Signal view channel bands)
 
 _STYLES = {Qt.SolidLine: "-", Qt.DashLine: "--", Qt.DotLine: ":", Qt.DashDotLine: "-.", Qt.DashDotDotLine: "-."}
 
@@ -57,6 +62,7 @@ class Points:
     edge: RGBA | None = None
     name: str = ""
     z: float = 0.0
+    data_units: bool = False      # size = diameter in data units (pyqtgraph pxMode=False), not screen px
 
 
 @dataclass
@@ -111,6 +117,14 @@ class Text:
 
 
 @dataclass
+class ColorScale:
+    """The colour bar a plot shows: its colour table, value range and label."""
+    lut: np.ndarray               # N x 4 in 0..1, low → high
+    levels: tuple                 # (low, high)
+    label: str = ""
+
+
+@dataclass
 class Axis:
     label: str = ""
     units: str = ""
@@ -135,6 +149,8 @@ class PlotSpec:
     items: list = field(default_factory=list)
     legend: bool = False
     skipped: list = field(default_factory=list)
+    aspect_locked: bool = False   # one data unit as long on x as on y
+    colorscale: ColorScale | None = None
 
     def of(self, kind):
         return [i for i in self.items if isinstance(i, kind)]
@@ -212,11 +228,20 @@ def extract(item: pg.PlotItem) -> PlotSpec:
         vb.updateAutoRange()   # apply a pending auto-range (it is otherwise done on the next paint)
     log_x, log_y = (bool(v) for v in vb.state.get("logMode", (False, False)))
     (x0, x1), (y0, y1) = vb.viewRange()
+    if vb.state.get("aspectLocked") and not (log_x or log_y):
+        # a locked plot widens one range to the window's shape: the figure takes what is drawn (+ 4 %)
+        bounds = vb.childrenBounds()
+        if bounds[0] is not None and bounds[1] is not None:
+            (bx0, bx1), (by0, by1) = bounds
+            pad = 0.04 * max(bx1 - bx0, by1 - by0, 1e-12)
+            x0, x1 = max(x0, bx0 - pad), min(x1, bx1 + pad)      # never wider than shown (a zoomed-in view stays)
+            y0, y1 = max(y0, by0 - pad), min(y1, by1 + pad)
     spec = PlotSpec(title=plain(item.titleLabel.text) if item.titleLabel.isVisible() else "",
                     x=_axis(item, "bottom", log_x), y=_axis(item, "left", log_y),
                     xrange=(10 ** x0, 10 ** x1) if log_x else (x0, x1),
                     yrange=(10 ** y0, 10 ** y1) if log_y else (y0, y1),
-                    y_inverted=bool(vb.state.get("yInverted")), legend=item.legend is not None)
+                    y_inverted=bool(vb.state.get("yInverted")), legend=item.legend is not None,
+                    aspect_locked=bool(vb.state.get("aspectLocked")), colorscale=_colorscale(item))
     # every item drawn in the view (addedItems misses those added with ignoreBounds=True)
     for obj in sorted(vb.childGroup.childItems(), key=lambda o: o.zValue()):
         if not obj.isVisible() or getattr(obj, "nims_overlay", False):   # hidden, or a screen aid (µV scale)
@@ -234,6 +259,62 @@ def extract(item: pg.PlotItem) -> PlotSpec:
         got.z = float(obj.zValue())
         spec.items.append(got)
     return spec
+
+
+def _colorscale(item: pg.PlotItem) -> ColorScale | None:
+    """The colour bar shown in the plot's layout (pg.ColorBarItem, or an item with figure_scale())."""
+    lay = item.layout
+    for i in range(lay.count()):
+        w = lay.itemAt(i)
+        try:
+            if isinstance(w, pg.ColorBarItem):
+                cmap = w.colorMap()
+                if cmap is None:
+                    continue
+                lut = np.asarray(cmap.getLookupTable(nPts=256, alpha=True), float) / 255.0
+                lo, hi = w.levels()
+                label = next((plain(w.getAxis(side).labelText) for side in ("right", "left", "top", "bottom")
+                              if w.getAxis(side).isVisible() and plain(w.getAxis(side).labelText)), "")
+                return ColorScale(lut, (float(lo), float(hi)), label)
+            scale = getattr(w, "figure_scale", None)
+            if callable(scale):
+                lut, (lo, hi), label = scale()
+                return ColorScale(np.asarray(lut, float), (float(lo), float(hi)), str(label or ""))
+        except Exception:   # an odd colour bar must not stop the figure
+            continue
+    return None
+
+
+def _error_bars(obj, vb):
+    """An ErrorBarItem as one NaN-separated line: per point the vertical bar and the beams at its ends."""
+    o = obj.opts
+    if o.get("x") is None or o.get("y") is None:
+        return None
+    x, y = np.atleast_1d(np.asarray(o["x"], float)), np.atleast_1d(np.asarray(o["y"], float))
+    n = max(len(x), len(y))
+    x, y = np.broadcast_to(x, (n,)), np.broadcast_to(y, (n,))
+
+    def part(key):
+        v = o.get(key)
+        return np.zeros(n) if v is None else np.broadcast_to(np.asarray(v, float), (n,))
+    top, bottom = part("top"), part("bottom")
+    if o.get("height") is not None:
+        top = bottom = part("height") / 2
+    beam = float(o.get("beam") or 0.0) / 2
+    xs, ys = [], []
+    for k in range(n):
+        lo, hi = y[k] - bottom[k], y[k] + top[k]
+        xs += [x[k], x[k], np.nan]
+        ys += [lo, hi, np.nan]
+        if beam > 0:
+            for yy in (lo, hi):
+                xs += [x[k] - beam, x[k] + beam, np.nan]
+                ys += [yy, yy, np.nan]
+    pen = _pen(o.get("pen"))
+    if pen is None:
+        return None
+    xs, ys = _mapper(obj, vb)(np.array(xs), np.array(ys))
+    return Line(xs, ys, rgba(pen.color()), _width(pen), _STYLES.get(pen.style(), "-"), name="error bars")
 
 
 def _one(obj, vb, spec: PlotSpec, log: bool):
@@ -279,9 +360,13 @@ def _one(obj, vb, spec: PlotSpec, log: bool):
         default = _brush_color(obj.opts.get("brush")) or (0.5, 0.5, 0.5, 1.0)
         colors = [(_brush_color(b) or default) if b is not None else default for b in d["brush"]]
         size = np.where(d["size"] < 0, obj.opts.get("size", 7), d["size"]).astype(float)
+        data_units = not obj.opts.get("pxMode", True)
+        if data_units:          # sizes in item units: scaled like the item (stacked / moved items)
+            (ax_, bx_), _ = _mapper(obj, vb)([0.0, 1.0], [0.0, 0.0])
+            size = size * abs(float(bx_ - ax_))
         pen = _pen(obj.opts.get("pen"))
         return Points(x, y, colors, size, _marker(d["symbol"][0] if len(d) else "o") or "o",
-                      rgba(pen.color()) if pen else None, str(obj.opts.get("name") or ""))
+                      rgba(pen.color()) if pen else None, str(obj.opts.get("name") or ""), data_units=data_units)
     if isinstance(obj, pg.BarGraphItem):
         bx0, by0, bx1, by1 = (np.atleast_1d(np.asarray(a, float)) for a in obj._getNormalizedCoords())
         n = max(bx0.size, by0.size)
@@ -298,6 +383,8 @@ def _one(obj, vb, spec: PlotSpec, log: bool):
         pen = None if obj._pens is not None else _pen(obj._sharedPen)
         return Bars(np.minimum(ax0, ax1), np.minimum(ay0, ay1), np.abs(ax1 - ax0), np.abs(ay1 - ay0), colors,
                     rgba(pen.color()) if pen else None)
+    if isinstance(obj, pg.ErrorBarItem):
+        return _error_bars(obj, vb)
     if isinstance(obj, pg.LinearRegionItem):
         c = _brush_color(obj.brush)
         if c is None or c[3] < MIN_SPAN_ALPHA:

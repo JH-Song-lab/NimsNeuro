@@ -1,21 +1,32 @@
-"""Quick figure export from viewer / scope windows: pick a plot, type a name, Save.
+"""Quick figure export from block and view windows: tick the plots, type a name, Save.
 
     export_figure_dialog(window, preselect)   the dialog ("Export figure…" button, right-click on a plot)
     save_figure(window, path, target, ...)    the same without dialogs (scripts / tests)
     hook_plot_menus(window)                   right-click on any plot: "Export figure…" and "Figure editor (Pro)…"
 
-Only graphs are exported, never buttons, tables or panels. Quick export saves the plot as shown
-(PNG 1x / 2x / 4x or SVG) into the project's figures folder; "Pro editor…" opens the editor that
-redraws the plot from its data (size in mm, dpi, fonts, colours: nims/gui/figures/editor.py).
+Only graphs are exported, never buttons, tables or panels. Quick export saves the plots as shown
+(PNG 1x / 2x / 4x or SVG) into the project's figures folder. Several ticked plots (e.g. every channel of a
+probe map; All / None) go into one image laid out as on screen, or into one file per graph named
+"<name> - <graph>". "Pro editor…" (one plot) opens the editor that redraws the plot from its data (size in
+mm, dpi, fonts, colours: nims/gui/figures/editor.py).
 """
 from __future__ import annotations
 
+import os
+
 import pyqtgraph as pg
-from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QMessageBox, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
+                               QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout,
+                               QWidget)
+
+from nims.graph.project import free_file_path
 
 from .plots import find_plots, plot_label, plot_of, safe_name
-from .quick import SCALES, export_plot
+from .quick import SCALES, export_plot, export_plots
 from .target import FigureTarget
+
+ONE_IMAGE, EACH_FILE = "one", "each"
 
 
 def save_figure(window: QWidget, path: str, target=0, scale: float = 1.0, white: bool = True) -> str:
@@ -42,13 +53,39 @@ class FigureExportDialog(QDialog):
         self.plots = find_plots(window)
         self.pro = False
         form = QFormLayout(self)
-        self.what = QComboBox()
+        self.what = QListWidget()
+        self.what.setSelectionMode(QAbstractItemView.NoSelection)
+        self.what.setMaximumHeight(170 if len(self.plots) > 1 else 40)
+        chosen = preselect if any(it is preselect for _, it in self.plots) else (self.plots[0][1] if self.plots else None)
         for label, item in self.plots:
-            self.what.addItem(label, item)
-        if preselect is not None:
-            i = self.what.findData(preselect)
-            if i >= 0:
-                self.what.setCurrentIndex(i)
+            row = QListWidgetItem(label)
+            row.setData(Qt.UserRole, item)
+            row.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
+            row.setCheckState(Qt.Checked if item is chosen else Qt.Unchecked)
+            self.what.addItem(row)
+        all_b, none_b = QPushButton("All"), QPushButton("None")
+        all_b.setToolTip("Tick every graph of the window (e.g. every channel of a probe map)")
+        all_b.clicked.connect(lambda: self.check_all(True))
+        none_b.clicked.connect(lambda: self.check_all(False))
+        self.count = QLabel()
+        self.count.setStyleSheet("color:#607d8b;")
+        pick_row = QHBoxLayout()
+        pick_row.setContentsMargins(0, 0, 0, 0)
+        pick_row.addWidget(self.count, 1)
+        pick_row.addWidget(all_b)
+        pick_row.addWidget(none_b)
+        graphs = QVBoxLayout()
+        graphs.setContentsMargins(0, 0, 0, 0)
+        graphs.addWidget(self.what)
+        if len(self.plots) > 1:
+            graphs.addLayout(pick_row)
+        self.layout_box = QComboBox()
+        self.layout_box.addItem("One image, laid out as on screen", ONE_IMAGE)
+        self.layout_box.addItem("One file per graph (<name> - <graph>)", EACH_FILE)
+        self.layout_box.setToolTip("How several ticked graphs are saved")
+        self.files_note = QLabel()
+        self.files_note.setWordWrap(True)
+        self.files_note.setStyleSheet("color:#607d8b;")
         self.fmt = QComboBox()
         self.fmt.addItem("PNG image", "png")
         self.fmt.addItem("SVG (vector)", "svg")
@@ -58,8 +95,10 @@ class FigureExportDialog(QDialog):
         self.scale.setCurrentIndex(1)
         self.white = QCheckBox("White background")
         self.white.setChecked(True)
-        form.addRow("Graph", self.what)
-        self.target = FigureTarget(default_name(window, self.what.currentText()), self, form)
+        form.addRow("Graphs", graphs)
+        form.addRow("Save as", self.layout_box)
+        self.target = FigureTarget(self._default_name(), self, form)
+        form.addRow("", self.files_note)
         form.addRow("Format", self.fmt)
         form.addRow("Resolution", self.scale)
         form.addRow("", self.white)
@@ -70,44 +109,97 @@ class FigureExportDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         self.save_button = buttons.button(QDialogButtonBox.Save)
         pro = buttons.addButton("Pro editor…", QDialogButtonBox.ActionRole)
+        pro.setToolTip("Redraw one graph from its data (journal size, fonts, colours)")
         pro.clicked.connect(self._pro)
+        self.pro_button = pro
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
-        self.what.currentIndexChanged.connect(self._plot_changed)
+        self.what.itemChanged.connect(self._plot_changed)
+        self.layout_box.currentIndexChanged.connect(self._sync)
         self.fmt.currentIndexChanged.connect(self._sync)
         self.target.changed.connect(self._sync)
         self.written: str | None = None
+        self.written_all: list[str] = []
         self._auto_name = self.target.name.text()
         self._sync()
         if not self.plots:
             self.save_button.setEnabled(False)
             pro.setEnabled(False)
+            self.layout_box.setEnabled(False)
             hint.setText("This window has no graph to export.")
 
-    def _plot_changed(self):
-        if self.target.name.text() == self._auto_name:   # the user did not type a name: follow the plot
-            self._auto_name = default_name(self.window_widget, self.what.currentText())
-            self.target.name.setText(self._auto_name)
+    # graphs -------------------------------------------------------------------------------------
+    def _rows(self) -> list[QListWidgetItem]:
+        return [self.what.item(i) for i in range(self.what.count())]
 
-    def _sync(self):
-        if self.target.ext != self.fmt.currentData():
-            self.target.set_ext(self.fmt.currentData())
-        self.scale.setEnabled(self.fmt.currentData() == "png")
-        self.save_button.setEnabled(bool(self.plots) and not self.target.problem())
+    def checked(self) -> list[tuple[str, pg.PlotItem]]:
+        """The ticked graphs as (label, PlotItem), in the window's order."""
+        return [(r.text(), r.data(Qt.UserRole)) for r in self._rows() if r.checkState() == Qt.Checked]
+
+    def check(self, items):
+        """Tick exactly these PlotItems."""
+        self.what.blockSignals(True)
+        for r in self._rows():
+            r.setCheckState(Qt.Checked if any(r.data(Qt.UserRole) is it for it in items) else Qt.Unchecked)
+        self.what.blockSignals(False)
+        self._plot_changed()
+
+    def check_all(self, on: bool):
+        self.check([it for _, it in self.plots] if on else [])
 
     def plot(self) -> pg.PlotItem | None:
-        return self.what.currentData()
+        """The (first) ticked graph."""
+        chosen = self.checked()
+        return chosen[0][1] if chosen else None
+
+    def _default_name(self) -> str:
+        chosen = self.checked()
+        return default_name(self.window_widget, chosen[0][0] if len(chosen) == 1 else "")
+
+    def _plot_changed(self, *_):
+        if self.target.name.text() == self._auto_name:   # the user did not type a name: follow the plots
+            self._auto_name = self._default_name()
+            self.target.name.setText(self._auto_name)
+        self._sync()
+
+    def _each(self) -> bool:
+        return len(self.checked()) > 1 and self.layout_box.currentData() == EACH_FILE
+
+    def _sync(self):
+        if not hasattr(self, "pro_button"):     # still building the dialog
+            return
+        if self.target.ext != self.fmt.currentData():
+            self.target.set_ext(self.fmt.currentData())
+        n = len(self.checked())
+        self.count.setText(f"{n} of {len(self.plots)} graphs ticked")
+        self.layout_box.setEnabled(n > 1)
+        name = self.target.name.text().strip()
+        self.files_note.setText(f"Saves {n} files: “{name} - <graph>.{self.target.ext}” (numbered when taken)"
+                                if self._each() else "")
+        self.files_note.setVisible(self._each())
+        self.scale.setEnabled(self.fmt.currentData() == "png")
+        self.save_button.setEnabled(n > 0 and not self.target.problem())
+        self.pro_button.setEnabled(n == 1)
 
     def _save(self):
-        path = self.target.resolve()
+        chosen = self.checked()
+        path = self.target.resolve() if chosen else None
         if not path:
             return
+        scale, white = self.scale.currentData(), self.white.isChecked()
         try:
-            self.written = export_plot(self.plot(), path, self.scale.currentData(), self.white.isChecked())
+            if self._each():
+                folder, name = os.path.dirname(path), self.target.name.text().strip()
+                self.written_all = [export_plot(item, free_file_path(os.path.join(
+                    folder, f"{safe_name(f'{name} - {label}')}.{self.target.ext}")), scale, white)
+                    for label, item in chosen]
+            else:
+                self.written_all = [export_plots([item for _, item in chosen], path, scale, white)]
         except Exception as e:
             QMessageBox.warning(self, "Export figure", f"Could not export the figure:\n{type(e).__name__}: {e}")
             return
+        self.written = self.written_all[0]
         self.accept()
 
     def _pro(self):
@@ -116,7 +208,7 @@ class FigureExportDialog(QDialog):
 
 
 def export_figure_dialog(window: QWidget, preselect=None) -> str | None:
-    """Ask which plot and the name, then save; returns the written path (None if cancelled or Pro editor)."""
+    """Ask which plots and the name, then save; returns the (first) written path (None if cancelled or Pro editor)."""
     dlg = FigureExportDialog(window, preselect)
     if not dlg.exec():
         return None

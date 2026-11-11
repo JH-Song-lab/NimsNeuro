@@ -36,6 +36,7 @@ ERR_STYLE = "color:#c62828;"
 
 @register_window(BLOCK_NAME)
 class ExpressionWindow(ResultEditorWindow):
+    shows_plot = True
     def build(self, body: QWidget):
         self.x: SignalData | None = None
         self.y: SignalData | None = None

@@ -29,7 +29,7 @@ def run(x, sorting=None, **params):
 
 def test_block_matches_detect_spikes_and_view_settings_do_not_matter():
     spec = PROCESSORS["Spike Detection"]
-    assert spec.kind == "viewer" and spec.category == "Spike" and spec.outputs == {"spikes": SpikeData}
+    assert spec.kind == "processor" and spec.window == "Spike Detection" and spec.category == "Spike" and spec.outputs == {"spikes": SpikeData}
     x = spiky_signal()
     s = run(x, mode="Both", high=40, low=-40)
     ref = detect_spikes(x, SpikeDetectParams(mode="Both", high=40, low=-40))

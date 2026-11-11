@@ -209,7 +209,11 @@ class NoteItem(QGraphicsItem):
         self.refresh()
 
     def itemChange(self, change, value):
-        if change == QGraphicsItem.ItemPositionHasChanged:
+        if change == QGraphicsItem.ItemPositionChange:
+            snap = getattr(self.scene(), "snap", None)
+            if snap is not None:
+                value = snap.adjust(self, value)   # moves with the dragged blocks on the grid
+        elif change == QGraphicsItem.ItemPositionHasChanged:
             self.note.pos = (self.pos().x(), self.pos().y())
         elif change == QGraphicsItem.ItemSelectedHasChanged:
             self.update()

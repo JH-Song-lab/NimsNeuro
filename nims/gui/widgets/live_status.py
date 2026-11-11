@@ -55,7 +55,7 @@ class LiveStatus(QWidget):
         super().__init__(parent)
         self.controller = controller
         self.state = QLabel()
-        self.state.setToolTip("Live mode: open viewers and scopes recompute whenever a parameter changes")
+        self.state.setToolTip("Live mode: open windows and views recompute whenever a parameter changes")
         self.bar = QProgressBar()
         self.bar.setRange(0, 0)  # indeterminate
         self.bar.setFixedSize(56, 10)

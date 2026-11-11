@@ -133,6 +133,8 @@ def _add_units(nwb, obj: SpikeData):
                               if k not in ("channel", "label") and isinstance(v, (int, float, np.number))})
         for k in metric_keys:
             nwb.add_unit_column(name=f"metric_{k}", description=f"NIMS quality metric {k}")
+        nwb.add_unit_column(name="quality", description="curation label of the unit: good / mua / noise / "
+                                                        "unsorted (NIMS Spike Curation)")
     metrics = {(m.get("channel"), m.get("label")): m for m in obj.metrics} if clusters else {}
     int_ids = all_int_ids(obj.channels)
     times = obj.peak_times
@@ -148,6 +150,7 @@ def _add_units(nwb, obj: SpikeData):
             for k in metric_keys:
                 v = met.get(k)
                 kw[f"metric_{k}"] = float(v) if isinstance(v, (int, float, np.number)) else float("nan")
+            kw["quality"] = str(met.get("group") or "unsorted")
         nwb.add_unit(**kw)
 
 

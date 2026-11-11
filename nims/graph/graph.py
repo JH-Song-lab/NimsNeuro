@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from nims.core.registry import types_compatible
 
-from .nodes import ForEachNode, GroupNode, GroupOutputNode, Node, SinkNode, new_id, node_from_dict
+from .nodes import ForEachNode, GroupNode, GroupOutputNode, Node, ProcessorNode, SinkNode, new_id, node_from_dict
 from .note import Note
 
 
@@ -33,6 +33,7 @@ class Graph:
         self.notes: dict[str, Note] = {}  # sticky notes (not part of the pipeline)
         self.parent: GroupNode | None = None
         self.listeners: list = []
+        self.dropped_links: list[str] = []   # links of a loaded workspace from outputs a block no longer has
 
     # events ---------------------------------------------------------------
     def emit(self, event: str, **kw):
@@ -186,6 +187,14 @@ class Graph:
                 out.extend(n.inner.output_blocks())
         return out
 
+    def all_dropped_links(self) -> list[str]:
+        """Links left out when this graph (and the groups / frames in it) was loaded."""
+        out = list(self.dropped_links)
+        for n in self.iter_all():
+            if isinstance(n, (GroupNode, ForEachNode)):
+                out += n.inner.dropped_links
+        return out
+
     def iter_all(self):
         """All nodes, recursing into groups and For-each frames."""
         for n in self.nodes.values():
@@ -228,9 +237,16 @@ class Graph:
             n.graph = g
             g.nodes[n.id] = n
         for ld in d.get("links", []):
-            if ld["src"] in g.nodes and ld["dst"] in g.nodes:
-                l = Link(ld["src"], ld["src_port"], ld["dst"], ld["dst_port"], id=ld.get("id") or new_id())
-                g.links[l.id] = l
+            src, dst = g.nodes.get(ld["src"]), g.nodes.get(ld["dst"])
+            if src is None or dst is None:
+                continue
+            # a block that no longer has this output (e.g. PSTH's old "psth"): the link would hide in the graph
+            # and fail the block it feeds, so it is left out and reported (outputs only: inputs may be variadic)
+            if isinstance(src, ProcessorNode) and src.spec is not None and ld["src_port"] not in src.outputs():
+                g.dropped_links.append(f'{src.title}.{ld["src_port"]} → {dst.title}.{ld["dst_port"]}')
+                continue
+            l = Link(ld["src"], ld["src_port"], ld["dst"], ld["dst_port"], id=ld.get("id") or new_id())
+            g.links[l.id] = l
         for nd in d.get("notes", []):
             note = Note.from_dict(nd)
             g.notes[note.id] = note

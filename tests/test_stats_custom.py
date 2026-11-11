@@ -26,9 +26,9 @@ load_plugins()
 
 from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
 from nims.gui.main_window.block_actions import block_kind  # noqa: E402
-from nims.gui.scopes import SCOPES, load_scopes  # noqa: E402
+from nims.gui.views import VIEWS, load_views  # noqa: E402
 
-load_scopes()
+load_views()
 
 
 def table(seed=0) -> TableData:
@@ -217,7 +217,7 @@ def test_statistics_have_their_own_palette_and_editor_form():
 # --- group plot scope ------------------------------------------------------------------------
 def test_group_plot_scope():
     from nims.gui.scopes.group_plot import box_stats
-    spec = next(s for s in SCOPES if s.name.startswith("Group plot"))
+    spec = VIEWS["Bar / box plot view"]
     t = table()
     scope = spec.factory(t, "t", None)
     try:

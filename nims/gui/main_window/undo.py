@@ -112,12 +112,13 @@ class UndoActions:
         self._update_undo_actions()
 
     def _revive_windows(self):
-        """Windows whose block came back (undo of a delete, grouping) subscribe again."""
+        """Windows whose block came back (undo of a delete, grouping) subscribe again; a temporary
+        view follows the block it shows."""
         root = self.ws.graph
-        windows = list(getattr(self, "_viewer_windows", {}).values()) + list(self.scope_windows())
+        windows = list(getattr(self, "_viewer_windows", {}).values()) + list(self.view_windows())
         for w in windows:
             try:
-                if is_attached(w.node, root):
+                if is_attached(w.followed_node, root):
                     w.resubscribe()
             except RuntimeError:  # window already deleted
                 pass

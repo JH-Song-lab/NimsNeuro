@@ -1,4 +1,5 @@
 """Spike Curation block (spike sorting step 3): edits, labels, unit metrics, correlograms, live window."""
+import dataclasses
 import os
 
 import numpy as np
@@ -13,6 +14,28 @@ from nims.graph.model import DataNode, Graph, ProcessorNode
 from spike_fixtures import _pump, cluster, detect, spiky_signal
 
 load_plugins()
+
+
+class _Click:
+    """A left click on the strip at time t (s), as pyqtgraph hands it to the view box."""
+
+    def __init__(self, strip, t: float, modifiers=None):
+        from PySide6.QtCore import QPointF, Qt
+        self._pos = strip.vb.mapViewToScene(QPointF(t, 0.0))
+        self._mods = modifiers if modifiers is not None else Qt.NoModifier
+        self._button = Qt.LeftButton
+
+    def button(self):
+        return self._button
+
+    def scenePos(self):
+        return self._pos
+
+    def modifiers(self):
+        return self._mods
+
+    def accept(self):
+        pass
 
 
 def curate(c, **params):
@@ -192,7 +215,9 @@ def dataclasses_scaled(x, k):
 
 def test_window_pick_delete_move_label_merge_and_undo():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import pyqtgraph as pg
     from PySide6.QtWidgets import QApplication
+    from nims.gui import plot_theme
     from nims.gui.main_window.window import MainWindow
     app = QApplication.instance() or QApplication([])
     mw = MainWindow()
@@ -226,9 +251,79 @@ def test_window_pick_delete_move_label_merge_and_undo():
         # a slanted cut through the rising edge picks them too
         w.waves.plot.selected.emit("line", (t[k - 8], mean[k] / 2), (t[k], mean[k] / 2), False)
         assert len(w.picked) == len(w.waves.pool)
-        # click picks one spike; the raw trace shows it
+        # click picks one spike
         w.waves.plot.clicked.emit(float(t[k]), float(first.waveforms[w.waves.pool[3], k]), False)
-        assert len(w.picked) == 1 and "Spike at" in w.trace.info.text()
+        assert len(w.picked) == 1
+        # the strip on top: channel 1's whole trace, the spikes in view coloured by unit, the picked one dark
+        # and in the middle of the view
+        strip, fs = w.strip, first.fs
+        assert strip.ch == 1 and len(strip.curve.xData) == d.data.n_samples
+        strip.plot.setXRange(0, 0.05, padding=0)                     # zoomed in: picking keeps the zoom
+        w.waves.plot.clicked.emit(float(t[k]), float(first.waveforms[w.waves.pool[3], k]), False)
+        t_pick = float(first.peak_index[w.picked[0]]) / fs
+        a, b = strip.vb.viewRange()[0]
+        assert abs((a + b) / 2 - t_pick) < 1e-6 and abs(b - a - 0.05) < 1e-6 and "1 picked" in strip.info.text()
+        pens = lambda: {it.opts["pen"].color().name() for it in strip.items}   # noqa: E731
+        assert pens() == {pg.mkColor(plot_theme.DARK).name()}                  # the picked spike, dark
+        # several picked spikes: from the first to the last
+        pool = w.waves.pool
+        far = [int(pool[0]), int(pool[-1])]
+        w.pick_spikes(np.array(far), False)
+        t_far = first.peak_index[far] / fs
+        a, b = strip.vb.viewRange()[0]
+        assert a < t_far.min() < t_far.max() < b and b - a < 1.2 * (t_far.max() - t_far.min()) + 0.01
+        assert len(pens()) == 2                       # the shown unit's other spikes in its colour; unit 1: grey
+        # many spikes in view (zoomed far out): dots at the peaks instead of waveforms
+        from nims.gui.viewers import spike_curation_strip
+        limit, spike_curation_strip.SEGMENT_LIMIT = spike_curation_strip.SEGMENT_LIMIT, 3
+        try:
+            strip.refresh()
+            assert strip.items and all(isinstance(it, pg.ScatterPlotItem) for it in strip.items)
+            assert "dots at the peaks" in strip.info.text()
+        finally:
+            spike_curation_strip.SEGMENT_LIMIT = limit
+        # the strip shows (and picks) only the units shown: unit 0 here, unit 1 stays grey
+        on1 = np.flatnonzero(first.spike_channel == 1)
+        u0 = on1[first.labels[on1] == 0]
+        u0 = u0[np.argsort(first.peak_index[u0])]
+        assert set(strip._idx.tolist()) == set(u0.tolist())
+        # picking in the strip: a click picks the spike there, Shift adds, a stretch (Ctrl+drag) picks every
+        # spike in it; the strip keeps its view; a click on nothing clears the picked spikes
+        view = strip.vb.viewRange()[0]
+        strip.pick_at(first.peak_index[u0[1]] / fs + 0.0002)
+        assert w.picked.tolist() == [u0[1]]
+        strip.pick_at(t_far[0], additive=True)
+        assert sorted(w.picked.tolist()) == sorted([u0[1], far[0]]) and strip.vb.viewRange()[0] == view
+        strip.pick_range(0.1, 0.5)
+        assert set(w.picked.tolist()) == set(u0[(first.peak_index[u0] >= 0.1 * fs) & (first.peak_index[u0] <= 0.5 * fs)])
+        strip.pick_at(-1.0, additive=True)                            # Shift on nothing: kept
+        assert len(w.picked) > 1
+        strip.pick_at(-1.0)
+        assert len(w.picked) == 0
+        w.pick_spikes(u0[:2], False)                                  # on nothing in the waveform / PCA views too
+        w.waves.plot.clicked.emit(float(t[k]), 1e6, False)
+        assert len(w.picked) == 0
+        w.pick_spikes(u0[:2], False)
+        w.features.plot.clicked.emit(1e9, 1e9, False)
+        assert len(w.picked) == 0
+        # spike by spike (← / →): from the picked spike to the next / previous one of the unit; the strip follows
+        w.pick_spikes(u0[[3]], False)
+        w.step_spike(1)
+        assert w.picked.tolist() == [u0[4]] and strip.step_info.text() == f"5 / {len(u0)}"
+        a, b = strip.vb.viewRange()[0]
+        assert abs((a + b) / 2 - first.peak_index[u0[4]] / fs) < 1e-6 or a <= first.peak_index[u0[4]] / fs <= b
+        w.step_spike(-1)
+        w.step_spike(-1)
+        assert w.picked.tolist() == [u0[2]]
+        w.clear_picked()                                              # e.g. deleted: goes on from where it was
+        w.step_spike(1)
+        assert w.picked.tolist() == [u0[3]]
+        w.pick_spikes(u0[[-1]], False)
+        w.step_spike(1)                                               # the last one: stays
+        assert w.picked.tolist() == [u0[-1]] and "No later spike" in w._status.text()
+        keys = {a.shortcut().toString() for a in w.actions()}
+        assert {"Left", "Right"} <= keys
+        w.waves.plot.clicked.emit(float(t[k]), float(first.waveforms[w.waves.pool[3], k]), False)
         # delete it
         gone = int(first.peak_index[w.picked[0]])
         w.delete_picked()
@@ -258,6 +353,27 @@ def test_window_pick_delete_move_label_merge_and_undo():
         w.remove_edit(0)
         assert all(e["op"] != "delete" for e in cur.params.edits)
         assert _pump(app, lambda: w.out.n_spikes == n0)
+
+        # the clusters change upstream after channel 1 was curated: its labels / moves are no longer applied
+        # (the status says so); the next change there starts its curation again instead of doing nothing
+        saved = (list(cur.params.edits), {k: dict(v) for k, v in cur.params.groups.items()}, dict(cur.params.based_on))
+        cur.set_params(dataclasses.replace(cur.params, based_on={"1": "0:00000000"}))
+        assert _pump(app, lambda: w.out.clustering["curation"]["skipped_channels"] == ["1"])
+        assert "changed since it was curated" in w._status.text()
+        w.table.select_units([(1, 0)])
+        w.pick_units([(1, 0)])
+        w.label_units("noise")
+        assert cur.params.groups["1"] == {"0": "noise"} and cur.params.based_on["1"] != "0:00000000"
+        assert all(e["ch"] != "1" or e["op"] == "delete" for e in cur.params.edits)   # its old move is dropped
+        assert _pump(app, lambda: not w.out.clustering["curation"]["skipped_channels"])
+        assert {r["label"]: r["group"] for r in w.out.metrics if r["channel"] == 1}[0] == "noise"
+        assert "dropped" in w._status.text()
+        relabelled = w.out
+        w.undo()                                              # Ctrl+Z: the old curation is back
+        assert cur.params.based_on["1"] == "0:00000000"
+        cur.set_params(dataclasses.replace(cur.params, edits=saved[0], groups=saved[1], based_on=saved[2]))
+        assert _pump(app, lambda: w.out is not relabelled and not w.out.clustering["curation"]["skipped_channels"])
+        _pump(app, lambda: False, timeout=0.5)                # nothing more on its way
 
         # Lines row: opacity / width / number of the waveform lines, drawn at once, stored as view settings
         shown, lines = w.out, w.waves.lines
@@ -313,9 +429,9 @@ def test_window_pick_delete_move_label_merge_and_undo():
         assert not w.redetect_btn.isEnabled() and "'signal'" in w.redetect_btn.toolTip()
         w.signal = sig
 
-        # missed spike: Raw trace, step to an empty stretch, "+ Add spike", click → it joins the Move-to unit
-        w.tabs.setCurrentWidget(w.trace)
-        assert w.trace.ch == 1 and "spike(s)" in w.trace.info.text()
+        # missed spike: "+ Add spike" over the strip, click it → it joins the Move-to unit (no Raw trace tab any more)
+        assert [w.tabs.tabText(i).split(" (")[0] for i in range(w.tabs.count())] == ["Correlograms", "Edits"]
+        assert w.strip.ch == 1
         x = d.data
         noise_at = int(w.out.peak_index[w.out.spike_channel == 1].max()) + 400   # nothing detected here
         o = w.out
@@ -325,17 +441,15 @@ def test_window_pick_delete_move_label_merge_and_undo():
         try:
             w.move_to.setCurrentIndex(w.move_to.findData(0))
             before, n_before = w.out, w.out.n_spikes
-            w.trace.add_mode.setChecked(True)
-            w.trace.add_at(float(getattr(x, "t0", 0.0)) + (noise_at + 3) / x.fs)
+            w.strip.add_mode.setChecked(True)
+            w.strip.vb.mouseClickEvent(_Click(w.strip, float(getattr(x, "t0", 0.0)) + (noise_at + 3) / x.fs))
             assert cur.params.edits[-1]["op"] == "add" and cur.params.edits[-1]["to"] == 0
             assert _pump(app, lambda: w.out is not before)
             assert w.out.n_spikes == n_before + 1 and w.out.clustering["curation"]["added"] == 1
             unit0 = w.out.peak_index[(w.out.spike_channel == 1) & (w.out.labels == 0)]
             assert np.abs(unit0 - noise_at).min() <= 1
             assert "added 1 missed spike → unit 0" in w.edits.list.item(w.edits.list.count() - 1).text()
-            centre = w.trace.centre
-            w.trace.step(1)
-            assert w.trace.centre > centre
+            w.strip.add_mode.setChecked(False)
         finally:
             x.data[0, here] -= bump
     finally:
@@ -377,3 +491,124 @@ def test_unit_table_marks_units_past_the_users_limits():
     p = spec.params_cls()
     assert all(is_view_only(p, k) for k in ("max_isi_viol", "min_snr", "min_isolation", "max_lratio"))
     assert not is_view_only(p, "refractory_ms")
+
+
+def test_renumber_gives_a_unit_another_number_or_swaps_two():
+    c = _clusters()
+    sig = {"1": channel_signature(c, 1)}
+    m1 = c.spike_channel == 1
+    out = curate(c, edits=[{"op": "renumber", "ch": "1", "cluster": 0, "to": 7}], based_on=sig)
+    np.testing.assert_array_equal(out.labels[m1], np.where(c.labels[m1] == 0, 7, c.labels[m1]))
+    assert {r["label"] for r in out.metrics if r["channel"] == 1} == {1, 7}
+    swapped = curate(c, edits=[{"op": "renumber", "ch": "1", "cluster": 0, "to": 1}], based_on=sig)
+    np.testing.assert_array_equal(swapped.labels[m1], 1 - c.labels[m1])        # taken: the two swap, none merge
+    np.testing.assert_array_equal(swapped.labels[~m1], c.labels[~m1])         # other channels untouched
+    assert swapped.history[-1]["renumbered"] == 1
+
+
+def test_window_unit_check_boxes_colours_numbers_and_correlogram_window():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    from nims.gui.main_window.window import MainWindow
+    from nims.gui.viewers.spike_curation_checks import auto_window
+    app = QApplication.instance() or QApplication([])
+    mw = MainWindow()
+    g: Graph = mw.graph
+    d = g.add_node(DataNode())
+    d.data = spiky_signal(n_ch=4, seconds=2.0, seed=33)
+    det = g.add_node(ProcessorNode("Spike Detection", {"method": "µV", "mode": "Both", "high": 40.0, "low": -40.0}))
+    clu = g.add_node(ProcessorNode("Spike Clustering", {"n_clusters": 2}))
+    cur = g.add_node(ProcessorNode("Spike Curation"))
+    g.connect(d, "out", det, "in")
+    g.connect(det, "spikes", clu, "spikes")
+    g.connect(clu, "clusters", cur, "clusters")
+    g.connect(d, "out", cur, "signal")
+    w = mw.open_viewer(cur)
+    try:
+        assert _pump(app, lambda: w.out is not None), w._status.text()
+        t = w.table.table
+
+        def row(key):
+            return next(r for r in range(t.rowCount()) if w.table._row_key(r) == key)
+
+        def tick(key, on=True):
+            t.item(row(key), 0).setCheckState(Qt.Checked if on else Qt.Unchecked)
+
+        # check boxes: several units of one channel; one of another channel takes over; a row click picks one
+        tick((1, 0))
+        tick((1, 1))
+        assert w.units == [(1, 0), (1, 1)] and w.table.merge.isEnabled() and t.item(row((1, 0)), 3).font().bold()
+        tick((2, 0))
+        assert w.units == [(2, 0)] and w.channel == 2
+        w.table._toggled = False
+        t.cellClicked.emit(row((1, 1)), 4)
+        assert w.units == [(1, 1)] and w.table.selected() == [(1, 1)]
+        tick((1, 1), False)
+        assert w.units == [] and w.table.selected() == []
+        # colours: by unit number, everywhere; Palette colour goes back
+        tick((1, 0))
+        w.table.colorRequested.emit("#00aa00")
+        assert cur.params.colors == {"0": "#00aa00"}
+        mean = [i for i in w.waves.plot.plotItem.listDataItems() if i.opts["pen"].widthF() == 2.5][0]
+        assert mean.opts["pen"].color().name() == "#00aa00"
+        assert w.table.color_of((1, 0)).name() == "#00aa00" and w.table.color_of((2, 0)).name() == "#00aa00"
+        w.table.colorRequested.emit("")
+        assert cur.params.colors == {}
+        # renumber: unit 0 → 5 (its label goes with it); a taken number swaps
+        w.label_units("good")
+        assert w.table.number.value() == 0 and w.table.renumber.isEnabled()
+        before = w.out
+        w.table.renumberRequested.emit(5)
+        assert cur.params.edits[-1] == {"op": "renumber", "ch": "1", "cluster": 0, "to": 5}
+        assert cur.params.groups["1"] == {"5": "good"}
+        assert _pump(app, lambda: w.out is not before)
+        assert {r["label"]: r["group"] for r in w.out.metrics if r["channel"] == 1} == {5: "good", 1: "unsorted"}
+        assert w.units == [(1, 5)] and w.table.selected() == [(1, 5)]
+        assert "renumbered → 5" in w.edits.list.item(w.edits.list.count() - 1).text()
+        # correlograms: Auto fits a slowly firing unit (all intervals ≥ 100 ms) instead of an empty plot
+        slow = np.arange(0, 20, 0.12)
+        assert auto_window(slow) == 500 and auto_window(np.arange(0, 2, 0.005)) == 50
+        assert "window" in w.checks.info.text() and "(auto)" in w.checks.info.text()
+        bars = [i for i in w.checks.isi.plotItem.items if type(i).__name__ == "BarGraphItem"][0]
+        assert bars.opts["height"].sum() > 0
+        w.checks.window_box.setCurrentIndex(w.checks.window_box.findData(20))
+        assert cur.params.correlogram_ms == 20 and "window 20 ms" in w.checks.info.text()
+        # PCA: a click within POINT_PX of a point picks it (it was 2 % of the view)
+        from nims.gui.viewers.spike_curation_views import POINT_PX
+        f = w.features
+        px, py = f._xy(f.pool)
+        vb = f.plot.plotItem.getViewBox()
+        (x0, x1), _ = vb.viewRange()
+        off = (POINT_PX - 2) * (x1 - x0) / vb.width()
+        f.plot.clicked.emit(float(px[0] + off), float(py[0]), False)
+        assert len(w.picked) == 1
+    finally:
+        w.close()
+        mw.live.wait(5000)
+        mw.dirty = False
+        mw.close()
+
+
+def test_unit_filter_keeps_units_by_their_label():
+    c = _clusters()
+    sig = {ch: channel_signature(c, int(ch)) for ch in ("1", "2")}
+    labelled = curate(c, groups={"1": {"0": "good", "1": "noise"}, "2": {"0": "mua"}}, based_on=sig)
+    assert labelled.group_of(1, 0) == "good" and labelled.group_of(1, 1) == "noise"
+    assert labelled.group_of(2, 1) == "unsorted" and labelled.group_of(9, 0) == "unsorted"
+    spec = PROCESSORS["Unit Filter"]
+    run = lambda **kw: spec.run(from_dict(spec.params_cls, kw), {"clusters": labelled})["clusters"]   # noqa: E731
+    out = run()                                           # default: everything but noise
+    gone = (labelled.spike_channel == 1) & (labelled.labels == 1)
+    assert out.n_spikes == labelled.n_spikes - int(gone.sum())
+    assert (1, 1) not in {(m["channel"], m["label"]) for m in out.metrics}
+    assert out.group_of(1, 0) == "good" and out.history[-1]["removed_labels"] == ["noise"]
+    np.testing.assert_array_equal(out.labels[out.spike_channel == 2], labelled.labels[labelled.spike_channel == 2])
+    good = run(mua=False, unsorted=False)                 # good only
+    assert {(m["channel"], m["label"]) for m in good.metrics} == {(1, 0)}
+    assert set(zip(good.spike_channel.tolist(), good.labels.tolist())) == {(1, 0)}
+    try:
+        run(good=False, mua=False, unsorted=False)
+        raise AssertionError("nothing ticked must be refused")
+    except ValueError as e:
+        assert "at least one" in str(e)

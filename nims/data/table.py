@@ -6,7 +6,7 @@
     TableData.concat([t1, t2], key="file", keys=["rec01", "rec02"])   # stacked, with a key column
 
 Blocks that measure things output a TableData; the Save block writes it as CSV (or Excel), the
-"Table" scope shows it, Statistics blocks take it as input, and the For-each loop stacks the tables
+"Table view" shows it, Statistics blocks take it as input, and the For-each loop stacks the tables
 of every file into one (adding a "file" column).
 """
 from __future__ import annotations

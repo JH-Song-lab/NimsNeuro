@@ -14,7 +14,8 @@ from .spikes import SpikeData
 class ClusterData(SpikeData):
     """labels (n_spikes,) cluster per spike (per channel, starting at 0; -1 = not clustered).
     features (n_spikes, n_pcs) PCA scores used for clustering (computed per channel).
-    metrics  list of {"channel", "label", "n", "p2p", "iso", "lratio", "sil"}.
+    metrics  list of {"channel", "label", "n", "p2p", "iso", "lratio", "sil"}; after Spike Curation also
+             "group" (good / mua / noise / unsorted: the unit's label), rate, ISI violations, SNR.
     """
 
     kind = "clusters"
@@ -23,6 +24,13 @@ class ClusterData(SpikeData):
     features: np.ndarray = field(default_factory=lambda: np.zeros((0, 2)))
     metrics: list = field(default_factory=list)
     clustering: dict = field(default_factory=dict)  # parameters used
+
+    def group_of(self, channel_id, label: int) -> str:
+        """The unit's curation label: "good" / "mua" / "noise", or "unsorted" (not labelled, not curated)."""
+        for m in self.metrics:
+            if m.get("channel") == channel_id and int(m.get("label", -2)) == int(label):
+                return str(m.get("group") or "unsorted")
+        return "unsorted"
 
     def cluster_ids(self, channel_id) -> list[int]:
         m = self.mask(channel_id)

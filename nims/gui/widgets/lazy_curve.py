@@ -1,7 +1,7 @@
 """A long-signal curve that costs nothing while hidden.
 
 pyqtgraph re-clips and re-downsamples every curve on each pan / zoom, hidden or not, and setData() scans the
-whole array for its bounds. Stacked-channel views (Signal Viewer, Spike Detection) switch between all channels
+whole array for its bounds. Stacked-channel views (Signal view, Spike Detection) switch between all channels
 and one channel; LazyCurve keeps its data (a view of the signal, no copy) and simply skips the work while it
 is hidden, then catches up with one update for the current view when it is shown again — so going back to all
 channels is a visibility switch instead of refilling every curve.

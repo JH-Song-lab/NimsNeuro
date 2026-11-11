@@ -20,7 +20,7 @@ from dataclasses import dataclass, fields
 from nims.analysis.spike.detect import ALIGNS, AS_DETECTED
 from nims.analysis.spike.threshold import BOTH, HIGH, LOW
 from nims.core.params import param
-from nims.core.registry import viewer
+from nims.core.registry import processor
 from nims.data import SignalData, SpikeData
 
 from .spike_compute import detect_only
@@ -72,8 +72,8 @@ def from_sorting(p: SpikeDetectionParams, s: SpikeData) -> dict:
     return {k: v for k, v in settings_from_sorting(p, s).items() if k in names}
 
 
-@viewer(BLOCK_NAME, inputs={"in?": SignalData, "sorting?": SpikeData}, outputs={"spikes": SpikeData},
-        params=SpikeDetectionParams, category="Spike")
+@processor(BLOCK_NAME, inputs={"in?": SignalData, "sorting?": SpikeData}, outputs={"spikes": SpikeData},
+           params=SpikeDetectionParams, category="Spike", window=BLOCK_NAME)
 def spike_detection(p: SpikeDetectionParams, **inputs) -> dict:
     """Spike sorting step 1: threshold detection on every channel, each channel with its own draggable
     threshold if you like. Connect saved spikes to "sorting" to see them again as saved."""

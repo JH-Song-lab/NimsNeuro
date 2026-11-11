@@ -8,10 +8,19 @@ from PySide6.QtWidgets import QLabel, QMenu, QSizePolicy, QToolBar, QWidget
 from nims.graph import model as M
 
 from .. import icons
+from ..settings import app_settings
 from ..widgets.tool_section import ToolSection, vline
 
 
 class ToolbarMixin:
+    def _set_snap(self, on: bool):
+        self.scene.snap.on = bool(on)
+        app_settings().setValue("canvas/snap", "true" if on else "false")
+
+    def _set_minimap(self, on: bool):
+        self.view.set_minimap(on)
+        app_settings().setValue("canvas/minimap", "true" if on else "false")
+
     def _sync_live_action(self, on: bool):
         if self.a_live.isChecked() != on:
             self.a_live.blockSignals(True)
@@ -45,6 +54,15 @@ class ToolbarMixin:
         self.a_redo.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
         edit.add(self.a_undo)
         edit.add(self.a_redo)
+        for name, icon in (("copy", icons.copy()), ("paste", icons.paste())):
+            self.clip_actions[name].setIcon(icon)
+            edit.add(self.clip_actions[name])
+        a_arrange = QAction(icons.arrange(), "Arrange", self)
+        a_arrange.setToolTip("Align, distribute or tidy up the selected blocks; select a chain")
+        arrange_menu = QMenu(self)
+        arrange_menu.setToolTipsVisible(True)
+        self.fill_arrange_menu(arrange_menu)
+        edit.add(a_arrange, arrange_menu, instant=True)
         self._update_undo_actions()
         sections.append(edit)
 
@@ -54,11 +72,16 @@ class ToolbarMixin:
                             "Load recording files as data blocks"))
         self.block_menus = {}
         for kind, text, icon, tip in (
-                ("processor", "Processor", icons.processor(), "Add a processing block (connects after the selected block)"),
-                ("viewer", "Viewer", icons.viewer(), "Add a viewer block: a live window on its inputs "
+                ("processor", "Processor", icons.processor(), "Add an analysis or processing block, by category: "
+                                                              "filters, preprocessing, events, spikes, spectra …\n"
+                                                              "(connects after the selected block; double-click a "
+                                                              "block to open its window)"),
+                ("viewer", "Viewer", icons.viewer(), "Add a view block: a live window that shows its input "
+                                                    "(no result; the input passes through)\n"
                                                     "(connects after the selected block)"),
-                ("editor", "Editor", icons.data_editor(), "Add a data editor block: split / stitch / edit "
-                                                               "channels and time (connects after the selected block)"),
+                ("editor", "Editor", icons.data_editor(), "Add a data editor block: change the channels, the time "
+                                                               "or the sampling rate\n"
+                                                               "(connects after the selected block)"),
                 ("statistics", "Statistics", icons.statistics(), "Add a statistics block for result tables: summary, "
                                                                  "group comparisons, correlation, table tools")):
             action = QAction(icon, text, self)
@@ -111,7 +134,7 @@ class ToolbarMixin:
         self.a_live = QAction(icons.live(), "Live", self)
         self.a_live.setCheckable(True)
         self.a_live.setChecked(self.live.live)
-        self.a_live.setToolTip("Live mode: open viewers and scopes recompute whenever a parameter changes\n"
+        self.a_live.setToolTip("Live mode: open windows and views recompute whenever a parameter changes\n"
                                "(preview only — Run writes RAM / Save blocks)")
         self.a_live.toggled.connect(self.live.set_live)
         self.live.liveChanged.connect(self._sync_live_action)
@@ -120,11 +143,13 @@ class ToolbarMixin:
 
         # Visualize -----------------------------------------------------------
         viz = ToolSection("Visualize")
-        a_scope = QAction(icons.scope(), "Scope", self)
-        a_scope.setToolTip("Open a live scope on an output of the selected block (updates as parameters change)")
-        self.scope_menu = QMenu(self)
-        self.scope_menu.aboutToShow.connect(self._fill_scope_menu)
-        viz.add(a_scope, self.scope_menu, instant=True)
+        a_view = QAction(icons.viewer(), "View", self)
+        a_view.setToolTip("View an output of the selected block in a live window, without adding a block\n"
+                          "(the same as right-click → View ▸; follows the data as parameters change)")
+        self.view_on_menu = QMenu(self)
+        self.view_on_menu.setToolTipsVisible(True)
+        self.view_on_menu.aboutToShow.connect(self._fill_view_menu)
+        viz.add(a_view, self.view_on_menu, instant=True)
         viz.add(self._act("Probe", icons.probe(), self.open_probe_editor, None,
                           "Probe layout editor: make or change electrode layouts (grid and µm positions)\n"
                           "and save them to this project or to your library"))
@@ -139,6 +164,22 @@ class ToolbarMixin:
         self.a_params.setToolTip("Show parameter editors on the blocks (type values directly)")
         self.a_params.toggled.connect(self.scene.set_show_params)
         view.add(self.a_params)
+        settings = app_settings()
+        self.a_snap = QAction(icons.snap(), "Snap", self)
+        self.a_snap.setCheckable(True)
+        self.a_snap.setToolTip("Snap to the grid while dragging blocks: ports line up and links run straight\n"
+                               "(hold Alt while dragging to place a block freely)")
+        self.a_snap.toggled.connect(self._set_snap)
+        self.a_snap.setChecked(str(settings.value("canvas/snap", "true")).lower() == "true")
+        self._set_snap(self.a_snap.isChecked())
+        view.add(self.a_snap)
+        self.a_map = QAction(icons.minimap(), "Map", self)
+        self.a_map.setCheckable(True)
+        self.a_map.setToolTip("Show a map of the whole canvas in the corner (click it to move there)")
+        self.a_map.toggled.connect(self._set_minimap)
+        self.a_map.setChecked(str(settings.value("canvas/minimap", "true")).lower() == "true")
+        self._set_minimap(self.a_map.isChecked())
+        view.add(self.a_map)
         log_act = self.log_dock.toggleViewAction()
         log_act.setText("Log")
         log_act.setIcon(icons.log())
@@ -159,6 +200,3 @@ class ToolbarMixin:
         self.crumb.setStyleSheet("color:#455a64; padding-right:12px; font-weight:bold;")
         tb.addWidget(self.crumb)
 
-        # shortcut-only actions (also in context menus)
-        self._act("Duplicate", icons.processor(), self.duplicate_selected, "Ctrl+D")
-        self._act("Select all", icons.fit(), self._select_all, "Ctrl+A")

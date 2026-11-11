@@ -1,6 +1,7 @@
 """File format conversion: writer registry, writer -> reader round trips, metadata-only probes,
 Save block formats and the convert() utility."""
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -10,7 +11,7 @@ import numpy as np
 
 from nims.core import load_plugins
 from nims.core.registry import READERS, find_reader
-from nims.data import ClusterData, DataObject, EventData, PsthData, SignalData, SpikeData, TableData
+from nims.data import ClusterData, DataObject, EventData, SignalData, SpikeData, TableData
 from nims.graph.engine import Engine
 from nims.graph.model import DONE, STALE, DataNode, Graph, SinkNode
 from nims.graph.serialize import Workspace
@@ -131,6 +132,8 @@ def test_nwb_raw_signal_goes_to_acquisition():
 
 def test_nwb_roundtrip_clusters_and_units_table():
     c = clusters()
+    c.metrics[0]["group"] = "good"                 # curation labels → the units table's "quality" column
+    c.metrics.append({"channel": 2, "label": 1, "n": 7, "group": "noise"})
     with tempfile.TemporaryDirectory() as tmp:
         p = write(c, os.path.join(tmp, "units.nwb"))
         _, y = read(p)
@@ -143,12 +146,16 @@ def test_nwb_roundtrip_clusters_and_units_table():
             units = io.read().units.to_dataframe()
         n_units = sum(len({int(v) for v in c.labels[c.spike_channel == ch] if v >= 0}) for ch in (1, 2))
         assert len(units) == n_units and set(units["channel_id"]) == {1, 2}
+        quality = sorted(units["quality"])
+        assert quality.count("good") == 1 and quality.count("noise") == 1 and set(quality) <= {"good", "noise",
+                                                                                             "unsorted"}
         # a foreign NWB with only the units table still loads (as clusters, one per unit)
         import h5py
         with h5py.File(p, "a") as f:
             del f["scratch"]
         _, z = read(p)
         assert isinstance(z, ClusterData) and z.n_spikes == int((c.labels >= 0).sum()) and len(z.metrics) == n_units
+        assert sorted(m.get("group", "unsorted") for m in z.metrics) == quality         # labels read back
 
 
 def test_mat_roundtrip_v5_and_v73():
@@ -173,13 +180,10 @@ def test_mat_roundtrip_v5_and_v73():
 
 
 def test_mat_roundtrip_types_without_header():
-    """Events, tables and PSTHs have no `header` field: reading them back used to fail."""
+    """Events and tables have no `header` field: reading them back used to fail."""
     import pandas as pd
     ev = EventData(times=np.array([0.5, 1.25]), labels=["stim", "sham"], durations=np.array([0.0, 0.1]))
     tb = TableData(df=pd.DataFrame({"group": ["A", "B", "A"], "value": [1.0, 2.5, 3.0]}))
-    ps = PsthData(units=["1"], unit_channel=[1], unit_cluster=[-1], bin_edges=np.linspace(-0.1, 0.2, 4),
-                  trial_times=np.array([0.5, 1.25]), trial_labels=["stim", "sham"],
-                  spike_unit=[0, 0], spike_trial=[0, 1], spike_time=[0.01, 0.05])
     with tempfile.TemporaryDirectory() as tmp:
         for version in ("auto", "7.3"):
             _, e = read(write(ev, os.path.join(tmp, f"ev{version}.mat"), version=version))
@@ -188,10 +192,7 @@ def test_mat_roundtrip_types_without_header():
             np.testing.assert_array_equal(e.durations, ev.durations)
             _, t = read(write(tb, os.path.join(tmp, f"tb{version}.mat"), version=version))
             assert isinstance(t, TableData) and t.df.astype(object).equals(tb.df.astype(object))
-            _, p = read(write(ps, os.path.join(tmp, f"ps{version}.mat"), version=version))
-            assert isinstance(p, PsthData) and p.trial_labels == ps.trial_labels
-            np.testing.assert_array_equal(p.spike_time, ps.spike_time)
-            assert e.source["format"] == t.source["format"] == p.source["format"] == "mat"
+            assert e.source["format"] == t.source["format"] == "mat"
 
 
 def test_mat_generic_matrix_and_rate():
@@ -445,3 +446,38 @@ def test_convert_utility_and_cli():
             assert main([src, out, os.path.join(tmp, "batch")]) == 0  # several inputs -> NWB in a folder
         assert log.getvalue().count("->") == 2
         assert sorted(os.listdir(os.path.join(tmp, "batch"))) == ["b.nwb", "raw.nwb"]
+
+
+# --- Blackrock NSx -----------------------------------------------------------------
+def write_nsx(path, counts, ts0=48_000, fs=30_000, analog=(-8191, 8191), digital=(-32764, 32764)):
+    """Minimal NSx 2.3 file: one data packet starting at a nonzero NSP timestamp."""
+    import struct
+    n_ch, n = counts.shape
+    with open(path, "wb") as fh:
+        fh.write(b"NEURALCD" + bytes([2, 3]) + struct.pack("<I", 314 + 66 * n_ch) + b"30 kS/s".ljust(16, b"\0"))
+        fh.write(b"\0" * 256 + struct.pack("<II", 30_000 // fs, 30_000) + struct.pack("<8H", 2026, 11, 4, 6, 0, 0, 0, 0))
+        fh.write(struct.pack("<I", n_ch))
+        for i in range(n_ch):
+            fh.write(b"CC" + struct.pack("<H", i + 1) + f"chan{i + 1}".encode().ljust(16, b"\0") + bytes([1, i + 1]))
+            fh.write(struct.pack("<hhhh", digital[0], digital[1], analog[0], analog[1]) + b"uV".ljust(16, b"\0"))
+            fh.write(b"\0" * 20)
+        fh.write(bytes([1]) + struct.pack("<II", ts0, n) + counts.T.astype("<i2").tobytes())
+
+
+def test_blackrock_nsx_scales_to_uv_and_keeps_start_time():
+    from nims.io.readers.blackrock_nsx import _read_brpylib, read_nsx
+    counts = np.random.default_rng(0).integers(-4000, 4000, size=(3, 600)).astype(np.int16)
+    want = counts / 4.0                     # analog ±8191 µV over digital ±32764
+    with tempfile.TemporaryDirectory() as tmp:
+        p = os.path.join(tmp, "rec.ns5")
+        write_nsx(p, counts)
+        assert find_reader(p).name == "Blackrock NSx"
+        readers = [read_nsx]
+        if importlib.util.find_spec("brpylib") is not None:
+            readers.append(_read_brpylib)
+        for rd in readers:
+            with contextlib.redirect_stdout(io.StringIO()):
+                x = rd(p)
+            assert x.data.shape == (3, 600) and x.fs == 30_000.0, rd.__name__
+            assert np.allclose(x.data, want, atol=1e-3), rd.__name__
+            assert abs(x.t0 - 1.6) < 1e-9 and x.channel_names == ["chan1", "chan2", "chan3"], rd.__name__

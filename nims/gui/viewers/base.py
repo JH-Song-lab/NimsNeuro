@@ -20,6 +20,13 @@ Helpers
 
 Windows never compute pipeline values themselves: values arrive in on_data() from the live
 controller (worker thread + cache). Heavy per-view work (e.g. drawing) stays in the window.
+
+Temporary views (right-click a block → View ▸): a view block's window can also follow one output of
+another block without a block of its own on the canvas. It is then made with
+`source=(block, output port)` and a detached node of the view block (not in any graph, never saved);
+on_data() gets that output as its "in" input, exactly as if the view block were connected there.
+Only windows with `temporary_ok = True` (view blocks: display only, nothing to edit) are offered.
+`followed_node` is the block whose values the window shows (the source, or the window's own block).
 """
 from __future__ import annotations
 
@@ -37,15 +44,20 @@ from .channel_link import channel_bus
 class ViewerWindow(QWidget):
     wants_inputs = True
     wants_outputs = True
+    temporary_ok = False      # True: can be opened as a temporary View on another block's output
+    view_order = 100          # place in the View ▸ menu (view blocks without a registered widget)
+    shows_plot = False        # True: the window draws the data (the block gets a small chart mark on the canvas)
 
-    def __init__(self, node, controller, parent=None):
+    def __init__(self, node, controller, parent=None, source: tuple | None = None):
         super().__init__(parent, Qt.Window)
         self.setAttribute(Qt.WA_DeleteOnClose, True)
         self.node = node
         self.controller = controller
+        self.view_source = source  # (block, output port) of a temporary View, else None
         self._sub = None
         self._last = None
         self._closed = False
+        self.deliveries = 0       # values received from the live controller (tests / status)
 
         self._status = QLabel("waiting for data…")
         self._status.setStyleSheet("color:#607d8b;")
@@ -87,7 +99,7 @@ class ViewerWindow(QWidget):
         lay.addWidget(self.busy_bar)
         lay.addWidget(self.body, 1)
 
-        self.setWindowTitle(node.title)
+        self.setWindowTitle(self.window_title())
         self.resize(1100, 720)
         self.build(self.body)
         hook_plot_menus(self)
@@ -95,8 +107,12 @@ class ViewerWindow(QWidget):
         self._subscribe()
 
     def _subscribe(self):
-        self._sub = self.controller.subscribe(self.node, self._got, self._err, self._stale,
-                                              inputs=self.wants_inputs, outputs=self.wants_outputs)
+        if self.view_source is not None:   # temporary View: the source block's outputs become our input
+            self._sub = self.controller.subscribe(self.view_source[0], self._got_source, self._err, self._stale,
+                                                  inputs=False, outputs=True)
+        else:
+            self._sub = self.controller.subscribe(self.node, self._got, self._err, self._stale,
+                                                  inputs=self.wants_inputs, outputs=self.wants_outputs)
         if self._last is None:
             self.busy_bar.setVisible(True)   # the first computation was requested while subscribing
 
@@ -110,6 +126,22 @@ class ViewerWindow(QWidget):
         self.status("computing…")
         self._subscribe()
         return True
+
+    @property
+    def is_temporary(self) -> bool:
+        return self.view_source is not None
+
+    @property
+    def followed_node(self):
+        """The block whose values this window shows (undo revives the window when it comes back)."""
+        return self.view_source[0] if self.view_source is not None else self.node
+
+    def window_title(self) -> str:
+        if self.view_source is None:
+            return self.node.title
+        src, port = self.view_source
+        multi = src.graph is not None and len(src.outputs()) > 1
+        return f"{src.title}{f' [{port}]' if multi else ''} — {self.node.title}"
 
     # to override ----------------------------------------------------------------
     def build(self, body: QWidget):
@@ -157,14 +189,25 @@ class ViewerWindow(QWidget):
     # plumbing -------------------------------------------------------------------
     def _got(self, result: dict):
         self._last = result
+        self.deliveries += 1
         self._refresh.setVisible(False)
         self.status("up to date")
-        self.setWindowTitle(self.node.title)
+        self.setWindowTitle(self.window_title())
         try:
             self.on_data(result)
         except Exception as e:  # a drawing bug must not kill the app
             self.status(f"display error: {type(e).__name__}: {e}", error=True)
         hook_plot_menus(self)  # plots created while drawing get the same right-click export
+
+    def _got_source(self, result: dict):
+        """Temporary View: hand the followed output to on_data() as the "in" input."""
+        src, port = self.view_source
+        outputs = result.get("outputs") or {}
+        if port not in outputs:
+            self._last = result
+            self.status(f"'{src.title}' did not produce output '{port}'", error=True)
+            return
+        self._got({"inputs": {"in": outputs[port]}, "outputs": {}, "fingerprint": result.get("fingerprint")})
 
     def _sub_busy(self, sub_id: int, busy: bool):
         if self._sub is not None and sub_id == self._sub.id and not self._closed:

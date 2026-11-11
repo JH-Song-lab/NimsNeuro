@@ -306,7 +306,12 @@ class FigureEditor(QWidget):
             it.setIcon(_swatch(self.style.colors.get(str(i), ln.color or (0, 0, 0, 1))))
             self.lines.addItem(it)
         self.lines.blockSignals(False)
-        self.image_group.setVisible(bool(s.of(Image)))
+        has_image = bool(s.of(Image))
+        self.image_group.setVisible(has_image or s.colorscale is not None)
+        self.colormap.setEnabled(has_image)
+        self.colormap.setToolTip("" if has_image else "Coloured cells / points keep the plot's colours")
+        if s.colorscale is not None:
+            self.colorbar.setChecked(True)          # the plot shows a colour bar: so does the figure
         self.skipped.setText(("Not drawn (not supported yet): " + ", ".join(sorted(set(s.skipped))))
                              if s.skipped else "")
         if self.keep.isChecked():

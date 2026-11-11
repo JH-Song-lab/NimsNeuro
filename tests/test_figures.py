@@ -29,7 +29,7 @@ def _busy_plot():
     w = pg.PlotWidget()
     w.resize(600, 400)
     t = np.linspace(0, 10, 100_001)
-    for i in range(3):                      # stacked like the Signal Viewer: offset with setPos
+    for i in range(3):                      # stacked like the Signal view: offset with setPos
         c = w.plot(t, np.sin(t * (i + 1)), pen=pg.mkPen((200, 0, 0), width=2))
         c.setPos(0, -5 * i)
     w.getAxis("left").setTicks([[(0, "ch1"), (-5, "ch2"), (-10, "ch3")]])
@@ -115,11 +115,11 @@ def test_quick_export_dialog_names_and_numbers_into_figures():
     from nims.gui.figures.export_dialog import FigureExportDialog
     ws = _project()
     host = QApplication.instance() and _busy_plot()
-    host.setWindowTitle("Signal Viewer")
+    host.setWindowTitle("Signal view")
     host.show()
     QApplication.processEvents()
     dlg = FigureExportDialog(host)
-    assert dlg.what.count() == 1 and "Whole window" not in [dlg.what.itemText(i) for i in range(dlg.what.count())]
+    assert dlg.what.count() == 1 and "Whole window" not in [dlg.what.item(i).text() for i in range(dlg.what.count())]
     dlg.target.name.setText("trace")
     dlg.target.category.setCurrentText("Fig1")
     dlg._save()
@@ -130,6 +130,59 @@ def test_quick_export_dialog_names_and_numbers_into_figures():
     again.target.category.setCurrentText("Fig1")
     assert again.target.final_path().endswith("trace (2).png") and "trace (2).png" in again.target.note.text()
     host.close()
+
+
+def test_quick_export_of_several_graphs_in_one_image_or_one_file_each():
+    import pyqtgraph as pg
+    from PySide6.QtGui import QImage
+    from PySide6.QtWidgets import QGridLayout, QWidget
+    _app()
+    from nims.gui.figures.export_dialog import EACH_FILE, FigureExportDialog
+    ws = _project()
+    host = QWidget()
+    host.setWindowTitle("Probe map")
+    grid = QGridLayout(host)
+    grid.setSpacing(10)
+    plots = []
+    for i in range(4):                                # 2 × 2 plots, like a probe map
+        p = pg.PlotWidget(title=f"ch{i + 1}")
+        p.setFixedSize(200, 150)
+        p.plot([0, 1, 2], [0, i, 0])
+        grid.addWidget(p, i // 2, i % 2)
+        plots.append(p.plotItem)
+    host.show()
+    QApplication.processEvents()
+    dlg = FigureExportDialog(host, plots[2])
+    assert [it for _, it in dlg.checked()] == [plots[2]] and dlg.target.name.text() == "Probe map - ch3"
+    assert not dlg.layout_box.isEnabled() and dlg.pro_button.isEnabled()
+    dlg.check_all(True)
+    assert len(dlg.checked()) == 4 and dlg.target.name.text() == "Probe map"   # the name follows the ticks
+    assert dlg.layout_box.isEnabled() and not dlg.pro_button.isEnabled()       # Pro editor: one graph
+    dlg.scale.setCurrentIndex(dlg.scale.findData(1))
+    dlg._save()
+    img = QImage(dlg.written)
+    assert len(dlg.written_all) == 1 and dlg.written.endswith(os.path.join("figures", "Probe map.png"))
+    assert abs(img.width() - 410) <= 2 and abs(img.height() - 310) <= 2       # 2 plots + the gap, as on screen
+    assert img.pixelColor(205, 50).name() == "#ffffff"                        # the gap stays white
+    # one file per graph
+    again = FigureExportDialog(host)
+    again.check_all(True)
+    again.layout_box.setCurrentIndex(again.layout_box.findData(EACH_FILE))
+    assert "Saves 4 files" in again.files_note.text()
+    again.target.name.setText("map")
+    again._save()
+    names = sorted(os.path.basename(p) for p in again.written_all)
+    assert names == ["map - ch1.png", "map - ch2.png", "map - ch3.png", "map - ch4.png"]
+    assert all(QImage(p).width() > 100 for p in again.written_all)
+    # SVG: one vector file with every plot
+    svg = FigureExportDialog(host)
+    svg.check_all(True)
+    svg.fmt.setCurrentIndex(svg.fmt.findData("svg"))
+    svg._save()
+    text = open(svg.written, encoding="utf-8").read()
+    assert svg.written.endswith(".svg") and all(f"ch{i}" in text for i in range(1, 5))
+    host.close()
+    assert project.project_dir(ws)
 
 
 def test_pro_editor_saves_journal_size_and_keeps_open():
@@ -166,3 +219,55 @@ def test_signal_viewer_traces_are_named_by_channel():
     st.set_data(x)
     spec = extract(st.plot.plotItem)
     assert [ln.name for ln in spec.of(Line)] == [x.channel_label(i) for i in range(3)]
+
+
+def test_colour_bars_are_not_listed_as_graphs_of_their_own():
+    import pyqtgraph as pg
+    _app()
+    from nims.gui.figures import find_plots
+    w = pg.GraphicsLayoutWidget()
+    p = w.addPlot(title="Spectrogram")
+    img = pg.ImageItem(np.random.default_rng(0).random((10, 10)))
+    p.addItem(img)
+    pg.ColorBarItem(values=(0, 1)).setImageItem(img, insert_in=p)
+    w.show()
+    QApplication.processEvents()
+    assert [label for label, _ in find_plots(w)] == ["Spectrogram"]
+    w.close()
+
+
+def test_pro_editor_keeps_map_shapes_marker_sizes_and_colour_scale():
+    import pyqtgraph as pg
+    from matplotlib.collections import EllipseCollection
+    _app()
+    from nims.gui.figures.extract import extract
+    from nims.gui.figures.render import render
+    from nims.gui.figures.style import FigureStyle
+    # a probe-like map: locked aspect, circles 40 µm wide, a colour bar inserted in the plot
+    w = pg.PlotWidget(title="map")
+    w.resize(900, 300)                                     # a wide window: the locked plot widens its x range
+    w.plotItem.setAspectLocked(True)
+    xs, ys = np.repeat([0.0, 50.0], 4), np.tile([0.0, 50.0, 100.0, 150.0], 2)
+    dots = pg.ScatterPlotItem(x=xs, y=ys, size=40.0, pxMode=False, brush="r")
+    w.addItem(dots)
+    img = pg.ImageItem(np.zeros((2, 2)))
+    img.setVisible(False)
+    w.addItem(img)
+    pg.ColorBarItem(values=(2.0, 9.0), colorMap="viridis", label="Hz").setImageItem(img, insert_in=w.plotItem)
+    w.show()
+    QApplication.processEvents()
+    spec = extract(w.plotItem)
+    (pts,) = spec.of(type(spec.items[0]))
+    assert pts.data_units and np.allclose(pts.size, 40.0)
+    assert spec.aspect_locked and spec.colorscale is not None
+    assert spec.colorscale.levels == (2.0, 9.0) and spec.colorscale.label == "Hz"
+    shown = w.plotItem.getViewBox().viewRange()[0]
+    assert spec.xrange[1] - spec.xrange[0] < 0.5 * (shown[1] - shown[0])   # what is drawn, not the window's width
+    fig = render(spec, FigureStyle(width_mm=80, height_mm=80, colorbar=True))
+    ax = fig.axes[0]
+    ell = [c for c in ax.collections if isinstance(c, EllipseCollection)]
+    assert len(ell) == 1 and ax.get_aspect() == 1.0
+    assert len(fig.axes) == 2 and fig.axes[1].get_ylabel() == "Hz"          # the colour bar, with its label
+    lo, hi = fig.axes[1].get_ylim()
+    assert abs(lo - 2.0) < 1e-6 and abs(hi - 9.0) < 1e-6
+    w.close()

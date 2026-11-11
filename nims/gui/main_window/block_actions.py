@@ -1,5 +1,14 @@
-"""Blocks section: load data, add processor / viewer / data editor / RAM / Save, edit, rename,
-delete, double-click."""
+"""Blocks section: load data, add processor / editor / statistics / viewer / RAM / Save, edit, rename,
+delete, double-click.
+
+The four block palettes (toolbar menus, right-click "Add …" menus) group blocks by what they do:
+  Processor   every analysis / processing block, by category (Generator, Filter, Preprocess, Events,
+              Spike, Spectral, Connectivity, Custom, …). Whether a block has a window (settings form,
+              preview, result view, hand editing) does not matter: double-click opens it.
+  Editor      blocks that change the data's structure: channels, time, sampling rate ("Data Editor").
+  Statistics  blocks for result tables ("Statistics").
+  Viewer      display-only view blocks ("Viewer", nims/viewers/views/): show data, no result of their own.
+"""
 from __future__ import annotations
 
 import os
@@ -9,6 +18,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QMenu, QMessageBox, QPushButton
 
 from nims.core.registry import PROCESSORS, READERS
+from nims.viewers.views import VIEW_CATEGORY
 from nims.graph import foreach, project
 from nims.graph import model as M
 from nims.graph.serialize import WS_EXT
@@ -25,9 +35,9 @@ KIND_LABEL = {"processor": "Processor", "viewer": "Viewer", "editor": "Data Edit
 
 
 def block_kind(spec) -> str:
-    """Palette group of a registered block: "viewer", "editor" (Data Editor category), "statistics"
-    (Statistics category) or "processor"."""
-    if spec.kind == "viewer":
+    """Palette of a registered block, by its category: "viewer" (Viewer: view blocks), "editor"
+    (Data Editor), "statistics" (Statistics) or "processor" (everything else)."""
+    if spec.category == VIEW_CATEGORY:
         return "viewer"
     if spec.category == EDITOR_CATEGORY:
         return "editor"
@@ -37,9 +47,7 @@ def block_kind(spec) -> str:
 
 
 def in_palette(spec, kind: str) -> bool:
-    """Palette membership; a viewer of the Data Editor category (e.g. manual artifact marking) is in both."""
-    if kind == "editor":
-        return spec.category == EDITOR_CATEGORY
+    """Each block is in exactly one palette."""
     return block_kind(spec) == kind
 
 
@@ -67,7 +75,7 @@ class BlockActions:
             a.setToolTip(spec.doc)
             a.triggered.connect(lambda _=False, n=spec.name: on_pick(n))
 
-        if len(by_cat) == 1:  # a single category (e.g. all viewers): no sub-menu
+        if len(by_cat) == 1:  # a single category (e.g. the view blocks): no sub-menu
             for spec in sorted(next(iter(by_cat.values())), key=lambda s: s.name):
                 add(menu, spec)
         else:
@@ -246,43 +254,6 @@ class BlockActions:
             self.statusBar().showMessage("The 'Current file' block belongs to its For-each frame "
                                          "(right-click the frame → Remove frame to keep the blocks).", 6000)
 
-    def duplicate_selected(self):
-        if not self._guard():
-            return
-        new = []
-        for node in self.scene.selected_nodes():
-            g = node.graph if node.graph is not None else self.graph
-            if isinstance(node, M.CurrentFileNode):
-                continue  # one per frame
-            if isinstance(node, M.ForEachNode):
-                new.append(g.add_node(foreach.copy_frame(node, offset=(0.0, node.size[1] + 60.0))))  # below it
-                continue
-            d = node.to_dict()
-            d["id"] = M.new_id()
-            d["pos"] = [node.pos[0] + 40, node.pos[1] + 40]
-            if d["type"] == "sink":
-                d["saved"] = False
-                d["summary"] = {}
-                if d.get("path"):
-                    stem, ext = os.path.splitext(d["path"])
-                    d["path"] = f"{stem}_copy{ext}"
-            if d["type"] == "group":
-                d["inner"] = foreach.reid_dict(d["inner"])
-            if d["type"] == "foreach_output":
-                d["name"] = d["title"] = g.parent.free_output_name(d.get("name", "table"))
-            new.append(g.add_node(M.node_from_dict(d)))
-        notes = []
-        for note in self.scene.selected_notes():
-            d = dict(note.to_dict(), id=M.new_id(), pos=[note.pos[0] + 40, note.pos[1] + 40])
-            notes.append(self.graph.add_note(M.Note.from_dict(d)))
-        self.scene.clearSelection()
-        for n in new:
-            self.scene.node_items[n.id].setSelected(True)
-        for n in notes:
-            self.scene.note_items[n.id].setSelected(True)
-        if new and self.scene.frames():
-            self.scene.sync_frames()  # a copy may have landed inside / outside a For-each frame
-
     def rename(self, node: M.Node):
         text, ok = QInputDialog.getText(self, "Rename block", "Name:", text=node.title)
         if ok and text.strip():
@@ -312,7 +283,7 @@ class BlockActions:
         outer.emit("node_changed", node=group)
 
     def on_double_click(self, node: M.Node):
-        if isinstance(node, M.ProcessorNode) and (node.is_viewer or self._has_editor_window(node)):
+        if isinstance(node, M.ProcessorNode) and (node.is_view or self._has_editor_window(node)):
             self.open_viewer(node)
         elif isinstance(node, M.ProcessorNode):
             self.edit_params(node)

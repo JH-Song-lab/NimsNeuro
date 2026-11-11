@@ -5,7 +5,6 @@ from .clusters import ClusterData
 from .epoch_tfr import EpochTfrData
 from .epoched import EpochedData
 from .events import EventData
-from .psth import PsthData
 from .signal import SignalData
 from .spectrogram import SpectrogramData
 from .spectrum import SpectrumData

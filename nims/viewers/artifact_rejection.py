@@ -1,4 +1,5 @@
-"""Viewer block: Artifact rejection — mark bad time intervals / bad channels by hand and automatically.
+"""Block: Artifact rejection (Processor ▸ Preprocess) — mark bad time intervals / bad channels by hand and
+automatically. Double-click opens its window, where the marks are drawn.
 
 One block, two sources of marks, both applied:
   * drawn by hand: the block's window (nims/gui/viewers/artifact_rejection_window.py) scrolls through
@@ -31,7 +32,7 @@ import re
 from dataclasses import dataclass
 
 from nims.core.params import param, to_dict
-from nims.core.registry import PARAM_UPGRADES, RENAMED, viewer
+from nims.core.registry import PARAM_UPGRADES, RENAMED, processor
 from nims.core.warnings import warn
 from nims.data import SignalData
 from nims.data.annotations import annotate, merge_intervals
@@ -207,8 +208,8 @@ RENAMED.update({OLD_MANUAL: BLOCK_NAME, OLD_AUTO: BLOCK_NAME})
 PARAM_UPGRADES[OLD_AUTO] = _from_auto_block
 
 
-@viewer(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData}, params=ArtifactParams,
-        category="Data Editor", window=BLOCK_NAME)
+@processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData}, params=ArtifactParams,
+           category="Preprocess", window=BLOCK_NAME)
 def artifact_rejection(p: ArtifactParams, **inputs) -> SignalData:
     """Mark bad time intervals and bad channels by hand (open the block to scroll and mark) and / or
     automatically (amplitude, jump, flat line). The data is not cut: the marks travel with it as

@@ -7,7 +7,9 @@ WaveformView  the units' waveforms in their colours (the more lines the thinner 
 FeatureView   PC1 / PC2 of the same spikes; click a point, or draw a polygon (⬠ button: click the corners,
               double click or click the first corner to close; right click or Esc drops it).
 Both pick among every spike of the shown units (not only the drawn subset) and show the picked spikes in
-black. Other units of the channel can be shown in grey for comparison.
+black; a click on nothing (no waveform within CLICK_PX, no PCA point within POINT_PX) clears them (with Shift:
+keeps them). Other units of the channel can be shown in grey for comparison. Unit colours: the default palette
+or the user's own (`colors` = {"3": "#rrggbb"}, set in the unit table; unit_color()).
 """
 from __future__ import annotations
 
@@ -24,10 +26,18 @@ from ..widgets.line_controls import LineControls
 from .spike_curation_select import SelectPlot
 
 MAX_PICKED_DRAWN = 600
+CLICK_PX = 6             # a click this close (vertically) to a waveform picks it
+POINT_PX = 14            # a click this close to a PCA point picks it
 GREY = (144, 164, 174)
 
 
-def unit_color(k: int, n_colors: int, alpha: int = 255):
+def unit_color(k: int, n_colors: int, alpha: int = 255, colors: dict | None = None):
+    """Unit k's colour: the user's own (colors = {"3": "#rrggbb"}, the same on every channel) or the palette."""
+    own = (colors or {}).get(str(k)) if k >= 0 else None
+    if own:
+        c = pg.mkColor(own)
+        c.setAlpha(alpha)
+        return c
     return pg.mkColor(GREY) if k < 0 else channel_color(k, max(n_colors, 1), alpha)
 
 
@@ -68,6 +78,7 @@ class _PickView(QWidget):
         self.units: list[int] = []
         self.picked = np.zeros(0, np.int64)
         self.pool = np.zeros(0, np.int64)     # spikes that can be picked (the shown units)
+        self.colors: dict = {}                # the user's unit colours
 
     def show_units(self, c, ch, units: list[int], picked: np.ndarray):
         self.c, self.ch, self.units, self.picked = c, ch, list(units), np.asarray(picked, np.int64)
@@ -111,7 +122,7 @@ class WaveformView(_PickView):
                 continue
             pick = sel if len(sel) <= drawn else np.sort(rng.choice(sel, drawn, replace=False))
             alpha, width = self.lines.draw_style(len(pick))
-            color = unit_color(k, n_colors, alpha if on else max(4, alpha // 3))
+            color = unit_color(k, n_colors, alpha if on else max(4, alpha // 3), self.colors)
             x, y = snippets_path(t, c.waveforms[pick])
             p.plot(x, y, pen=pg.mkPen(color, width=width), connect="finite")
             if on:
@@ -119,7 +130,7 @@ class WaveformView(_PickView):
                 pools.append(sel)
                 mean = c.waveforms[sel].mean(axis=0)
                 p.plot(t, mean, pen=pg.mkPen("w", width=5))    # a white edge keeps it apart from dense lines
-                p.plot(t, mean, pen=pg.mkPen(unit_color(k, n_colors), width=2.5))
+                p.plot(t, mean, pen=pg.mkPen(unit_color(k, n_colors, colors=self.colors), width=2.5))
         self.lines.show_auto(most)
         self.pool = np.concatenate(pools) if pools else np.zeros(0, np.int64)
         picked = self.picked[np.isin(self.picked, idx)]
@@ -138,9 +149,14 @@ class WaveformView(_PickView):
     def _click(self, x, y, additive):
         if self.c is None or not len(self.pool):
             return
-        i = nearest_waveform(self.c.waveforms[self.pool], self._t, x, y)
+        vb = self.plot.plotItem.getViewBox()
+        (_, _), (y0, y1) = vb.viewRange()
+        tol = CLICK_PX * (y1 - y0) / max(vb.height(), 1.0)
+        i = nearest_waveform(self.c.waveforms[self.pool], self._t, x, y, max_dist=tol)
         if i is not None:
             self.spikesPicked.emit(self.pool[[i]], additive)
+        elif not additive:
+            self.spikesPicked.emit(np.zeros(0, np.int64), False)
 
 
 class FeatureView(_PickView):
@@ -181,7 +197,7 @@ class FeatureView(_PickView):
             if not on and not self.others.isChecked():
                 continue
             x, y = self._xy(sel)
-            color = unit_color(k, n_colors, 170 if on else 60)
+            color = unit_color(k, n_colors, 170 if on else 60, self.colors)
             p.plot(x, y, pen=None, symbol="o", symbolSize=5 if on else 3, symbolPen=None,
                    symbolBrush=pg.mkBrush(color))
             if on:
@@ -198,8 +214,13 @@ class FeatureView(_PickView):
         if self.c is None or not len(self.pool):
             return
         px, py = self._xy(self.pool)
-        (x0, x1), (y0, y1) = self.plot.viewRange()
-        d = ((px - x) / max(x1 - x0, 1e-12)) ** 2 + ((py - y) / max(y1 - y0, 1e-12)) ** 2
+        vb = self.plot.plotItem.getViewBox()
+        (x0, x1), (y0, y1) = vb.viewRange()
+        dx = (px - x) / max(x1 - x0, 1e-12) * max(vb.width(), 1.0)       # in screen pixels
+        dy = (py - y) / max(y1 - y0, 1e-12) * max(vb.height(), 1.0)
+        d = dx ** 2 + dy ** 2
         i = int(np.argmin(d))
-        if d[i] < 0.02 ** 2:                 # within ~2 % of the view
+        if d[i] <= POINT_PX ** 2:
             self.spikesPicked.emit(self.pool[[i]], additive)
+        elif not additive:
+            self.spikesPicked.emit(np.zeros(0, np.int64), False)

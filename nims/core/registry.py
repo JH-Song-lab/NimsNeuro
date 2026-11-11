@@ -52,10 +52,11 @@ class ProcessorSpec:
     category: str = "General"
     doc: str = ""
     shape: str = "triangle"
-    kind: str = "processor"                  # "processor" or "viewer"
-    window: str | None = None                # viewer (default: block name) / editor window of a processor
+    kind: str = "processor"                  # "processor" (computes; may have a window) or "view" (display only)
+    window: str | None = None                # the block's window (registered under this name), if it has one
     outputs_fn: Callable | None = None       # params -> {port: type}; overrides `outputs`
     describe_fn: Callable | None = None      # params -> [(key, text)]: block face summary
+    icon: str = ""                           # view blocks: what the monitor on the canvas shows ("traces", …)
 
     def describe(self, params) -> list[tuple[str, str]]:
         """Block face lines from describe_fn (never raises: params may be half-typed)."""
@@ -139,16 +140,29 @@ def processor(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | 
 
 
 def viewer(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | None = None,
-           params: type = NoParams, category: str = "Viewer", window: str | None = None,
+           params: type = NoParams, category: str = "General", window: str | None = None,
            outputs_fn: Callable | None = None, doc: str = ""):
-    """Register a viewer block. Decorate its compute function (params, **inputs) -> outputs,
-    or call viewer(...)(None) for a pure display block without outputs."""
+    """A computing block with its own window (window = the block name unless given): the same as
+    @processor(..., window=name). Drawn like every computing block; display-only blocks use view()."""
     def deco(func):
         PROCESSORS[name] = ProcessorSpec(name=name, func=func, params_cls=params, inputs=dict(inputs),
                                          outputs=dict(outputs or {}), category=category,
                                          doc=doc or ((func.__doc__ or "").strip() if func else ""),
-                                         shape="viewer", kind="viewer", window=window or name,
-                                         outputs_fn=outputs_fn)
+                                         window=window or name, outputs_fn=outputs_fn)
+        return func
+    return deco
+
+
+def view(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | None = None,
+         params: type = NoParams, icon: str = "", doc: str = ""):
+    """Register a display-only view block (category "Viewer", kind "view"): it shows its input in its window
+    and makes no result (an output, if any, is the input passed through). `icon`: what the monitor drawn on the
+    canvas shows (nims/gui/canvas/items/viewer_item.py: "traces", "spectrum", "table", …)."""
+    def deco(func):
+        PROCESSORS[name] = ProcessorSpec(name=name, func=func, params_cls=params, inputs=dict(inputs),
+                                         outputs=dict(outputs or {}), category="Viewer",
+                                         doc=doc or ((func.__doc__ or "").strip() if func else ""),
+                                         shape="view", kind="view", window=name, icon=icon)
         return func
     return deco
 

@@ -17,7 +17,7 @@ import dataclasses
 from dataclasses import dataclass, fields
 
 from nims.core.params import param
-from nims.core.registry import viewer
+from nims.core.registry import processor
 from nims.data import ClusterData, SpikeData
 
 from .spike_compute import cluster_only
@@ -47,6 +47,8 @@ class SpikeClusteringParams:
     channel: str = param("", label="Current channel", view=True, hidden=True)
     stat: str = param(MEAN, label="Cluster average", choices=[MEAN, MEDIAN], view=True, hidden=True)
     tab: str = param("", label="Window tab", view=True, hidden=True)   # the tab shown in the window
+    map_width: int = param(0, label="Probe map plot width", view=True, hidden=True)    # px, 0 = fit the window
+    map_height: int = param(0, label="Probe map plot height", view=True, hidden=True)  # px, 0 = fit the window
     # lines & colours of the window (nims/gui/viewers/spike_clustering_style.py)
     colors: dict = param({}, label="Cluster colours", view=True, hidden=True)        # {"0": "#rrggbb"}, "-1": not clustered
     wave_width: float = param(0.0, label="Waveform lines", view=True, hidden=True)     # px, 0 = automatic
@@ -67,8 +69,8 @@ def from_sorting(p: SpikeClusteringParams, s: SpikeData) -> dict:
     return changes
 
 
-@viewer(BLOCK_NAME, inputs={"spikes": SpikeData}, outputs={"clusters": ClusterData},
-        params=SpikeClusteringParams, category="Spike")
+@processor(BLOCK_NAME, inputs={"spikes": SpikeData}, outputs={"clusters": ClusterData}, params=SpikeClusteringParams,
+           category="Spike", window=BLOCK_NAME)
 def spike_clustering(p: SpikeClusteringParams, **inputs) -> dict:
     """Spike sorting step 2: PCA + clustering per channel with quality metrics. Connect Spike Detection's
     spikes, or a saved Spikes / Clusters file (saved clusters are shown as saved)."""

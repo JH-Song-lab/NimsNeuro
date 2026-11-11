@@ -1,5 +1,5 @@
 """GUI (offscreen): undo / redo of canvas edits, sticky notes (+ block memo), figure export from
-scope and viewer windows. Live values arrive from a worker thread, so tests pump events."""
+temporary views and viewer windows. Live values arrive from a worker thread, so tests pump events."""
 import dataclasses
 import json
 import os
@@ -28,10 +28,10 @@ APP = QApplication.instance() or QApplication([])
 load_plugins()
 
 from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
-from nims.gui.scopes import SCOPES, load_scopes  # noqa: E402
+from nims.gui.views import load_views  # noqa: E402
 from nims.gui.figures import find_plots, save_figure  # noqa: E402
 
-load_scopes()
+load_views()
 FS = 1000.0
 
 
@@ -78,7 +78,7 @@ def _window(tmp):
 
 
 def _close(w):
-    for sw in w.scope_windows():
+    for sw in w.view_windows():
         sw.close()
     for vw in list(getattr(w, "_viewer_windows", {}).values()):
         vw.close()
@@ -203,8 +203,8 @@ def test_undo_keeps_loaded_data_results_and_windows():
             assert pump(lambda: not w.busy and ram.result is not None, 10)
             assert d.data is None  # released after the run: the RAM block holds the result
             data = d.load()  # loaded again (e.g. by a viewer): undo must keep this object
-            sw = w.open_scope(g, next(s for s in SCOPES if s.name.startswith("Traces")), "out")
-            assert pump(lambda: sw.updates >= 1)
+            sw = w.open_view(g, "Signal view", "out")
+            assert pump(lambda: sw.deliveries >= 1)
             for n in (d, g, ram):
                 w.scene.node_items[n.id].setSelected(True)
             w.delete_selected()
@@ -215,8 +215,8 @@ def test_undo_keeps_loaded_data_results_and_windows():
             assert w.graph.nodes.get(d.id) is d and d.data is data  # not reloaded from disk
             assert w.graph.nodes.get(ram.id) is ram and ram.result is not None
             assert len(w.graph.links) == 2
-            u = sw.updates
-            assert pump(lambda: sw.updates > u)  # the scope follows the restored block again
+            u = sw.deliveries
+            assert pump(lambda: sw.deliveries > u)  # the view follows the restored block again
             # changing the gain and undoing leaves the RAM block reusable without recomputing
             g.set_params(dataclasses.replace(g.params, k=7.0))
             _step(w)
@@ -331,18 +331,18 @@ def test_note_edit_resize_color_save_load_and_template():
 
 
 # --- figure export -----------------------------------------------------------------------------------
-def test_export_figure_from_scope_and_viewer_window():
+def test_export_figure_from_view_and_viewer_window():
     from nims.core.registry import PROCESSORS
     with tempfile.TemporaryDirectory() as tmp:
         w, d = _window(tmp)
         try:
-            sw = w.open_scope(d, next(s for s in SCOPES if s.name.startswith("Traces")), "out")
-            assert pump(lambda: sw.updates >= 1)
+            sw = w.open_view(d, "Signal view", "out")
+            assert pump(lambda: sw.deliveries >= 1)
             assert pump(lambda: bool(find_plots(sw)), 2)  # new widgets are shown on the next event loop pass
             plots = find_plots(sw)
             assert plots and sw.export_button.isVisible()
-            png = save_figure(sw, os.path.join(tmp, "scope.png"), 0, scale=2)
-            svg = save_figure(sw, os.path.join(tmp, "scope.svg"), 0)
+            png = save_figure(sw, os.path.join(tmp, "view.png"), 0, scale=2)
+            svg = save_figure(sw, os.path.join(tmp, "view.svg"), 0)
             assert _png_ok(png) and _svg_ok(svg)
             from PySide6.QtGui import QImage
             img1 = QImage(save_figure(sw, os.path.join(tmp, "s1.png"), 0, scale=1))
@@ -351,7 +351,7 @@ def test_export_figure_from_scope_and_viewer_window():
             view = plots[0][1].scene().views()[0]
             assert view.scene().contextMenu[0].text() == "Export figure…"
             # a viewer block window (Spectral viewer) exports the same way
-            name = next((n for n in ("Spectral Viewer", "Signal Viewer") if n in PROCESSORS), None)
+            name = next((n for n in ("Spectral analysis", "Signal view") if n in PROCESSORS), None)
             if name is not None:
                 v = w.add_processor(name, QPointF(300, 0), d)
                 vw = w.open_viewer(v)

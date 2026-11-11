@@ -9,7 +9,7 @@ from nims.core.registry import load_plugins
 
 
 def main():
-    # On Windows Qt may default to ANGLE (GL ES); the 3D scope needs desktop GL (set before QApplication).
+    # On Windows Qt may default to ANGLE (GL ES); the Signal view's Spatial 3D tab needs desktop GL (set before QApplication).
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_UseDesktopOpenGL, True)
     app = QApplication(sys.argv)
     app.setApplicationName("NIMS Neuro")
@@ -20,8 +20,8 @@ def main():
         pass
     load_plugins()
     from nims.gui.main_window import MainWindow
-    from nims.gui.scopes import load_scopes
-    load_scopes()
+    from nims.gui.views import load_views
+    load_views()
     win = MainWindow()
     win.show()
     # a NIMS that did not close normally left a recovery copy: offer it first

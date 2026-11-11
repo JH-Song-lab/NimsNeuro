@@ -5,10 +5,13 @@ from PySide6.QtGui import QMouseEvent, QPainter
 from PySide6.QtWidgets import QGraphicsView
 
 from .items import NodeItem, NoteItem
+from .minimap import Minimap
 
 
 class GraphView(QGraphicsView):
-    """Zoom with the wheel, pan with the middle button (or Space + drag), rubber-band select."""
+    """Zoom with the wheel. Pan: drag empty space with the left button, or the middle button anywhere (or
+    Space + drag). Select several blocks: Shift / Ctrl + drag a rectangle on empty space (Ctrl adds to the
+    selection). A click on empty space clears the selection."""
 
     def __init__(self, scene, parent=None):
         super().__init__(scene, parent)
@@ -21,12 +24,24 @@ class GraphView(QGraphicsView):
         self.setAcceptDrops(True)
         self._pan_start: QPointF | None = None
         self._space = False
+        self._left_pan = False   # the current pan started with the left button on empty space
+        self.minimap = Minimap(self)
+
+    def set_minimap(self, on: bool):
+        self.minimap.setVisible(bool(on))
+        if on:
+            self.minimap.update()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.minimap.place()
 
     def wheelEvent(self, e):
         factor = 1.15 if e.angleDelta().y() > 0 else 1 / 1.15
         z = self.transform().m11() * factor
         if 0.15 < z < 4:
             self.scale(factor, factor)
+            self.minimap.schedule()
 
     def _start_pan(self, e):
         self._pan_start = e.position()
@@ -36,6 +51,14 @@ class GraphView(QGraphicsView):
         if e.button() == Qt.MiddleButton or (e.button() == Qt.LeftButton and self._space):
             self._start_pan(e)
             e.accept()
+            return
+        if (e.button() == Qt.LeftButton and not e.modifiers() & (Qt.ShiftModifier | Qt.ControlModifier)
+                and self.itemAt(e.position().toPoint()) is None):
+            # empty space: the scene still sees the click (ends an edit, clears the selection), then pan
+            self.setDragMode(QGraphicsView.NoDrag)
+            super().mousePressEvent(e)
+            self._start_pan(e)
+            self._left_pan = True
             return
         super().mousePressEvent(e)
 
@@ -53,6 +76,10 @@ class GraphView(QGraphicsView):
         if self._pan_start is not None:
             self._pan_start = None
             self.setCursor(Qt.ArrowCursor)
+            if self._left_pan:
+                self._left_pan = False
+                super().mouseReleaseEvent(e)
+                self.setDragMode(QGraphicsView.RubberBandDrag)
             e.accept()
             return
         super().mouseReleaseEvent(e)
@@ -82,6 +109,14 @@ class GraphView(QGraphicsView):
         if self.transform().m11() > 1.2:
             self.resetTransform()
             self.scale(1.2, 1.2)
+            self.centerOn(r.center())
+
+    def fit_rect(self, r: QRectF):
+        """Show the scene rectangle r (zoomed in at most to 1.5x)."""
+        self.fitInView(r.adjusted(-60, -60, 60, 60), Qt.KeepAspectRatio)
+        if self.transform().m11() > 1.5:
+            self.resetTransform()
+            self.scale(1.5, 1.5)
             self.centerOn(r.center())
 
     def center_scene_pos(self) -> QPointF:

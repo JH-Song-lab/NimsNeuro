@@ -1,4 +1,4 @@
-"""GUI (offscreen): Live mode switch, inline parameter editors, live scope windows, dynamic ports,
+"""GUI (offscreen): Live mode switch, inline parameter editors, live temporary views (View ▸), dynamic ports,
 warning badges, lazy data blocks. Values arrive from the live worker thread, so tests pump events."""
 import dataclasses
 import os
@@ -25,10 +25,11 @@ load_plugins()
 
 from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
 from nims.gui.main_window.block_actions import block_kind  # noqa: E402
-from nims.gui.scopes import SCOPES, load_scopes  # noqa: E402
+from nims.gui.views import load_views  # noqa: E402
 
-load_scopes()
+load_views()
 FS = 1000.0
+SIGNAL_VIEW = "Signal view"
 
 
 # --- test-only blocks (hidden from the palette: category starts with "_") --------------
@@ -110,16 +111,13 @@ def _window(tmp, n_files=1):
 
 
 def _close(w):
-    for sw in w.scope_windows():
+    for sw in w.view_windows():
         sw.close()
     w.dirty = False
     w.live.wait(5000)
     w.close()
     pump(timeout=0.05)
 
-
-def _scope_spec(name_start):
-    return next(s for s in SCOPES if s.name.startswith(name_start))
 
 
 # --- tests -----------------------------------------------------------------------------------
@@ -134,7 +132,8 @@ def test_toolbar_live_switch_status_and_palettes():
             w.live.set_live(True)  # changed elsewhere → toolbar follows
             assert w.a_live.isChecked()
             assert set(w.block_menus) == {"processor", "viewer", "editor", "statistics"}
-            assert block_kind(PROCESSORS["_LivePeek"]) == "viewer"
+            assert block_kind(PROCESSORS["Signal view"]) == "viewer"
+            assert block_kind(PROCESSORS["_LivePeek"]) == "processor"  # palette by category, not by window
             assert block_kind(PROCESSORS["Frequency filter"]) == "processor"
             names = [a.text() for m in w.block_menus["processor"].actions() if m.menu() for a in m.menu().actions()]
             assert "Frequency filter" in names and "_LiveGain" not in names  # "_" categories stay hidden
@@ -206,51 +205,53 @@ def test_backspace_in_inline_editor_does_not_delete_block():
             _close(w)
 
 
-def test_inline_edit_updates_open_scope_and_live_off_marks_stale():
+def test_inline_edit_updates_open_view_and_live_off_marks_stale():
     with tempfile.TemporaryDirectory() as tmp:
         w, (d,) = _window(tmp)
         try:
             g = w.add_processor("_LiveGain", QPointF(300, 0), d)
-            targets = w.scope_targets(g)
-            assert [(p, t) for p, t, _ in targets] == [("out", SignalData)] and targets[0][2]
-            sw = w.open_scope(g, _scope_spec("Traces"), "out")
-            assert pump(lambda: sw.updates >= 1)
+            targets = w.view_targets(g)
+            assert [(p, t) for p, t, _ in targets] == [("out", SignalData)]
+            assert [s.name for s in targets[0][2]] == [SIGNAL_VIEW]
+            sw = w.open_view(g, SIGNAL_VIEW, "out")
+            assert pump(lambda: sw.deliveries >= 1)
             raw = d.data.data
-            np.testing.assert_allclose(sw.scope.data.data, raw * 2)
+            np.testing.assert_allclose(sw.data.data, raw * 2)
+            traces = sw.traces
             item = w.scene.node_items[g.id]
             item.param_panel.editors["k"].setValue(3.0)
-            assert pump(lambda: sw.updates >= 2 and np.allclose(sw.scope.data.data, raw * 3))
-            assert sw.rebuilds == 1  # updated in place
+            assert pump(lambda: sw.deliveries >= 2 and np.allclose(sw.data.data, raw * 3))
+            assert sw.traces is traces  # updated in place
             assert d.state == M.DONE  # live preview loaded the lazy data block
             # Live off: edits mark the window out of date instead of recomputing
             w.a_live.setChecked(False)
             item.param_panel.editors["k"].setValue(4.0)
             assert pump(lambda: sw._refresh.isVisible(), 2)
-            assert np.allclose(sw.scope.data.data, raw * 3)
+            assert np.allclose(sw.data.data, raw * 3)
             w.a_live.setChecked(True)  # back on → stale windows recompute
-            assert pump(lambda: np.allclose(sw.scope.data.data, raw * 4))
+            assert pump(lambda: np.allclose(sw.data.data, raw * 4))
             ram = w.add_sink(M.SinkNode.RAM, QPointF(600, 0), g)
             assert ram.result is None  # live never commits into RAM/Save blocks
         finally:
             _close(w)
 
 
-def test_two_scope_windows_update_together():
+def test_two_views_update_together():
     with tempfile.TemporaryDirectory() as tmp:
         w, (d,) = _window(tmp)
         try:
             g = w.add_processor("_LiveGain", QPointF(300, 0), d)
             ram = w.add_sink(M.SinkNode.RAM, QPointF(600, 0), g)
-            a = w.open_scope(g, _scope_spec("Traces"), "out")
-            b = w.open_scope(ram, _scope_spec("Channels"), "out")  # downstream RAM block, other scope kind
-            assert pump(lambda: a.updates >= 1 and b.updates >= 1)
-            assert len(w.scope_windows()) == 2 and len(w.live.subscriptions()) == 2
+            a = w.open_view(g, SIGNAL_VIEW, "out")
+            b = w.open_view(ram, SIGNAL_VIEW, "out")  # downstream RAM block
+            assert pump(lambda: a.deliveries >= 1 and b.deliveries >= 1)
+            assert len(w.view_windows()) == 2 and len(w.live.subscriptions()) == 2
             g.set_params(dataclasses.replace(g.params, k=-1.0))
-            assert pump(lambda: a.updates >= 2 and b.updates >= 2)
+            assert pump(lambda: a.deliveries >= 2 and b.deliveries >= 2)
             raw = d.data.data
-            np.testing.assert_allclose(a.scope.data.data, -raw)
-            np.testing.assert_allclose(b.scope.data.data, -raw)
-            # the scope on the RAM block filled it; the raw data stays: scope `a` still pulls from it
+            np.testing.assert_allclose(a.data.data, -raw)
+            np.testing.assert_allclose(b.data.data, -raw)
+            # the view on the RAM block filled it; the raw data stays: view `a` still pulls from it
             np.testing.assert_allclose(ram.result.data, -raw)
             assert ram.state == M.DONE and d.data is not None
             b.close()
@@ -260,7 +261,7 @@ def test_two_scope_windows_update_together():
             _close(w)
 
 
-def test_scope_below_a_ram_block_fills_it_once_and_unloads_the_file():
+def test_view_below_a_ram_block_fills_it_once_and_unloads_the_file():
     with tempfile.TemporaryDirectory() as tmp:
         w, (d,) = _window(tmp)
         try:
@@ -268,14 +269,14 @@ def test_scope_below_a_ram_block_fills_it_once_and_unloads_the_file():
             ram = w.add_sink(M.SinkNode.RAM, QPointF(600, 0), g)
             g2 = w.add_processor("_LiveGain", QPointF(900, 0), ram)
             raw = d.load().data.copy()
-            sw = w.open_scope(g2, _scope_spec("Traces"), "out")
-            assert pump(lambda: sw.updates >= 1 and ram.state == M.DONE)
+            sw = w.open_view(g2, SIGNAL_VIEW, "out")
+            assert pump(lambda: sw.deliveries >= 1 and ram.state == M.DONE)
             pump(timeout=0.3)
-            assert sw.updates == 1  # filling the RAM block did not make the scope draw twice
+            assert sw.deliveries == 1  # filling the RAM block did not make the view draw twice
             assert d.data is None and "filled" in w.log_view.toPlainText()
             np.testing.assert_allclose(ram.result.data, raw * g.params.k)
             g2.set_params(dataclasses.replace(g2.params, k=-1.0))  # below RAM: the file stays unloaded
-            assert pump(lambda: sw.updates >= 2) and d.data is None
+            assert pump(lambda: sw.deliveries >= 2) and d.data is None
         finally:
             _close(w)
 
@@ -304,27 +305,35 @@ def test_variadic_and_param_dependent_ports_relayout():
             assert pump(lambda: list(sitem.out_ports) == ["out1", "out2"], 2)
             assert len(w.graph.output_links(s)) == 2
             assert not any(li.link.dst == rams[2].id for li in w.scene.link_items.values())
-            # a scope on a multi-output processor offers every output port
-            assert [p for p, _, _ in w.scope_targets(s)] == ["out1", "out2"]
-            sw = w.open_scope(s, _scope_spec("Traces"), "out2")
-            assert pump(lambda: sw.updates >= 1) and sw.scope.data.n_channels == 2
+            # View ▸ on a multi-output processor offers every output port
+            assert [p for p, _, _ in w.view_targets(s)] == ["out1", "out2"]
+            sw = w.open_view(s, SIGNAL_VIEW, "out2")
+            assert pump(lambda: sw.deliveries >= 1) and sw.data.n_channels == 2
             assert "[out2]" in sw.windowTitle()
         finally:
             _close(w)
 
 
-def test_viewer_block_shape_and_warning_badge():
+def test_view_block_shape_and_warning_badge():
     from nims.gui.canvas.items import ProcessorItem, ViewerItem
     with tempfile.TemporaryDirectory() as tmp:
         w, (d,) = _window(tmp)
         try:
-            v = w.add_processor("_LivePeek", QPointF(300, 0), d)
+            # only display-only view blocks are monitors; a computing block with a window is a processor
+            v = w.add_processor(SIGNAL_VIEW, QPointF(300, 0), d)
             assert isinstance(w.scene.node_items[v.id], ViewerItem)
+            peek = w.add_processor("_LivePeek", QPointF(300, 120), d)
+            assert not isinstance(w.scene.node_items[peek.id], ViewerItem) and peek.has_window
+            # a computing block whose window draws the data gets the chart mark; plain / editor blocks do not
+            marks = {name: w.scene.node_items[w.add_processor(name, QPointF(500, 120 * i), d).id].shows_plot
+                     for i, name in enumerate(("Spectral analysis", "Frequency filter", "Channel editor"))}
+            assert marks == {"Spectral analysis": True, "Frequency filter": False, "Channel editor": False}
+            assert not w.scene.node_items[peek.id].shows_plot
             wn = w.add_processor("_LiveWarn", QPointF(300, 250), d)
             item = w.scene.node_items[wn.id]
             assert isinstance(item, ProcessorItem) and not isinstance(item, ViewerItem)
-            sw = w.open_scope(wn, _scope_spec("Traces"), "out")
-            assert pump(lambda: sw.updates >= 1 and wn.warnings)
+            sw = w.open_view(wn, SIGNAL_VIEW, "out")
+            assert pump(lambda: sw.deliveries >= 1 and wn.warnings)
             pump(timeout=0.1)
             assert "channel counts differ" in item.toolTip()
             assert item.boundingRect().contains(item.warning_badge_rect())
@@ -350,9 +359,8 @@ def test_workspace_open_probes_data_blocks_without_summary():
             _close(w)
 
 
-def test_scope_update_data_keeps_channel_and_zoom():
+def test_view_widget_update_data_keeps_channel():
     from nims.gui.scopes.spectrum import SpectrumScope
-    from nims.gui.scopes.traces import TracesScope
     rng = np.random.default_rng(1)
     freqs = np.linspace(0, 500, 257)
     spec = SpectrumData(freqs=freqs, psd=rng.random((4, 257)) + 1, fs=FS, channels=[1, 2, 3, 4])
@@ -360,20 +368,10 @@ def test_scope_update_data_keeps_channel_and_zoom():
     s.picker.set_row(2)
     s.update_data(SpectrumData(freqs=freqs, psd=rng.random((3, 257)) + 1, fs=FS, channels=[2, 3, 4]))
     assert s.picker.current_channel() == 3 and s.picker.combo.count() == 3
-    x = SignalData(data=rng.normal(size=(3, 5000)).astype(np.float32), fs=FS, channels=[1, 2, 3])
-    t = TracesScope(x)
-    t.plot.setXRange(1.0, 2.0, padding=0)
-    t.set_spacing(123.0)
-    t.update_data(x.derive(x.data * 2))
-    (a, b), _ = t.plot.plotItem.getViewBox().viewRange()
-    assert abs(a - 1.0) < 1e-6 and abs(b - 2.0) < 1e-6 and t.spacing == 123.0
-    t.update_data(x.derive(x.data[:2], channels=[1, 2]))  # channel count changed → rebuilt curves
-    assert len(t.items) == 2
 
 
-def test_every_scope_updates_in_place():
+def test_every_view_widget_updates_in_place():
     from nims.data import ClusterData, SpectrogramData, SpikeData
-    from nims.gui.scopes.channels import ChannelsScope
     from nims.gui.scopes.clusters import ClustersScope
     from nims.gui.scopes.spectrogram import SpectrogramScope
     from nims.gui.scopes.spike_geometry import SpikeGeometryScope
@@ -417,14 +415,6 @@ def test_every_scope_updates_in_place():
     sp.picker.set_row(2)
     sp.update_data(SpectrogramData(freqs=sg.freqs, times=sg.times, sxx=sg.sxx * 2, fs=FS, channels=[1, 2, 3]))
     assert sp.picker.current_channel() == 3
-
-    x = SignalData(data=rng.normal(size=(3, 2000)).astype(np.float32), fs=FS, channels=[1, 2, 3])
-    c = ChannelsScope(x)
-    plots = list(c.plots)
-    c.update_data(x.derive(x.data * 3))
-    assert c.plots == plots  # same widgets, new curves
-    c.update_data(x.derive(x.data[:1], channels=[1]))
-    assert len(c.plots) == 1
 
 
 def test_run_frees_memory_before_finished_ram_blocks():

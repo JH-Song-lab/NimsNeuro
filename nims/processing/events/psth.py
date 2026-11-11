@@ -1,4 +1,5 @@
-"""Block: PSTH — spikes around events: raster + peri-stimulus time histogram per unit.
+"""Block: PSTH — spikes around events: a table of spike counts / rates per unit, with the raster and
+the peri-stimulus time histogram in the block's window (double-click the block).
 
 Inputs: spikes (Spikes, or Clusters for one PSTH per sorted unit) and events (Events block).
 For every event (a "trial") the spikes from `before` s before to `after` s after it are collected
@@ -7,22 +8,29 @@ and counted in bins of `bin size` ms.
   * Units: with Spikes every channel that has spikes is a unit ("5"). With Clusters each cluster is
     a unit ("5/0", "5/1": channel / cluster); "per channel" pools the clusters of a channel.
     Unclustered spikes (cluster -1) are left out in per-cluster mode.
-  * `Units` keeps only some units: "5, 7" (every unit of channels 5 and 7) or "5/1" (one cluster);
-    empty = every unit. In the editor window (double-click the block) they are ticked in a list of the
-    units actually present.
-  * `Event labels` keeps only some events ("stim, tone"; empty = all), ticked in a list of the labels
-    of the events input; "Separate labels" makes one histogram per event label instead of one over
-    all trials.
+  * `Units` keeps only some units (ticked in a list of the units actually present; nothing ticked =
+    every unit). `Event labels` keeps only some events (ticked from the labels of the events input).
+    "Separate labels" gives each event label its own rows in the table instead of one over all trials.
   * Events whose window overlaps a bad interval of the spikes are dropped ("Drop trials with artifacts").
 
-Outputs
-  * psth:  raster + histogram data, shown by the "PSTH + raster" scope (unit picker).
-  * table: one row per unit × label × bin: unit, channel, cluster, label, bin_start / bin_end (s from
-           the event), count (spikes summed over trials), trials, rate_hz (= count / trials / bin size).
+Output: one table ("table"); `Table rows` chooses its rows:
+  * per bin (default): one row per unit × label × bin: unit, channel, cluster, label, bin_start /
+    bin_end (s from the event), count (spikes summed over trials), trials, rate_hz (= count / trials /
+    bin size).
+  * per unit: one row per unit × label: unit, channel, cluster, label, trials, spikes (in the whole
+    window), baseline_hz (mean rate before the event: spikes before 0 / trials / before; empty when
+    before = 0), response_hz (mean rate after it: spikes from 0 on / trials / after), peak_hz (highest bin
+    rate after the event) and peak_latency_ms (middle of that bin; empty without spikes after the event).
+The cluster column is there only for Clusters input counted per cluster.
+
+Window (double-click): the block settings on the left; on the right the raster of one unit (one row per
+trial, a colour per event label) above its histogram (Hz), redrawn whenever a setting changes. The unit
+and label boxes above the plots only change what is drawn. The block attaches the spike times around each
+event to its table for the window (in memory only; nims/processing/_block_plot.py).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -30,11 +38,13 @@ from nims.core.params import Pick, param, split_list, to_dict
 from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import ClusterData, EventData, SpikeData, TableData
-from nims.data.psth import PsthData
+from nims.processing._block_plot import attach_plot
 from nims.processing._pickers import labels_pick
 
 BLOCK_NAME = "PSTH"
 UNIT_MODES = ["per cluster", "per channel"]
+PER_BIN, PER_UNIT = "per bin", "per unit"
+ROW_MODES = [PER_BIN, PER_UNIT]
 MAX_BINS = 100_000
 
 
@@ -54,7 +64,7 @@ class PsthParams:
     labels: str = param("", label="Event labels", help="Only events with these labels (nothing chosen = all)",
                         pick=labels_pick("events"))
     split_labels: bool = param(False, label="Separate labels",
-                               help="One histogram per event label (off: one over every trial)")
+                               help="Rows per event label in the table (off: one over every trial)")
     units: str = param("", label="Units",
                        help="Only these units: channels (5) or channel / cluster (5/1); nothing chosen = all",
                        pick=Pick("many", lambda inputs, p: unit_options(inputs, p), empty="all", all_toggle=True))
@@ -62,6 +72,67 @@ class PsthParams:
                            help="Clusters input: one unit per cluster, or pool the clusters of each channel")
     reject_bad: bool = param(True, label="Drop trials with artifacts",
                              help="Drop events whose window overlaps a bad interval")
+    rows: str = param(PER_BIN, label="Table rows", choices=ROW_MODES,
+                      help="per bin: count and rate of every bin; per unit: baseline, response and peak rate "
+                           "of each unit")
+
+
+@dataclass
+class PsthView:
+    """What the PSTH window draws (attached to the output table, see nims/processing/_block_plot.py).
+
+        units                       ["5", "7/0", …] unit names
+        spike_unit/trial/time       flat arrays: unit index, trial index, time from the event (s)
+        trial_labels                event label of each trial (trial = one event)
+    """
+    units: list
+    bin_edges: np.ndarray
+    trial_labels: list
+    spike_unit: np.ndarray
+    spike_trial: np.ndarray
+    spike_time: np.ndarray
+    unit_channel: list = field(default_factory=list)
+    unit_cluster: list = field(default_factory=list)
+
+    @property
+    def n_units(self) -> int:
+        return len(self.units)
+
+    @property
+    def n_trials(self) -> int:
+        return len(self.trial_labels)
+
+    @property
+    def bin_size(self) -> float:
+        return float(self.bin_edges[1] - self.bin_edges[0]) if len(self.bin_edges) > 1 else 0.0
+
+    def labels(self) -> list[str]:
+        return list(dict.fromkeys(self.trial_labels))
+
+    def trials_of(self, labels=None) -> np.ndarray:
+        """Trial indices whose label is in `labels` (None / empty = every trial)."""
+        if not labels:
+            return np.arange(self.n_trials)
+        wanted = {str(s) for s in labels}
+        return np.array([i for i, s in enumerate(self.trial_labels) if s in wanted], dtype=int)
+
+    def spikes_of(self, unit: int, labels=None) -> tuple[np.ndarray, np.ndarray]:
+        """(trial index, time from the event) of the spikes of unit `unit` in the chosen trials."""
+        m = self.spike_unit == unit
+        if labels:
+            m &= np.isin(self.spike_trial, self.trials_of(labels))
+        return self.spike_trial[m], self.spike_time[m]
+
+    def histogram(self, unit: int, labels=None) -> tuple[np.ndarray, int]:
+        """(spike count per bin summed over the chosen trials, number of trials)."""
+        _, t = self.spikes_of(unit, labels)
+        counts = np.histogram(t, self.bin_edges)[0] if len(self.bin_edges) > 1 else np.zeros(0, int)
+        return counts, len(self.trials_of(labels))
+
+    def rate(self, unit: int, labels=None) -> np.ndarray:
+        """Mean firing rate per bin (Hz)."""
+        counts, n = self.histogram(unit, labels)
+        return counts / (n * self.bin_size) if n and self.bin_size else counts * 0.0
 
 
 def make_units(x: SpikeData, mode: str) -> list[tuple[str, object, int, np.ndarray]]:
@@ -131,11 +202,29 @@ def peri_event(times: np.ndarray, onsets: np.ndarray, lo: float, hi: float) -> t
     return trial[keep], rel[keep]
 
 
-@processor(BLOCK_NAME, inputs={"spikes": SpikeData, "events": EventData},
-           outputs={"psth": PsthData, "table": TableData}, params=PsthParams, category="Events",
-           window="Settings form")
-def psth(p: PsthParams, **inputs) -> dict:
-    """Raster and peri-stimulus time histogram of each unit around the events."""
+def unit_summary(view: PsthView, unit: int, labels, before: float, after: float) -> dict:
+    """Values of one per-unit row: trials, spikes, baseline_hz, response_hz, peak_hz, peak_latency_ms."""
+    _, t = view.spikes_of(unit, labels)
+    counts, n = view.histogram(unit, labels)
+    edges = view.bin_edges
+    centers = (edges[:-1] + edges[1:]) / 2
+    rate = counts / (n * view.bin_size) if n and view.bin_size else counts * 0.0
+    post = centers >= 0
+    peak_hz, latency = 0.0, float("nan")
+    if post.any() and n and (t >= 0).any():
+        k = int(np.argmax(np.where(post, rate, -np.inf)))
+        peak_hz, latency = float(rate[k]), round(1000.0 * float(centers[k]), 6)
+    return {"trials": n, "spikes": int(len(t)),
+            "baseline_hz": float((t < 0).sum() / (n * before)) if n and before > 0 else float("nan"),
+            "response_hz": float((t >= 0).sum() / (n * after)) if n and after > 0 else float("nan"),
+            "peak_hz": peak_hz, "peak_latency_ms": latency}
+
+
+@processor(BLOCK_NAME, inputs={"spikes": SpikeData, "events": EventData}, outputs={"table": TableData},
+           params=PsthParams, category="Events", window=BLOCK_NAME)
+def psth(p: PsthParams, **inputs) -> TableData:
+    """Spike counts of each unit around the events (peri-stimulus time histogram), as a table per bin or
+    per unit. Double-click to see the raster and the histogram next to the settings."""
     x: SpikeData = inputs["spikes"]
     ev: EventData = inputs["events"]
     edges = bin_edges(p.before, p.after, p.bin_ms)
@@ -166,25 +255,34 @@ def psth(p: PsthParams, **inputs) -> dict:
         s_unit.append(np.full(len(trial), u, np.int32))
         s_trial.append(trial.astype(np.int32))
         s_time.append(rel)
-    step = {"op": BLOCK_NAME, "trials": int(len(onsets)), "units": len(units), **to_dict(p)}
-    out = PsthData(units=[u[0] for u in units], unit_channel=[u[1] for u in units],
-                   unit_cluster=[u[2] for u in units], bin_edges=edges, trial_times=onsets, trial_labels=labels,
-                   spike_unit=np.concatenate(s_unit), spike_trial=np.concatenate(s_trial),
-                   spike_time=np.concatenate(s_time), source=dict(x.source),
-                   history=list(x.history) + [step])
+    history = list(x.history) + [{"op": BLOCK_NAME, "trials": int(len(onsets)), "units": len(units), **to_dict(p)}]
+    view = PsthView(units=[u[0] for u in units], bin_edges=edges, trial_labels=[str(s) for s in labels],
+                    spike_unit=np.concatenate(s_unit), spike_trial=np.concatenate(s_trial),
+                    spike_time=np.concatenate(s_time), unit_channel=[u[1] for u in units],
+                    unit_cluster=[u[2] for u in units])
 
-    groups = [[s] for s in out.labels()] if p.split_labels else [None]
-    size = out.bin_size
-    cols = {k: [] for k in ("unit", "channel", "cluster", "label", "bin_start", "bin_end", "count", "trials",
-                            "rate_hz")}
+    groups = [[s] for s in view.labels()] if p.split_labels else [None]
+    per_unit = p.rows == PER_UNIT
+    keys = (("unit", "channel", "cluster", "label", "trials", "spikes", "baseline_hz", "response_hz", "peak_hz",
+             "peak_latency_ms") if per_unit else
+            ("unit", "channel", "cluster", "label", "bin_start", "bin_end", "count", "trials", "rate_hz"))
+    cols = {k: [] for k in keys}
+    size = view.bin_size
     for u, (name, ch, k, _) in enumerate(units):
         for g in groups:
-            counts, n = out.histogram(u, g)
+            label = g[0] if g else "all"
+            if per_unit:
+                row = dict(unit=name, channel=ch, cluster=k, label=label,
+                           **unit_summary(view, u, g, float(p.before), float(p.after)))
+                for key in keys:
+                    cols[key].append(row[key])
+                continue
+            counts, n = view.histogram(u, g)
             nb = len(counts)
             cols["unit"] += [name] * nb
             cols["channel"] += [ch] * nb
             cols["cluster"] += [k] * nb
-            cols["label"] += [g[0] if g else "all"] * nb
+            cols["label"] += [label] * nb
             cols["bin_start"] += list(np.round(edges[:-1], 9))
             cols["bin_end"] += list(np.round(edges[1:], 9))
             cols["count"] += [int(c) for c in counts]
@@ -192,5 +290,5 @@ def psth(p: PsthParams, **inputs) -> dict:
             cols["rate_hz"] += list(counts / (n * size) if n else counts * 0.0)
     if not isinstance(x, ClusterData) or p.unit_mode != "per cluster":
         del cols["cluster"]
-    table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=out.history)
-    return {"psth": out, "table": table}
+    table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=history)
+    return attach_plot(table, view)

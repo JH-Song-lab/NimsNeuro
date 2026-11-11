@@ -72,7 +72,7 @@ class FrameHeader(QWidget):
         self.preview = QComboBox()
         self.preview.setMinimumContentsLength(10)
         self.preview.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.preview.setToolTip("File used while you edit: viewers, scopes and Live mode inside the frame show it")
+        self.preview.setToolTip("File used while you edit: block windows, views and Live mode inside the frame show it")
         self.preview.currentIndexChanged.connect(self._preview_changed)
         lay.addWidget(self.preview)
         lay.addSpacing(4)

@@ -9,7 +9,7 @@ Outputs
     passed through unchanged). Only the removed components are subtracted, so nothing else is lost
     even when fewer components than channels are used.
   * sources: the component time courses (channels 1..n named IC1..ICn, unit variance), to look at in
-    a scope and decide which ones to remove.
+    a view and decide which ones to remove.
   * labels (with Classify components on): one row per component with its class, what the class was
     decided on (ICLabel: the probability of every class; electrode rules: the measures) and whether
     it was removed.

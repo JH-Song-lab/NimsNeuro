@@ -5,7 +5,8 @@
     Probe map: every channel's cluster average ± SEM laid out like the probe (click = current channel,
                double click = open it in the Channel tab)
 
-Probe map (spike_clustering_overview.py): compare the clusters of many channels at once; mean or median ± SEM.
+Probe map (spike_clustering_overview.py): compare the clusters of many channels at once; mean or median ± SEM;
+the size of its plots (px, or fit the window) is kept in the block.
 Channel, left (spike_clustering_waveforms.py): each cluster's own waveforms (thinner / fainter when many).
 Channel, right (spike_clustering_panel.py): algorithm / clusters / PCs for all channels or this channel
 (applied with Run Clustering), the PC1 / PC2 scatter and the quality table; ticking a cluster highlights it
@@ -38,6 +39,7 @@ CHANNEL_TAB, MAP_TAB = "Channel", "Probe map"
 
 @register_window(BLOCK_NAME)
 class SpikeClusteringWindow(ViewerWindow):
+    shows_plot = True
     wants_inputs = True
     wants_outputs = True
 
@@ -50,6 +52,8 @@ class SpikeClusteringWindow(ViewerWindow):
         self.overview.channelClicked.connect(self.pick_channel)
         self.overview.channelOpened.connect(self.open_channel)
         self.overview.statChanged.connect(self._stat_changed)
+        self.overview.set_plot_size(self.params.map_width, self.params.map_height)
+        self.overview.sizeChanged.connect(lambda w, h: self.set_params(map_width=w, map_height=h))
 
         self.channel_box = QComboBox()
         self.channel_box.currentIndexChanged.connect(self._channel_box_changed)

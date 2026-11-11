@@ -276,13 +276,12 @@ def test_preview_is_the_signal_alone():
         params(S(G.WAVEFORM, freq_hz=900.0)).signals), 1, 1), "below Nyquist")
 
 
-def test_generator_window_and_live_scope():
+def test_generator_window_and_live_view():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     import time
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
     from nims.gui.main_window.window import MainWindow
-    from nims.gui.scopes.registry import SCOPES
     app = QApplication.instance() or QApplication([])
 
     def pump(cond, timeout=20.0):
@@ -302,8 +301,8 @@ def test_generator_window_and_live_scope():
         node = w.add_processor(NAME)
         node.set_params(G.SignalGeneratorParams(fs=1000.0, duration=2.0))
         assert node.inputs() == {} and set(node.outputs()) == {"out"}
-        sw = w.open_scope(node, next(s for s in SCOPES if s.name.startswith("Traces")), "out")
-        assert pump(lambda: sw.updates >= 1 and sw.scope.data.data.shape == (4, 2000))
+        sw = w.open_view(node, "Signal view", "out")      # temporary View ▸ Signal view
+        assert pump(lambda: sw.deliveries >= 1 and sw.data.data.shape == (4, 2000))
 
         w.on_double_click(node)
         win = w._viewer_windows[node.id]
@@ -317,21 +316,21 @@ def test_generator_window_and_live_scope():
         assert G.parse_signals(node.params.signals)[0].settings.shape == G.SQUARE
         assert len(win.preview_data()[0]) > 100
 
-        # add a noise on channel 2 only: the scope follows, the selection stays on the new signal
+        # add a noise on channel 2 only: the view follows, the selection stays on the new signal
         s = win.add_signal(G.NOISE, rms_uv=20.0)
         win.set_channels([2])
         assert win.current is s and win.list.currentRow() == 1 and "ch 2" in win.list.item(1).text()
-        assert pump(lambda: sw.scope.data is not None and sw.scope.data.data[1].std() > 15)
+        assert pump(lambda: sw.data is not None and sw.data.data[1].std() > 15)
         assert node.spec.describe(node.params)[1] == ("Noise", "white 20 µV RMS · ch 2")
         win.list.item(0).setCheckState(Qt.Unchecked)                             # switch the square off
         assert not G.parse_signals(node.params.signals)[0].on
-        assert pump(lambda: np.abs(sw.scope.data.data[0]).max() == 0)
+        assert pump(lambda: np.abs(sw.data.data[0]).max() == 0)
 
         # recording settings: the channel ticks follow
         win.rec_controls["n_channels"].setValue(6)
         win._rec_finished("n_channels")
         assert node.params.n_channels == 6 and win.ticks.list.count() == 6
-        assert pump(lambda: sw.scope.data.data.shape == (6, 2000))
+        assert pump(lambda: sw.data.data.shape == (6, 2000))
 
         # undo comes back into the window (no merging of quick edits into one step here)
         w.history.coalesce_s = 0.0
