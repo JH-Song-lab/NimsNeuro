@@ -31,7 +31,7 @@ value (and still count for the result).
 Picked parameters (`pick=Pick(...)`) are text parameters chosen from the actual data instead of typed:
 a drop-down of the input's channels, a check list of the event labels present, a Browse… button. The
 block face shows the current choice as a button that opens the block's editor window, where the lists
-are filled from the block's inputs (see nims/framework/gui/viewers/settings_form_window.py). The stored text
+are filled from the block's inputs (see nims/framework/gui/windows/settings_form_window.py). The stored text
 format does not change (e.g. "stim, tone"), so saved workspaces keep loading:
 
         labels: str = param("", label="Event labels", pick=Pick("many", label_options("events"),

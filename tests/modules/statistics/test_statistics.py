@@ -203,7 +203,7 @@ def test_filter_rows_and_select_columns():
 
 # --- group plot scope ------------------------------------------------------------------------
 def test_group_plot_scope():
-    from nims.framework.gui.scopes.group_plot import box_stats
+    from nims.modules.viewer.bar_box_plot_view_window import box_stats
     spec = VIEWS["Bar / box plot view"]
     t = table()
     scope = spec.factory(t, "t", None)

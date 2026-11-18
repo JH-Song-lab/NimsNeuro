@@ -1,6 +1,6 @@
 """Widget: 3D surface of the probe grid over time (legacy "Spatial Signal" tab, nSpatialSignalWidget).
 
-Shown in the Signal view's "Spatial 3D" tab (nims/framework/gui/viewers/signal_viewer_window.py). Needs PyOpenGL
+Shown in the Signal view's "Spatial 3D" tab (nims/modules/viewer/signal_view_window.py). Needs PyOpenGL
 (pyqtgraph.opengl); open_spatial_3d() gives a plain message instead when it is missing. Use a Time editor
 block upstream to pick the time range. Fixes the legacy double division by the z-scale after the first frame.
 """
@@ -15,7 +15,7 @@ from nims.framework.datatype import SignalData
 from nims.framework.datatype.probe import row_grid
 
 from ..probes import LayoutPicker
-from ..scopes.plot_helpers import controls_row
+from nims.modlib.internal.plots.plot_helpers import controls_row
 
 
 def gl_format() -> QSurfaceFormat:

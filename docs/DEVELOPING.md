@@ -33,10 +33,10 @@ reader·writer는 `tests/io/`)를 만듭니다. 모든 모듈이 지켜야 할 �
 |---|---|---|
 | `block` | `nims/processing/<분류>/<이름>.py` | 입력을 받아 계산해서 내보내는 일반 블록 |
 | `form-block` | 위와 같음 (`window="Settings form"`) | 채널·라벨처럼 입력 데이터에서 골라야 하는 설정이 있는 블록 |
-| `viewer` | `nims/viewers/<이름>.py` + `nims/framework/gui/viewers/<이름>_window.py` | 전용 창에서 보면서 조정하거나 결과를 보는 블록 (Spike Detection, PSTH 같은). 팔레트에서는 분류(`--category`)대로 Processor 메뉴에 들어감 |
-| `view` | `nims/viewers/views/<이름>.py` + `nims/framework/gui/scopes/<이름>.py` | 한 데이터 타입을 보여 주기만 하는 view 블록 (Viewer 메뉴, 우클릭 View ▸) |
-| `reader` | `nims/framework/io/readers/<이름>.py` | 새 파일 형식 열기 |
-| `writer` | `nims/framework/io/writers/<이름>.py` | 새 파일 형식으로 저장 (Save 블록) |
+| `viewer` | `nims/viewers/<이름>.py` + `nims/framework/gui/windows/<이름>_window.py` | 전용 창에서 보면서 조정하거나 결과를 보는 블록 (Spike Detection, PSTH 같은). 팔레트에서는 분류(`--category`)대로 Processor 메뉴에 들어감 |
+| `view` | `nims/framework/core/view_blocks/<이름>.py` + `nims/framework/gui/scopes/<이름>.py` | 한 데이터 타입을 보여 주기만 하는 view 블록 (Viewer 메뉴, 우클릭 View ▸) |
+| `reader` | `nims/modules/reader/<이름>.py` | 새 파일 형식 열기 |
+| `writer` | `nims/framework/io/writer_registry/<이름>.py` | 새 파일 형식으로 저장 (Save 블록) |
 | `datatype` | `nims/framework/datatype/<이름>.py` (+ `nims/framework/datatype/__init__.py`에 한 줄) | 블록 사이를 흐르는 새 종류의 결과 |
 
 분류(`--category`)와 폴더: `Custom`→`custom/`, `Data Editor`→`editor/`, `Events`→`events/`,
@@ -56,7 +56,7 @@ reader·writer는 `tests/io/`)를 만듭니다. 모든 모듈이 지켜야 할 �
 
 - **블록은 순수 함수**입니다. `(params, **inputs) -> 출력`. GUI를 모르고, 같은 입력과 파라미터면 같은 결과를 냅니다.
   그래서 Live 미리보기, 캐시, For each 병렬 실행이 블록 코드 수정 없이 동작합니다.
-- **등록은 데코레이터 한 줄**입니다. `nims/processing`, `nims/viewers`, `nims/framework/io/readers`, `nims/framework/io/writers`, `nims/framework/gui/scopes`(view 위젯), `nims/framework/gui/viewers` 안의 파일은
+- **등록은 데코레이터 한 줄**입니다. `nims/processing`, `nims/viewers`, `nims/modules/reader`, `nims/framework/io/writer_registry`, `nims/framework/gui/scopes`(view 위젯), `nims/framework/gui/windows` 안의 파일은
   시작할 때 자동으로 불러옵니다. `_`로 시작하는 파일(`_common.py` 등)은 불러오지 않으니 공용 도우미를 두는 곳으로 씁니다.
 - **파일 하나에 모듈 하나**. 경로만 보고 무엇인지 알 수 있게 분류 폴더에 둡니다.
 
@@ -123,7 +123,7 @@ def my_block(p: MyParams, **inputs) -> SignalData:
 | `min=`, `max=`, `step=`, `decimals=` | 숫자 칸 범위 |
 | `choices=[...]` | 드롭다운 |
 | `show=lambda p: p.mode == "Add"` | 조건이 맞을 때만 보임. `lambda p, ports: "events" in ports`처럼 연결된 포트로도 판단 |
-| `pick=channel_pick("in")`, `labels_pick("in")` | 입력 데이터의 채널·라벨에서 고르기 (`nims/processing/_pickers.py`). 블록에 `window="Settings form"`을 주면 편집 창이 자동으로 생김 |
+| `pick=channel_pick("in")`, `labels_pick("in")` | 입력 데이터의 채널·라벨에서 고르기 (`nims/framework/core/pickers.py`). 블록에 `window="Settings form"`을 주면 편집 창이 자동으로 생김 |
 | `pick=Pick("file")`, `Pick("times")`, `Pick("auto_number")` | 파일 찾기, 시간 목록 표, "자동 / 숫자" |
 | `view=True` | 보이는 모양만 바꾸는 값(컬러맵, 보는 채널). 캐시를 무효화하지 않아 다시 계산하지 않음 |
 | `hidden=True` | 블록 위·대화상자에 안 보이고 전용 편집 창에서만 편집 |
@@ -146,7 +146,7 @@ Live 모드에서는 파라미터나 입력이 바뀐 블록과 그 아래만 �
 두 파일로 나뉩니다.
 
 - `nims/viewers/<이름>.py`: `@viewer(...)`로 등록하는 **Qt 없는 계산**. For each 실행처럼 창이 없을 때도 이 부분만 돕니다.
-- `nims/framework/gui/viewers/<이름>_window.py`: `@register_window(블록 이름)`인 `ViewerWindow` 하위 클래스.
+- `nims/framework/gui/windows/<이름>_window.py`: `@register_window(블록 이름)`인 `ViewerWindow` 하위 클래스.
 
 창에서 쓰는 것:
 
@@ -171,7 +171,7 @@ view 블록은 데이터를 보여 주기만 합니다(결과를 만들지 않�
 `python tools/new_module.py view "ISI view"`가 두 파일을 만듭니다.
 
 ```python
-# nims/viewers/views/isi_view.py  — 블록 (Qt 없음)
+# nims/framework/core/view_blocks/isi_view.py  — 블록 (Qt 없음)
 BLOCK_NAME = "ISI view"
 view_block(BLOCK_NAME, SpikeData, icon="spike")
 
@@ -184,17 +184,17 @@ def open_isi(data, title, parent) -> QWidget:
 - Viewer 메뉴에 들어가고, 그 타입(또는 하위 타입)을 내는 모든 블록의 **우클릭 → View ▸**에도 나타납니다(블록을 놓지 않고 창만 엶).
   `order`가 작을수록 위에 옵니다.
 - 위젯에 `update_data(data)`가 있으면 Live 갱신 때 위젯을 새로 만들지 않고 이것을 부릅니다. 고른 채널과 확대 상태를 유지하려면 꼭 만듭니다.
-- 공용 도구: `nims/framework/gui/scopes/plot_helpers.py`(`ChannelPicker`, `controls_row`, `fast_plot`, `channel_color`).
+- 공용 도구: `nims/modlib/internal/plots/plot_helpers.py`(`ChannelPicker`, `controls_row`, `fast_plot`, `channel_color`).
 - 그림 내보내기(Pro 편집기)는 pyqtgraph 그림이면 자동으로 됩니다.
 
 ## 6. 파일 형식
 
-**Reader** (`nims/framework/io/readers/`): `@reader("이름", extensions=["pl2"])`인 함수 `(path) -> DataObject`.
+**Reader** (`nims/modules/reader/`): `@reader("이름", extensions=["pl2"])`인 함수 `(path) -> DataObject`.
 `source=source_info(path, "이름")`을 넣고, 녹음 안의 이벤트는 `event_times` / `event_labels`로 넘깁니다.
 큰 파일이면 `@reader_probe("이름")`으로 데이터를 읽지 않고 요약만 주는 함수를 더하면, 블록을 놓을 때 바로 정보가 보이고 데이터는 필요할 때 읽습니다
-(`nims/framework/io/readers/_probe.py`의 `signal_probe` 참고). 폴더 형식이면 `folder=True`.
+(`nims/modlib/internal/io/reader_probe.py`의 `signal_probe` 참고). 폴더 형식이면 `folder=True`.
 
-**Writer** (`nims/framework/io/writers/`): `@writer("이름", extension="txt", data_types=(SignalData,), options={...})`인 함수 `(obj, path, **options)`.
+**Writer** (`nims/framework/io/writer_registry/`): `@writer("이름", extension="txt", data_types=(SignalData,), options={...})`인 함수 `(obj, path, **options)`.
 경로에는 확장자가 이미 붙어 있고 폴더도 만들어져 있습니다. 저장할 수 없는 정보가 있으면 docstring에 적고, 너무 크면 `ValueError`로 다른 형식을 권합니다.
 
 ## 7. 데이터 타입
@@ -206,7 +206,7 @@ def open_isi(data, title, parent) -> QWidget:
 ## 8. 기존 모듈 고치기
 
 - **블록 찾기**: 블록 이름으로 검색합니다. `grep -rn '"Line noise removal"' nims` (대부분 파일 맨 위에 `BLOCK_NAME = "…"`이 있음).
-- **알고리즘과 블록 분리**: 여러 블록이 쓰는 계산은 `nims/analysis/<분야>/`에 두고 블록 파일은 파라미터와 연결만 맡깁니다(예: `analysis/spike/threshold.py`).
+- **알고리즘과 블록 분리**: 여러 블록이 쓰는 계산은 `nims/modlib/internal/<분야>/`에 두고 블록 파일은 파라미터와 연결만 맡깁니다(예: `analysis/spike/threshold.py`).
 - **파라미터 추가**: 기본값을 주면 예전 워크스페이스도 그대로 열립니다.
 - **이름 바꾸기**: 블록 이름을 바꾸면 저장된 워크스페이스의 그 블록은 "Unknown block"으로 열립니다(옛 워크스페이스 호환은 하지 않음).
   없어진 파라미터는 무시되고, 새 파라미터는 기본값으로 열립니다.
@@ -230,7 +230,7 @@ python tests/run_tests.py --slow          # 끝에 느린 파일 목록
 | `gui/` | 캔버스 편집, Live, 실행 취소, 팔레트, 그림 내보내기 | 메인 창을 고칠 때 |
 | `helpers/` | 견본 데이터(`samples.py`), 화면 없는 Qt(`qt.py`), 비교(`compare.py`) | 새 데이터 타입이 `example()`을 못 줄 때 |
 
-- `--changed`는 git에서 바뀐 파일로 고릅니다. 모듈 파일이면 그 블록 이름이 나오는 테스트와 contract, `nims/analysis`의 알고리즘이면
+- `--changed`는 git에서 바뀐 파일로 고릅니다. 모듈 파일이면 그 블록 이름이 나오는 테스트와 contract, `nims/modlib/internal`의 알고리즘이면
   그것을 쓰는 모듈의 테스트, 공용 코드(core, data, graph, GUI 기반)면 전부입니다. 어떤 테스트도 그 블록을 부르지 않으면 알려 줍니다.
 - 테스트로 남기지 않는 것: 그림이 어떻게 그려지는지(선 위치, 색), 등록·메뉴 위치(contract와 팔레트 테스트가 봄), 옛 워크스페이스 호환.
 - 블록 정답 테스트의 기본형: `spec = PROCESSORS["이름"]; out = spec.run(spec.params_cls(…), {"in": x})["out"]`.

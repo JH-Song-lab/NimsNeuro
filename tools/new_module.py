@@ -18,9 +18,11 @@ Kinds
     writer      file format writer (Save block)
     datatype    a new data type that flows between blocks
 
-Existing files are never overwritten. tests/contract checks every new module by itself (runs on sample
-data, keeps its input, saves, its window opens …); the generated test (tests/modules/ or tests/io/) is only
-for what the module computes. `python tests/run_tests.py --changed` runs both.
+Files go to nims/modules/<menu>/ (the folder is the menu: --category Preprocess -> modules/processor/
+preprocess/, "Data Editor" -> modules/editor/, Statistics -> modules/statistics/, views -> modules/viewer/),
+a block's window next to it as <block>_window.py. Existing files are never overwritten. tests/contract
+checks every new module by itself (runs on sample data, keeps its input, saves, its window opens …); the
+generated test (tests/modules/<same folders> or tests/io/) is only for what the module computes. `python tests/run_tests.py --changed` runs both.
 See docs/DEVELOPING.md for what to change in each template.
 """
 from __future__ import annotations
@@ -32,10 +34,10 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# palette category -> folder under nims/processing/ (other categories get a folder of their own)
-CATEGORY_FOLDERS = {"Custom": "custom", "Data Editor": "editor", "Events": "events",
-                    "Filter": "filter", "Preprocess": "preprocess",
-                    "Statistics": "statistics"}
+# menu -> folder under nims/modules/ (any other category is a Processor sub-menu: processor/<slug>)
+TOP_FOLDERS = {"Data Editor": "editor", "Statistics": "statistics", "Viewer": "viewer"}
+CATEGORIES = ["Filter", "Preprocess", "Events", "Spike", "Spectral", "Connectivity", "Complexity", "Custom",
+              "Data Editor", "Statistics"]
 KINDS = ["block", "form-block", "viewer", "view", "reader", "writer", "datatype"]
 
 
@@ -46,11 +48,16 @@ def slug(name: str) -> str:
     return s
 
 
+def menu_folder(category: str) -> str:
+    """Folder under nims/modules/ for a menu: "Preprocess" -> "processor/preprocess", "Data Editor" -> "editor"."""
+    return TOP_FOLDERS.get(category) or f"processor/{slug(category)}"
+
+
 def camel(name: str) -> str:
     return "".join(w[:1].upper() + w[1:] for w in re.split(r"[^0-9a-zA-Z]+", name) if w) or "New"
 
 
-# --- templates (tokens: __NAME__ __SLUG__ __CLASS__ __CATEGORY__ __EXT__) -----------------------------
+# --- templates (tokens: __NAME__ __SLUG__ __CLASS__ __CATEGORY__ __EXT__ __PKG__) -----------------------
 
 BLOCK = '''"""Block: __NAME__ — TODO one line on what it does (and where the method comes from)."""
 from __future__ import annotations
@@ -73,7 +80,7 @@ class __CLASS__Params:
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData},
-           params=__CLASS__Params, category="__CATEGORY__")
+           params=__CLASS__Params)
 def __SLUG__(p: __CLASS__Params, **inputs) -> SignalData:
     """TODO: shown as the block's help text."""
     x: SignalData = inputs["in"]
@@ -96,7 +103,7 @@ import numpy as np
 from nims.framework.core.params import param, to_dict
 from nims.framework.core.registry import processor
 from nims.framework.datatype import SignalData
-from nims.processing._pickers import channel_pick
+from nims.framework.core.pickers import channel_pick
 
 BLOCK_NAME = "__NAME__"
 MODES = ["Multiply", "Add"]
@@ -117,7 +124,7 @@ def describe(p: __CLASS__Params):
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData}, params=__CLASS__Params,
-           category="__CATEGORY__", window="Settings form", describe=describe)
+           window="Settings form", describe=describe)
 def __SLUG__(p: __CLASS__Params, **inputs) -> SignalData:
     """TODO: shown as the block's help text."""
     x: SignalData = inputs["in"]
@@ -137,7 +144,7 @@ VIEWER = '''"""Block with a window: __NAME__ (Processor ▸ __CATEGORY__) — TO
 Inputs  "in"   SignalData
 Outputs "out"  TableData, one row per channel (TODO)
 
-The window lives in nims/framework/gui/viewers/__SLUG___window.py. This file stays Qt-free: the compute runs in the
+The window is __SLUG___window.py next to this file. This file stays Qt-free: the compute runs in the
 live worker thread and in For-each runs without a GUI.
 """
 from __future__ import annotations
@@ -160,8 +167,7 @@ class __CLASS__Params:
     percentile: float = param(99.0, label="Percentile", min=0.0, max=100.0)
 
 
-@viewer(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": TableData}, params=__CLASS__Params,
-        category="__CATEGORY__")
+@viewer(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": TableData}, params=__CLASS__Params)
 def __SLUG__(p: __CLASS__Params, **inputs) -> TableData:
     """TODO: shown as the block's help text."""
     x: SignalData = inputs["in"]
@@ -171,17 +177,16 @@ def __SLUG__(p: __CLASS__Params, **inputs) -> TableData:
                      source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step])
 '''
 
-VIEWER_WINDOW = '''"""Window of the __NAME__ viewer block (nims/viewers/__SLUG__.py)."""
+VIEWER_WINDOW = '''"""Window of the __NAME__ block (__SLUG__.py next to this file)."""
 from __future__ import annotations
 
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtWidgets import QComboBox, QVBoxLayout, QWidget
 
-from nims.viewers.__SLUG__ import BLOCK_NAME
-
-from .base import ViewerWindow
-from .registry import register_window
+from nims.framework.gui.windows.base import ViewerWindow
+from nims.framework.gui.windows.registry import register_window
+from __PKG__.__SLUG__ import BLOCK_NAME
 
 
 @register_window(BLOCK_NAME)
@@ -229,21 +234,20 @@ Shows TODO (what the window shows, in one or two lines).
 
 Input   "in"   SignalData
 Output  "out"  the input unchanged (bypass), so the view can sit in the middle of a pipeline.
-The widget is nims/framework/gui/scopes/__SLUG__.py. Right-click a block → View ▸ __NAME__ opens the same window
-without adding a block.
+The widget is __SLUG___window.py next to this file. Right-click a block → View ▸ __NAME__ opens the same
+window without adding a block.
 \"\"\"
 from __future__ import annotations
 
+from nims.framework.core.view_blocks import view_block
 from nims.framework.datatype import SignalData
-
-from . import view_block
 
 BLOCK_NAME = "__NAME__"
 
 view_block(BLOCK_NAME, SignalData, icon="traces", doc="TODO: shown as the block's help text.")
 '''
 
-VIEW_WIDGET = '''\"\"\"Widget of the __NAME__ view block (nims/viewers/views/__SLUG__.py): TODO what it shows.\"\"\"
+VIEW_WIDGET = '''\"\"\"Window of the __NAME__ view block (__SLUG__.py next to this file): TODO what it shows.\"\"\"
 from __future__ import annotations
 
 import numpy as np
@@ -251,10 +255,9 @@ import pyqtgraph as pg
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from nims.framework.datatype import SignalData
-from nims.viewers.views.__SLUG__ import BLOCK_NAME
-
-from ..views.registry import register_view
-from .plot_helpers import ChannelPicker, controls_row, fast_plot
+from nims.framework.gui.views.registry import register_view
+from nims.modlib.internal.plots.plot_helpers import ChannelPicker, controls_row, fast_plot
+from nims.modules.viewer.__SLUG__ import BLOCK_NAME
 
 
 class __CLASS__View(QWidget):
@@ -300,8 +303,7 @@ import numpy as np
 
 from nims.framework.core.registry import reader
 from nims.framework.datatype import SignalData
-
-from ._common import source_info
+from nims.modlib.internal.io.reader_common import source_info
 
 DEFAULT_FS = 1000.0
 
@@ -325,8 +327,7 @@ from __future__ import annotations
 import numpy as np
 
 from nims.framework.datatype import SignalData
-
-from . import writer
+from nims.framework.io.writer_registry import writer
 
 
 @writer("__NAME__", extension="__EXT__", data_types=(SignalData,), description="__NAME__ (*.__EXT__)",
@@ -450,7 +451,7 @@ def test___SLUG___reads():
 TEST_WRITER = '''
 
 def test___SLUG___writes():
-    from nims.framework.io.writers import WRITERS
+    from nims.framework.io.writer_registry import WRITERS
     path = WRITERS["__NAME__"].write(_signal(), os.path.join(tempfile.mkdtemp(), "out"))
     # TODO: check what the file holds (or read it back with the matching reader)
     assert path.endswith(".__EXT__") and os.path.getsize(path) > 0
@@ -467,17 +468,18 @@ def plan(kind: str, name: str, category: str, ext: str) -> list[tuple[str, str]]
     """[(path relative to the project, text)] for one new module."""
     s = slug(name)
     files: list[tuple[str, str]] = []
+    folder = "viewer" if kind == "view" else menu_folder(category)
     if kind in ("block", "form-block"):
-        folder = CATEGORY_FOLDERS.get(category, slug(category))
-        files.append((f"nims/processing/{folder}/{s}.py", BLOCK if kind == "block" else FORM_BLOCK))
+        files.append((f"nims/modules/{folder}/{s}.py", BLOCK if kind == "block" else FORM_BLOCK))
         tests = f"tests/modules/{folder}"
     elif kind == "viewer":
-        files += [(f"nims/viewers/{s}.py", VIEWER), (f"nims/framework/gui/viewers/{s}_window.py", VIEWER_WINDOW)]
-        tests = f"tests/modules/{CATEGORY_FOLDERS.get(category, slug(category))}"
+        files += [(f"nims/modules/{folder}/{s}.py", VIEWER), (f"nims/modules/{folder}/{s}_window.py", VIEWER_WINDOW)]
+        tests = f"tests/modules/{folder}"
     elif kind == "view":
-        files += [(f"nims/viewers/views/{s}.py", VIEW_BLOCK), (f"nims/framework/gui/scopes/{s}.py", VIEW_WIDGET)]
+        files += [(f"nims/modules/viewer/{s}.py", VIEW_BLOCK), (f"nims/modules/viewer/{s}_window.py", VIEW_WIDGET)]
     elif kind in ("reader", "writer"):
-        files.append((f"nims/framework/io/{kind}s/{s}.py", READER if kind == "reader" else WRITER))
+        folder = kind
+        files.append((f"nims/modules/{kind}/{s}.py", READER if kind == "reader" else WRITER))
         tests = "tests/io"
     elif kind == "datatype":
         files.append((f"nims/framework/datatype/{s}.py", DATATYPE))
@@ -486,7 +488,7 @@ def plan(kind: str, name: str, category: str, ext: str) -> list[tuple[str, str]]
     if kind in TESTS:   # what the module computes; tests/contract checks the rest by itself
         files.append((f"{tests}/test_{s}.py", TEST_HEAD + TESTS[kind]))
     tokens = {"__NAME__": name, "__SLUG__": s, "__CLASS__": camel(name), "__CATEGORY__": category,
-              "__EXT__": ext.lower().lstrip(".")}
+              "__EXT__": ext.lower().lstrip("."), "__PKG__": "nims.modules." + folder.replace("/", ".")}
     out = []
     for path, text in files:
         for k, v in tokens.items():
@@ -502,7 +504,7 @@ def name_taken(kind: str, name: str, root: str = ROOT) -> bool:
         sys.path.insert(0, root)
     from nims.framework.core.registry import PROCESSORS, READERS, load_plugins
     from nims.framework.datatype import DATA_TYPES
-    from nims.framework.io.writers import WRITERS
+    from nims.framework.io.writer_registry import WRITERS
     load_plugins()
     if kind == "datatype":
         return slug(name) in DATA_TYPES
@@ -525,13 +527,13 @@ def create(kind: str, name: str, category: str = "Filter", ext: str = "", root: 
         folder = os.path.dirname(path)
         os.makedirs(folder, exist_ok=True)
         init = os.path.join(folder, "__init__.py")
-        if rel.startswith("nims/") and not os.path.exists(init):    # new category folder: make it a package
+        if rel.startswith("nims/") and not os.path.exists(init):    # new menu folder: make it a package
             with open(init, "w", encoding="utf-8") as fh:
-                fh.write("")
+                fh.write(f'"""{category} menu."""\n' if rel.startswith("nims/modules/") else "")
         with open(path, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
     if kind == "datatype":   # data types are imported by name in nims/framework/datatype/__init__.py
-        init = os.path.join(root, "nims", "data", "__init__.py")
+        init = os.path.join(root, "nims", "framework", "datatype", "__init__.py")
         with open(init, "a", encoding="utf-8", newline="\n") as fh:
             fh.write(f"from .{slug(name)} import {camel(name)}Data\n")
     return [rel for rel, _ in files]
@@ -547,14 +549,14 @@ def main(argv=None):
                                  formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     ap.add_argument("kind", nargs="?", choices=KINDS)
     ap.add_argument("name", nargs="?", help='block / format name as users see it, e.g. "Spike Blanking"')
-    ap.add_argument("--category", default=None, help="palette category of a block (default Filter)")
+    ap.add_argument("--category", default=None, help="menu of a block, i.e. its folder (default Filter)")
     ap.add_argument("--ext", default="", help="file extension of a reader / writer, e.g. pl2")
     a = ap.parse_args(argv)
     kind = a.kind or _ask(f"Kind ({' / '.join(KINDS)})", "block")
     name = a.name or _ask("Name (as users see it)")
     if not name:
         ap.error("a name is needed")
-    category = a.category or (_ask(f"Category ({' / '.join(CATEGORY_FOLDERS)} or a new one)", "Filter")
+    category = a.category or (_ask(f"Menu ({' / '.join(CATEGORIES)} or a new one)", "Filter")
                               if kind in ("block", "form-block", "viewer") and a.kind is None else "Filter")
     ext = a.ext or (_ask("File extension (without dot)") if kind in ("reader", "writer") else "")
     try:

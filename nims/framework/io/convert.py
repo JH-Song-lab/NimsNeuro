@@ -16,14 +16,14 @@ import argparse
 import os
 import sys
 
-from nims.framework.core.registry import find_reader, import_all
-from nims.framework.io.writers import WRITERS, find_writer, load_writers
+from nims.framework.core.registry import find_reader, load_plugins
+from nims.framework.io.writer_registry import WRITERS, find_writer, load_writers
 
 RECOMMENDED = "NWB"
 
 
 def read_any(path: str):
-    import_all("nims.framework.io.readers")
+    load_plugins()
     spec = find_reader(path)
     if spec is None:
         raise ValueError(f"No reader for {path!r}.")

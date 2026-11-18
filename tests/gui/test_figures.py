@@ -212,7 +212,7 @@ def test_signal_viewer_traces_are_named_by_channel():
     _app()
     from nims.framework.datatype import SignalData
     from nims.framework.gui.figures.extract import Line, extract
-    from nims.framework.gui.viewers.signal_viewer_traces import StackedTraces
+    from nims.modlib.internal.windows.signal_viewer_traces import StackedTraces
     x = SignalData(data=np.random.default_rng(1).normal(size=(3, 5000)), fs=1000.0, channels=[4, 5, 6])
     st = StackedTraces()
     st.resize(700, 400)

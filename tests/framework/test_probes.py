@@ -193,7 +193,7 @@ def test_editor_coordinates_turn_off_grid_following():
 def test_picker_follows_saved_layouts():
     _app()
     from nims.framework.gui.probes import LayoutPicker
-    from nims.framework.gui.viewers.spike_clustering_overview import MeansOverview
+    from nims.modlib.internal.windows.spike_clustering_overview import MeansOverview
     _project()
     grid = MeansOverview(["Mean ± SEM"])
     chans = list(range(101, 109))          # no built-in or library layout has these channels

@@ -7,7 +7,7 @@ The four block palettes (toolbar menus, right-click "Add …" menus) group block
               preview, result view, hand editing) does not matter: double-click opens it.
   Editor      blocks that change the data's structure: channels, time, sampling rate ("Data Editor").
   Statistics  blocks for result tables ("Statistics").
-  Viewer      display-only view blocks ("Viewer", nims/viewers/views/): show data, no result of their own.
+  Viewer      display-only view blocks ("Viewer", nims/framework/core/view_blocks/): show data, no result of their own.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QMenu, QMessageBox, QPushButton
 
 from nims.framework.core.registry import PROCESSORS, READERS
-from nims.viewers.views import VIEW_CATEGORY
+from nims.framework.core.view_blocks import VIEW_CATEGORY
 from nims.framework.graph import foreach, project
 from nims.framework.graph.nodes.foreach_node import inside_loop
 from nims.framework.graph import model as M
@@ -315,7 +315,7 @@ class BlockActions:
 
     def _has_editor_window(self, node: M.ProcessorNode) -> bool:
         """A processor with its own editor window (spec.window registered), e.g. the Channel editor."""
-        from ..viewers import load_windows, window_for
+        from nims.framework.gui.windows import load_windows, window_for
         load_windows()
         return bool(node.spec and node.spec.window and window_for(node.spec) is not None)
 

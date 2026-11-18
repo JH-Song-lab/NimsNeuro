@@ -106,7 +106,7 @@ def test_up_down_go_to_channels_and_shift_wheel():
 def test_signal_viewer_stacked_traces():
     _app()
     from nims.framework.datatype import SignalData
-    from nims.framework.gui.viewers.signal_viewer_traces import StackedTraces
+    from nims.modlib.internal.windows.signal_viewer_traces import StackedTraces
     x = SignalData(data=np.random.default_rng(0).normal(size=(4, 20000)), fs=1000.0, channels=[1, 2, 3, 4])
     w = StackedTraces()
     w.resize(800, 400)
@@ -125,7 +125,7 @@ def test_signal_viewer_double_click_shows_one_channel():
     _app()
     from PySide6.QtCore import QPointF
     from nims.framework.datatype import SignalData
-    from nims.framework.gui.viewers.signal_viewer_traces import StackedTraces
+    from nims.modlib.internal.windows.signal_viewer_traces import StackedTraces
     x = SignalData(data=np.random.default_rng(2).normal(size=(4, 20000)), fs=1000.0, channels=[1, 2, 3, 4])
     w = StackedTraces()
     w.resize(800, 400)

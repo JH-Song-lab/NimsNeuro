@@ -4,7 +4,7 @@ Inside a For-each frame the path is a template: "{folder}/{name}_filt.nwb" write
 recording (placeholders in nims/framework/graph/nodes/foreach_node.py).
 
 The Save block is also the format converter: Data block -> Save(format="NWB") writes the
-recording as NWB. Formats come from the writer registry (nims/framework/io/writers); the file is read back
+recording as NWB. Formats come from the writer registry (nims/framework/io/writer_registry); the file is read back
 through the reader registry, so a saved block can feed the next pipeline in any format.
 
 A block that holds a result is a checkpoint: the blocks below start from it and nothing above it
@@ -63,7 +63,7 @@ class SinkNode(Node):
         return self.mode == self.SAVE and bool(self.path) and os.path.exists(self.path)
 
     def writer_spec(self):
-        from nims.framework.io.writers import find_writer
+        from nims.framework.io.writer_registry import find_writer
         spec = find_writer(self.format)
         if spec is None:
             raise ValueError(f"Unknown save format {self.format!r}.")
@@ -95,11 +95,9 @@ class SinkNode(Node):
         return written
 
     def load_saved(self) -> DataObject:
-        from nims.framework.core.registry import find_reader, import_all
+        from nims.framework.core.registry import find_reader, load_plugins
+        load_plugins()
         spec = find_reader(self.path)
-        if spec is None:
-            import_all("nims.framework.io.readers")
-            spec = find_reader(self.path)
         if spec is None:
             if not self.path.lower().endswith(".npz"):
                 raise ValueError(f"No reader for {self.path}")

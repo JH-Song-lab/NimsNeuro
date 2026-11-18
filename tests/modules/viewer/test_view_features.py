@@ -23,7 +23,7 @@ def _app():
 
 def test_spectrum_view_modes_peak_and_relative_power():
     _app()
-    from nims.framework.gui.scopes.spectrum import HEATMAP, NORM_REL, SHOWS, SpectrumScope, peak_index, transform
+    from nims.modules.viewer.spectrum_view_window import HEATMAP, NORM_REL, SHOWS, SpectrumScope, peak_index, transform
     f = np.linspace(0, 100, 201)
     psd = np.array([1 / (1 + f) + 2 * np.exp(-((f - (10 + 5 * k)) ** 2) / 2) for k in range(4)])
     s = SpectrumScope(SpectrumData(freqs=f, psd=psd, fs=FS, channels=[1, 2, 3, 4]))
@@ -44,7 +44,7 @@ def test_spectrum_view_modes_peak_and_relative_power():
 
 def test_spectrogram_view_normalisations_band_and_time_slice():
     _app()
-    from nims.framework.gui.scopes.spectrogram import (GRID, MEAN, NORM_BASE, NORM_CHANGE, NORM_Z, SpectrogramScope,
+    from nims.modules.viewer.spectrogram_view_window import (GRID, MEAN, NORM_BASE, NORM_CHANGE, NORM_Z, SpectrogramScope,
                                              tf_values)
     f, t = np.linspace(0, 50, 51), np.linspace(0, 10, 101)
     sxx = np.ones((3, 51, 101))
@@ -74,7 +74,7 @@ def test_spectrogram_view_normalisations_band_and_time_slice():
 
 def test_epochs_view_butterfly_grid_baseline_and_bands():
     _app()
-    from nims.framework.gui.scopes.epochs import BUTTERFLY, GRID, SD, EpochsScope, average
+    from nims.modules.viewer.epochs_view_window import BUTTERFLY, GRID, SD, EpochsScope, average
     t = np.arange(-100, 300) / FS
     data = np.zeros((10, 3, len(t)))
     data += np.arange(1, 4)[None, :, None] * np.exp(-((t - 0.08) ** 2) / 0.0004)[None, None, :]
@@ -94,7 +94,7 @@ def test_epochs_view_butterfly_grid_baseline_and_bands():
 
 def test_event_view_interval_table():
     _app()
-    from nims.framework.gui.scopes.events import EventsScope, interval_stats
+    from nims.modules.viewer.event_view_window import EventsScope, interval_stats
     st = interval_stats(np.arange(0, 10, 0.5))
     assert np.isclose(st["rate"], 2.0) and np.isclose(st["cv"], 0.0) and st["count"] == 20
     ev = EventData(times=np.r_[np.arange(0, 10, 1.0), np.arange(0.5, 10, 2.0)],
@@ -107,7 +107,7 @@ def test_event_view_interval_table():
 
 def test_table_view_search_filter_summary_and_copy():
     _app()
-    from nims.framework.gui.scopes.table import TableScope, filter_rows
+    from nims.modules.viewer.table_view_window import TableScope, filter_rows
     df = pd.DataFrame({"channel": [1, 2, 3, 4], "band": ["Alpha", "Beta", "Alpha", "Beta"], "power": [1., 2., 3., 4.]})
     assert list(filter_rows(df, "", "power", "≥", "3")["channel"]) == [3, 4]
     assert list(filter_rows(df, "beta", "", "=", "")["channel"]) == [2, 4]
@@ -125,7 +125,7 @@ def test_table_view_search_filter_summary_and_copy():
 def test_bar_box_plot_view_kinds_split_and_order():
     _app()
     from nims.framework.gui.figures.extract import extract
-    from nims.framework.gui.scopes.group_plot import BAR_CI, KINDS, GroupPlotScope, spread
+    from nims.modules.viewer.bar_box_plot_view_window import BAR_CI, KINDS, GroupPlotScope, spread
     rng = np.random.default_rng(0)
     df = pd.DataFrame({"week": np.repeat(["2", "4", "6"], 10), "animal": np.tile(["A", "B"], 15),
                        "rate": np.concatenate([rng.normal(m, 1, 10) for m in (5, 9, 7)])})
@@ -143,9 +143,9 @@ def test_bar_box_plot_view_kinds_split_and_order():
 
 def test_spike_views_align_amplitudes_tint_and_pc_axes():
     _app()
-    from nims.framework.gui.scopes.clusters import ClustersScope
-    from nims.framework.gui.scopes.spike_geometry import BY_AMP, SpikeGeometryScope
-    from nims.framework.gui.scopes.spike_waveforms import DENSITY, TO_MIN, SpikeWaveformsScope, align
+    from nims.modules.viewer.cluster_view_window import ClustersScope
+    from nims.modules.viewer.probe_spike_view_window import BY_AMP, SpikeGeometryScope
+    from nims.modules.viewer.spike_waveform_view_window import DENSITY, TO_MIN, SpikeWaveformsScope, align
     w = np.zeros((2, 10))
     w[0, 3], w[1, 6] = -5, -5
     assert list(np.nanargmin(np.nan_to_num(align(w, 5, TO_MIN), nan=1), axis=1)) == [5, 5]
@@ -166,7 +166,7 @@ def test_spike_views_align_amplitudes_tint_and_pc_axes():
 def test_spike_waveform_view_per_unit_panels_and_sem():
     _app()
     from nims.framework.gui.figures.extract import Band, extract
-    from nims.framework.gui.scopes.spike_waveforms import ALL_UNITS, MEAN_SD, MEAN_SEM, SpikeWaveformsScope, mean_spread
+    from nims.modules.viewer.spike_waveform_view_window import ALL_UNITS, MEAN_SD, MEAN_SEM, SpikeWaveformsScope, mean_spread
     rng = np.random.default_rng(4)
     w = rng.normal(0, 2.0, (100, 30))
     assert np.allclose(mean_spread(w, MEAN_SEM)[1] * np.sqrt(100), mean_spread(w, MEAN_SD)[1])
@@ -207,7 +207,7 @@ def test_spike_waveform_view_per_unit_panels_and_sem():
 
 def test_probe_spike_view_shows_each_cluster():
     _app()
-    from nims.framework.gui.scopes.spike_geometry import MEAN, MEAN_SD, SpikeGeometryScope
+    from nims.modules.viewer.probe_spike_view_window import MEAN, MEAN_SD, SpikeGeometryScope
     c = cluster(detect(spiky_signal(n_ch=3, seconds=4.0), mode="Both", high=40, low=-40), n_clusters=2)
     ch = next(ch for ch in c.channels if len(c.cluster_ids(ch)) == 2)
     geo = SpikeGeometryScope(c)

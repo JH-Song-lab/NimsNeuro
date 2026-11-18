@@ -7,7 +7,7 @@ from nims.framework.core.registry import PROCESSORS
 from nims.framework.core.warnings import collect
 from nims.framework.datatype import SignalData
 from nims.framework.datatype.annotations import annotate
-from nims.processing.editor.downsample import DECIMATE, PICK, POLYPHASE, decimation_stages
+from nims.modules.editor.downsample import DECIMATE, PICK, POLYPHASE, decimation_stages
 
 load_plugins()
 

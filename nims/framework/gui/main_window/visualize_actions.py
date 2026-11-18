@@ -40,7 +40,7 @@ class VisualizeActions:
 
     def open_viewer(self, node: M.ProcessorNode):
         """Open (or raise) the window of a block placed on the canvas."""
-        from ..viewers import window_for
+        from nims.framework.gui.windows import window_for
         open_windows = getattr(self, "_viewer_windows", {})
         self._viewer_windows = open_windows
         w = open_windows.get(node.id)
@@ -127,7 +127,7 @@ class VisualizeActions:
     # open ---------------------------------------------------------------------------------
     def open_view(self, node: M.Node, view: str, port: str = "out"):
         """Open view block `view` as a temporary window on one output of a block (no block is added)."""
-        from ..viewers import window_for
+        from nims.framework.gui.windows import window_for
         spec = PROCESSORS.get(view)
         cls = window_for(spec)
         if cls is None or not getattr(cls, "temporary_ok", False):

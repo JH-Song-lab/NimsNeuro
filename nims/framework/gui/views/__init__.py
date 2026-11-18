@@ -5,8 +5,8 @@
   view_window.py   ViewBlockWindow: the window of every view block registered here, fed from the block's
                    "in" input, or — as a temporary View — from another block's output
 
-The widgets themselves are in nims/framework/gui/scopes/ (one file per view); the Qt-free block definitions are in
-nims/viewers/views/. load_views() imports them all.
+The widgets are the view blocks' window files (nims/modules/viewer/<view>_window.py), next to the Qt-free block
+definitions (nims/modules/viewer/<view>.py). load_views() imports them all.
 """
 from .registry import VIEWS, ViewSpec, register_view, view_order, views_for
 
@@ -18,7 +18,5 @@ def load_views():
     global _loaded
     if not _loaded:
         _loaded = True
-        from nims.framework.core.registry import import_all
-        from ..viewers import load_windows
-        import_all("nims.framework.gui.scopes")
-        load_windows()
+        from nims.framework.gui.windows import load_windows
+        load_windows()                 # view widgets are the view blocks' window files

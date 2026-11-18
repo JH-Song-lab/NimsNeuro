@@ -7,7 +7,7 @@ from nims.framework.core import load_plugins
 from nims.framework.core.params import from_dict
 from nims.framework.core.registry import PROCESSORS
 from nims.framework.datatype import TableData
-from nims.processing.statistics._common import (BONFERRONI, FDR_BH, FDR_BY, HOLM, NO_CORRECTION, P_CORRECTED,
+from nims.modlib.internal.statistics.common import (BONFERRONI, FDR_BH, FDR_BY, HOLM, NO_CORRECTION, P_CORRECTED,
                                                 SIG_CORRECTED, adjust_p)
 
 load_plugins()
@@ -142,6 +142,6 @@ def test_correct_p_values_block():
     except ValueError as e:
         assert "double correction" in str(e)
     spec = PROCESSORS["Correct p-values"]
-    assert spec.category == "Statistics" and spec.window == "Statistics form"
+    assert spec.category == "Statistics" and spec.window == spec.name
     from nims.framework.core.params import describe
     assert all(f.hidden for f in describe(spec.params_cls))

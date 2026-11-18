@@ -55,7 +55,7 @@ def test_events_from_recording():
 
 
 def test_intan_din_and_stim_events_from_recording():
-    from nims.framework.io.writers import write
+    from nims.framework.io.writer_registry import write
     fs = 20000.0
     x = SignalData(data=np.zeros((2, 4000), np.float32), fs=fs, channels=[1, 5], t0=1.0,
                    event_times=[1.01, 1.05, 1.07, 1.1], event_labels=["DIN1", "stim ch5", "DIN1", "stim ch5"])
@@ -93,7 +93,7 @@ def test_nwb_trials_and_annotations_become_events():
     from pynwb import NWBHDF5IO
     from pynwb.misc import AnnotationSeries
 
-    from nims.framework.io.writers import write
+    from nims.framework.io.writer_registry import write
     x = SignalData(data=np.zeros((2, 4000), np.float32), fs=FS, channels=[1, 2], t0=0.0)
     with tempfile.TemporaryDirectory() as tmp:
         p = write(x, os.path.join(tmp, "rec.nwb"))

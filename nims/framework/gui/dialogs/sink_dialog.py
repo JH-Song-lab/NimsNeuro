@@ -5,7 +5,7 @@ Save asks only for a file name: the file goes to the project's results folder (n
 block's file) is not asked about: the field turns red and says the number the file will get ("name (2)").
 While the workspace is not saved yet, pressing OK first creates the project folder (Save as).
 
-The format list comes from the writer registry (nims/framework/io/writers). The data type is only known
+The format list comes from the writer registry (nims/framework/io/writer_registry). The data type is only known
 after a run, so every format is offered; the Save block reports a clear error at write time when
 the format cannot hold the data (a hint is shown here when the upstream type is already known).
 Inside a For-each frame (`loop_files` given) the Save block writes one file per recording: instead of a file name
@@ -25,7 +25,7 @@ from nims.framework.graph import model as M
 from nims.framework.graph import per_file_names as P
 from nims.framework.graph.nodes.foreach_node import has_placeholder
 from nims.framework.graph.project import free_file_path, name_error
-from nims.framework.io.writers import WRITERS, find_writer, load_writers
+from nims.framework.io.writer_registry import WRITERS, find_writer, load_writers
 
 from .per_file_name import PerFileNameBox
 from .project_dialog import ERROR_STYLE

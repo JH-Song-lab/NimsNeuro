@@ -359,7 +359,7 @@ def test_workspace_open_probes_data_blocks_without_summary():
 
 
 def test_view_widget_update_data_keeps_channel():
-    from nims.framework.gui.scopes.spectrum import SpectrumScope
+    from nims.modules.viewer.spectrum_view_window import SpectrumScope
     rng = np.random.default_rng(1)
     freqs = np.linspace(0, 500, 257)
     spec = SpectrumData(freqs=freqs, psd=rng.random((4, 257)) + 1, fs=FS, channels=[1, 2, 3, 4])

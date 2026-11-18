@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
-from nims.viewers.views import VIEW_INPUT, view_input_type
+from nims.framework.core.view_blocks import VIEW_INPUT, view_input_type
 
-from ..viewers.base import ViewerWindow
+from nims.framework.gui.windows.base import ViewerWindow
 from .registry import VIEWS
 
 

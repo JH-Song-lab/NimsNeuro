@@ -15,7 +15,7 @@ from nims.framework.datatype import ClusterData, DataObject, EventData, SignalDa
 from nims.framework.graph.engine import Engine
 from nims.framework.graph.model import DONE, STALE, DataNode, Graph, SinkNode
 from nims.framework.graph.serialize import Workspace
-from nims.framework.io.writers import WRITERS, find_writer, write
+from nims.framework.io.writer_registry import WRITERS, find_writer, write
 
 load_plugins()
 
@@ -450,7 +450,7 @@ def write_nsx(path, counts, ts0=48_000, fs=30_000, analog=(-8191, 8191), digital
 
 
 def test_blackrock_nsx_scales_to_uv_and_keeps_start_time():
-    from nims.framework.io.readers.blackrock_nsx import _read_brpylib, read_nsx
+    from nims.modules.reader.blackrock_nsx import _read_brpylib, read_nsx
     counts = np.random.default_rng(0).integers(-4000, 4000, size=(3, 600)).astype(np.int16)
     want = counts / 4.0                     # analog ±8191 µV over digital ±32764
     with tempfile.TemporaryDirectory() as tmp:

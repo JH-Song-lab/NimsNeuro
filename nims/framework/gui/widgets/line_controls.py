@@ -14,7 +14,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSlider, QWidget
 
-from nims.analysis.spike.waveform_stats import draw_style
+from nims.modlib.internal.spike.waveform_stats import draw_style
 
 DRAWN = (300, 600, 1200, 2500, 5000)
 DEFAULT_DRAWN = 1200

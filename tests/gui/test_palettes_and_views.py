@@ -28,7 +28,7 @@ load_plugins()
 from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
 from nims.framework.gui.main_window.block_actions import block_kind  # noqa: E402
 from nims.framework.gui.views import load_views  # noqa: E402
-from nims.viewers.views import is_view_block  # noqa: E402
+from nims.framework.core.view_blocks import is_view_block  # noqa: E402
 
 load_views()
 FS = 1000.0

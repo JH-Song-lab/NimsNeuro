@@ -21,7 +21,7 @@ def _by_channel(view):
 
 def test_table_values_on_the_grid_in_value_order_and_missing_grey():
     _app()
-    from nims.framework.gui.scopes.electrode_map import TableElectrodeMap
+    from nims.modules.viewer.electrode_map_view_window import TableElectrodeMap
     from nims.framework.gui.widgets.electrode_map import GRID, MISSING
     chans = [c for c in range(1, 33) if c != 7]                        # channel 7 is missing
     df = pd.DataFrame({"name": [f"A{c}" for c in chans], "channel": chans, "peak": [float(c) for c in chans]})
@@ -52,7 +52,7 @@ def test_table_values_on_the_grid_in_value_order_and_missing_grey():
 
 def test_filter_and_combine_rows_per_channel_change_the_drawing():
     _app()
-    from nims.framework.gui.scopes.electrode_map import ALL, TableElectrodeMap, channel_values, key_columns
+    from nims.modules.viewer.electrode_map_view_window import ALL, TableElectrodeMap, channel_values, key_columns
     rows = []
     for c in range(1, 33):
         for b, k in (("Alpha", 1.0), ("Beta", -1.0)):
@@ -94,7 +94,7 @@ def test_band_table_shows_power_not_the_band_edges():
     from nims.framework.core import load_plugins
     from nims.framework.core.registry import PROCESSORS
     from nims.framework.datatype import SignalData
-    from nims.framework.gui.scopes.electrode_map import TableElectrodeMap, default_value_column, key_columns
+    from nims.modules.viewer.electrode_map_view_window import TableElectrodeMap, default_value_column, key_columns
     load_plugins()
     fs, t = 1000.0, np.arange(10000) / 1000.0
     rng = np.random.default_rng(0)
@@ -115,7 +115,7 @@ def test_band_table_shows_power_not_the_band_edges():
 
 def test_display_choices_range_log_labels_and_modes():
     _app()
-    from nims.framework.gui.scopes.electrode_map import TableElectrodeMap
+    from nims.modules.viewer.electrode_map_view_window import TableElectrodeMap
     from nims.framework.gui.widgets.electrode_map import LABELS_BOTH, POSITIONS, RANGE_FIXED, RANGE_SYM, SMOOTH
     df = pd.DataFrame({"Channel": list(range(1, 33)), "amp": np.linspace(-5, 10, 32)})
     s = TableElectrodeMap(TableData(df=df))
@@ -160,7 +160,7 @@ def test_coordinate_layout_draws_circles_automatically():
 def test_spectrum_band_power_map_and_view_blocks():
     _app()
     from nims.framework.gui.views import views_for
-    from nims.framework.gui.scopes.electrode_map_spectrum import RELATIVE, SpectrumElectrodeMap, band_values
+    from nims.modules.viewer.spectrum_map_view_window import RELATIVE, SpectrumElectrodeMap, band_values
     assert [s.name for s in views_for(TableData)][0] == "Table view"
     assert "Electrode map view" in [s.name for s in views_for(TableData)]
     assert "Spectrum map view" in [s.name for s in views_for(SpectrumData)]

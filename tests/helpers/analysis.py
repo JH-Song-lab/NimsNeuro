@@ -1,10 +1,10 @@
-"""Test helper: call the analysis algorithms (nims/analysis) the way the former PSD / Spectrogram /
+"""Test helper: call the analysis algorithms (nims/modlib/internal) the way the former PSD / Spectrogram /
 Spike Detect / Spike Cluster blocks did, so the PSD / spectrogram tests stay short.
 Not a test module (no test_ prefix)."""
-from nims.analysis.spectral.psd import compute_psd
-from nims.analysis.spectral.spectrogram import compute_spectrogram
-from nims.analysis.spike.cluster import cluster_spikes
-from nims.analysis.spike.detect import SpikeDetectParams, detect_spikes
+from nims.modlib.internal.spectral.psd import compute_psd
+from nims.modlib.internal.spectral.spectrogram import compute_spectrogram
+from nims.modlib.internal.spike.cluster import cluster_spikes
+from nims.modlib.internal.spike.detect import SpikeDetectParams, detect_spikes
 from nims.framework.core.channels import select_rows
 
 ANALYSES = ("PSD", "Spectrogram", "Spike Detect", "Spike Cluster")

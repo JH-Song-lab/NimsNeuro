@@ -15,7 +15,7 @@ from helpers.compare import check
 from helpers.samples import KINDS, sample
 from nims.framework.core.registry import READERS, find_reader
 from nims.framework.datatype import SignalData
-from nims.framework.io.writers import WRITERS
+from nims.framework.io.writer_registry import WRITERS
 
 # (writer, data kind) whose file another kind of data comes back from, and why
 KNOWN = {

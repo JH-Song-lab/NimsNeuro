@@ -1,11 +1,16 @@
 """Registries for processors (pipeline functions) and readers (file loaders).
 
-Adding a new processing block = one new file in nims/processing/<category>/ with one
-decorated function:
+Adding a new block = one new file in nims/modules/<menu>/ with one decorated function:
 
+    # nims/modules/processor/filter/frequency_filter.py  -> menu Processor > Filter
     @processor("Frequency filter", inputs={"in": SignalData}, outputs={"out": SignalData},
-               params=FrequencyFilterParams, category="Filter")
+               params=FrequencyFilterParams)
     def frequency_filter(p: FrequencyFilterParams, **inputs) -> SignalData: ...
+
+The menu comes from the folder (category_of): modules/processor/<sub>/ -> Processor > <Sub>,
+modules/editor/ -> Data Editor, modules/statistics/ -> Statistics, modules/viewer/ -> Viewer.
+`category=` is only for blocks defined outside nims/modules (tests, external plug-in files).
+A block's window lives next to it as <block file>_window.py and is imported only when the GUI starts.
 
 Inputs are passed as keyword arguments named after the input ports ("in" is a Python
 keyword, hence **inputs). A single-output processor returns the object; multi-output
@@ -21,7 +26,7 @@ Ports
     disappear are removed; outputs nobody connects to are simply dropped.
 
 Viewer blocks (@viewer): same as a processor (optional outputs), but the block opens a live
-window (registered in nims.framework.gui.viewers) that shows its inputs/outputs and edits its params.
+window (registered in nims.framework.gui.windows) that shows its inputs/outputs and edits its params.
 A processor may also name an editor window (window="Channel editor"): double-clicking the block
 then opens that window instead of the parameter dialog; the block keeps its processor shape.
 describe=fn(params) -> [(key, text), ...] gives the short lines shown on the block face instead of
@@ -115,14 +120,37 @@ class ReaderSpec:
 PROCESSORS: dict[str, ProcessorSpec] = {}
 READERS: dict[str, ReaderSpec] = {}
 
+MODULES_PACKAGE = "nims.modules"
+WINDOW_SUFFIX = "_window"          # <block file>_window.py: the block's window (needs Qt; loaded with the GUI)
+MENU_FOLDERS = {"editor": "Data Editor", "statistics": "Statistics", "viewer": "Viewer"}
+
+
+def folder_label(folder: str) -> str:
+    """Menu text of a sub-folder: "spike" -> "Spike", "my_tools" -> "My tools"."""
+    return folder.replace("_", " ").strip().capitalize()
+
+
+def category_of(module_name: str, given: str | None = None) -> str:
+    """Menu of a block, from the folder of its file under nims/modules (see the module docstring).
+    Blocks defined elsewhere use `given` (tests, plug-in files), else "General"."""
+    prefix = MODULES_PACKAGE + "."
+    if module_name.startswith(prefix):
+        folders = module_name[len(prefix):].split(".")[:-1]
+        if folders and folders[0] in MENU_FOLDERS:
+            return MENU_FOLDERS[folders[0]]
+        if len(folders) >= 2 and folders[0] == "processor":
+            return folder_label(folders[1])
+    return given or "General"
+
 
 def processor(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | None = None,
-              params: type = NoParams, category: str = "General", shape: str = "triangle",
+              params: type = NoParams, category: str | None = None, shape: str = "triangle",
               outputs_fn: Callable | None = None, window: str | None = None,
               describe: Callable | None = None):
     def deco(func):
         PROCESSORS[name] = ProcessorSpec(name=name, func=func, params_cls=params, inputs=dict(inputs),
-                                         outputs=dict(outputs or {}), category=category,
+                                         outputs=dict(outputs or {}),
+                                         category=category_of(func.__module__, category),
                                          doc=(func.__doc__ or "").strip(), shape=shape, outputs_fn=outputs_fn,
                                          window=window, describe_fn=describe)
         return func
@@ -130,13 +158,14 @@ def processor(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | 
 
 
 def viewer(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | None = None,
-           params: type = NoParams, category: str = "General", window: str | None = None,
+           params: type = NoParams, category: str | None = None, window: str | None = None,
            outputs_fn: Callable | None = None, doc: str = ""):
     """A computing block with its own window (window = the block name unless given): the same as
     @processor(..., window=name). Drawn like every computing block; display-only blocks use view()."""
     def deco(func):
         PROCESSORS[name] = ProcessorSpec(name=name, func=func, params_cls=params, inputs=dict(inputs),
-                                         outputs=dict(outputs or {}), category=category,
+                                         outputs=dict(outputs or {}),
+                                         category=category_of(func.__module__, category),
                                          doc=doc or ((func.__doc__ or "").strip() if func else ""),
                                          window=window or name, outputs_fn=outputs_fn)
         return func
@@ -190,24 +219,27 @@ def types_compatible(src: type, dst: type) -> bool:
 _loaded = False
 
 
-def import_all(package_name: str):
-    """Import every module of a package, recursing into sub-packages (skips _private modules)."""
+def import_all(package_name: str, windows: bool | None = None):
+    """Import every module of a package, recursing into sub-packages (skips _private modules).
+    windows: None = all modules, False = all but the *_window ones, True = only the *_window ones."""
     pkg = importlib.import_module(package_name)
     for m in pkgutil.walk_packages(pkg.__path__, prefix=f"{package_name}."):
-        if not m.name.rsplit(".", 1)[-1].startswith("_"):
-            importlib.import_module(m.name)
+        last = m.name.rsplit(".", 1)[-1]
+        if last.startswith("_") or (m.ispkg and windows):
+            continue
+        if windows is not None and not m.ispkg and last.endswith(WINDOW_SUFFIX) != windows:
+            continue
+        importlib.import_module(m.name)
 
 
 def load_plugins(extra_dirs: list[str] | None = None):
-    """Import built-in readers/processors, plus any .py files in NIMS_PLUGIN_PATH dirs."""
+    """Import every module under nims/modules (blocks, readers, writers; not their windows), plus any .py
+    files in NIMS_PLUGIN_PATH dirs."""
     global _loaded
     if _loaded:
         return
     _loaded = True
-    import_all("nims.framework.io.readers")
-    import_all("nims.processing")
-    import_all("nims.viewers")
-    import_all("nims.framework.io.writers")
+    import_all(MODULES_PACKAGE, windows=False)
 
     dirs = list(extra_dirs or [])
     env = os.environ.get("NIMS_PLUGIN_PATH")

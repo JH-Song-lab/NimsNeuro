@@ -2,22 +2,23 @@
 
     python tests/run_tests.py                     # everything
     python tests/run_tests.py contract            # one folder (or any part of a file path)
-    python tests/run_tests.py modules/spike io    # several
+    python tests/run_tests.py modules/processor/spike io    # several
     python tests/run_tests.py --slow              # also list the slowest files at the end
     python tests/run_tests.py --changed           # only what the uncommitted changes (git) can affect
 
 --changed while developing, everything before a commit or a release. What --changed picks:
-    a module (block, window, view, reader, writer)   the tests naming that block / module, plus contract/
-    an algorithm in nims/analysis, a module's part   the tests of the modules that use it, plus contract/
-    shared code (core, data, graph, GUI base, …)     everything
-    a test file                                      that file;  tests/helpers or the runner: everything
-    anything else (docs, TODO)                       nothing
+    a module in nims/modules (block, window, view, reader, writer)   the tests naming it, plus contract/
+    code in nims/modlib (what modules use)    the tests of the modules that use it, plus contract/
+    nims/framework                            everything
+    a test file                               that file;  tests/helpers or the runner: everything
+    anything else (docs, TODO)                nothing
 
 Folders:
     framework/   the block-diagram machinery: graph, engine, cache, Live, groups, For each, workspace files
     contract/    rules every module must keep, checked automatically on every registered block / view /
                  window / data type / file format (a new module is covered without writing a test)
-    modules/     known-answer tests of what a module computes, one file per module
+    modules/     known-answer tests of what a module computes, one file per module; the same folders as
+                 nims/modules (processor/<sub>, editor, statistics, viewer)
     io/          file formats: readers, writers, round trips
     gui/         canvas and main-window behaviour (offscreen Qt)
     helpers/     shared sample data and Qt helpers (not tests)
@@ -54,8 +55,7 @@ def test_files(filters: list[str]) -> list[str]:
 
 # --- --changed: from the files git reports as changed to the tests they can affect ----------------------
 ROOT = os.path.dirname(HERE)
-MODULE_DIRS = ("nims/processing/", "nims/viewers/", "nims/framework/gui/viewers/", "nims/framework/gui/scopes/", "nims/framework/io/readers/",
-               "nims/framework/io/writers/", "nims/analysis/")
+MODULE_DIRS = ("nims/modules/", "nims/modlib/")
 NAME_PATTERNS = [r'BLOCK_NAME\s*=\s*"([^"]+)"', r'@(?:processor|viewer|view|reader|writer|register_window)\(\s*"([^"]+)"',
                  r'view_block\(\s*"([^"]+)"']
 

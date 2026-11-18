@@ -25,7 +25,7 @@ def block_shows_plot(spec) -> bool:
         return False
     if spec.name not in _SHOWS_PLOT:
         try:
-            from nims.framework.gui.viewers import shows_plot
+            from nims.framework.gui.windows import shows_plot
             _SHOWS_PLOT[spec.name] = shows_plot(spec)
         except Exception:
             _SHOWS_PLOT[spec.name] = False

@@ -367,7 +367,7 @@ tests/           contract/ (모든 모듈 자동 검사), modules/ (모듈별 �
 
 - `param(..., hidden=True)`: 블록 위·대화상자에 안 보이고 편집 창에서만 편집.
 - `param(..., show=lambda p: p.source == "Manual")`: 조건부 표시(파라미터·연결된 포트 기준). 블록 위, 대화상자, 편집 창 모두 적용.
-- `param(..., pick=Pick(...))`: 입력 데이터에서 고르는 값(드롭다운, 체크 목록, 파일, 시간 표, 자동/숫자). 저장 형식은 그대로 텍스트. 블록에 `window="Settings form"`을 주면 편집 창이 자동으로 만들어짐 (`nims/processing/_pickers.py`, `nims/framework/gui/widgets/pick_widgets.py`).
+- `param(..., pick=Pick(...))`: 입력 데이터에서 고르는 값(드롭다운, 체크 목록, 파일, 시간 표, 자동/숫자). 저장 형식은 그대로 텍스트. 블록에 `window="Settings form"`을 주면 편집 창이 자동으로 만들어짐 (`nims/framework/core/pickers.py`, `nims/framework/gui/widgets/pick_widgets.py`).
 - `@processor(..., window=..., describe=...)`: 전용 편집 창과 블록 위 요약 줄 + Edit… 버튼.
 
 ### 새 블록 추가
@@ -399,9 +399,9 @@ def gain(p: GainParams, **inputs) -> SignalData:
   - 처리할 수 없으면 `ValueError`를 발생시킵니다.
 - **보기 전용 파라미터**: `param(..., view=True)`는 캐시 판단에서 제외됩니다. 컬러맵처럼 표시만 바꾸는 설정에 씁니다.
 - **다른 확장**
-  - 창이 있는 블록: `nims/viewers/`에 `@viewer`, `nims/framework/gui/viewers/`에 `ViewerWindow` 하위 클래스(`@register_window`)
-  - 리더 / 라이터: `nims/framework/io/readers/`(`@reader(..., probe=...)`), `nims/framework/io/writers/`(`@writer`)
-  - View 블록(보기 전용): `nims/viewers/views/`에 `view_block(이름, 데이터 타입)`, `nims/framework/gui/scopes/`에 위젯(`@register_view(이름)`). 우클릭 View ▸ 메뉴에도 자동으로 나옵니다.
+  - 창이 있는 블록: `nims/viewers/`에 `@viewer`, `nims/framework/gui/windows/`에 `ViewerWindow` 하위 클래스(`@register_window`)
+  - 리더 / 라이터: `nims/modules/reader/`(`@reader(..., probe=...)`), `nims/framework/io/writer_registry/`(`@writer`)
+  - View 블록(보기 전용): `nims/framework/core/view_blocks/`에 `view_block(이름, 데이터 타입)`, `nims/framework/gui/scopes/`에 위젯(`@register_view(이름)`). 우클릭 View ▸ 메뉴에도 자동으로 나옵니다.
 - **외부 플러그인**: 환경변수 `NIMS_PLUGIN_PATH`에 폴더를 지정하면 그 안의 `.py` 파일도 불러옵니다.
 
 ### 테스트

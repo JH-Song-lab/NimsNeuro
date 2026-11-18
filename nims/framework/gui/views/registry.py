@@ -1,4 +1,4 @@
-"""Registry of view widgets: one widget factory per view block (nims/viewers/views/), keyed by block name.
+"""Registry of view widgets: one widget factory per view block (nims/framework/core/view_blocks/), keyed by block name.
 
     @register_view("Epochs view", order=10)
     def open_epochs(data: EpochedData, title: str, parent) -> QWidget: ...
@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from nims.framework.core.registry import PROCESSORS
-from nims.viewers.views import is_view_block, view_input_type
+from nims.framework.core.view_blocks import is_view_block, view_input_type
 
 
 @dataclass
@@ -32,7 +32,7 @@ VIEWS: dict[str, ViewSpec] = {}
 
 def register_view(name: str, order: int = 100):
     def deco(factory):
-        from ..viewers.registry import register_window
+        from nims.framework.gui.windows.registry import register_window
         from .view_window import ViewBlockWindow
         VIEWS[name] = ViewSpec(name, factory, order)
         register_window(name)(ViewBlockWindow)
@@ -51,7 +51,7 @@ def views_for(data_type: type | None) -> list:
     if data_type is None:
         return []
     from . import load_views
-    from ..viewers.registry import window_for
+    from nims.framework.gui.windows.registry import window_for
     load_views()
     found = []
     for spec in PROCESSORS.values():

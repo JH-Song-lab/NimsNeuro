@@ -74,7 +74,7 @@ def example(n: PerFileName, recording: str, results_dir: str | None, extension: 
 
 
 def _strip_ext(base: str) -> str:
-    from nims.framework.io.writers import known_extensions
+    from nims.framework.io.writer_registry import known_extensions
     root, ext = os.path.splitext(base)
     return root if ext.lower().lstrip(".") in known_extensions() else base
 
