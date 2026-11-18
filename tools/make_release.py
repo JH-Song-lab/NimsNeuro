@@ -5,7 +5,7 @@
 
 The folder holds nims/, README.md, docs/SETUP.md, pyproject.toml, requirements-lock.txt, the run / install /
 update .bat files and VERSION.txt (version, commit, recent changes). Development files (tests/, tools/,
-legacy/, TODO.md, docs/DEVELOPING.md) and uncommitted changes are left out. The receiver puts the NimsNeuro
+TODO.md, docs/DEVELOPING.md) and uncommitted changes are left out. The receiver puts the NimsNeuro
 folder anywhere and double-clicks install_nims.bat, then run_nims.bat (docs/SETUP.md).
 """
 from __future__ import annotations

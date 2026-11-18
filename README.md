@@ -361,7 +361,6 @@ nims/
   graph/         그래프 모델, 실행 엔진, 캐시, live 세션, 그룹, For-each 틀(foreach.py 편집, foreach_run.py 작업 프로세스 병렬 실행), Undo 기록(history.py), 메모, 워크스페이스/템플릿/패키지 저장, 프로젝트 폴더(project.py), 자동 저장(autosave.py)
   gui/           main_window/ (툴바 섹션별), canvas/ (블록 모양별), viewers/ (블록 창), views/ (view 블록 창·등록), scopes/ (view 위젯·그림 도구), figures/ (그림 내보내기, Pro 편집기), probes/ (Probe layout 편집기), dialogs/, widgets/
 tests/           contract/ (모든 모듈 자동 검사), modules/ (모듈별 정답), io/, framework/, gui/, helpers/
-legacy/          이전 단일 파일 앱 (참고용)
 ```
 
 ### 파라미터 UI 선언 (문법 입력 없이)
@@ -416,4 +415,5 @@ python -m pytest tests                    # pytest가 있으면
 
 ## 레거시
 
-이전 단일 파일 앱(`UItest.py`)과 보조 스크립트는 [legacy/](legacy/)에 있습니다. 모든 분석 알고리즘은 `nims/`로 옮겨졌습니다.
+이전 단일 파일 앱(`UItest.py`)과 보조 스크립트는 저장소에서 지웠습니다. 모든 분석 알고리즘은 `nims/`로 옮겨졌고,
+원본은 git 기록에 있습니다(`git checkout 8b671a8 -- legacy/`).
