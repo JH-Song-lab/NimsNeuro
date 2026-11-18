@@ -15,5 +15,5 @@ from . import view_block
 
 BLOCK_NAME = "Probe spike view"
 
-view_block(BLOCK_NAME, SpikeData, icon="probe", old_names=["Spike geometry"],
+view_block(BLOCK_NAME, SpikeData, icon="probe",
            doc="Spike waveforms of every channel laid out like the probe.")

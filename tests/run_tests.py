@@ -1,38 +1,200 @@
-"""Minimal test runner for environments without pytest.
+"""Test runner (no pytest needed). Runs every test_* function in every tests/**/test_*.py file.
 
-    python tests/run_tests.py                 # all tests
-    python tests/run_tests.py test_editor     # only files whose name contains "test_editor"
+    python tests/run_tests.py                     # everything
+    python tests/run_tests.py contract            # one folder (or any part of a file path)
+    python tests/run_tests.py modules/spike io    # several
+    python tests/run_tests.py --slow              # also list the slowest files at the end
+    python tests/run_tests.py --changed           # only what the uncommitted changes (git) can affect
+
+--changed while developing, everything before a commit or a release. What --changed picks:
+    a module (block, window, view, reader, writer)   the tests naming that block / module, plus contract/
+    an algorithm in nims/analysis, a module's part   the tests of the modules that use it, plus contract/
+    shared code (core, data, graph, GUI base, …)     everything
+    a test file                                      that file;  tests/helpers or the runner: everything
+    anything else (docs, TODO)                       nothing
+
+Folders:
+    framework/   the block-diagram machinery: graph, engine, cache, Live, groups, For each, workspace files
+    contract/    rules every module must keep, checked automatically on every registered block / view /
+                 window / data type / file format (a new module is covered without writing a test)
+    modules/     known-answer tests of what a module computes, one file per module
+    io/          file formats: readers, writers, round trips
+    gui/         canvas and main-window behaviour (offscreen Qt)
+    helpers/     shared sample data and Qt helpers (not tests)
 """
-import importlib
+import importlib.util
 import os
+import re
+import subprocess
 import sys
 import tempfile
+import time
 import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-# autosave copies of test windows go to a temporary folder, never the user's recovery folder
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# autosave copies and probe layouts made by tests go to temporary folders, never the user's own
 os.environ.setdefault("NIMS_AUTOSAVE_DIR", tempfile.mkdtemp(prefix="nims-autosave-"))
 os.environ.setdefault("NIMS_PROBE_DIR", tempfile.mkdtemp(prefix="nims-probes-"))
 
-failed = total = 0
-for fn in sorted(os.listdir(HERE)):
-    if not (fn.startswith("test_") and fn.endswith(".py")):
-        continue
-    if len(sys.argv) > 1 and not any(a.replace(".py", "") in fn for a in sys.argv[1:]):
-        continue
-    mod = importlib.import_module(fn[:-3])
-    for name, test in list(vars(mod).items()):
-        if not (name.startswith("test_") and callable(test)):
+
+def test_files(filters: list[str]) -> list[str]:
+    out = []
+    for root, dirs, files in os.walk(HERE):
+        dirs[:] = sorted(d for d in dirs if d not in ("helpers", "__pycache__") and not d.startswith("."))
+        for fn in sorted(files):
+            if fn.startswith("test_") and fn.endswith(".py"):
+                rel = os.path.relpath(os.path.join(root, fn), HERE).replace(os.sep, "/")
+                if not filters or any(f.replace(".py", "") in rel for f in filters):
+                    out.append(rel)
+    return out
+
+
+# --- --changed: from the files git reports as changed to the tests they can affect ----------------------
+ROOT = os.path.dirname(HERE)
+MODULE_DIRS = ("nims/processing/", "nims/viewers/", "nims/gui/viewers/", "nims/gui/scopes/", "nims/io/readers/",
+               "nims/io/writers/", "nims/analysis/")
+NAME_PATTERNS = [r'BLOCK_NAME\s*=\s*"([^"]+)"', r'@(?:processor|viewer|view|reader|writer|register_window)\(\s*"([^"]+)"',
+                 r'view_block\(\s*"([^"]+)"']
+
+
+def changed_files() -> list[str]:
+    def git(*args):
+        out = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        return [p.strip() for p in out.splitlines() if p.strip()]
+    return sorted(set(git("diff", "--name-only", "HEAD") + git("ls-files", "--others", "--exclude-standard")))
+
+
+def _read(rel: str) -> str:
+    try:
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def _dotted(rel: str) -> str:
+    return rel[:-3].replace("/", ".").removesuffix(".__init__")
+
+
+def _names(rel: str, text: str, sources: dict) -> set[str]:
+    """Block / format / window names a file registers (also a BLOCK_NAME it imports from another module)."""
+    names = {m for p in NAME_PATTERNS for m in re.findall(p, text)}
+    for mod in re.findall(r"from\s+(nims[\w.]*)\s+import[^\n]*\bBLOCK_NAME\b", text):
+        other = mod.replace(".", "/") + ".py"
+        names |= {m for m in re.findall(NAME_PATTERNS[0], sources.get(other, ""))}
+    return names
+
+
+def tests_for_changes(changed: list[str]) -> tuple[list[str] | None, list[str]]:
+    """(test files to run, notes); None = run everything."""
+    notes, keys, picked = [], set(), set()
+    sources = {}
+    for root, _dirs, files in os.walk(os.path.join(ROOT, "nims")):
+        for fn in files:
+            if fn.endswith(".py"):
+                rel = os.path.relpath(os.path.join(root, fn), ROOT).replace(os.sep, "/")
+                sources[rel] = _read(rel)
+    for rel in changed:
+        if rel.startswith("tests/"):
+            if re.match(r"tests/.+/test_[^/]+\.py$", rel):
+                picked.add(rel[len("tests/"):])
+            elif rel.endswith(".py"):
+                return None, [f"{rel}: test helpers / runner changed"]
             continue
-        total += 1
+        if not (rel.startswith("nims/") and rel.endswith(".py")):
+            continue
+        if not rel.startswith(MODULE_DIRS) or os.path.basename(rel) == "__init__.py":
+            return None, [f"{rel}: shared code"]
+        # the module itself, or the modules that use it (an algorithm, a window's part, a _helper file)
+        found, todo, seen = set(), [rel], set()
+        for _depth in range(3):
+            nxt = []
+            for f in todo:
+                if f in seen:
+                    continue
+                seen.add(f)
+                n = _names(f, sources.get(f, ""), sources)
+                if n:
+                    found |= n | {_dotted(f)}
+                    continue
+                dotted, folder, base = _dotted(f), os.path.dirname(f), os.path.basename(f)[:-3]
+                relative = rf"from\s+\.{re.escape(base)}\b|from\s+\.\s+import[^\n]*\b{re.escape(base)}\b"
+                nxt += [o for o, t in sources.items() if o not in seen and (
+                    re.search(rf"\b{re.escape(dotted)}\b", t)
+                    or (os.path.dirname(o) == folder and re.search(relative, t)))]
+            todo = nxt
+        if not found:
+            return None, [f"{rel}: no module found that uses it"]
+        keys |= found | {_dotted(rel)}
+    if keys:
+        picked |= {f for f in test_files([]) if f.startswith("contract/")}
+        for f in test_files([]):
+            text = _read("tests/" + f)
+            if any(f'"{k}"' in text or (("." in k) and k in text) for k in keys):
+                picked.add(f)
+        names = sorted(k for k in keys if "." not in k)
+        covered = {k for k in names if any(f'"{k}"' in _read("tests/" + f) for f in picked if not f.startswith("contract/"))}
+        notes += [f"no test names '{k}' (only contract/ checks it)" for k in names if k not in covered]
+    return sorted(picked), notes
+
+
+def load(rel: str):
+    name = "tests_" + rel[:-3].replace("/", "_")
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, rel))
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def main(argv: list[str]) -> int:
+    show_slow = "--slow" in argv
+    filters = [a for a in argv if not a.startswith("--")]
+    files = test_files(filters)
+    if "--changed" in argv:
+        changed = changed_files()
+        picked, notes = tests_for_changes(changed)
+        print(f"changed: {len(changed)} file(s)")
+        for n in notes:
+            print(f"  {n}")
+        if picked is not None:
+            files = [f for f in files if f in picked]
+            print(f"running {len(files)} test file(s)" + ("" if files else ": nothing to test"))
+        else:
+            print("running everything")
+    failed, total, times = 0, 0, {}
+    for rel in files:
+        start = time.time()
+        label = rel[:-3]
         try:
-            test()
-            print(f"PASS {fn[:-3]}.{name}")
+            mod = load(rel)
         except Exception:
             failed += 1
-            print(f"FAIL {fn[:-3]}.{name}")
+            total += 1
+            print(f"FAIL {label} (import)")
             traceback.print_exc()
-print(f"\n{total - failed}/{total} passed")
-sys.exit(1 if failed else 0)
+            continue
+        for name, test in list(vars(mod).items()):
+            if not (name.startswith("test_") and callable(test) and getattr(test, "__module__", "") == mod.__name__):
+                continue
+            total += 1
+            try:
+                test()
+                print(f"PASS {label}.{name}")
+            except Exception:
+                failed += 1
+                print(f"FAIL {label}.{name}")
+                traceback.print_exc()
+        times[rel] = time.time() - start
+    print(f"\n{total - failed}/{total} passed in {sum(times.values()):.0f} s")
+    if show_slow:
+        for rel, t in sorted(times.items(), key=lambda kv: -kv[1])[:15]:
+            print(f"  {t:6.1f} s  {rel}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

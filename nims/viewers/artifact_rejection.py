@@ -15,9 +15,6 @@ Marks already on the input (upstream) are kept (Upstream marks = add) or dropped
 The output is the input annotated with the marks (nims/data/annotations.py): the data itself is never
 cut; every block respects the annotations. The history step reports what the detection found.
 
-Older workspaces: "Artifact rejection (manual)" and "Artifact rejection (auto)" blocks load as this
-block (the auto block with Automatic detection on; its "replace existing" as Upstream marks = replace).
-
 Text formats (hand-editable, e.g. inline on the block):
     intervals     "12.30-12.85; 40.1-41.0"   absolute seconds (same clock as SignalData.time()),
                   separated by ";" "," or new lines; "a-b", "a..b", "a to b" and "[[a, b], ...]" all work.
@@ -32,14 +29,13 @@ import re
 from dataclasses import dataclass
 
 from nims.core.params import param, to_dict
-from nims.core.registry import PARAM_UPGRADES, RENAMED, processor
+from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import SignalData
 from nims.data.annotations import annotate, merge_intervals
 from nims.processing.editor._artifact_detect import SCOPE_ANY, SCOPE_CHANNEL, auto_marks
 
 BLOCK_NAME = "Artifact rejection"
-OLD_MANUAL, OLD_AUTO = "Artifact rejection (manual)", "Artifact rejection (auto)"
 MODES = ["add", "replace"]
 
 _NUM = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
@@ -196,18 +192,6 @@ AUTO_FIELDS = ["auto", "channels", "amplitude", "amp_abs_uv", "amp_k", "jump", "
                "flat_std_uv", "padding_ms", "min_gap_ms", "scope", "bad_channel_fraction"]
 
 
-def _from_auto_block(d: dict) -> dict:
-    """Params of an old "Artifact rejection (auto)" block -> this block with the detection on."""
-    d = dict(d, auto=True)
-    if d.pop("replace_existing", False):
-        d["mode"] = "replace"
-    return d
-
-
-RENAMED.update({OLD_MANUAL: BLOCK_NAME, OLD_AUTO: BLOCK_NAME})
-PARAM_UPGRADES[OLD_AUTO] = _from_auto_block
-
-
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData}, params=ArtifactParams,
            category="Preprocess", window=BLOCK_NAME)
 def artifact_rejection(p: ArtifactParams, **inputs) -> SignalData:
@@ -228,6 +212,7 @@ def artifact_rejection(p: ArtifactParams, **inputs) -> SignalData:
         if outside:
             warn(f"{len(outside)} bad interval(s) outside the data ({t_start:g}-{t_end:g} s)")
     y = annotate(x, intervals=intervals + auto_iv, channels=list(dict.fromkeys(chans + auto_ch)), replace=replace)
-    if report is None:
-        return y
-    return y.derive(y.data, {"op": BLOCK_NAME, **to_dict(p), "report": report})
+    step = {"op": BLOCK_NAME, **to_dict(p)}
+    if report is not None:
+        step["report"] = report
+    return y.derive(y.data, step)

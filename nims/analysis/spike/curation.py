@@ -22,7 +22,9 @@ workspace, shown in the window and can be removed one by one):
                                   twice. Needs `signal` too.
 Spikes are named by channel + peak sample (a re-detected spike by its new peak), so edits survive a re-run
 of the same pipeline.
-Unit labels: groups = {"3": {"0": "good", "1": "mua", "2": "noise"}} (unlisted = "unsorted").
+Unit labels: groups = {"3": {"0": "good", "1": "mua", "2": "noise"}}. A unit not listed keeps the label it came
+in with (an earlier Spike Curation upstream: its metrics' "group"; a renumbered unit takes its label along), or
+"unsorted" when it had none; "unsorted" listed explicitly clears a label from upstream.
 
 `based_on` remembers each edited channel's input (signature of its spikes and clusters). When the input of a
 channel changes (e.g. its threshold upstream), its moves / merges / splits / labels no longer refer to the
@@ -30,8 +32,8 @@ same clusters: they are skipped with a warning (deletions still apply) until the
 are removed.
 
 Per unit the output metrics add: group, firing rate (Hz), ISI violations (% of intervals shorter than the
-refractory period), SNR (|template peak| / noise σ from the snippets' baseline) next to the clustering's
-isolation distance / L-ratio / silhouette.
+refractory period), SNR (|template peak| / noise σ from the snippets' baseline), presence ratio, amplitude cutoff
+and d′ (nims/analysis/spike/unit_quality.py) next to the clustering's isolation distance / L-ratio / silhouette.
 """
 from __future__ import annotations
 
@@ -47,11 +49,23 @@ from .detect import snippets
 from .pca import pca_scores
 from .quality import isolation_distance, l_ratio
 from .realign import double_detections, realign_peaks, source_row
+from .unit_quality import amplitude_cutoff, d_prime, presence_ratio
 
 GROUPS = ("good", "mua", "noise")
 UNSORTED = "unsorted"
 OP = "Spike Curation"
 DOUBLE_MS = 0.2      # a re-detected spike this close to another one is the same event
+
+
+def incoming_groups(c) -> dict:
+    """{channel name: {label: group}} of the units labelled before this block (good / MUA / noise in the input's
+    metrics, from a Spike Curation upstream); unlabelled units are left out."""
+    out: dict = {}
+    for m in c.metrics or []:
+        g = str(m.get("group") or UNSORTED)
+        if g != UNSORTED and "label" in m:
+            out.setdefault(str(m.get("channel")), {})[str(int(m["label"]))] = g
+    return out
 
 
 def channel_index(c, ch) -> np.ndarray:
@@ -104,9 +118,11 @@ def snippet_noise(waves: np.ndarray, pre: int) -> float:
 
 
 def unit_metrics(c, idx: np.ndarray, pre: int, refractory_ms: float, dur: float) -> dict:
-    """Firing rate, ISI violations and SNR of one unit's spikes (global indices `idx`)."""
+    """Firing rate, ISI violations, SNR, presence ratio and amplitude cutoff of one unit's spikes (global
+    indices `idx`)."""
     n = len(idx)
-    out = {"rate_hz": round(n / dur, 3) if dur > 0 else None, "isi_viol": None, "snr": None}
+    out = {"rate_hz": round(n / dur, 3) if dur > 0 else None, "isi_viol": None, "snr": None,
+           "presence": None, "amp_cutoff": None}
     if n >= 2:
         t = np.sort(c.peak_index[idx]) / c.fs
         isi = np.diff(t)
@@ -117,6 +133,12 @@ def unit_metrics(c, idx: np.ndarray, pre: int, refractory_ms: float, dur: float)
         sigma = snippet_noise(waves, pre)
         peak = float(np.max(np.abs(mean)))
         out["snr"] = round(peak / sigma, 2) if sigma > 0 else None
+        at = int(np.argmax(np.abs(mean)))                   # the template's largest sample: each spike's amplitude
+        cut = amplitude_cutoff(np.abs(waves[:, at]))
+        out["amp_cutoff"] = None if cut is None else round(cut, 4)
+    if dur > 0:
+        pr = presence_ratio(c.peak_index[idx] / c.fs, 0.0, dur)
+        out["presence"] = None if pr is None else round(pr, 3)
     return out
 
 
@@ -249,6 +271,7 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
                              "renumber": 0}
     skipped = no_signal = 0
     cur, cache = c, {}      # cur: c, or a copy with re-detected / added spikes
+    inherited = incoming_groups(c)   # {channel name: {label: group}} from an earlier curation upstream
     for e in edits or []:
         name = str(e.get("ch"))
         ch = by_name.get(name)
@@ -304,6 +327,12 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
             if k != to and to >= 0:
                 a, b = idx[labels[idx] == k], idx[labels[idx] == to]
                 labels[a], labels[b] = to, k
+                g = inherited.get(name, {})
+                mine, theirs = g.pop(str(k), None), g.pop(str(to), None)
+                if mine:
+                    g[str(to)] = mine
+                if theirs:
+                    g[str(k)] = theirs
                 counts["renumber"] += 1
         else:
             skipped += 1
@@ -334,12 +363,20 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
             rows = _cluster_rows(cur, labels, keep, ch, n_pcs)
         else:
             rows = [{k: v for k, v in r.items() if k != "channel"} for r in old_rows.get(ch, [])]
-        g = {} if str(ch) in stale else (groups or {}).get(str(ch), {})
+        g = dict(inherited.get(str(ch), {}))
+        if str(ch) not in stale:
+            g.update((groups or {}).get(str(ch), {}))
         idx = channel_index(cur, ch)
         idx = idx[keep[idx]]
+        n_pcs = int((per.get(str(ch)) or {}).get("n_pcs") or (c.clustering or {}).get("n_pcs") or 2)
+        clustered = idx[labels[idx] >= 0]
+        feats = (cur.features[clustered][:, :n_pcs] if cur.features.ndim == 2 and len(cur.features) == cur.n_spikes
+                 else np.zeros((len(clustered), 0)))
         for r in rows:
             unit = idx[labels[idx] == r["label"]]
             r.update(unit_metrics(cur, unit, c.pre, refractory_ms, dur))
+            dp = d_prime(feats, labels[clustered], r["label"]) if len(clustered) else None
+            r["d_prime"] = None if dp is None else round(dp, 2)
             r["group"] = g.get(str(r["label"]), UNSORTED)
             metrics.append(dict(r, channel=ch))
 

@@ -61,7 +61,8 @@ class SettingsFormWindow(ResultEditorWindow):
         self.export_button.setVisible(False)
         self.resize(*self.size)
 
-        doc = QLabel(html.escape(" ".join((self.node.spec.doc or "").split())))
+        doc = QLabel(" ".join((self.node.spec.doc or "").split()))
+        doc.setTextFormat(Qt.PlainText)          # shown as written (an escaped ' would show up as &#x27;)
         doc.setWordWrap(True)
         doc.setStyleSheet("color:#455a64;")
         doc.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)

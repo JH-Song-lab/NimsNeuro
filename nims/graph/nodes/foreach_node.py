@@ -4,7 +4,8 @@ Blocks
   ForEachNode      the frame. Holds an inner Graph (like a group) and the file list: a glob
                    pattern ("D:/rec/*.rhs", "**" searches sub-folders) or files picked one by one.
                    Outputs: one stacked table per Loop output (a "file" column first) and "status"
-                   (one row per file: file, status, error, seconds, path).
+                   (one row per file: file, status, error, seconds, saved (the files its Save blocks wrote,
+                   "; "-separated), path).
   CurrentFileNode  "Current file", the source inside the frame (one per frame). While editing it is
                    the frame's preview file, so block windows / views / Live mode inside the frame work
                    exactly like with a normal data block; during a loop run it is each file in turn.
@@ -12,7 +13,9 @@ Blocks
                    tables of every file are stacked into one. Only tables can leave a loop; other
                    results are written per file by Save blocks inside the frame.
 
-Save blocks inside a frame use a path template with placeholders, filled per recording:
+Save blocks inside a frame write one file per recording. The Save dialog builds the name from choices (results
+folder / next to each recording / another folder, the recording's name + an ending; nims/graph/per_file_names.py);
+it is stored as a path template with placeholders, filled per recording:
   {name} file name without extension   {folder} folder of the recording   {index} 1, 2, 3 ...
   {file} file name with extension      {ext} extension without the dot
 A relative template (e.g. "{name}_filt.nwb") is written next to the recording.
@@ -39,7 +42,7 @@ if TYPE_CHECKING:
 
 PLACEHOLDERS = ("name", "folder", "index", "file", "ext")
 STATUS_PORT = "status"
-STATUS_COLUMNS = ["file", "status", "error", "seconds", "path"]
+STATUS_COLUMNS = ["file", "status", "error", "seconds", "saved", "path"]   # saved: files its Save blocks wrote
 
 
 # files ------------------------------------------------------------------------------------------

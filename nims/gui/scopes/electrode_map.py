@@ -64,12 +64,31 @@ def value_columns(df: pd.DataFrame, channel_col: str | None) -> list[str]:
             and not pd.api.types.is_bool_dtype(df[c])]
 
 
+def _is_number(s: pd.Series) -> bool:
+    return pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s)
+
+
+def same_on_every_channel(df: pd.DataFrame, channel_col: str | None, col: str) -> bool:
+    """True when every channel has the same values of `col` (a band's edges f_lo / f_hi, an epoch number, a
+    time bin): the column describes the rows, it does not measure the channels. False with one channel only
+    (nothing to compare)."""
+    if channel_col is None or channel_col not in df or col not in df:
+        return False
+    per = df.groupby(df[channel_col].map(channel_id), sort=False)[col]
+    if per.ngroups < 2:
+        return False
+    sets = per.apply(lambda v: tuple(sorted(map(str, v))))
+    return sets.nunique() == 1
+
+
 def default_value_column(df: pd.DataFrame, channel_col: str | None) -> str | None:
-    """The measurement to show first: a column of decimals that is not a time / index (peak, power, rate_hz)."""
+    """The measurement to show first: a column of decimals that is not a time / index and that differs between
+    channels (power, peak, rate_hz — not a band edge f_lo, the same on every channel)."""
     cols = value_columns(df, channel_col)
-    plain = [c for c in cols if not any(h in c.lower() for h in NOT_VALUE_HINTS)]
+    measured = [c for c in cols if not same_on_every_channel(df, channel_col, c)]
+    plain = [c for c in measured if not any(h in c.lower() for h in NOT_VALUE_HINTS)]
     floats = [c for c in plain if pd.api.types.is_float_dtype(df[c])]
-    return (floats or plain or cols or [None])[0]
+    return (floats or plain or measured or cols or [None])[0]
 
 
 def key_columns(df: pd.DataFrame, channel_col: str | None, value_col: str | None) -> list[str]:
@@ -82,11 +101,14 @@ def key_columns(df: pd.DataFrame, channel_col: str | None, value_col: str | None
         if c in (channel_col, value_col):
             continue
         s = df[c]
-        numeric = pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s)
-        if numeric and s.nunique() > MAX_KEY_VALUES:
-            continue
+        if _is_number(s) and (s.nunique() > MAX_KEY_VALUES or not same_on_every_channel(df, channel_col, c)):
+            continue                                         # a measurement (power, peak …), not a key
         if (groups[c].nunique(dropna=False) > 1).any():      # changes within a channel (not e.g. its name)
             out.append(c)
+    # a number column that follows a text key (f_lo / f_hi follow band) would only repeat that list
+    text = [c for c in out if not _is_number(df[c])]
+    out = [c for c in out if not _is_number(df[c])
+           or not any((df.groupby(t, sort=False)[c].nunique(dropna=False) <= 1).all() for t in text)]
     return out[:MAX_FILTERS]
 
 

@@ -16,5 +16,5 @@ from . import view_block
 
 BLOCK_NAME = "Electrode map view"
 
-view_block(BLOCK_NAME, TableData, icon="map", old_names=["Electrode map (table)"],
+view_block(BLOCK_NAME, TableData, icon="map",
            doc="One value per channel of a table coloured on the probe layout.")

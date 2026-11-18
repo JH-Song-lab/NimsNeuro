@@ -11,6 +11,7 @@ of every file into one (adding a "file" column).
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -84,7 +85,10 @@ class TableData(DataObject):
 
     # persistence ----------------------------------------------------------------------------
     def _arrays(self):
-        return {"table_json": np.array(self.df.to_json(orient="split", double_precision=15))}
+        # the column types go along: read_json alone guesses them ("1" -> 1, 2.0 -> 2)
+        dtypes = json.dumps({c: str(t) for c, t in self.df.dtypes.items()})
+        return {"table_json": np.array(self.df.to_json(orient="split", double_precision=15)),
+                "table_dtypes": np.array(dtypes)}
 
     def _meta(self):
         return dict(source=to_jsonable(self.source), history=self.history)
@@ -92,5 +96,12 @@ class TableData(DataObject):
     @classmethod
     def _from_saved(cls, arrays, meta):
         import io
-        df = pd.read_json(io.StringIO(str(arrays["table_json"])), orient="split")
+        df = pd.read_json(io.StringIO(str(arrays["table_json"])), orient="split", dtype=False, convert_dates=False)
+        dtypes = json.loads(str(arrays["table_dtypes"])) if "table_dtypes" in arrays else {}
+        for col, t in dtypes.items():
+            if col in df.columns:
+                try:
+                    df[col] = df[col].astype(t)
+                except (TypeError, ValueError):
+                    pass
         return cls(df=df, **meta)

@@ -38,7 +38,7 @@ from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QPushButton, QSplitter, QTabWidget,
                                QVBoxLayout, QWidget)
 
-from nims.analysis.spike.curation import UNSORTED, channel_index, channel_signature
+from nims.analysis.spike.curation import UNSORTED, channel_index, channel_signature, incoming_groups
 from nims.analysis.spike.realign import source_row
 from nims.data import ClusterData
 from nims.viewers.spike_curation import BLOCK_NAME
@@ -79,6 +79,7 @@ class SpikeCurationWindow(ViewerWindow):
         self.out = None            # curated clusters
         self.units: list = []      # picked units [(channel, label)]
         self.picked = np.zeros(0, np.int64)   # picked spikes (indices into self.out)
+        self._shown_views = None   # what the views last drew (see _draw_views)
         self.channel = None
         self._undo: list = []
         self._sil: dict = {}
@@ -336,9 +337,11 @@ class SpikeCurationWindow(ViewerWindow):
             return
         self._snapshot()
         edits, groups, based_on = self._rebased({ch for ch, _ in self.units})
+        # a channel labelled upstream (an earlier Spike Curation) needs "unsorted" written down to clear a label
+        upstream = incoming_groups(self.input) if self.input is not None else {}
         for ch, k in self.units:
             g = groups.setdefault(str(ch), {})
-            if group == UNSORTED:
+            if group == UNSORTED and str(ch) not in upstream:
                 g.pop(str(k), None)
             else:
                 g[str(k)] = group
@@ -510,6 +513,12 @@ class SpikeCurationWindow(ViewerWindow):
         if o is None:
             return
         units = [k for c, k in self.units if c == ch]
+        # the same picture as last time (e.g. the result delivered again after picking units): nothing to draw
+        shown = (id(o), id(self.signal), ch, tuple(self.units), hash(self.picked.tobytes()), keep_checks,
+                 tuple(sorted(self.params.colors.items())), self.params.refractory_ms, self.params.correlogram_ms)
+        if shown == self._shown_views:
+            return
+        self._shown_views = shown
         for view in (self.strip, self.waves, self.features, self.checks):
             view.colors = dict(self.params.colors)
         self.strip.show_channel(self.signal, o, ch, self.picked, units)
@@ -550,9 +559,9 @@ class SpikeCurationWindow(ViewerWindow):
         self.redetect_btn.setToolTip(REDETECT_TIP if self.signal is not None else NEEDS_SIGNAL)
 
     def _set_sil(self, ch, values: dict):
-        for k, v in values.items():
-            self._sil[(ch, int(k))] = v
-        self.table.update_units(self.out.metrics, self.names(), self._sil, self.limits(), self.params.colors)
+        new = {(ch, int(k)): v for k, v in values.items()}
+        self._sil.update(new)
+        self.table.update_silhouettes(new)          # only those cells (the table is not rebuilt)
 
     def _silhouette_ready(self, clusters, ch, values: dict):
         if clusters is self.out:

@@ -56,7 +56,9 @@ class ChannelTable(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        # widths fitted once per update: a fit-to-contents header measures every row again after each changed
+        # cell (seconds per update with hundreds of channels)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.currentCellChanged.connect(self._current_changed)
         self.table.itemSelectionChanged.connect(self._selection_changed)
@@ -83,8 +85,11 @@ class ChannelTable(QWidget):
     def update_table(self, ids: list, labels: list[str], p, spikes, current):
         """Fill / refresh the rows (in place when the channels did not change)."""
         self._updating = True
+        self.table.setUpdatesEnabled(False)
+        changed = False
         try:
             if list(ids) != self._ids:
+                changed = True
                 self._ids = list(ids)
                 self.table.setRowCount(len(ids))
                 for r, label in enumerate(labels):
@@ -110,14 +115,19 @@ class ChannelTable(QWidget):
                 for c, text in enumerate(texts):
                     if text is not None and self.table.item(r, c).text() != text:
                         self.table.item(r, c).setText(text)
+                        changed = True
                 bold = d["source"] != ALL
                 font = self.table.item(r, 1).font()
                 if font.bold() != bold:
                     font.setBold(bold)
+                    changed = True
                     for c in (1, 2):
                         self.table.item(r, c).setFont(font)
+            if changed:
+                self.table.resizeColumnsToContents()
             self.show_channel(current)
         finally:
+            self.table.setUpdatesEnabled(True)
             self._updating = False
 
     def show_channel(self, channel_id):

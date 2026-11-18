@@ -30,10 +30,6 @@ effectively doubled). An FIR filter has a constant delay of (taps − 1) / 2 sam
 just shifts the output back by that delay (one pass: the response is not squared). Off = causal
 (sosfilt / one FIR pass), as the legacy app's Highpass / Lowpass (b/a + lfilter, 1st order): it
 delays the signal and changes the spike shape.
-
-Older workspaces: blocks saved before the design choice existed load as Butterworth and give exactly
-the same result. "Bandpass", "Highpass" and "Lowpass" blocks load as this block with their settings
-(Highpass / Lowpass keep their legacy defaults: 1st order, causal).
 """
 from __future__ import annotations
 
@@ -43,7 +39,7 @@ import numpy as np
 from scipy import signal
 
 from nims.core.params import param, result_dict
-from nims.core.registry import PARAM_UPGRADES, RENAMED, processor
+from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import SignalData
 from nims.processing._common import per_channel
@@ -234,24 +230,3 @@ def frequency_filter(p: FrequencyFilterParams, **inputs) -> SignalData:
     run = signal.sosfiltfilt if p.zero_phase else signal.sosfilt
     y = run(sos, x.data, axis=-1).astype(np.float32, copy=False)
     return x.derive(y, step)
-
-
-# --- older workspaces ------------------------------------------------------------------------------
-def _from_bandpass(d: dict) -> dict:
-    low, high = float(d.get("low", 300.0)), float(d.get("high", 6000.0))   # 0 = that side off
-    mode = BAND if low > 0 and high > 0 else HIGH if low > 0 else LOW if high > 0 else BAND
-    return {"mode": mode, "low": low if low > 0 else 300.0, "high": high if high > 0 else 6000.0,
-            "order": d.get("order", 4), "zero_phase": d.get("zero_phase", True)}
-
-
-def _from_legacy(mode: str, default_freq: float):
-    def upgrade(d: dict) -> dict:
-        freq = d.get("freq", default_freq)
-        return {"mode": mode, ("low" if mode == HIGH else "high"): freq,
-                "order": d.get("order", 1), "zero_phase": d.get("zero_phase", False)}
-    return upgrade
-
-
-RENAMED.update({"Bandpass": BLOCK_NAME, "Highpass": BLOCK_NAME, "Lowpass": BLOCK_NAME})
-PARAM_UPGRADES.update({"Bandpass": _from_bandpass, "Highpass": _from_legacy(HIGH, 200.0),
-                       "Lowpass": _from_legacy(LOW, 2000.0)})

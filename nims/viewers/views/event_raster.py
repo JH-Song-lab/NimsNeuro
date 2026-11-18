@@ -15,5 +15,5 @@ from . import view_block
 
 BLOCK_NAME = "Event view"
 
-view_block(BLOCK_NAME, EventData, icon="events", old_names=["Event raster"],
+view_block(BLOCK_NAME, EventData, icon="events",
            doc="One row per event label, a tick per event, with counts.")

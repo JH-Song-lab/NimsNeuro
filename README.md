@@ -78,7 +78,7 @@ Windows에서는 프로젝트 폴더의 **run_nims.bat**을 더블클릭해도 �
 
 ### 2. 블록 연결하기
 
-- 툴바의 **Processor ▾ / Editor ▾ / Statistics ▾ / Viewer ▾**에서 블록을 고릅니다. 블록을 선택한 상태에서 고르면 그 뒤에 자동으로 연결됩니다. **Processor**에는 분석·처리 블록이 모두 분류별로(Generator, Filter, Preprocess, Events, Spike, Spectral, Connectivity, Custom …) 있고, **Editor**에는 데이터 구조(채널·시간·샘플링 속도)를 바꾸는 블록, **Viewer**에는 데이터를 보여 주기만 하는 view 블록이 있습니다.
+- 툴바의 **Processor ▾ / Editor ▾ / Statistics ▾ / Viewer ▾**에서 블록을 고릅니다. 블록을 선택한 상태에서 고르면 그 뒤에 자동으로 연결됩니다. **Processor**에는 분석·처리 블록이 모두 분류별로(Filter, Preprocess, Events, Spike, Spectral, Connectivity, Complexity, Custom …) 있고, **Editor**에는 데이터 구조(채널·시간·샘플링 속도)를 바꾸는 블록, **Viewer**에는 데이터를 보여 주기만 하는 view 블록이 있습니다.
 - **포트 연결**: 오른쪽 출력 포트(▶)에서 다음 블록의 입력 포트(●)로 드래그합니다.
 - **캔버스 다루기**: 빈 곳을 왼쪽 버튼으로 드래그하면 화면이 움직이고(가운데 버튼·Space+드래그도 됨), 빈 곳 클릭은 선택 해제,
   **Shift / Ctrl + 드래그**는 사각형으로 여러 블록 선택(Ctrl은 기존 선택에 추가)입니다.
@@ -112,7 +112,7 @@ Windows에서는 프로젝트 폴더의 **run_nims.bat**을 더블클릭해도 �
 - 창이 계산 중이면 창 위쪽에 **움직이는 파란 막대**가 나옵니다. 앞단(필터 등)이 긴 녹음 전체를 다시 계산하는 동안에도 창은 반응합니다.
 - 무거운 파이프라인을 조정할 때는 **Live**를 끄고, 파라미터를 다 고친 뒤 창의 **Refresh**(또는 Run)를 누르면 중간값으로 계산하지 않습니다.
 - 어떤 블록의 출력이든 **우클릭 → View ▸**(또는 블록을 선택하고 툴바 Visualize ▸ **View**)에서 그 데이터를 보여 줄 수 있는 view 블록을 고르면, 캔버스에 블록을 놓지 않고 창만 열립니다. 이 창은 데이터를 따라 실시간으로 갱신되지만 워크스페이스에 저장되지 않고 보기만 합니다(편집하려면 블록을 캔버스에 놓습니다). 연결선을 우클릭해도 그 선으로 흐르는 데이터를 볼 수 있습니다.
-- 녹음 파일 없이 블록을 시험해 보려면 **Processor ▸ Generator ▸ Signal generator**를 놓고 원하는 블록에 연결합니다. 블록을 더블클릭하면 함수 발생기처럼 **+ Add signal**로 신호(사인·사각·램프·펄스·DC 파형, 잡음, 전원 잡음, 스파이크, 이벤트, artifact)를 추가하고, 신호마다 넣을 채널을 체크합니다. 아래 미리보기는 고른 신호 하나만 보여 주고, 전체 출력은 우클릭 → View ▸ Signal view로 봅니다.
+- 녹음 파일 없이 블록을 시험해 보려면 **Processor ▸ Custom ▸ Signal generator**를 놓고 원하는 블록에 연결합니다. 블록을 더블클릭하면 함수 발생기처럼 **+ Add signal**로 신호(사인·사각·램프·펄스·DC 파형, 잡음, 전원 잡음, 스파이크, 이벤트, artifact)를 추가하고, 신호마다 넣을 채널을 체크합니다. 실제 녹음 같은 데이터가 필요하면 **+ Add signal ▸ Realistic recording ▸** 에서 프리셋(설치류 피질+해마 각성↔수면 / 피질 / 해마 CA1 / 말초신경(토끼 다리))을 고르면 해당 신호 묶음과 채널 수·샘플링·probe 설정이 한 번에 들어갑니다. 아래 미리보기는 고른 신호 하나만 보여 주고, 전체 출력은 우클릭 → View ▸ Signal view로 봅니다.
 - 긴 녹음에서 파라미터를 맞출 때는 앞단에 **Time editor**로 짧은 구간만 떼어서 쓰면 반응이 빠릅니다.
 
 ### 편집 도구
@@ -138,12 +138,12 @@ Windows에서는 프로젝트 폴더의 **run_nims.bat**을 더블클릭해도 �
 ### 5. 여러 파일 한 번에 처리하기 (For each file)
 
 - 파일 하나로 파이프라인을 만든 뒤 처리할 블록(데이터 블록 포함)을 선택하고 툴바 Pipeline ▸ **For each**(Ctrl+E) 또는 우클릭 ▸ **Wrap in For each file**를 누릅니다. 블록들이 청록색 C자 틀 안으로 들어가고, 데이터 블록은 **Current file**(현재 파일)이 되며, 같은 폴더의 같은 확장자 파일 전체(예: `D:/rec/*.rhs`)가 처리 대상이 됩니다. 아무것도 선택하지 않고 누르면 빈 틀이 생깁니다.
-- 틀 위쪽 막대: 파일 목록 버튼(폴더 고르기 / 파일 고르기 / 패턴 직접 입력, `**`는 하위 폴더까지), 파일 수, **preview**(편집하는 동안 보여 줄 파일), **cores**(동시에 처리할 파일 수, auto = CPU 코어 수 − 1), **▶ Run / ■ Stop**. 녹음 파일을 틀 위로 끌어다 놓아도 파일 목록이 됩니다.
+- 틀 위쪽 막대: 파일 목록 버튼(폴더 고르기 / 파일 고르기 / **Use loaded files**: 캔버스에 이미 불러온 데이터 블록의 파일 중에서 체크해 고르기 / 패턴 직접 입력, `**`는 하위 폴더까지), 파일 수, **preview**(편집하는 동안 보여 줄 파일), **cores**(동시에 처리할 파일 수, auto = CPU 코어 수 − 1), **▶ Run / ■ Stop**. 녹음 파일을 틀 위로 끌어다 놓아도 파일 목록이 됩니다.
 - 틀 안의 블록은 보통 블록과 똑같이 편집합니다. 편집하는 동안에는 preview 파일로 계산되므로 블록 창, View 창, 블록 위 입력칸, Live가 그대로 동작합니다. 블록을 틀 안으로 끌어 놓으면 틀에 들어가고, 밖으로 끌어내면 빠집니다(틀 경계를 넘는 연결은 지워집니다).
 - **Run**을 누르면 파일마다 틀 안의 처리를 여러 코어에서 동시에 실행합니다. 아래 막대에 진행 상황(`12/40 done ████░░ 1 failed`)이 보이고, 실패한 파일이 있어도 나머지는 계속 처리합니다. 실행 중에도 화면은 멈추지 않습니다. Run all도 틀을 실행합니다.
 - **결과 표**: 표(Measure, PSTH, Statistics 블록 등)를 틀 안의 **Loop output**(⇥ table)에 연결하면 모든 파일의 표가 `file` 열이 붙은 하나의 표로 합쳐져 틀 오른쪽 포트로 나옵니다. 틀 밖의 Statistics 블록이나 Save(CSV / Excel)로 연결하세요. 틀 안 블록에서 틀 밖 블록으로 선을 그으면 Loop output이 자동으로 생깁니다. 틀 밖으로는 표만 나갈 수 있습니다. 아직 실행하지 않았으면 preview 파일의 표만 나옵니다.
-- **status** 포트: 파일별 처리 결과 표(file, status, error, seconds, path). 틀 우클릭 ▸ File status…로도 볼 수 있습니다.
-- **파일마다 저장**: 틀 안 Save 블록의 파일 이름에 `{name}`(확장자 뺀 파일 이름), `{folder}`(녹음 파일 폴더), `{index}`(1, 2, 3 …)를 씁니다. 예: `{name}_filt`는 프로젝트의 `results` 폴더에 `rec01_filt.nwb`, `rec02_filt.nwb` …로 저장됩니다. 녹음 파일 옆에 두려면 `{folder}/{name}_filt`처럼 씁니다. `{name}`이 없으면 모든 파일이 같은 파일을 덮어쓰므로 실행 전에 막힙니다.
+- **status** 포트: 파일별 처리 결과 표(file, status, error, seconds, saved = 그 파일에서 Save 블록이 쓴 파일들, path). 틀 우클릭 ▸ File status…로도 볼 수 있습니다.
+- **파일마다 저장**: 틀 안의 Save 블록은 녹음 파일마다 따로 저장합니다. Save 창에서 **Each file**(녹음 파일 이름 뒤에 붙일 끝말, 예: `_filtered`)과 **Saved in**(프로젝트 results 폴더 / 각 녹음 파일 옆 / 다른 폴더)을 고르고, 필요하면 **A folder for each recording**(…/rec01/filtered.nwb)을 켭니다. 처음 두 파일이 어디에 저장되는지 바로 보입니다(`rec01 → …/results/rec01_filtered.nwb`). 저장할 블록 아무 출력에나 Save를 이어 붙이면 되므로 신호, 스파이크, 표 모두 파일마다 남길 수 있습니다. 틀 밖의 Save 블록을 틀 안으로 끌어 넣으면 이름 앞에 녹음 파일 이름이 자동으로 붙고(`filtered.nwb` → `rec01_filtered.nwb` …), 밖으로 빼면 다시 파일 하나가 됩니다. 같은 파일들을 쓰는 Save 블록이 둘이면 창에서 막힙니다. (`{name}`, `{folder}`, `{index}`를 직접 쓴 예전 이름도 그대로 동작하고 글자로 고칠 수 있습니다.)
 - 틀 우클릭 ▸ **Remove frame**: 틀만 없애고 블록은 남깁니다(Current file은 preview 파일의 데이터 블록이 됨). 틀은 워크스페이스와 파이프라인 템플릿(틀 선택 → Save pipe)에 함께 저장되고, 만들기, 블록 넣고 빼기, 파일 목록, 코어 수 변경은 실행 취소할 수 있습니다.
 
 ### 6. 재사용·공유
@@ -258,9 +258,8 @@ Spectral analysis, Artifact rejection)은 같은 방식으로 넘겨 봅니다. 
 
 | 분류 | 블록 | 설명 |
 |---|---|---|
-| Generator | Signal generator | 입력 없이 합성 신호를 만들어 블록·View 창을 바로 시험. 블록에서 채널 수·샘플링 속도·길이·시드를 정하고, 창에서 신호를 추가해 신호마다 넣을 채널을 고름(채널 = 켜진 신호의 합). **Waveform**(함수 발생기): 사인 / 사각(duty) / 램프·삼각(symmetry) / 펄스(폭·edge) / DC, 주파수·진폭(peak / peak-to-peak / RMS)·offset·위상, 모드 Continuous / AM / FM / PM / Sweep(선형·로그) / Burst(N cycle, 간격), 켜지는 시간(Start / Stop). 그 밖에 **Noise**(white / pink / brown, 채널마다 따로 또는 공통), **Line noise**(50/60 Hz·고조파), **Spikes**(채널마다 1–5개 유닛, 이벤트 뒤 burst), **Events**(간격·jitter·라벨 1–2개, 유발 반응·자극 artifact), **Artifacts**(noise burst / pop). 같은 설정·시드면 항상 같은 신호 |
-| Filter | Frequency filter | 대역 통과 / 고역 통과 / 저역 통과(Type) + 설계(Design): Butterworth(기본) / Bessel(링잉 최소, 스파이크 모양 유지) / Chebyshev I·II / Elliptic / FIR(창 함수, 탭 수 또는 전이 폭). 고른 설계에 필요한 설정만 보임. IIR은 SOS 방식. 기본은 zero-phase, 끄면 레거시 앱처럼 causal. 예전 Bandpass·Highpass·Lowpass 블록은 이 블록으로 열림 |
-| Filter | Line noise removal | 50/60 Hz 전원 잡음과 고조파 제거. 구간별 사인파 회귀(CleanLine 방식, 주파수 흔들림 추적) 또는 노치 필터 묶음(영위상 / 레거시와 같은 causal). 예전 Notch 블록은 이 블록으로 열림 |
+| Filter | Frequency filter | 대역 통과 / 고역 통과 / 저역 통과(Type) + 설계(Design): Butterworth(기본) / Bessel(링잉 최소, 스파이크 모양 유지) / Chebyshev I·II / Elliptic / FIR(창 함수, 탭 수 또는 전이 폭). 고른 설계에 필요한 설정만 보임. IIR은 SOS 방식. 기본은 zero-phase, 끄면 레거시 앱처럼 causal |
+| Filter | Line noise removal | 50/60 Hz 전원 잡음과 고조파 제거. 구간별 사인파 회귀(CleanLine 방식, 주파수 흔들림 추적) 또는 노치 필터 묶음(영위상 / 레거시와 같은 causal) |
 | Filter | Smooth | Median / Gaussian / Savitzky-Golay |
 | Filter | Re-reference | CAR(평균) / CMR(중앙값). 나쁜 채널은 기준 계산에서 자동 제외 |
 | Data Editor | Stitch (time) | 같은 채널의 파일을 시간순으로 이어붙이기. 연결할수록 입력 포트가 늘어나고 포트 순서대로 병합 |
@@ -275,7 +274,9 @@ Spectral analysis, Artifact rejection)은 같은 방식으로 넘겨 봅니다. 
 | Events | Measure | 시간 창 안의 피크 진폭·잠복기, 평균, 면적, RMS를 채널×에폭(또는 라벨 평균)별 표로. 창에서 커서를 끌어 범위 지정 |
 | Events | Condition difference | 라벨 A 에폭 평균 − 라벨 B 에폭 평균 (조건 비교). A/B 라벨은 에포크에 있는 라벨 목록에서 체크(여러 개 묶기 가능) |
 | Events | Epoch time-frequency | 에폭의 ERSP(기준선 대비 %, dB)와 ITC. 방법: Morlet 웨이블릿(기본, 주기 수 고정 또는 주파수에 따라 증가) / STFT / Multitaper |
+| Events | Oscillation events | 대역 진폭이 평소보다 크게 오르는 구간 찾기(ripple 150–250 Hz, spindle 11–16 Hz, beta burst 등): 대역 통과 → Hilbert 포락선(가우시안 평활) → 평균 위 SD로 표준화, `Detect at` SD를 넘는 곳을 `Edges at`까지 넓힘, 가까우면 합치고 너무 짧거나 길면 버림. 채널마다 또는 선택 채널 평균 포락선 하나로. 이벤트 시간은 피크 / 시작. 창: 포락선·두 기준선·이벤트 색칠, 고른 이벤트 확대(원 신호 + 대역 신호). 출력: events(라벨, 길이 포함 → Epochs·PSTH), table(이벤트별 시작·피크·끝·길이·피크 SD·진폭·cycle 수·주파수 또는 채널별 요약) |
 | Preprocess | Stim artifact removal | 자극 펄스(이벤트) 앞뒤 구간을 선형 보간 / 부드러운 3차 곡선 / 주변 평균 / 0으로 바꿈. 이벤트 입력이 없으면 녹음에 저장된 이벤트를 쓰고, 겹치는 구간은 하나로 합침 |
+| Preprocess | Saturation blanking | 신호가 포화된 구간(앰프·ADC 한계)을 찾아 바꿈: 정한 µV 이상, 또는 채널 자신의 최댓값 근처에서 같은 값이 몇 샘플 이상 이어지는 곳(평평한 클리핑만, 깨끗한 파형 꼭대기는 그대로). 방향(양쪽 / 양 / 음), 앞뒤로 넓힘(ms), 선형·cubic 보간 / 주변 평균 / 0. 포화된 채널만 또는 모든 채널을 같은 시간에. 원하면 bad interval로도 표시 |
 | Preprocess | Bad channel interpolation | bad 채널을 이웃 good 채널 평균으로 바꿈. 프로브 배치가 맞으면 배치상 이웃, 아니면 채널 번호 ±1. bad 표시는 지우거나 남김 |
 | Preprocess | Envelope | 진폭 포락선(EMG 등): 정류 \|x\|, 이동 창 RMS, 정류 후 저역 통과 |
 | Preprocess | Hilbert (amplitude & phase) | (선택) 대역 통과 후 Hilbert 변환으로 순간 진폭과 위상(라디안)을 두 출력으로 |
@@ -290,22 +291,32 @@ Spectral analysis, Artifact rejection)은 같은 방식으로 넘겨 봅니다. 
 | Statistics | Select columns | 남길 열 체크, ▲▼로 순서 변경, 새 이름 입력 |
 | Custom | Expression | 신호에 수식 적용: `x * 2`, `abs(x)`, `x - chmean(x)`(공통 평균), `x - ch1`, 두 신호면 `x - y`. 함수 버튼, 미리보기. 허용된 이름·함수만 계산 |
 | Custom | Python | 고급 사용자용 코드 창(`x`, `inputs`, np, pd, scipy). 배열을 돌려주면 신호, dict/list면 표. 오류는 줄 번호와 함께 표시. 앱 안에서 그대로 실행되므로 믿을 수 있는 코드만 |
+| Custom | Signal generator | 입력 없이 합성 신호를 만들어 블록·View 창을 바로 시험. 블록에서 채널 수·샘플링 속도·길이·시드를 정하고, 창에서 신호를 추가해 신호마다 넣을 채널을 고름(채널 = 켜진 신호의 합). **Waveform**(함수 발생기): 사인 / 사각(duty) / 램프·삼각(symmetry) / 펄스(폭·edge) / DC, 주파수·진폭(peak / peak-to-peak / RMS)·offset·위상, 모드 Continuous / AM / FM / PM / Sweep(선형·로그) / Burst(N cycle, 간격), 켜지는 시간(Start / Stop). 그 밖에 **Noise**(white / pink / brown, 채널마다 따로 또는 공통), **Line noise**(50/60 Hz·고조파), **Spikes**(채널마다 1–5개 유닛, 이벤트 뒤 burst), **Events**(간격·jitter·라벨 1–2개, 유발 반응·자극 artifact), **Artifacts**(noise burst / pop) — Spikes 외에는 채널마다 진폭 ±%(Waveform은 주파수 ±%, 위상 무작위 / 채널마다 밀리는 traveling wave도) 다르게 줄 수 있음. **Realistic**(Recording의 Probe layout: Auto grid / Linear / 2열 staggered / NIMS 32ch 8x4, 간격 µm): **Neurons**(probe 주위 3D 공간에 뉴런 배치 → 거리에 따라 여러 채널에 작아지고 늦고 넓어지며 보임, broad/narrow 세포, log-normal 발화율, 불응기, 진폭이 줄어드는 burst, 느린 발화율 요동, drift, 이벤트 반응, 원거리 뉴런의 배경 hash; 근거리 뉴런 ground truth는 출력 header에), **LFP background**(공간적으로 상관된 1/f, 주파수가 떠도는 theta + probe를 따라 위상 이동, theta에 locking되는 gamma burst), **Electrodes**(채널별 임피던스 → 열잡음 √(4kTRB)+앰프 잡음, 임피던스에 비례하는 험, 신호 감쇠, 고장 접점). **LFP background**는 뇌 상태(활동 각성 / 조용한 휴식 / 서파 수면 bout가 활동→휴식→수면→휴식 순으로 바뀜)와 영역(Generic / 해마 CA1 / 피질 / 피질 위 해마)별 깊이 구조도 가짐: sharp-wave ripple(CA1 세포층 근처만 ripple, radiatum에서 음성 sharp wave), 서파 수면의 up/down state(피질 깊은 층 양성), spindle, CA1 아래로 커지고 180° 도는 theta. 뉴런은 이 리듬에 맞춰 발화(theta 위상 locking, down state에서 멈춤, ripple 때 burst)하고 영역의 세포층에 배치됨. **Nerve / muscle units**(신경섬유: 4상 파형·신경을 따라 전도 지연, 근육: 운동단위 MUAP·규칙적 발화; 움직임 bout / 걸음 리듬에 따라 recruitment), **Body artifacts**(심장박동·호흡·움직일 때 EMG와 motion artifact·험), **Amplifier / ADC**(crosstalk, DC offset·분당 drift, 하드웨어 HP/LP, 채널별 gain, 포화, 0.195 µV 양자화). 프리셋 4종(**Realistic recording ▸**)으로 한 번에 추가. 같은 설정·시드면 항상 같은 신호 |
 | Data Editor | Downsample | Polyphase / Decimate(IIR, zero-phase) / N개마다 선택 |
 | Data Editor | Resample | 임의의 샘플링 속도로 변경(올리기/내리기, resample_poly, anti-alias 포함). 선택 입력 match를 연결하면 그 신호의 속도에 맞춤. t0·이벤트·artifact 구간 유지 |
 | Data Editor | Set start time | 녹화 시작 시각을 0 s(또는 입력한 값)로 옮김. 이벤트·artifact 구간도 같이 이동, 샘플 값은 그대로. 장비 시계 기준으로 시작하는 파일(예: Blackrock .ns5가 1609 s부터 시작)에 사용 |
 | Connectivity | Coherence | 채널 쌍의 코히어런스(magnitude-squared, 위상, 허수 코히어런스). 쌍: 전부 / 한 채널 대 나머지 / 목록에서 선택. 표 하나: 쌍별 대역 평균 또는 주파수별 값(곡선). 더블클릭하면 설정 옆에 쌍별 스펙트럼(코히어런스 / 위상 / 허수, 전체 평균, 대역 표시) |
 | Connectivity | Cross-correlation | 채널 쌍의 정규화 상호상관(±최대 lag ms, FFT, 선택적 다운샘플링; 양수 lag = B가 A를 따라감). 표 하나: 쌍별 피크 r·피크 lag·lag 0의 r 또는 lag별 r(곡선). 더블클릭하면 설정 옆에 lag 대 r 그래프(피크 표시) |
+| Connectivity | Phase locking (PLV) | 채널 쌍의 대역별 위상 고정: PLV(위상 차가 얼마나 일정한지), PLI·wPLI(0 지연 섞임·공통 기준을 무시), 평균 위상 차. 쌍·대역 고르기는 Coherence와 같음. 깨끗한 구간마다 따로 필터하고 양 끝 3 cycle 버림. 창: 대역별 채널 × 채널 행렬(칸 클릭) + 위상 차 분포 |
+| Connectivity | Granger causality | 채널 쌍 양방향: 한쪽의 과거가 다른 쪽 예측에 도움이 되는지. 2변수 VAR(차수 고정 / BIC로 고름), 시간 영역 GC + F 검정 p, Geweke 주파수별 GC와 대역 평균. 깨끗한 구간마다 z-score, 지연이 bad interval을 넘지 않음. 창: 고른 쌍의 양방향 주파수별 GC. 출력: table(방향별 / 방향 × 대역 / 주파수별) |
 | Spike | Unit Filter | 큐레이션 라벨(good / MUA / unsorted / noise)을 체크해 그 유닛만 남김. 기본은 noise만 뺌. 유닛 번호·지표 유지 |
 | Spike | Firing Rate | 유닛별 시간에 따른 발화율(bin, 선택적 Gaussian / 이동평균 스무딩, 일부 구간만, artifact 구간 제외). 출력은 표 하나: 유닛별 요약(스파이크 수·평균·최대·SD·CV) 또는 bin별 행. 블록을 더블클릭하면 설정 옆에 발화율 그래프(유닛 하나 또는 전체 격자, 스무딩 선)가 바로 갱신됨 |
 | Spike | ISI Histogram | 유닛별 ISI 분포와 refractory 위반 수·비율, burst 비율. 출력은 표 하나: 유닛별 요약 또는 bin별 행. 블록 창에서 히스토그램(refractory 구간 음영, 유닛 하나 또는 격자) |
 | Spike | Correlogram | auto-correlogram(유닛마다) 또는 cross-correlogram(유닛 쌍 목록에서 선택). counts 또는 Hz, 0 lag 중심 bin. 출력은 표 하나: 유닛/쌍별 요약(peak lag, refractory 안 스파이크 쌍 수) 또는 lag bin별 행. 블록 창에서 correlogram(유닛 하나 또는 격자, 0 lag 선) |
 | Spike | Spike-triggered average | 스파이크 시점 기준 신호 평균 ± SEM(LFP·EMG 등, 신호와 스파이크의 fs가 달라도 됨). 채널: 전부 / 스파이크 채널 / 선택. artifact 구간·가장자리 제외, 스파이크 수 제한. 출력은 표 하나: 유닛 × 채널별 요약(스파이크 수·peak·latency) 또는 샘플별 평균·SEM. 블록 창에서 평균 ± SEM(유닛 비교, 채널 선택) |
+| Spike | Waveform metrics | unit 평균 파형(템플릿)의 모양을 숫자로: trough·peak(µV), peak-to-peak, trough-to-peak 시간, half-width, peak/trough 비, repolarization·recovery 기울기(µV/ms). 10배 보간해서 측정, 극성 자동(양으로 튀는 스파이크는 뒤집어 재고 부호를 되돌림) / 지정. 창: 템플릿 ± SD에 측정한 점·선 표시. 출력: table(unit마다 한 줄) |
+| Spike | Burst detection | unit마다 burst 찾기: Max interval(NeuroExplorer 방식, 시작·끝 간격·합치기·최소 길이·최소 스파이크 수를 ms로) 또는 Poisson surprise(unit 자신의 평균 발화율 기준, surprise ≥ 기준). artifact와 겹치는 burst 제외. 창: 시간에 따른 스파이크와 burst 색칠, 다음 스파이크까지 간격(log, burst 안 스파이크 색). 출력: table(unit 요약: burst 수·분당·평균 길이·평균 스파이크 수·burst 안 스파이크 % 또는 burst별), events(burst 시작, 길이 포함) |
+| Spike | Unit comparison | unit 평균 파형끼리 얼마나 닮았는지: 입력 하나면 그 안의 unit끼리(둘로 나뉜 한 뉴런 찾기), 여러 개(spikes1, spikes2 …)면 입력 사이(다른 세션에서 같은 뉴런 찾기). 같은 채널끼리 / 모든 채널, 최대 shift(ms) 안에서 가장 잘 맞는 상관, RMS 차이, peak-to-peak 비, 발화율, 입력 사이에서 서로 가장 닮은 짝(best_match). 샘플링 속도가 달라도 첫 입력의 시간 축에 맞춰 비교. 창: 상관 행렬(칸 클릭) + 두 템플릿 겹쳐 보기 |
+| Spike | Template realign | 정렬(클러스터링·큐레이션) 뒤에 각 unit의 스파이크를 **unit 평균 파형(템플릿)과 가장 잘 맞는 위치**로 옮김: 검출기가 고른 극값 한 샘플(잡음 때문에 일부러 극단이 골라져 피크에서 파형이 잘록하게 모이고 평균이 실제보다 뾰족해짐) 대신 파형 전체의 정규화 상관으로. 검출 위치에서 ± `Shift up to` ms 안, 템플릿 → 정렬 → 템플릿을 `Rounds`번, 상관이 `Least correlation`보다 낮은 스파이크는 그대로. 마지막에 unit 전체를 같은 양만큼 옮겨 템플릿의 trough / peak / 더 큰 쪽이 0에 오게 함(검출과 같은 시간 기준). 옮긴 뒤 같은 사건(`Same event within` ms)은 덜 맞는 쪽을 지움. 파형을 signal에서 다시 자르고 PCA·unit 지표를 다시 계산, 큐레이션 라벨·unit 번호는 유지. Spike Curation 다음(분석 블록 앞)에 두는 것을 권장; Curation의 Re-detect(클래식 피크 정렬)는 그대로. 창: unit별 검출 그대로 / 재정렬 파형과 템플릿, 이동량 히스토그램. 입력: clusters, signal(Detection이 받은 신호). 출력: clusters, table(unit별 옮긴 수·이동량·상관 전후·지운 이중 검출) |
 | Preprocess | Artifact rejection | 한 블록에서 손으로 그린 표시와 자동 검출을 함께 적용. 편집 창에서 스크롤하며 Shift+드래그로 구간 표시, 채널 라벨 클릭으로 나쁜 채널 표시(빨강). 오른쪽 **Automatic detection**을 켜면 진폭(µV 또는 k×MAD)·급격한 점프·flat line을 실행할 때마다 찾아 보라색으로 보여 줌(For each에서도 파일마다 동작). **Copy to my marks**로 자동 표시를 손 표시로 바꿔 고칠 수 있음. 앞 블록의 표시(주황)는 유지(add) 또는 버림(replace). 예전 Artifact rejection (auto) / (manual) 블록은 이 블록으로 열림 |
-| Pipeline | For each file | 틀 안의 블록을 파일마다 한 번씩, 여러 코어에서 동시에 실행. 파일 목록(폴더 패턴 / 파일 선택), preview 파일, 코어 수, Run/Stop, 진행 막대. 출력: Loop output마다 모든 파일을 합친 표(`file` 열 추가), status(파일별 결과·오류·시간). 틀 안 Save는 `{name}` `{folder}` `{index}` 이름 규칙으로 파일마다 저장 |
+| Pipeline | For each file | 틀 안의 블록을 파일마다 한 번씩, 여러 코어에서 동시에 실행. 파일 목록(폴더 패턴 / 파일 선택 / 캔버스에 불러온 파일), preview 파일, 코어 수, Run/Stop, 진행 막대. 출력: Loop output마다 모든 파일을 합친 표(`file` 열 추가), status(파일별 결과·오류·시간·저장한 파일). 틀 안 Save는 파일마다 따로 저장(녹음 파일 이름 + 끝말, results 폴더 / 녹음 옆 / 다른 폴더, 녹음마다 폴더) |
 | Spike | Spike Detection | 스파이크 정렬 1단계(검출 → 클러스터링 → 큐레이션). 가운데에 **모든 채널** 또는 **고른 채널만**(하나만 고르면 크게) 쌓아 보여 주고, 채널마다 자기 threshold 선을 드래그합니다(드래그한 채널은 자기 threshold를 가짐, 왼쪽 패널의 Use for all channels로 모든 채널에 복사). 채널 이름 옆에 스파이크 수와 발화율, 오른쪽 Waveforms 탭에 현재 채널의 파형 미리보기(겹침, 평균, 개수, 발화율, 노이즈 σ), Channels 탭에 채널별 threshold 표. 어떤 채널을 보는지는 결과를 바꾸지 않습니다. 입력: in(신호), sorting(저장한 spikes, 선택). 출력: spikes |
 | Spike | Spike Clustering | 스파이크 정렬 2단계. 채널마다 PCA + KMeans / GMM / Isosplit과 품질 지표(isolation distance, L-ratio, silhouette). **Probe map** 탭: 모든 채널의 **클러스터별 평균(또는 중앙값) ± SEM**을 probe 배치대로(녹음 채널이 없는 줄·열은 뺌), 눌러서 채널 선택. **Channel** 탭: 현재 채널의 **클러스터별 파형 칸**(선이 많을수록 얇고 투명하게, 평균 겹침)과 **PCA 산점도**·품질 표·설정(모든 채널 / 이 채널만의 설정, Run Clustering). **Lines & colours…**로 클러스터 색·선 굵기·투명도·점 크기. 채널별 결과는 파형 내용으로 기억해서, Detection에서 한 채널의 threshold만 바꾸면 그 채널만 다시 클러스터링. 입력: spikes(Spike Detection, 또는 저장한 Spikes / Clusters 파일 — 저장한 클러스터는 그대로 보여 줌). 출력: clusters |
-| Spike | Spike Curation | 스파이크 정렬 3단계: 사람이 확인하고 고치는 단계(Phy 방식). 왼쪽 **모든 unit 표**(라벨, 스파이크 수, 발화율, ISI 위반 %, SNR, peak-to-peak, isolation, L-ratio, silhouette; 블록 설정의 기준을 벗어난 값은 빨강 — 기본 ISI 위반 > 1 %, SNR < 3, isolation < 20, L-ratio > 0.05이고 실험실 기준에 맞게 바꿈; 열 눌러 정렬)와 Good / MUA / Noise 라벨(G / U / N), Merge(M), Split. 가운데 고른 unit의 파형(위 Lines 줄에서 선 투명도·굵기·개수를 바로 조절), 오른쪽 PCA: **개별 스파이크를 클릭하거나, 파형을 가로지르는 선(✂)·PCA 다각형(⬠, 꼭짓점을 클릭해 만들고 더블클릭으로 닫음)으로 골라** 삭제(잘못 검출, Del)하거나 다른 / 새 unit으로 이동, 또는 **Re-detect & move**(잘못된 지점에서 잡힌 스파이크를 목표 unit 모양에 맞는 자리에서 다시 잘라 넣음, 이중 검출은 제거; signal 입력에 Detection이 받은 신호 필요). Raw trace에서 놓친 스파이크를 클릭해 추가(+ Add spike). ISI 히스토그램, auto / cross-correlogram, 원 신호에서 스파이크 위치(Raw trace, 선택 입력 signal). **모든 수정은 Edits 탭에 한 줄씩 남고 하나씩 지우거나 Ctrl+Z로 되돌릴 수 있으며**, 출력 history에도 기록. 앞단(threshold 등)이 바뀌어 채널 입력이 달라지면 그 채널의 이동·합치기·나누기·라벨은 적용하지 않고 경고(삭제는 유지). 입력: clusters, signal(선택). 출력: clusters(삭제한 스파이크 빠짐, unit 지표 포함) |
+| Spike | Spike Curation | 스파이크 정렬 3단계: 사람이 확인하고 고치는 단계(Phy 방식). 왼쪽 **모든 unit 표**(라벨, 스파이크 수, 발화율, ISI 위반 %, SNR, peak-to-peak, isolation, L-ratio, silhouette; 블록 설정의 기준을 벗어난 값은 빨강 — 기본 ISI 위반 > 1 %, SNR < 3, isolation < 20, L-ratio > 0.05이고 기준은 사용자가 바꿈; presence ratio, amplitude cutoff, d′도 표시; 열 눌러 정렬)와 Good / MUA / Noise 라벨(G / U / N), Merge(M), Split. 가운데 고른 unit의 파형(위 Lines 줄에서 선 투명도·굵기·개수를 바로 조절), 오른쪽 PCA: **개별 스파이크를 클릭하거나, 파형을 가로지르는 선(✂)·PCA 다각형(⬠, 꼭짓점을 클릭해 만들고 더블클릭으로 닫음)으로 골라** 삭제(잘못 검출, Del)하거나 다른 / 새 unit으로 이동, 또는 **Re-detect & move**(잘못된 지점에서 잡힌 스파이크를 목표 unit 모양에 맞는 자리에서 다시 잘라 넣음, 이중 검출은 제거; signal 입력에 Detection이 받은 신호 필요). Raw trace에서 놓친 스파이크를 클릭해 추가(+ Add spike). ISI 히스토그램, auto / cross-correlogram, 원 신호에서 스파이크 위치(Raw trace, 선택 입력 signal). **모든 수정은 Edits 탭에 한 줄씩 남고 하나씩 지우거나 Ctrl+Z로 되돌릴 수 있으며**, 출력 history에도 기록. 앞단(threshold 등)이 바뀌어 채널 입력이 달라지면 그 채널의 이동·합치기·나누기·라벨은 적용하지 않고 경고(삭제는 유지). 입력: clusters, signal(선택). 출력: clusters(삭제한 스파이크 빠짐, unit 지표 포함). Curation을 이어 붙이면 앞 단계의 라벨을 이어받고 그 위에 고침 |
 | Spectral | Spectral analysis | 파라미터를 정하며 대략 보는 주파수 분석(레거시 주파수 분석 탭), 전 채널 계산. PSD, 대역 파워, 스펙트로그램(출력 채널: 전부(기본) / 보는 채널 / 고른 채널, 전체 512 MB를 넘으면 시간 프레임을 평균해 줄이고 경고; 방법: STFT(기본) / Morlet 웨이블릿 / Multitaper). 창의 'Band power' 상자에서 대역 설정: 표준 대역(Delta~High Gamma) 체크와 경계 수정, 사용자 대역 2개(이름·경계), 절대값 / dB / 상대값(전체 = 대역 합 / 전체 스펙트럼 / 직접 정한 범위), 적분 Trapezoid(기본, 정확) / Simpson(레거시·YASA와 같은 값). 막대그래프와 표가 같은 설정을 씀. 출력: psd, spectrogram, bands(채널 × 대역 파워 표: channel, band, f_lo, f_hi, power, power_db, relative; 나쁜 채널 제외, 나쁜 구간 빼고 계산) → 저장·통계 블록·Electrode map으로 바로 연결 |
+| Spectral | FOOOF (specparam) | 스펙트럼(Spectral analysis의 psd)을 1/f 배경(offset, exponent, 선택 knee)과 진동 peak(중심 주파수·높이·폭)로 나눔(Donoghue 2020 방식을 라이브러리 없이 구현). 범위, peak 수·폭 한계·최소 높이·threshold. 창: log 파워 스펙트럼 + 배경 + 모델 + peak 표시. 출력: table(채널별 배경·가장 큰 peak·r² 또는 peak별) |
+| Spectral | Phase-amplitude coupling | 느린 대역 위상에 빠른 대역 진폭이 따라가는지(Tort MI): 채널마다 자기 위상 / 한 채널의 위상과 각 채널 진폭, 위상 bin, 시간 이동 surrogate로 z·p, 선택 comodulogram(위상 주파수 × 진폭 주파수 MI). 창: 위상별 진폭 분포(두 주기) + comodulogram. 출력: table(쌍별 MI·선호 위상(·z·p) 또는 주파수 쌍별) |
+| Complexity | Entropy & complexity | 채널마다 불규칙한 정도: sample entropy(m, r × SD), permutation entropy(order, delay), spectral entropy(주파수 범위), Lempel-Ziv complexity, Hjorth activity / mobility / complexity. 전체 또는 window마다(시간 변화), artifact와 겹치는 window는 버림. 창: 채널별 막대 / 시간에 따른 선 |
 | Viewer | Signal view | 모든 채널을 쌓아 보기(채널마다 0 µV 기준선과 µV 눈금선, 오른쪽에 숫자, 채널 사이 경계선; 끌 수 있음) ↔ 더블클릭하면 그 채널만 크게(µV 축). Spatial 3D 탭. 채널 클릭 선택·연동, 스파이크 표시 |
 | Viewer | Spectrum view | PSD 보기: 한 채널 / 체크한 채널 겹쳐 보기 / 채널별 격자 / 평균 ± SD / 채널 × 주파수 히트맵. dB · 선형 · 로그 축, 상대 파워(% of total), 주파수 축 선형·로그와 범위, 대역 음영, 피크 표시(1/f가 아닌 리듬 피크), 대역 파워 막대(여러 채널이면 평균 ± SD), 채널별 피크 주파수·파워·가장 강한 대역 표, 마우스 위치 값 |
 | Viewer | Spectrogram view | 스펙트로그램 보기: 한 채널 / 채널별 격자(같은 색 범위) / 채널 평균. dB · 선형, 정규화(시간 평균 대비 dB 변화 / 주파수별 z-score / 기준 구간 대비 % 변화), 컬러맵, 색 범위(1–99 % / 전체 / 직접), 주파수 범위. 아래: 대역 파워의 시간 변화(표준 대역 또는 직접 정한 범위), 오른쪽: 클릭한 시점의 스펙트럼과 보이는 구간 평균 |
@@ -314,7 +325,7 @@ Spectral analysis, Artifact rejection)은 같은 방식으로 넘겨 봅니다. 
 | Viewer | Event view | 이벤트 보기: 래스터(길이 있는 이벤트는 막대) / 시간에 따른 발생률(bin) / 간격 히스토그램, 라벨 선택, 라벨별 개수·처음·마지막·평균 ± SD 간격·최소 간격·CV·발생률·평균 길이 표 |
 | Viewer | Table view | 표 보기: 정렬, 모든 열 검색, 열·조건(=, ≠, >, ≥, <, ≤, contains)·값으로 거르기, 열 보이기/숨기기, 숫자 열 요약(n·평균·SD·최소·최대), 소수 자릿수, 숫자 색 칠하기, 엑셀로 붙여 넣는 복사. 통계 블록의 결과 표도 같은 표 |
 | Viewer | Bar / box plot view | 막대(± SEM / SD / 95 % CI) · 상자 · 바이올린 · 점만 · 평균 ± SEM 선(순서 있는 그룹), 두 번째 열로 나누기(예: 주차 × 동물, 색·범례), 그룹 순서(표 / 이름 / 평균), n 표시, 개별 값, 그룹별 n·평균·SD·SEM·중앙값 |
-| Viewer | Spike waveform view / Probe spike view / Cluster view | 스파이크 파형(선 / 밀도 / 평균 ± SD, 음·양 피크에 맞춤, 진폭 히스토그램, 녹음 중 진폭 변화), 프로브 배치대로 모든 채널(선 / 평균 / 평균 ± SD, 스파이크 수·진폭·발화율로 칸 색칠), 채널별 클러스터(PC 축 선택, PCA·품질 표(큐레이션 라벨·발화율·ISI 위반·SNR 포함)·평균·ISI 히스토그램) |
+| Viewer | Spike waveform view / Probe spike view / Cluster view | 스파이크 파형(선 / 밀도 / 평균 ± SD / 평균 ± SEM, 클러스터면 unit마다 색·띠, unit 하나만 또는 unit마다 따로 칸(같은 진폭 축), 음·양 피크에 맞춤, 진폭 히스토그램, 녹음 중 진폭 변화), 프로브 배치대로 모든 채널(선 / 평균 / 평균 ± SD, 스파이크 수·진폭·발화율로 칸 색칠; 클러스터면 칸마다 클러스터별 색·평균, 같은 번호는 모든 채널에서 같은 색, noise unit·미분류 숨기기), 채널별 클러스터(PC 축 선택, PCA·품질 표(큐레이션 라벨·발화율·ISI 위반·SNR 포함)·평균·ISI 히스토그램) |
 | Viewer | Electrode map view / Spectrum map view | 표(또는 PSD)의 채널별 값을 프로브 배치 위에 색으로(격자 / 전극 위치 / 부드러운 지도). 값 열·대역·에폭 필터를 목록에서 고름, 컬러맵·범위·라벨 선택, 전극 클릭으로 채널 연동 |
 
 Viewer 블록은 보기 전용입니다: 결과를 만들지 않고 입력을 그대로 out으로 내보내므로(bypass) 파이프라인 중간에 둘 수 있으며, 모두 우클릭 → View ▸로 블록 없이 창만 열 수도 있습니다.
@@ -344,12 +355,12 @@ nims/
   core/          파라미터 스키마, 블록 등록(@processor / @viewer / @reader), 채널 선택·가상 채널 식(channel_expr), 경고
   data/          데이터 타입 (signal, epoched, events, table, psth, epoch_tfr, spectrum, spectrogram, spikes, clusters, probe(격자 + µm), annotations)
   analysis/      알고리즘 (spectral: psd, spectrogram, band_power / spike: detect, threshold, cluster, pca, quality)
-  processing/    처리 블록 (generator/, filter/, editor/, events/, preprocess/, statistics/, custom/)
+  processing/    처리 블록 (filter/, editor/, events/, preprocess/, spike/, spectral/, connectivity/, complexity/, statistics/, custom/)
   viewers/       창이 있는 블록의 정의(spike_detection, spike_clustering, spike_curation, spectral_viewer, artifact_rejection, signal_viewer), views/ (view 블록: 보기 전용)
   io/            readers/ (형식별 리더), writers/ (형식별 라이터), convert.py, probe_files.py (probeinterface / Kilosort 채널맵), probe_library.py (프로젝트·내 라이브러리 배치 목록)
   graph/         그래프 모델, 실행 엔진, 캐시, live 세션, 그룹, For-each 틀(foreach.py 편집, foreach_run.py 작업 프로세스 병렬 실행), Undo 기록(history.py), 메모, 워크스페이스/템플릿/패키지 저장, 프로젝트 폴더(project.py), 자동 저장(autosave.py)
   gui/           main_window/ (툴바 섹션별), canvas/ (블록 모양별), viewers/ (블록 창), views/ (view 블록 창·등록), scopes/ (view 위젯·그림 도구), figures/ (그림 내보내기, Pro 편집기), probes/ (Probe layout 편집기), dialogs/, widgets/
-tests/           영역별 테스트 (레거시와 결과가 같은지 확인하는 test_processing.py 포함)
+tests/           contract/ (모든 모듈 자동 검사), modules/ (모듈별 정답), io/, framework/, gui/, helpers/
 legacy/          이전 단일 파일 앱 (참고용)
 ```
 
@@ -397,11 +408,12 @@ def gain(p: GainParams, **inputs) -> SignalData:
 ### 테스트
 
 ```bash
+python tests/run_tests.py --changed       # 커밋 안 한 변경이 영향을 줄 수 있는 테스트만
 python tests/run_tests.py                 # 전체 (pytest 없이 실행)
-python tests/run_tests.py test_formats    # 파일 이름으로 골라서
+python tests/run_tests.py io/test_formats # 폴더나 파일 이름으로 골라서
 python -m pytest tests                    # pytest가 있으면
 ```
 
 ## 레거시
 
-이전 단일 파일 앱(`UItest.py`)과 보조 스크립트는 [legacy/](legacy/)에 있습니다. 모든 분석 알고리즘은 `nims/`로 옮겨졌고, 결과가 같은지는 테스트로 확인합니다.
+이전 단일 파일 앱(`UItest.py`)과 보조 스크립트는 [legacy/](legacy/)에 있습니다. 모든 분석 알고리즘은 `nims/`로 옮겨졌습니다.

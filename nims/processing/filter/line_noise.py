@@ -15,9 +15,6 @@ Methods
 
 Harmonics at or above the Nyquist frequency are skipped. In the regression, samples inside bad
 intervals are left out of the fit (the hum is still subtracted there). All channels are processed.
-
-Older workspaces: "Notch" blocks load as this block (causal or zero-phase notch bank, same Q and
-harmonics; legacy default Q 30, 1 harmonic, causal).
 """
 from __future__ import annotations
 
@@ -27,7 +24,7 @@ import numpy as np
 from scipy import signal
 
 from nims.core.params import param, to_dict
-from nims.core.registry import PARAM_UPGRADES, RENAMED, processor
+from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import SignalData
 from nims.data.annotations import good_mask
@@ -126,10 +123,3 @@ def line_noise(p: LineNoiseParams, **inputs) -> SignalData:
     return x.derive(y.astype(np.float32, copy=False), {"op": BLOCK_NAME, **to_dict(p), "freqs": freqs})
 
 
-def _from_notch(d: dict) -> dict:
-    return {"freq": d.get("freq", 60.0), "harmonics": d.get("harmonics", 1), "q": d.get("q", 30.0),
-            "method": NOTCH if d.get("zero_phase", False) else NOTCH_CAUSAL}
-
-
-RENAMED["Notch"] = BLOCK_NAME
-PARAM_UPGRADES["Notch"] = _from_notch

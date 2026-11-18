@@ -8,20 +8,26 @@ While the workspace is not saved yet, pressing OK first creates the project fold
 The format list comes from the writer registry (nims/io/writers). The data type is only known
 after a run, so every format is offered; the Save block reports a clear error at write time when
 the format cannot hold the data (a hint is shown here when the upstream type is already known).
-Inside a For-each frame the name is a template ({name}_filt → one file per recording).
+Inside a For-each frame (`loop_files` given) the Save block writes one file per recording: instead of a file name
+the dialog asks for the ending after each recording's name and where the files go (the project's results folder,
+next to each recording, another folder; optionally a folder per recording) and shows where the first files will be
+written (nims/gui/dialogs/per_file_name.py). A template written some other way (e.g. with {index}) stays editable as
+text.
 """
 from __future__ import annotations
 
 import os
 
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QPushButton, QRadioButton, QVBoxLayout)
+                               QLabel, QLineEdit, QPushButton, QRadioButton, QVBoxLayout, QWidget)
 
 from nims.graph import model as M
+from nims.graph import per_file_names as P
 from nims.graph.nodes.foreach_node import has_placeholder
 from nims.graph.project import free_file_path, name_error
 from nims.io.writers import WRITERS, find_writer, load_writers
 
+from .per_file_name import PerFileNameBox
 from .project_dialog import ERROR_STYLE
 
 DEFAULT_FORMAT = "NIMS .npz"
@@ -39,12 +45,14 @@ class SinkDialog(QDialog):
     ensure_project   called on OK while results_dir is None: saves the workspace, returns the results
                      folder (None = cancelled)
     taken            files of the other Save blocks (numbered like existing files)
+    loop_files       the For-each frame's recordings when the block is inside one (None: it is not)
 
     Accepting the dialog also stores the chosen format on the node (callers that only read
     values() still get it).
     """
 
-    def __init__(self, node: M.SinkNode, results_dir: str | None, parent=None, ensure_project=None, taken=()):
+    def __init__(self, node: M.SinkNode, results_dir: str | None, parent=None, ensure_project=None, taken=(),
+                 loop_files: list[str] | None = None):
         super().__init__(parent)
         load_writers()
         self.node = node
@@ -78,7 +86,20 @@ class SinkDialog(QDialog):
         self.other.clicked.connect(self._browse)
         row.addWidget(self.name_edit, 1)
         row.addWidget(self.other)
-        form.addRow("File name", row)
+        self.name_row = QWidget()
+        self.name_row.setLayout(row)
+        row.setContentsMargins(0, 0, 0, 0)
+        form.addRow("File name", self.name_row)
+        # inside a For-each frame: one file per recording, from choices (a template of another form stays text)
+        self.per_file = None
+        if loop_files is not None:
+            chosen = P.parse(node.path, results_dir) if node.path else P.PerFileName()
+            if chosen is not None:
+                self.per_file = PerFileNameBox(results_dir, loop_files, chosen)
+                self.per_file.changed.connect(self._update)
+                form.addRow(self.per_file)
+                self.name_row.setVisible(False)
+                form.labelForField(self.name_row).setVisible(False)
         self.note = QLabel()
         self.note.setWordWrap(True)
         form.addRow("", self.note)
@@ -116,10 +137,14 @@ class SinkDialog(QDialog):
         return find_writer(self.format())
 
     def _template(self) -> bool:
-        return has_placeholder(self.name_edit.text())
+        return self.per_file is not None or has_placeholder(self.name_edit.text())
 
     def typed_path(self) -> str:
         """The path the typed name stands for, before numbering ("" when it is not known yet)."""
+        if self.per_file is not None:
+            t = self.per_file.template()
+            spec = self._spec()
+            return spec.with_extension(t) if t and spec else t
         text = self.name_edit.text().strip()
         if not text:
             return ""
@@ -141,6 +166,12 @@ class SinkDialog(QDialog):
         return free_file_path(path, self.taken)
 
     def _name_problem(self) -> str:
+        if self.per_file is not None:
+            err = self.per_file.problem()
+            t = self.typed_path()
+            if not err and t and any(_same(t, other) for other in self.taken):
+                err = "Another Save block already writes these files — choose another ending."
+            return err
         text = self.name_edit.text().strip()
         if self._template() or os.path.isabs(text):
             return "" if text else "Enter a file name."
@@ -156,7 +187,7 @@ class SinkDialog(QDialog):
 
     def _update(self):
         save = self.rb_save.isChecked()
-        for w in (self.name_edit, self.format_combo, self.other):
+        for w in (self.name_edit, self.format_combo, self.other) + ((self.per_file,) if self.per_file else ()):
             w.setEnabled(save)
         err = self._name_problem() if save else ""
         msg, where = err, ""
@@ -165,7 +196,13 @@ class SinkDialog(QDialog):
             if typed and final != typed:
                 msg = (f"“{os.path.basename(typed)}” already exists here — it will be saved as "
                        f"“{os.path.basename(final)}”.")
-            if final:
+            if self.per_file is not None:
+                spec = self._spec()
+                where = self.per_file.examples(spec.extension if spec else "")
+                if self.per_file.needs_project():
+                    where = ("The workspace is not saved yet: OK first saves it as a project folder; the files "
+                             "then go to its results folder.")
+            elif final:
                 where = f"Saves to {final}"
             elif self.results_dir is None:
                 where = ("The workspace is not saved yet: OK first saves it as a project folder; "
@@ -181,7 +218,7 @@ class SinkDialog(QDialog):
         t = self._upstream_type()
         if spec and t is not None and spec.accepts(t) is False and t.__name__ != "DataObject":
             text += f"  The connected input gives {getattr(t, 'label', t.__name__)} data, which this format cannot hold."
-        if self._template():  # a Save block inside a For-each frame: one file per recording
+        if self._template() and self.per_file is None:  # a template typed as text: one file per recording
             text += ("\nOne file per recording: {name} = file name without extension, {folder} = its folder, "
                      "{index} = 1, 2, 3 …, {file}, {ext}.")
         self.hint.setText(text if save else "")
@@ -211,6 +248,8 @@ class SinkDialog(QDialog):
                 if not results:
                     return
                 self.results_dir = results
+                if self.per_file is not None:
+                    self.per_file.results_dir = results
                 self._update()
             if not self.typed_path():
                 return
@@ -227,6 +266,8 @@ class SinkDialog(QDialog):
         if path is None:
             path = self.final_path() if mode == M.SinkNode.SAVE else self.node.path
         title = self.title_edit.text().strip()
+        if self.per_file is not None and mode == M.SinkNode.SAVE and title in ("", "Save", "RAM"):
+            return mode, path, P.file_part(self.per_file.value().ending)
         if mode == M.SinkNode.SAVE and title in ("", "Save", "RAM") and path:
             title = os.path.splitext(os.path.basename(path))[0]   # name the block after its file
         return mode, path, title

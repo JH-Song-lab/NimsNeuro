@@ -1,7 +1,7 @@
 """Window of the Spectral analysis block (legacy "Frequency analysis" tab + its left-panel section).
 
 Left, top to bottom (scrolls when the window is small): Display (channel, frequency range), Power
-Spectrum Density (Raw / Filtered data, segment, averaging), Spectrogram (data, channels of the output, method and its settings,
+Spectrum Density (segment, averaging), Spectrogram (channels of the output, method and its settings,
 colour map) and Band power. Every edit goes to the block params (self.set_params) and the block
 recomputes live. The spectrogram method (STFT / Morlet wavelet / Multitaper) shows only its own
 settings: the rows follow the params' `show` conditions (nims/viewers/spectral_viewer.py).
@@ -22,9 +22,9 @@ from __future__ import annotations
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QGridLayout, QGroupBox,
-                               QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSpinBox,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QFrame,
+                               QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+                               QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
 from nims.analysis.spectral.band_fields import BAND_KEYS, CUSTOM_KEYS, band_name, chosen_bands
 from nims.analysis.spectral.band_power import BANDS, INTEGRATION_HELP, INTEGRATIONS, TRAPEZOID, band_power
@@ -32,8 +32,8 @@ from nims.analysis.spectral.band_table import TOTALS
 from nims.analysis.spectral.tfr_methods import METHODS, MULTITAPER, WAVELET
 from nims.analysis.spectral.wavelet import CYCLE_MODES, SPACINGS
 from nims.core.params import describe
-from nims.viewers.spectral_viewer import (BLOCK_NAME, COLORMAPS, RAW, SG_CHANNELS, SG_CHOSEN, SOURCES,
-                                          SpectralViewerParams, channel_row, integration_of)
+from nims.viewers.spectral_viewer import (BLOCK_NAME, COLORMAPS, SG_CHANNELS, SG_CHOSEN, SpectralViewerParams,
+                                          channel_row, integration_of)
 
 from ..scopes.plot_helpers import ScrollPlot, channel_color, fast_plot
 from ..scopes.spectrogram import FreqAxis, db_levels, draw_tf_image
@@ -95,7 +95,6 @@ class SpectralViewerWindow(ViewerWindow):
     def build(self, body: QWidget):
         self._syncing = False
         self._x_in = None
-        self._raw = None
         self._psd = None
         self._sg = None
         self._sg_drawn = False
@@ -103,15 +102,11 @@ class SpectralViewerWindow(ViewerWindow):
         self._channel_ids: list = []
 
         # --- controls (legacy nFrequencyAnalysisPanel) ---
-        self.psd_source = QComboBox()
-        self.psd_source.addItems(SOURCES)
         self.segment = QDoubleSpinBox()
         self.segment.setRange(0.001, 1e5)
         self.segment.setDecimals(3)
         self.segment.setSuffix(" s")
         self.average = QCheckBox("Average all channels")
-        self.spec_source = QComboBox()
-        self.spec_source.addItems(SOURCES)
         self.sg_channels = QComboBox()
         self.sg_channels.addItems(SG_CHANNELS)
         self.sg_chosen = QListWidget()
@@ -165,12 +160,10 @@ class SpectralViewerWindow(ViewerWindow):
 
         psd_box = QGroupBox("Power Spectrum Density")
         f1 = QFormLayout(psd_box)
-        f1.addRow("Data", self.psd_source)
         f1.addRow("Segment length", self.segment)
         f1.addRow(self.average)
         sg_box = QGroupBox("Spectrogram")
         f2 = QFormLayout(sg_box)
-        f2.addRow("Data", self.spec_source)
         f2.addRow("Channels", self.sg_channels)
         f2.addRow("", self.sg_chosen)
         f2.addRow("Method", self.method)
@@ -202,14 +195,11 @@ class SpectralViewerWindow(ViewerWindow):
         f3.addRow("Channel", self.channel)
         f3.addRow("Freq. from", self.f_min)
         f3.addRow("Freq. to", self.f_max)
-        self.raw_hint = QLabel("Connect the 'raw' input to compare Raw / Filtered data.")
-        self.raw_hint.setWordWrap(True)
-        self.raw_hint.setStyleSheet("color:#78909c;")
         # left: what is shown first, then the settings of each result, top to bottom as the plots on the right
         panel = QWidget()
         col = QVBoxLayout(panel)
         col.setContentsMargins(4, 4, 4, 4)
-        for w in (view_box, psd_box, sg_box, self._build_band_box(), self.raw_hint):
+        for w in (view_box, psd_box, sg_box, self._build_band_box()):
             col.addWidget(w)
         col.addStretch()
         side = QScrollArea()                       # taller than a small window: scrolls, never cut off
@@ -256,8 +246,6 @@ class SpectralViewerWindow(ViewerWindow):
         lay.addLayout(right, 1)
 
         self._sync_controls()
-        self.psd_source.currentTextChanged.connect(lambda v: self._edit(psd_source=v))
-        self.spec_source.currentTextChanged.connect(lambda v: self._edit(spec_source=v))
         self.sg_channels.currentTextChanged.connect(self._sg_channels_changed)
         self.sg_chosen.itemChanged.connect(lambda _: self._sg_chosen_changed())
         self.segment.valueChanged.connect(lambda v: self._edit(segment=float(v)))
@@ -296,11 +284,16 @@ class SpectralViewerWindow(ViewerWindow):
     def _build_band_box(self) -> QWidget:
         """The "Band power" box of the left panel: bands (tick + edges), power columns, total and integration rule."""
         def hz_spin():
+            # a plain number field (no up/down arrows) wide enough for "10000.00" in the current font; it
+            # grows with the panel instead of clipping the digits
             w = QDoubleSpinBox()
             w.setRange(0.0, 1e6)
             w.setDecimals(2)
             w.setKeyboardTracking(False)
-            w.setFixedWidth(66)
+            w.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+            w.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            w.setMinimumWidth(w.fontMetrics().horizontalAdvance("10000.00") + 14)
+            w.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             return w
 
         self.band_on, self.band_lo, self.band_hi, self.band_name = {}, {}, {}, {}
@@ -336,6 +329,8 @@ class SpectralViewerWindow(ViewerWindow):
             grid.addWidget(lo, r, 1)
             grid.addWidget(hi, r, 2)
             self.band_on[key], self.band_lo[key], self.band_hi[key] = on, lo, hi
+        grid.setColumnStretch(1, 1)                  # the two number columns share the spare width
+        grid.setColumnStretch(2, 1)
         col.addLayout(grid)
 
         self.absolute = QCheckBox("Absolute power")
@@ -378,8 +373,6 @@ class SpectralViewerWindow(ViewerWindow):
         p = self.params
         self._syncing = True
         try:
-            self.psd_source.setCurrentText(p.psd_source)
-            self.spec_source.setCurrentText(p.spec_source)
             self.sg_channels.setCurrentText(p.sg_channels)
             self.segment.setValue(p.segment)
             self.average.setChecked(p.average)
@@ -522,7 +515,7 @@ class SpectralViewerWindow(ViewerWindow):
     # data -------------------------------------------------------------------------
     def on_data(self, result: dict):
         ins, outs = result.get("inputs", {}), result.get("outputs", {})
-        self._x_in, self._raw = ins.get("in"), ins.get("raw")
+        self._x_in = ins.get("in")
         self._psd, self._sg = outs.get("psd"), outs.get("spectrogram")
         x = self._x_in
         if x is None:
@@ -539,11 +532,6 @@ class SpectralViewerWindow(ViewerWindow):
                 self._fill_sg_chosen(x)
             if ids:
                 self.channel.setCurrentIndex(channel_row(x, self.params.channel))
-            has_raw = self._raw is not None
-            for combo in (self.psd_source, self.spec_source):
-                item = combo.model().item(SOURCES.index(RAW))
-                item.setEnabled(has_raw)
-            self.raw_hint.setVisible(not has_raw)
             nyq = x.fs / 2
             self.f_min.setMaximum(nyq)
             self.f_max.setMaximum(nyq)
@@ -557,10 +545,7 @@ class SpectralViewerWindow(ViewerWindow):
             notes.append(f"{len(x.bad_intervals)} bad interval(s) excluded")
         if x.bad_channels:
             notes.append(f"bad channels {', '.join(map(str, x.bad_channels))} skipped")
-        want_raw = RAW in (self.params.psd_source, self.params.spec_source)
-        if want_raw and self._raw is None:
-            self.status("'Raw data' selected but the 'raw' input is not connected — showing 'in'", error=True)
-        elif notes:
+        if notes:
             self.status("up to date · " + "; ".join(notes))
 
     def _apply_freq_range(self):
@@ -600,9 +585,8 @@ class SpectralViewerWindow(ViewerWindow):
         self._apply_freq_range()
         draw_band_powers(self.band_plot, s.freqs, pxx, integration_of(self.params), self.bands())
         p = self.params
-        self.title.setText(f"{label}  —  PSD: {p.psd_source}, {p.segment:g} s segments"
-                           f"{', averaged' if s.averaged else ''}   |   Spectrogram: {p.spec_source}, "
-                           f"{method_text(p)}")
+        self.title.setText(f"{label}  —  PSD: {p.segment:g} s segments"
+                           f"{', averaged' if s.averaged else ''}   |   Spectrogram: {method_text(p)}")
 
     def _draw_spectrogram(self):
         d = self._sg

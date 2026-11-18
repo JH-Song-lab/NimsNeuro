@@ -41,7 +41,7 @@ class GraphScene(QGraphicsScene):
     moved = Signal()
     nudgeRequested = Signal(float, float)   # arrow keys: move the selection by (dx, dy)
     fitRequested = Signal()                 # F: fit the selection in the view
-    frameAction = Signal(object, str)                     # ForEachNode, "run"|"stop"|"folder"|"files"|"pattern"
+    frameAction = Signal(object, str)                     # ForEachNode, "run"|"stop"|"folder"|"files"|"loaded"|"pattern"
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -157,10 +157,11 @@ class GraphScene(QGraphicsScene):
                 if tg is not g:
                     moves.setdefault((id(g), id(tg)), []).append(n.id)
         removed = 0
+        notes: list[str] = []
         if moves:
             selected = {i.node.id for i in self.selectedItems() if isinstance(i, NodeItem)}
             for (src, dst), ids in moves.items():
-                removed += len(foreach.move_nodes(graphs[src], graphs[dst], ids))
+                removed += len(foreach.move_nodes(graphs[src], graphs[dst], ids, notes))
             for nid in selected:
                 item = self.node_items.get(nid)
                 if item is not None:
@@ -168,6 +169,8 @@ class GraphScene(QGraphicsScene):
             if removed:
                 self.message.emit(f"Removed {removed} link(s) that crossed the For-each frame border "
                                   "(results leave a frame only through its Loop output blocks).")
+            if notes:
+                self.message.emit("; ".join(notes))
         for f in frames:
             item = self.node_items.get(f.id)
             if isinstance(item, ForEachItem):

@@ -3,7 +3,10 @@
 When many tests are made at once (one per channel, per frequency band, per unit …), some p-values fall
 below 0.05 by chance alone. This block corrects them together. Pick in the editor window:
 
-    p column               the column with the p-values (automatic = the column named "p")
+    p column               the column with the p-values (automatic = the column named "p", else "p_value" /
+                           "p-value" / "pvalue" / "p value", as Granger causality and Phase-amplitude coupling
+                           write it). A table that only has already adjusted p-values (a post-hoc test's
+                           "p (adjusted)") is refused: correcting them again would be a double correction.
     Method                 Bonferroni   p × number of tests (strict, simple)
                            Holm         step-down Bonferroni: the same guarantee (family-wise error),
                                         never less powerful (recommended when every test matters)
@@ -38,6 +41,8 @@ from ._common import (CORRECTIONS, HOLM, NO_CORRECTION, Field, add_correction, c
                       result, short_list)
 
 BLOCK_NAME = "Correct p-values"
+AUTO_P = ("p", "p_value", "p-value", "pvalue", "p value")         # tried in this order when no column is chosen
+ADJUSTED = ("p (adjusted)", "p (corrected)", "p_adj", "p_adjusted", "p_corrected")
 WHERE = BLOCK_NAME
 METHODS = [m for m in CORRECTIONS if m != NO_CORRECTION]
 
@@ -52,7 +57,7 @@ class CorrectPParams:
 
 FORM = [
     Field("p_column", "p column", "column", numeric=True, optional=True,
-          help="Column with the p-values. (none) = the column named 'p'."),
+          help="Column with the p-values. (none) = the column named 'p' (or p_value / p-value / pvalue)."),
     Field("method", "Method", "choice", choices=METHODS,
           help="Bonferroni: p × number of tests (strict). Holm: same guarantee, less strict (recommended).\n"
                "FDR (Benjamini-Hochberg): controls the share of false discoveries (many tests, e.g. channels).\n"
@@ -67,7 +72,13 @@ FORM = [
 
 def describe(p: CorrectPParams) -> list[tuple[str, str]]:
     by = load_list(p.by)
-    return [("p", p.p_column or "p"), ("method", p.method), ("per", short_list(by) if by else "(all rows)")]
+    return [("p", p.p_column or "auto"), ("method", p.method), ("per", short_list(by) if by else "(all rows)")]
+
+
+def auto_p_column(df) -> str:
+    """The p column used when none is chosen: the first of AUTO_P the table has (case does not matter)."""
+    by_lower = {str(c).lower(): c for c in df.columns}
+    return next((by_lower[n] for n in AUTO_P if n in by_lower), "")
 
 
 @processor(BLOCK_NAME, inputs={"in": TableData}, outputs={"out": TableData}, params=CorrectPParams,
@@ -79,9 +90,14 @@ def correct_p(p: CorrectPParams, **inputs) -> TableData:
     df = t.df
     if p.method not in METHODS:
         raise ValueError(f"{WHERE}: unknown method '{p.method}'. Use one of: {', '.join(METHODS)}")
-    col = p.p_column or "p"
+    col = p.p_column or auto_p_column(df)
     if col not in df.columns:
-        raise ValueError(f"{WHERE}: the table has no column '{col}'. Choose the p column in the editor (Edit…).")
+        adjusted = [c for c in df.columns if str(c).lower() in ADJUSTED]
+        if not p.p_column and adjusted:
+            raise ValueError(f"{WHERE}: the table only has already adjusted p-values ('{adjusted[0]}', e.g. a post-hoc "
+                             f"test's): correcting them again would be a double correction. Connect a table of "
+                             f"uncorrected p-values, or choose a column in the editor (Edit…).")
+        raise ValueError(f"{WHERE}: the table has no column '{col or 'p'}'. Choose the p column in the editor (Edit…).")
     by = load_list(p.by)
     check_columns(df, by, WHERE)
     if col in by:

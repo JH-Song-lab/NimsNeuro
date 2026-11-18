@@ -3,7 +3,10 @@
 Set up like a function generator:
   * Recording (top): channels, sampling rate, duration and random seed (also on the block).
   * Signals (left): the list of signals; the check box switches one on / off. "+ Add signal" adds a
-    waveform (Sine, Square, Ramp / Triangle, Pulse, DC) or noise, line noise, spikes, events, artifacts;
+    waveform (Sine, Square, Ramp / Triangle, Pulse, DC) or noise, line noise, spikes, events, artifacts,
+    or a realistic one (neurons around the probe, LFP background with brain states, electrodes, nerve /
+    muscle units, body artifacts, amplifier / ADC) — "Realistic recording ▸" adds a whole preset (cortex +
+    hippocampus waking ↔ sleep, cortex, hippocampus, peripheral nerve) and sets the recording for it;
     "Duplicate" copies the chosen signal (it draws its own random numbers), "Remove" deletes it.
   * The chosen signal (right): the channels it is added to ("All channels", or tick them; ticking one of
     several selected channels ticks them all) and its settings. Only the settings that apply are shown
@@ -26,10 +29,11 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFormLay
                                QToolButton, QVBoxLayout, QWidget)
 
 from nims.core import params as P
-from nims.processing.generator.signal_generator import (ARTIFACTS, BLOCK_NAME, EVENTS, LINE, NOISE, SHAPES, SPIKES,
-                                                        WAVEFORM, Signal, SignalGeneratorParams, channels_text,
-                                                        format_signals, new_signal, parse_signals, preview,
-                                                        preview_span, summary, title)
+from nims.processing.custom.signal_generator import (AMPLIFIER, ARTIFACTS, BLOCK_NAME, BODY, ELECTRODES, EVENTS,
+                                                        LFP_BG, LINE, NEURONS, NOISE, PERIPHERAL, PRESETS, SHAPES,
+                                                        SPIKES, WAVEFORM, Signal, SignalGeneratorParams,
+                                                        channels_text, format_signals, new_signal, parse_signals,
+                                                        preset_signals, preview, preview_span, summary, title)
 
 from ..scopes.plot_helpers import fast_plot
 from ..widgets.param_editors import editor_value_equals, make_editor, on_editor_change, read_editor, set_editor
@@ -39,10 +43,28 @@ from .result_editor_window import ResultEditorWindow
 DEBOUNCE_MS = 350
 ON_TIME = "On time"
 # section headings inside a signal's settings: {kind: {first field of the section: heading}}
-SECTIONS = {WAVEFORM: {"shape": "Waveform", "mode": "Mode", "start_s": ON_TIME},
-            NOISE: {"start_s": ON_TIME}, LINE: {"start_s": ON_TIME}, SPIKES: {"start_s": ON_TIME},
-            EVENTS: {"label": "Labels", "interval_s": "Timing", "evoked_uv": "Response after the first label"}}
+PER_CHANNEL = "Per channel"
+SECTIONS = {WAVEFORM: {"shape": "Waveform", "mode": "Mode", "start_s": ON_TIME, "freq_spread_pct": PER_CHANNEL},
+            NOISE: {"start_s": ON_TIME, "amp_spread_pct": PER_CHANNEL},
+            LINE: {"start_s": ON_TIME, "amp_spread_pct": PER_CHANNEL}, SPIKES: {"start_s": ON_TIME},
+            EVENTS: {"label": "Labels", "interval_s": "Timing", "evoked_uv": "Response after the first label"},
+            ARTIFACTS: {"amp_spread_pct": PER_CHANNEL},
+            NEURONS: {"neurons": "Population", "rate_hz": "Firing", "fluctuation_pct": "Over time",
+                      "respond_pct": "Stimulus events", "follow_lfp": "Brain rhythms", "start_s": ON_TIME},
+            LFP_BG: {"region": "Where", "active_pct": "Brain states (share of the time)",
+                     "rms_uv": "Broadband (1/f)", "theta_uv": "Active waking: theta and gamma",
+                     "ripple_rate_hz": "Quiet rest: sharp-wave ripples", "slow_uv": "Sleep: slow waves and spindles",
+                     "amp_spread_pct": PER_CHANNEL},
+            ELECTRODES: {"impedance_kohm": "Impedance", "amp_noise_uv": "Noise and hum", "attenuate": "Signal"},
+            PERIPHERAL: {"source": "Units", "activity": "Movement", "jitter_pct": "Spikes", "start_s": ON_TIME},
+            BODY: {"heart_uv": "Heart and breathing", "emg_uv": "Movement", "amp_spread_pct": PER_CHANNEL},
+            AMPLIFIER: {"crosstalk_pct": "Before the amplifier", "highpass_hz": "Filters and gain",
+                        "range_mv": "ADC"}}
 OTHER_KINDS = [NOISE, LINE, SPIKES, EVENTS, ARTIFACTS]
+REALISTIC_KINDS = {NEURONS: "Neurons (around the probe)", LFP_BG: "LFP background (brain states)",
+                   PERIPHERAL: "Nerve / muscle units", ELECTRODES: "Electrodes (impedance, noise, hum)",
+                   BODY: "Body artifacts (heart, breathing, EMG, motion)",
+                   AMPLIFIER: "Amplifier / ADC (filters, offset, clipping, bits)"}
 OFF_COLOR = QColor("#9e9e9e")
 
 
@@ -220,6 +242,7 @@ class SignalGeneratorWindow(ResultEditorWindow):
         rl = QHBoxLayout(rec)
         self.rec_fields = [f for f in P.describe(SignalGeneratorParams) if not f.hidden]
         self.rec_controls: dict[str, QWidget] = {}
+        self.rec_labels: dict[str, QLabel] = {}
         for f in self.rec_fields:
             w = make_editor(f, getattr(self.params, f.name))
             on_editor_change(w, lambda n=f.name: self._rec_typing(n), lambda n=f.name: self._rec_finished(n))
@@ -229,7 +252,9 @@ class SignalGeneratorWindow(ResultEditorWindow):
             rl.addWidget(w)
             rl.addSpacing(10)
             self.rec_controls[f.name] = w
+            self.rec_labels[f.name] = label
         rl.addStretch()
+        self._show_rec_rows()
 
         # list of signals
         self.list = QListWidget()
@@ -247,6 +272,16 @@ class SignalGeneratorWindow(ResultEditorWindow):
         menu.addSeparator()
         for kind in OTHER_KINDS:
             menu.addAction(kind, lambda k=kind: self.add_signal(k))
+        menu.addSeparator()
+        head = menu.addAction("Realistic (use the probe layout)")
+        head.setEnabled(False)
+        for kind, text in REALISTIC_KINDS.items():
+            menu.addAction(f"   {text}", lambda k=kind: self.add_signal(k))
+        real = menu.addMenu("   Realistic recording")
+        real.setToolTipsVisible(True)
+        for name in PRESETS:
+            act = real.addAction(name, lambda n=name: self.add_realistic(n))
+            act.setToolTip("Adds the signals of this recording and sets channels, sampling rate and probe for it")
         self.add_button.setMenu(menu)
         dup = QPushButton("Duplicate")
         dup.setToolTip("Copy the chosen signal (the copy draws its own random numbers)")
@@ -413,6 +448,29 @@ class SignalGeneratorWindow(ResultEditorWindow):
         self._show_current()
         return s
 
+    def add_realistic(self, name: str = PRESETS[0]) -> list[Signal]:
+        """Add a realistic preset's signals and set the recording for it (one undo step); choose its first
+        brain / unit signal."""
+        self._commit()
+        rec, new = preset_signals(name, self.signals)
+        self.signals.extend(new)
+        main = next((s for s in new if s.kind in (LFP_BG, PERIPHERAL)), new[-1])
+        self.current_id = main.id
+        text = format_signals(self.signals)
+        self._written = text
+        self._syncing = True
+        try:
+            self.set_params(signals=text, **rec)
+        finally:
+            self._syncing = False
+        for f in self.rec_fields:
+            set_editor(self.rec_controls[f.name], getattr(self.params, f.name))
+        self._show_rec_rows()
+        self._refresh_list()
+        self._show_current()
+        self.draw_preview()
+        return new
+
     def duplicate(self):
         self._commit()
         s = self.current
@@ -535,9 +593,17 @@ class SignalGeneratorWindow(ResultEditorWindow):
                 self.set_params(**changes)
             finally:
                 self._syncing = False
+            self._show_rec_rows()
             self._refresh_list()
             self._show_current()
             self.draw_preview()
+
+    def _show_rec_rows(self):
+        """Hide recording settings that do not apply (e.g. the spacing of a built-in probe layout)."""
+        for f in self.rec_fields:
+            on = f.shown(self.params)
+            self.rec_controls[f.name].setVisible(on)
+            self.rec_labels[f.name].setVisible(on)
 
     def _commit(self):
         self._timer.stop()
@@ -563,6 +629,7 @@ class SignalGeneratorWindow(ResultEditorWindow):
                 w = self.rec_controls[f.name]
                 if f.name not in self._dirty and not editor_value_equals(f, w, getattr(p, f.name)):
                     set_editor(w, getattr(p, f.name))
+            self._show_rec_rows()
             if p.signals != self._written:
                 self.signals = parse_signals(p.signals)
                 self._written = p.signals
@@ -626,6 +693,9 @@ class SignalGeneratorWindow(ResultEditorWindow):
             parts.append(f"{gen['events']} events")
         if "spikes" in gen:
             parts.append(f"{gen['spikes']} spikes")
+        if "neuron spikes" in gen:
+            parts.append(f"{len(gen.get('neurons', []))} neurons, {gen['neuron spikes']} neuron spikes "
+                         "(ground truth in the output header)")
         self.result.setText("Output: " + " · ".join(parts))
 
     def on_error(self, message: str):

@@ -18,8 +18,6 @@ Modes
 Outputs nobody connects to are simply dropped, so an unconnected segment is removed from the pipeline.
 Each output's t0 is its absolute start time. Bad intervals are absolute seconds, so they stay valid;
 intervals outside a segment are dropped and the rest are clipped to the segment.
-
-Older workspaces: "Time divider" blocks (the former name) load as this block.
 """
 from __future__ import annotations
 
@@ -29,7 +27,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from nims.core.params import param, to_dict
-from nims.core.registry import RENAMED, processor
+from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import SignalData
 
@@ -190,4 +188,3 @@ def time_editor(p: TimeEditorParams, **inputs) -> dict:
     return out
 
 
-RENAMED["Time divider"] = BLOCK_NAME

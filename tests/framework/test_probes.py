@@ -1,0 +1,214 @@
+"""Probe layouts: model, probeinterface / Kilosort files, project + library list, editor and picker (offscreen Qt)."""
+import json
+import os
+import tempfile
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import numpy as np  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from nims.data.probe import NIMS_32_8x4, PROJECT, ProbeLayout, auto_layout, row_grid  # noqa: E402
+from nims.graph import project  # noqa: E402
+from nims.graph.serialize import Workspace  # noqa: E402
+from nims.io import probe_files, probe_library  # noqa: E402
+
+
+def _app():
+    return QApplication.instance() or QApplication([])
+
+
+def _isolated(test):
+    """Each test gets its own empty probe library and leaves no current project behind (later tests, e.g. the
+    Electrode map, must see the built-in layouts only)."""
+    import functools
+
+    @functools.wraps(test)
+    def run():
+        from nims.gui import project_context
+        before = os.environ.get(probe_library.ENV)
+        os.environ[probe_library.ENV] = tempfile.mkdtemp(prefix="nims-probes-")
+        try:
+            return test()
+        finally:
+            if before is None:
+                os.environ.pop(probe_library.ENV, None)
+            else:
+                os.environ[probe_library.ENV] = before
+            project_context.set_source(lambda: None)
+    return run
+
+
+def _project():
+    from nims.gui import project_context
+    root = tempfile.mkdtemp()
+    ws = project.create(root, "exp")
+    Workspace(path=ws).save()
+    project_context.set_source(lambda: ws)
+    return ws
+
+
+# model ------------------------------------------------------------------------------------------------
+@_isolated
+def test_grid_cells_and_positions():
+    lay = ProbeLayout("t", rows=2, cols=3, pitch_x=20, pitch_y=50)
+    lay.fill("rows", first=1)
+    assert lay.grid.tolist() == [[0, 1, 2], [3, 4, 5]]
+    assert (lay.contact_of(1).x, lay.contact_of(1).y) == (0, 50) and (lay.contact_of(6).x, lay.contact_of(6).y) == (40, 0)
+    lay.fill("columns", first=1, from_bottom=True, snake=True)
+    assert lay.grid.tolist() == [[1, 2, 5], [0, 3, 4]]
+    lay.set_cell(0, 0, 6)                 # channel 6 leaves its old cell; channel 2 that was there is unplaced
+    assert lay.grid[0, 0] == 5 and (lay.grid == 5).sum() == 1 and lay.grid[0, 2] == -1 and 2 not in lay.channels
+    lay.swap_cells((0, 0), (1, 1))
+    assert lay.grid[1, 1] == 5 and lay.grid[0, 0] == 3
+    lay.resize(1, 2)
+    assert lay.shape == (1, 2) and all(c.row < 1 and c.col < 2 for c in lay.contacts)
+    # the built-in layout still maps channels to data rows like before
+    assert row_grid(NIMS_32_8x4, list(range(1, 33)))[7, 0] == 0
+    assert row_grid(auto_layout(["a", "b", "c"]), ["a", "b", "c"]).ravel().tolist()[:3] == [0, 1, 2]
+
+
+# files ------------------------------------------------------------------------------------------------
+@_isolated
+def test_probeinterface_round_trip_and_foreign_files():
+    d = tempfile.mkdtemp()
+    path = probe_files.write(NIMS_32_8x4, os.path.join(d, "nims.json"))
+    raw = json.load(open(path, encoding="utf-8"))
+    p = raw["probes"][0]
+    assert raw["specification"] == "probeinterface" and p["si_units"] == "um" and len(p["contact_positions"]) == 32
+    assert p["device_channel_indices"][p["contact_ids"].index("27")] == 26
+    back = probe_files.read(path)[0]
+    assert np.array_equal(back.grid, NIMS_32_8x4.grid) and back.name == NIMS_32_8x4.name and back.path == path
+    # a file from SpikeInterface: staggered two-column probe, no NIMS grid → grid from the positions
+    pos = [[0, 0], [20, 10], [0, 20], [20, 30]]
+    foreign = {"specification": "probeinterface", "version": "0.2.21", "probes": [{
+        "ndim": 2, "si_units": "um", "annotations": {"name": "linear4"}, "contact_positions": pos,
+        "contact_shapes": ["square"] * 4, "contact_shape_params": [{"width": 12}] * 4,
+        "contact_ids": ["e0", "e1", "e2", "e3"], "device_channel_indices": [3, 2, 1, 0]}]}
+    fp = os.path.join(d, "foreign.json")
+    json.dump(foreign, open(fp, "w"))
+    lay = probe_files.read(fp)[0]
+    assert lay.name == "linear4" and lay.contact_shape == "square" and lay.contact_size == 12
+    assert lay.shape == (4, 2) and lay.contact_of(4).row == 3 and lay.contact_of(1).row == 0   # top = highest y
+    assert (lay.pitch_x, lay.pitch_y) == (20, 10)
+    # Kilosort channel map
+    mp = probe_files.write(lay, os.path.join(d, "chanMap.mat"))
+    ks = probe_files.read(mp)[0]
+    assert sorted(ks.channels) == [1, 2, 3, 4] and ks.contact_of(4).x == 0 and ks.contact_of(1).y == 30
+
+
+@_isolated
+def test_library_lists_project_then_library_then_built_in():
+    ws = _project()
+    lib = probe_library.library_dir()
+    for f in os.listdir(lib):
+        os.remove(os.path.join(lib, f))
+    probe_files.write(NIMS_32_8x4.copy(name="Shared"), os.path.join(lib, "Shared.json"))
+    proj = probe_library.project_dir(ws, make=True)
+    custom = NIMS_32_8x4.copy()
+    custom.swap_cells((0, 0), (0, 1))
+    probe_files.write(custom, os.path.join(proj, "mine.json"))     # a project copy of the built-in name
+    lays = probe_library.available(ws)
+    assert [(l.name, l.origin) for l in lays][:2] == [("NIMS 32ch 8x4", "project"), ("Shared", "library")]
+    assert len([l for l in lays if l.name == "NIMS 32ch 8x4"]) == 1 and lays[0].grid[0, 0] == custom.grid[0, 0]
+    from nims.gui.probes import layouts_for_channels
+    names = [l.name for l in layouts_for_channels(list(range(1, 33)))]
+    assert names[0] == "NIMS 32ch 8x4" and names[-1].startswith("Auto")
+    assert [l.name for l in layouts_for_channels([101, 102])][:1] == ["Auto 1x2"]   # nothing fits: only Auto
+
+
+# editor --------------------------------------------------------------------------------------------------
+@_isolated
+def test_editor_grid_edits_undo_and_save_rules():
+    _app()
+    from nims.gui.probes import probe_bus
+    from nims.gui.probes.editor import ProbeEditor
+    ws = _project()
+    got = []
+    probe_bus.saved.connect(got.append)
+    ed = ProbeEditor(auto_layout(list(range(1, 9))), list(range(1, 9)))
+    assert ed.layout.name == "Probe 8ch 3x3" and ed.layout.origin == PROJECT
+    ed.rows.setValue(4)
+    ed.cols.setValue(2)
+    ed.order.setCurrentIndex(1)            # column by column
+    ed.fill()
+    assert ed.layout.grid.tolist() == [[0, 4], [1, 5], [2, 6], [3, 7]]
+    ed.grid.cellsSwapped.emit((0, 0), (3, 1))
+    assert ed.layout.grid[0, 0] == 7 and ed.layout.grid[3, 1] == 0
+    ed.grid.cellSet.emit(1, 0, 8)          # dropping channel 8 moves it from (0, 0) and replaces channel 2
+    assert ed.layout.grid[1, 0] == 7 and ed.layout.grid[0, 0] == -1 and 2 not in ed.layout.channels
+    ed.undo()
+    assert ed.layout.grid[0, 0] == 7
+    ed.redo()
+    assert ed.layout.grid[0, 0] == -1
+    ed.grid.cellsCleared.emit([(1, 0)])
+    assert 8 not in ed.layout.channels and "not placed: 2, 8" in ed.channel_info.text()
+    ed.grid.cellSet.emit(0, 0, 8)
+    ed.name.setText("Rat A")
+    p1 = ed.save()
+    assert p1 == os.path.join(project.project_dir(ws), "probes", "Rat A.json") and got[-1] == "Rat A"
+    ed.grid.cellsSwapped.emit((0, 0), (0, 1))
+    assert ed.save() == p1                  # saving the opened layout again writes over its file
+    other = ProbeEditor(None, None)
+    other.fill()
+    other.name.setText("Rat A")
+    assert "Rat A (2)" in other.name_note.text()
+    assert other.save().endswith("Rat A (2).json") and other.layout.name == "Rat A (2)"
+    ed.name.setText("Rat B")                # renaming moves the file
+    p2 = ed.save()
+    assert p2.endswith("Rat B.json") and not os.path.exists(p1) and os.path.exists(p2)
+    ed.to_library.setChecked(True)
+    p3 = ed.save()
+    assert os.path.dirname(p3) == probe_library.library_dir() and os.path.exists(p2)
+    other.close()
+    ed.close()
+
+
+@_isolated
+def test_editor_coordinates_turn_off_grid_following():
+    _app()
+    from nims.gui.probes.editor import ProbeEditor
+    _project()
+    ed = ProbeEditor(NIMS_32_8x4, list(range(1, 33)))
+    assert ed.follow and ed.coords.rowCount() == 32
+    c27 = ed.layout.contact_of(27)
+    row = next(i for i in range(32) if ed.coords.item(i, 0).text() == "27")
+    ed.coords.item(row, 3).setText("123.5")
+    assert c27.x == 123.5 and not ed.follow and not ed.follow_box.isChecked()
+    i = ed.layout.contacts.index(ed.layout.contact_of(1))
+    ed._dot_moved(i, 10.4, 20.6)
+    ed._dot_done()
+    assert (ed.layout.contact_of(1).x, ed.layout.contact_of(1).y) == (10, 21)   # snapped to 1 µm
+    ed.undo()
+    assert ed.layout.contact_of(1).x == NIMS_32_8x4.contact_of(1).x
+    ed.pitch_x.setValue(100)                # positions no longer follow the grid: unchanged
+    assert ed.layout.contact_of(27).x == 123.5
+    ed.positions_from_grid()
+    assert ed.layout.contact_of(27).x == 0
+    ed.dirty = False
+    ed.close()
+
+
+@_isolated
+def test_picker_follows_saved_layouts():
+    _app()
+    from nims.gui.probes import LayoutPicker
+    from nims.gui.viewers.spike_clustering_overview import MeansOverview
+    _project()
+    grid = MeansOverview(["Mean ± SEM"])
+    chans = list(range(101, 109))          # no built-in or library layout has these channels
+    grid.set_data(None, chans, {}, "Mean ± SEM")
+    picker = grid.picker
+    assert picker.current().name == "Auto 3x3" and len(grid.plots) == 9
+    ed = picker.open_editor()
+    ed.rows.setValue(2)
+    ed.cols.setValue(4)
+    ed.first.setValue(101)
+    ed.fill()
+    ed.name.setText("Strip 2x4")
+    ed.save()
+    assert picker.current().name == "Strip 2x4" and len(grid.plots) == 8   # chosen and redrawn
+    other = LayoutPicker()
+    other.set_channels(chans)
+    assert [l.name for l in other.layouts][0] == "Strip 2x4"
+    ed.close()

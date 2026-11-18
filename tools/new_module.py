@@ -18,7 +18,9 @@ Kinds
     writer      file format writer (Save block)
     datatype    a new data type that flows between blocks
 
-Existing files are never overwritten. The new test runs with `python tests/run_tests.py test_<name>`.
+Existing files are never overwritten. tests/contract checks every new module by itself (runs on sample
+data, keeps its input, saves, its window opens …); the generated test (tests/modules/ or tests/io/) is only
+for what the module computes. `python tests/run_tests.py --changed` runs both.
 See docs/DEVELOPING.md for what to change in each template.
 """
 from __future__ import annotations
@@ -32,7 +34,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # palette category -> folder under nims/processing/ (other categories get a folder of their own)
 CATEGORY_FOLDERS = {"Custom": "custom", "Data Editor": "editor", "Events": "events",
-                    "Filter": "filter", "Generator": "generator", "Preprocess": "preprocess",
+                    "Filter": "filter", "Preprocess": "preprocess",
                     "Statistics": "statistics"}
 KINDS = ["block", "form-block", "viewer", "view", "reader", "writer", "datatype"]
 
@@ -145,7 +147,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from nims.core.params import param
+from nims.core.params import param, to_dict
 from nims.core.registry import viewer
 from nims.data import SignalData, TableData
 
@@ -164,7 +166,9 @@ def __SLUG__(p: __CLASS__Params, **inputs) -> TableData:
     """TODO: shown as the block's help text."""
     x: SignalData = inputs["in"]
     level = np.percentile(np.abs(x.data), p.percentile, axis=1) if x.n_samples else np.zeros(x.n_channels)
-    return TableData(df=pd.DataFrame({"channel": [str(c) for c in x.channels], "level_uV": level}))
+    step = {"op": BLOCK_NAME, **to_dict(p)}                        # saved files record how the table was made
+    return TableData(df=pd.DataFrame({"channel": [str(c) for c in x.channels], "level_uV": level}),
+                     source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step])
 '''
 
 VIEWER_WINDOW = '''"""Window of the __NAME__ viewer block (nims/viewers/__SLUG__.py)."""
@@ -365,11 +369,22 @@ class __CLASS__Data(DataObject):
     @classmethod
     def _from_saved(cls, arrays, meta):
         return cls(times=arrays["times"], values=arrays["values"], history=meta.get("history", []))
+
+    @classmethod
+    def example(cls, seed: int = 0) -> "__CLASS__Data":
+        """A small typical object: tests/contract checks every data type (and blocks taking it) on it."""
+        rng = np.random.default_rng(seed)
+        return cls(times=np.sort(rng.uniform(0, 10, 20)), values=rng.normal(size=20), history=[{"op": "example"}])
 '''
 
-# --- tests -------------------------------------------------------------------------------------------
+# --- tests ----------------------------------------------------------------------------------------------
+# tests/contract already checks every module (runs on sample data, keeps its input, saves, its window opens
+# and follows updates). These tests are only for what the module computes: replace the example numbers.
 
-TEST_HEAD = '''"""__NAME__ (made by tools/new_module.py). Run: python tests/run_tests.py test___SLUG__"""
+TEST_HEAD = '''"""__NAME__: what it computes (made by tools/new_module.py). Run: python tests/run_tests.py test___SLUG__
+
+The rules every module keeps are checked in tests/contract; here only known answers.
+"""
 import os
 import tempfile
 
@@ -390,58 +405,34 @@ def _signal(n_ch=3, n=2000, fs=1000.0):
 
 TEST_BLOCK = '''
 
-def test___SLUG___runs():
+def test___SLUG___known_answer():
     spec = PROCESSORS["__NAME__"]
     x = _signal()
-    out = spec.run(spec.params_cls(), {"in": x})["out"]
-    assert out.data.shape == x.data.shape
-    assert out.history[-1]["op"] == "__NAME__"
-    # TODO: compare with a known result, e.g. np.testing.assert_allclose(out.data, expected)
+    out = spec.run(spec.params_cls(gain=2.0), {"in": x})["out"]
+    # TODO: an input whose right answer you know, and that answer
+    np.testing.assert_allclose(out.data, x.data * 2.0, rtol=1e-6)
 '''
 
-TEST_FORM_BLOCK = TEST_BLOCK + '''
+TEST_FORM_BLOCK = '''
 
-def test___SLUG___one_channel():
+def test___SLUG___only_the_chosen_channel_changes():
     spec = PROCESSORS["__NAME__"]
     x = _signal()
     out = spec.run(spec.params_cls(channel="2", factor=3.0), {"in": x})["out"]
+    # TODO: an input whose right answer you know, and that answer
     np.testing.assert_allclose(out.data[1], x.data[1] * 3.0, rtol=1e-6)
     np.testing.assert_allclose(out.data[0], x.data[0])
-    assert dict(spec.describe(spec.params_cls(channel="2")))["channel"] == "2"
 '''
 
 TEST_VIEWER = '''
 
-def test___SLUG___compute():
-    spec = PROCESSORS["__NAME__"]
-    out = spec.run(spec.params_cls(), {"in": _signal()})["out"]
-    assert len(out.df) == 3
-
-
-def test___SLUG___window_registered():
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication
-    QApplication.instance() or QApplication([])
-    from nims.gui.viewers import WINDOWS, load_windows
-    load_windows()
-    assert "__NAME__" in WINDOWS
-'''
-
-TEST_VIEW = '''
-
-def test___SLUG___view_block_opens_and_updates():
+def test___SLUG___known_answer():
     spec = PROCESSORS["__NAME__"]
     x = _signal()
-    assert spec.category == "Viewer" and spec.run(spec.params_cls(), {"in": x})["out"] is x   # bypass
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication
-    QApplication.instance() or QApplication([])
-    from nims.gui.views import VIEWS, load_views, views_for
-    load_views()
-    assert "__NAME__" in [s.name for s in views_for(SignalData)]    # offered under View ▸
-    w = VIEWS["__NAME__"].factory(x, "test", None)
-    w.update_data(_signal(n_ch=2))
-    w.close()
+    x.data[1] = 0.0
+    table = spec.run(spec.params_cls(), {"in": x})["out"].df
+    # TODO: an input whose right answer you know, and that answer
+    assert len(table) == 3 and table["level_uV"].iloc[1] == 0.0
 '''
 
 TEST_READER = '''
@@ -451,6 +442,7 @@ def test___SLUG___reads():
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("fs=500\\n1 2\\n3 4\\n5 6\\n")
     x = READERS["__NAME__"].func(path)
+    # TODO: a small real file (or one written here) and what must come out of it
     assert x.fs == 500 and x.data.shape == (2, 3)
     np.testing.assert_allclose(x.data[1], [2, 4, 6])
 '''
@@ -460,21 +452,13 @@ TEST_WRITER = '''
 def test___SLUG___writes():
     from nims.io.writers import WRITERS
     path = WRITERS["__NAME__"].write(_signal(), os.path.join(tempfile.mkdtemp(), "out"))
+    # TODO: check what the file holds (or read it back with the matching reader)
     assert path.endswith(".__EXT__") and os.path.getsize(path) > 0
 '''
 
-TEST_DATATYPE = '''
-
-def test___SLUG___save_and_load():
-    from nims.data import DataObject
-    from nims.data.__SLUG__ import __CLASS__Data
-    d = __CLASS__Data(times=np.array([0.1, 0.5]), values=np.array([1.0, 2.0]))
-    path = os.path.join(tempfile.mkdtemp(), "d.npz")
-    d.save(path)
-    back = DataObject.load(path)
-    assert isinstance(back, __CLASS__Data)
-    np.testing.assert_allclose(back.values, [1.0, 2.0])
-'''
+# view blocks and data types compute nothing: tests/contract covers them (a data type through its example())
+TESTS = {"block": TEST_BLOCK, "form-block": TEST_FORM_BLOCK, "viewer": TEST_VIEWER, "reader": TEST_READER,
+         "writer": TEST_WRITER}
 
 
 # --- plan / write --------------------------------------------------------------------------------------
@@ -486,25 +470,21 @@ def plan(kind: str, name: str, category: str, ext: str) -> list[tuple[str, str]]
     if kind in ("block", "form-block"):
         folder = CATEGORY_FOLDERS.get(category, slug(category))
         files.append((f"nims/processing/{folder}/{s}.py", BLOCK if kind == "block" else FORM_BLOCK))
-        test = TEST_BLOCK if kind == "block" else TEST_FORM_BLOCK
+        tests = f"tests/modules/{folder}"
     elif kind == "viewer":
         files += [(f"nims/viewers/{s}.py", VIEWER), (f"nims/gui/viewers/{s}_window.py", VIEWER_WINDOW)]
-        test = TEST_VIEWER
+        tests = f"tests/modules/{CATEGORY_FOLDERS.get(category, slug(category))}"
     elif kind == "view":
         files += [(f"nims/viewers/views/{s}.py", VIEW_BLOCK), (f"nims/gui/scopes/{s}.py", VIEW_WIDGET)]
-        test = TEST_VIEW
-    elif kind == "reader":
-        files.append((f"nims/io/readers/{s}.py", READER))
-        test = TEST_READER
-    elif kind == "writer":
-        files.append((f"nims/io/writers/{s}.py", WRITER))
-        test = TEST_WRITER
+    elif kind in ("reader", "writer"):
+        files.append((f"nims/io/{kind}s/{s}.py", READER if kind == "reader" else WRITER))
+        tests = "tests/io"
     elif kind == "datatype":
         files.append((f"nims/data/{s}.py", DATATYPE))
-        test = TEST_DATATYPE
     else:
         raise ValueError(f"unknown kind {kind!r} (one of {', '.join(KINDS)})")
-    files.append((f"tests/test_{s}.py", TEST_HEAD + test))
+    if kind in TESTS:   # what the module computes; tests/contract checks the rest by itself
+        files.append((f"{tests}/test_{s}.py", TEST_HEAD + TESTS[kind]))
     tokens = {"__NAME__": name, "__SLUG__": s, "__CLASS__": camel(name), "__CATEGORY__": category,
               "__EXT__": ext.lower().lstrip(".")}
     out = []
@@ -585,7 +565,7 @@ def main(argv=None):
     print("Created:")
     for p in made:
         print(f"  {p}")
-    print(f"\nCheck it: python tests/run_tests.py test_{slug(name)}")
+    print("\nCheck it: python tests/run_tests.py --changed   (tests/contract checks the new module by itself)")
     print("Then edit the TODO lines (docs/DEVELOPING.md explains each template).")
     return 0
 

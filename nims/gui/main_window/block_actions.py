@@ -2,8 +2,8 @@
 delete, double-click.
 
 The four block palettes (toolbar menus, right-click "Add …" menus) group blocks by what they do:
-  Processor   every analysis / processing block, by category (Generator, Filter, Preprocess, Events,
-              Spike, Spectral, Connectivity, Custom, …). Whether a block has a window (settings form,
+  Processor   every analysis / processing block, by category (Filter, Preprocess, Events,
+              Spike, Spectral, Connectivity, Complexity, Custom, …). Whether a block has a window (settings form,
               preview, result view, hand editing) does not matter: double-click opens it.
   Editor      blocks that change the data's structure: channels, time, sampling rate ("Data Editor").
   Statistics  blocks for result tables ("Statistics").
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QFileDialog, QInputDialog, QMenu, QMessageBox, QPu
 from nims.core.registry import PROCESSORS, READERS
 from nims.viewers.views import VIEW_CATEGORY
 from nims.graph import foreach, project
+from nims.graph.nodes.foreach_node import inside_loop
 from nims.graph import model as M
 from nims.graph.serialize import WS_EXT
 from nims.graph.template import PIPE_EXT
@@ -32,6 +33,18 @@ from .common import APP_NAME, _snap
 EDITOR_CATEGORY = "Data Editor"
 STATISTICS_CATEGORY = "Statistics"
 KIND_LABEL = {"processor": "Processor", "viewer": "Viewer", "editor": "Data Editor", "statistics": "Statistics"}
+
+
+def foreach_frame_of(graph) -> M.ForEachNode | None:
+    """The For-each frame a graph is in (directly, or inside groups in the frame); None outside frames."""
+    for _ in range(64):
+        parent = getattr(graph, "parent", None)
+        if parent is None:
+            return None
+        if isinstance(parent, M.ForEachNode):
+            return parent
+        graph = parent.graph
+    return None
 
 
 def block_kind(spec) -> str:
@@ -160,9 +173,9 @@ class BlockActions:
         after = after if after is not None else (self._single_selected() if pos is None else None)
         if mode == M.SinkNode.SAVE:
             node.pos = self._new_pos(pos, after if pos is None else None)
-            if self._target_graph(node, after) is not self.graph:  # inside a For-each frame: one file per recording
-                node.path = "{name}_result.npz"   # one file per recording, in the project's results folder
-            dlg = self._sink_dialog(node)
+            target = self._target_graph(node, after)
+            frame = foreach_frame_of(target)          # inside a For-each frame: one file per recording
+            dlg = self._sink_dialog(node, frame)
             if not dlg.exec():
                 return
             node.mode, node.path, title = dlg.values()
@@ -345,13 +358,18 @@ class BlockActions:
         dlg = DetailsDialog(node.title, node.details(), self, btn)
         dlg.exec()
 
-    def _sink_dialog(self, node: M.SinkNode) -> SinkDialog:
-        """Save settings: a file name in the project's results folder (OK on an unsaved workspace saves it first)."""
+    def _sink_dialog(self, node: M.SinkNode, frame: M.ForEachNode | None = None) -> SinkDialog:
+        """Save settings: a file name in the project's results folder (OK on an unsaved workspace saves it first).
+        Inside a For-each frame (`frame`, or the frame the block is in): one file per recording."""
         def ensure_project():
             return project.subfolder(self.ws.path, project.RESULTS) if self.save_workspace_as() else None
         taken = [n.path for n in self.ws.graph.iter_all()
                  if isinstance(n, M.SinkNode) and n is not node and n.mode == M.SinkNode.SAVE and n.path]
-        return SinkDialog(node, project.subfolder(self.ws.path, project.RESULTS), self, ensure_project, taken)
+        if frame is None and node.graph is not None:
+            frame = inside_loop(node)
+        files = frame.listed_files() if frame is not None else None
+        return SinkDialog(node, project.subfolder(self.ws.path, project.RESULTS), self, ensure_project, taken,
+                          loop_files=files)
 
     def sink_settings(self, node: M.SinkNode):
         if not self._guard():

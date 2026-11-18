@@ -20,7 +20,7 @@ import re
 
 import numpy as np
 
-from .extract import Bars, ColorScale, Image, Line, PlotSpec, Points, RefLine, Span, Text
+from .extract import Band, Bars, ColorScale, Image, Line, PlotSpec, Points, RefLine, Span, Text
 from .style import FigureStyle
 
 logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)   # missing fonts fall back quietly
@@ -140,6 +140,9 @@ def _draw(ax, fig, spec: PlotSpec, style: FigureStyle):
                     linestyle=it.style if color else "none", **kw)
             if it.fill_level is not None and it.fill_color is not None:
                 ax.fill_between(x, y, it.fill_level, color=it.fill_color, linewidth=0, zorder=z - 0.5)
+        elif isinstance(it, Band):
+            ok = np.isfinite(it.x) & np.isfinite(it.lo) & np.isfinite(it.hi)
+            ax.fill_between(it.x, it.lo, it.hi, where=ok, color=it.color, linewidth=0, zorder=z)
         elif isinstance(it, Points) and it.data_units:
             ax.add_collection(_data_unit_markers(ax, it, z))
         elif isinstance(it, Points):

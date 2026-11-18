@@ -8,6 +8,7 @@ extract(plot_item) -> PlotSpec with every visible item in view coordinates:
     Bars      BarGraphItem (spike boxes, bar charts)
     Line      ErrorBarItem too: each error bar as line segments (the bar and its two beams)
     Span      LinearRegionItem (artifacts, selected ranges); almost transparent bands are skipped
+    Band      FillBetweenItem (mean ± SD / SEM): the area between its two curves
     RefLine   InfiniteLine (thresholds, markers) with its label
     Image     ImageItem (spectrograms) with its levels and colour table
     Text      TextItem
@@ -81,6 +82,16 @@ class Span:
     vertical: bool                # True: a time range (x); False: a y range
     a: float
     b: float
+    color: RGBA
+    z: float = 0.0
+
+
+@dataclass
+class Band:
+    """The area between two curves (mean ± SD / SEM): x with the lower and upper edge."""
+    x: np.ndarray
+    lo: np.ndarray
+    hi: np.ndarray
     color: RGBA
     z: float = 0.0
 
@@ -285,6 +296,27 @@ def _colorscale(item: pg.PlotItem) -> ColorScale | None:
     return None
 
 
+def _band(obj, vb):
+    """A FillBetweenItem as a Band on the x of its first curve (None: empty or invisible)."""
+    curves = [c for c in getattr(obj, "curves", None) or [] if c is not None]
+    if len(curves) != 2:
+        return False
+    xy = []
+    for c in curves:
+        x, y = c.getOriginalDataset() if isinstance(c, pg.PlotDataItem) else c.getData()
+        if x is None or y is None or len(y) == 0:
+            return None
+        xy.append(_mapper(c, vb)(np.asarray(x, float), np.asarray(y, float)))
+    (xa, ya), (xb, yb) = xy
+    if len(xb) != len(xa) or not np.allclose(xb, xa, equal_nan=True):
+        order = np.argsort(xb)
+        yb = np.interp(xa, np.asarray(xb)[order], np.asarray(yb)[order])
+    color = _brush_color(obj.brush())
+    if color is None or color[3] <= 0:
+        return None
+    return Band(np.asarray(xa, float), np.minimum(ya, yb), np.maximum(ya, yb), color)
+
+
 def _error_bars(obj, vb):
     """An ErrorBarItem as one NaN-separated line: per point the vertical bar and the beams at its ends."""
     o = obj.opts
@@ -352,6 +384,8 @@ def _one(obj, vb, spec: PlotSpec, log: bool):
         return Line(x, y, rgba(pen.color()), _width(pen), _STYLES.get(pen.style(), "-"),
                     str(obj.opts.get("name") or "") or _tick_name(dy, spec.y.ticks),
                     fill_level=fill, fill_color=_brush_color(obj.opts.get("brush")) if fill is not None else None)
+    if isinstance(obj, pg.FillBetweenItem):
+        return _band(obj, vb)
     if isinstance(obj, pg.ScatterPlotItem):
         d = obj.data
         if len(d) == 0:

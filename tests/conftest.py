@@ -1,9 +1,12 @@
+"""For running the tests with pytest too (python tests/run_tests.py needs nothing): the same setup as the runner."""
 import os
 import sys
 import tempfile
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-# autosave copies of test windows go to a temporary folder, never the user's recovery folder
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, HERE)  # tests import helpers.*
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# autosave copies and probe layouts made by tests go to temporary folders, never the user's own
 os.environ.setdefault("NIMS_AUTOSAVE_DIR", tempfile.mkdtemp(prefix="nims-autosave-"))
-# probe layouts saved "to my library" by tests go to a temporary folder too
 os.environ.setdefault("NIMS_PROBE_DIR", tempfile.mkdtemp(prefix="nims-probes-"))

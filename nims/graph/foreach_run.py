@@ -123,10 +123,10 @@ def check_frame(frame: ForEachNode) -> list[str]:
             problems.append(f"'{n.title}': unknown block '{n.processor}' (plugin not loaded?)")
         elif isinstance(n, SinkNode) and n.mode == SinkNode.SAVE and inside_loop(n) is frame:
             if not n.path:
-                problems.append(f"Save block '{n.title}' has no file name")
+                problems.append(f"Save block '{n.title}' has no file name: double-click it and choose one")
             elif not has_placeholder(n.path):
-                problems.append(f"Save block '{n.title}' writes '{os.path.basename(n.path)}' for every file: "
-                                "use {name} in its file name, e.g. {name}_filt.nwb")
+                problems.append(f"Save block '{n.title}' would write '{os.path.basename(n.path)}' again for every "
+                                "file: double-click it and choose how each recording's file is named")
     return problems
 
 
@@ -152,7 +152,7 @@ def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_c
     jobs = [{"inner": inner, "path": p, "index": i + 1, "name": names[i]} for i, p in enumerate(files)]
     n = len(jobs)
     n_workers = max(1, min(int(workers or frame.n_workers), n))
-    status = [{"file": names[i], "status": "waiting", "error": "", "seconds": float("nan"), "path": p}
+    status = [{"file": names[i], "status": "waiting", "error": "", "seconds": float("nan"), "saved": "", "path": p}
               for i, p in enumerate(files)]
     results: dict[int, dict] = {}
 
@@ -164,7 +164,8 @@ def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_c
     def finish(res: dict):
         i = res["index"] - 1
         results[i] = res
-        status[i].update(status=res["status"], error=res["error"], seconds=res["seconds"])
+        status[i].update(status=res["status"], error=res["error"], seconds=res["seconds"],
+                         saved="; ".join(res.get("saved") or []))
         for line in res.get("log", []):
             if line.startswith("saved "):
                 log(f"  {names[i]}: {line}")

@@ -1,7 +1,7 @@
 # NimsNeuro 모듈 개발 가이드
 
 새 블록, 창이 있는 블록, view 블록, 파일 형식, 데이터 타입을 추가하거나 기존 것을 고칠 때 보는 문서입니다.
-사용법은 [README.md](../README.md), 앞으로 넣을 기능 후보는 [TODO.md](../TODO.md)에 있습니다.
+사용법은 [README.md](../README.md), 앞으로 할 일은 [TODO.md](../TODO.md)에 있습니다. TODO의 **진행 중 / 앞으로 할 것**만 작업하고, **제안**은 사용자에게 묻고 승인받은 뒤 진행합니다.
 
 ## 1. 빠른 시작: 뼈대 생성기
 
@@ -17,16 +17,17 @@ python tools/new_module.py writer "Plain text" --ext txt
 python tools/new_module.py datatype "Burst"
 ```
 
-생성기는 알맞은 폴더에 소스 파일과 **바로 통과하는 테스트**(`tests/test_<이름>.py`)를 만듭니다.
+생성기는 알맞은 폴더에 소스 파일과, 계산하는 모듈이면 **바로 통과하는 정답 테스트**(`tests/modules/<분류>/test_<이름>.py`,
+reader·writer는 `tests/io/`)를 만듭니다. 모든 모듈이 지켜야 할 규칙은 `tests/contract/`가 따로 테스트를 쓰지 않아도 검사합니다(9절).
 이미 있는 파일은 덮어쓰지 않고, 이미 쓰는 이름(블록, 형식, view, 데이터 타입)이면 만들지 않습니다.
 
 순서는 항상 같습니다.
 
 1. 생성기로 뼈대를 만듭니다.
-2. `python tests/run_tests.py test_<이름>`으로 통과하는지 확인합니다.
-3. 파일 안의 `TODO`를 실제 계산으로 바꾸고, 테스트에 실제 기대값을 넣습니다.
+2. `python tests/run_tests.py --changed`로 통과하는지 확인합니다(새 모듈의 정답 테스트 + contract).
+3. 파일 안의 `TODO`를 실제 계산으로 바꾸고, 테스트에 답을 아는 입력과 그 답을 넣습니다.
 4. 앱(`run_nims.bat`)에서 블록을 놓고 확인합니다. 팔레트·편집 창·포트 검사는 선언에서 자동으로 만들어집니다.
-5. 전체 테스트(`python tests/run_tests.py`)를 돌리고 README의 블록 목록에 한 줄 추가합니다.
+5. 커밋 전에 전체 테스트(`python tests/run_tests.py`)를 돌리고 README의 블록 목록에 한 줄 추가합니다.
 
 | 종류 | 만들어지는 파일 | 언제 |
 |---|---|---|
@@ -39,7 +40,7 @@ python tools/new_module.py datatype "Burst"
 | `datatype` | `nims/data/<이름>.py` (+ `nims/data/__init__.py`에 한 줄) | 블록 사이를 흐르는 새 종류의 결과 |
 
 분류(`--category`)와 폴더: `Custom`→`custom/`, `Data Editor`→`editor/`, `Events`→`events/`,
-`Filter`→`filter/`, `Generator`→`generator/`, `Preprocess`→`preprocess/`, `Statistics`→`statistics/`. 새 분류 이름을 주면 폴더가 새로 생기고 팔레트에도 새 하위 메뉴가 생깁니다.
+`Filter`→`filter/`, `Preprocess`→`preprocess/`, `Statistics`→`statistics/`. 새 분류 이름을 주면 폴더가 새로 생기고 팔레트에도 새 하위 메뉴가 생깁니다.
 팔레트는 블록 종류가 아니라 분류로 나뉩니다. **Processor** 메뉴: 분석·처리 블록 전부(창이 있든 없든) 분류별로.
 **Editor** 메뉴: `Data Editor` 분류 = 데이터 구조(채널·시간·샘플링 속도)를 바꾸는 블록만. **Statistics** 메뉴: `Statistics` 분류.
 **Viewer** 메뉴: `Viewer` 분류 = 보여 주기만 하는 view 블록. `_`로 시작하는 분류는 팔레트에 보이지 않습니다(테스트용).
@@ -166,7 +167,7 @@ Live 모드에서는 파라미터나 입력이 바뀐 블록과 그 아래만 �
 view 블록은 데이터를 보여 주기만 합니다(결과를 만들지 않음, 입력을 그대로 내보내는 bypass 출력 `out`만 있음).
 이름은 `"~ view"`로 짓고(예: `Spike waveform view`), 캔버스에서는 **모니터 모양**에 `icon`의 화면 그림으로 그려집니다.
 아이콘: traces, epochs, events, spectrum, spectrogram, tfr, map, spike, probe, scatter, table, bars
-(`nims/gui/canvas/items/view_icons.py`, 새 그림은 여기에 더함). 이름을 바꿀 때는 `old_names=("옛 이름",)`로 옛 작업공간을 엽니다.
+(`nims/gui/canvas/items/view_icons.py`, 새 그림은 여기에 더함).
 `python tools/new_module.py view "ISI view"`가 두 파일을 만듭니다.
 
 ```python
@@ -207,22 +208,35 @@ def open_isi(data, title, parent) -> QWidget:
 - **블록 찾기**: 블록 이름으로 검색합니다. `grep -rn '"Line noise removal"' nims` (대부분 파일 맨 위에 `BLOCK_NAME = "…"`이 있음).
 - **알고리즘과 블록 분리**: 여러 블록이 쓰는 계산은 `nims/analysis/<분야>/`에 두고 블록 파일은 파라미터와 연결만 맡깁니다(예: `analysis/spike/threshold.py`).
 - **파라미터 추가**: 기본값을 주면 예전 워크스페이스도 그대로 열립니다.
-- **이름 바꾸기**: 블록 이름이나 파라미터 이름을 바꾸면 저장된 워크스페이스에서 그 블록을 찾지 못합니다.
-  필요하면 `nims/core/registry.py`의 `RENAMED`(옛 이름 → 새 이름)와 `PARAM_UPGRADES`(옛 파라미터 변환)에 한 줄 넣습니다.
-  블록 두 개를 하나로 합칠 때도 같습니다(예: Bandpass·Highpass·Lowpass → Frequency filter, Notch → Line noise removal).
-  블록을 없앨 때는 `REMOVED`에 대신 쓸 블록을 적어 두면, 옛 워크스페이스의 그 블록에 그 문장이 오류로 보입니다.
-- **결과가 달라지는 수정**: 같은 입력의 예전 결과와 비교하는 테스트를 먼저 만들고 고칩니다(`tests/test_processing.py`가 레거시와 결과를 맞추는 예).
+- **이름 바꾸기**: 블록 이름을 바꾸면 저장된 워크스페이스의 그 블록은 "Unknown block"으로 열립니다(옛 워크스페이스 호환은 하지 않음).
+  없어진 파라미터는 무시되고, 새 파라미터는 기본값으로 열립니다.
+- **결과가 달라지는 수정**: 지금 블록은 그대로 두고 새 방법을 새 블록으로 만듭니다. 고쳐야 한다면 같은 입력의 지금 결과를 정답 테스트로 먼저 고정하고 고칩니다.
 
 ## 9. 테스트
 
 ```bash
-python tests/run_tests.py                 # 전체 (pytest 필요 없음)
-python tests/run_tests.py test_my_block   # 파일 이름 일부로 골라서
+python tests/run_tests.py --changed       # 개발 중: 커밋 안 한 변경이 영향을 줄 수 있는 테스트만
+python tests/run_tests.py                 # 커밋·배포 전: 전체 (pytest 필요 없음)
+python tests/run_tests.py modules/spike   # 폴더나 파일 이름 일부로 골라서
+python tests/run_tests.py --slow          # 끝에 느린 파일 목록
 ```
 
-- `tests/`의 `test_*.py` 파일 안 `test_*` 함수를 모두 실행합니다. 함수 안에서 `assert`로 확인합니다.
-- 블록 테스트의 기본형: `spec = PROCESSORS["이름"]; out = spec.run(spec.params_cls(…), {"in": x})["out"]`.
-- GUI 테스트는 화면 없이(`QT_QPA_PLATFORM=offscreen`) 돕니다. 창이 실제로 열리는지까지 보려면 `tests/test_gui_live.py`의 `_window()`, `pump()`를 참고합니다.
+| 폴더 | 무엇을 | 언제 손대나 |
+|---|---|---|
+| `contract/` | **모든 모듈이 지킬 규칙**을 등록된 블록·창·데이터 타입·파일 형식 전부에 자동으로 검사: 견본 데이터에서 결과를 내거나 읽을 수 있는 오류 문장을 냄, 선언한 타입을 내보냄, 입력을 바꾸지 않음, 같은 입력이면 같은 결과, 이력에 한 단계 추가, 저장했다 읽어도 같음, 창이 열리고 위쪽 변화를 따라감 | 거의 안 댐. 새 모듈은 테스트를 쓰지 않아도 여기서 검사됨 |
+| `modules/<분류>/` | 모듈이 **무엇을 계산하는지**: 답을 아는 입력과 그 답(정답 테스트). 창이 있으면 창에서 한 조작이 블록 설정·결과에 반영되는지 하나 | 모듈을 만들거나 고칠 때 |
+| `io/` | 파일 형식의 세부(단위, 이벤트, 헤더) | reader / writer를 만들거나 고칠 때 |
+| `framework/` | 그래프·엔진·캐시·For each·프로젝트·자동 저장 | 프레임워크를 고칠 때 |
+| `gui/` | 캔버스 편집, Live, 실행 취소, 팔레트, 그림 내보내기 | 메인 창을 고칠 때 |
+| `helpers/` | 견본 데이터(`samples.py`), 화면 없는 Qt(`qt.py`), 비교(`compare.py`) | 새 데이터 타입이 `example()`을 못 줄 때 |
+
+- `--changed`는 git에서 바뀐 파일로 고릅니다. 모듈 파일이면 그 블록 이름이 나오는 테스트와 contract, `nims/analysis`의 알고리즘이면
+  그것을 쓰는 모듈의 테스트, 공용 코드(core, data, graph, GUI 기반)면 전부입니다. 어떤 테스트도 그 블록을 부르지 않으면 알려 줍니다.
+- 테스트로 남기지 않는 것: 그림이 어떻게 그려지는지(선 위치, 색), 등록·메뉴 위치(contract와 팔레트 테스트가 봄), 옛 워크스페이스 호환.
+- 블록 정답 테스트의 기본형: `spec = PROCESSORS["이름"]; out = spec.run(spec.params_cls(…), {"in": x})["out"]`.
+- 새 데이터 타입은 클래스에 `example(seed)` classmethod를 두면(생성기 템플릿에 있음) contract가 그 타입과 그 타입을 받는 블록을 검사합니다.
+- GUI 테스트는 화면 없이(`QT_QPA_PLATFORM=offscreen`) 돕니다. 창을 띄우는 도구는 `tests/helpers/qt.py`
+  (`main_window()`, `pump()`, 아무 견본 데이터나 내는 숨은 `_Sample` 블록: `add_sample(w, "spikes")`).
 
 ## 10. 다른 PC에 배포하기
 
@@ -253,5 +267,6 @@ python tests/run_tests.py test_my_block   # 파일 이름 일부로 골라서
 - [ ] 수정 후에도 사용자의 선택(채널, 행, 확대)이 유지됨
 - [ ] 입력을 제자리에서 바꾸지 않음, 이력(`history`)에 한 단계 추가
 - [ ] 사용자에게 보이는 오류 문장이 무엇을 고칠지 알려 줌
-- [ ] 테스트 통과, README 블록 목록에 한 줄
-- [ ] TODO.md에서 그 항목을 "완료"로 옮김
+- [ ] 정답 테스트(답을 아는 입력과 그 답), `run_tests.py --changed` 통과, 커밋 전 전체 통과
+- [ ] README 블록 목록에 한 줄
+- [ ] TODO.md에서 그 항목을 지움

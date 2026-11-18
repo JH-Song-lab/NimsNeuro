@@ -113,16 +113,6 @@ class ReaderSpec:
 
 
 PROCESSORS: dict[str, ProcessorSpec] = {}
-# Old block names -> current names, so saved workspaces / templates keep loading after a rename.
-RENAMED: dict[str, str] = {"Channel divider": "Channel editor"}
-# Old block name -> fn(saved params dict) -> params dict of the current block (when a rename also
-# changed the settings, e.g. two blocks merged into one).
-PARAM_UPGRADES: dict[str, Callable[[dict], dict]] = {}
-# Removed block name -> what to use instead (shown on the block when an old workspace still has it).
-REMOVED: dict[str, str] = {
-    "Select": "use a Channel editor (channels) and a Time editor (time range)",
-    "Spike Viewer": "use Spike Detection → Spike Clustering → Spike Curation",
-}
 READERS: dict[str, ReaderSpec] = {}
 
 

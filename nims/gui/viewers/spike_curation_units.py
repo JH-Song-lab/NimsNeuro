@@ -1,12 +1,17 @@
 """Spike Curation part: every unit of every channel in one table, with the unit actions.
 
 Columns: channel, unit (with its colour), label (good / MUA / noise / unsorted), spikes, firing rate, ISI
-violations, SNR, peak to peak, isolation distance, L-ratio, silhouette. Click a column to sort.
+violations, SNR, peak to peak, isolation distance, L-ratio, silhouette, presence ratio, amplitude cutoff, d′
+(nims/analysis/spike/unit_quality.py). Click a column to sort.
 Values past the limits set in the block (default: ISI violations > 1 %, SNR < 3, isolation < 20,
 L-ratio > 0.05) are red.
 Picking units: the check box in front of each unit adds / removes it (units of one channel at a time: checking
 one on another channel unchecks the others); a click elsewhere on a row picks only that unit. Picked rows are
 bold. The table is refreshed in place: the picked units and the sort order stay.
+Speed (hundreds of units): the table is rebuilt only when what it shows changed (another result, limits, colours,
+names) — not when units are picked or the result is delivered again; ticking a unit changes only the rows whose tick
+changed, silhouettes arriving later fill only their cells, and column widths are fitted once per rebuild (a
+"fit to contents" header would measure every row again after each cell).
 
 Buttons (and keys): Good (G), MUA (U), Noise (N), Unsorted; Merge (M) the picked units of one channel;
 Split a unit into n; Colour ▾ of the picked units (the same unit number has that colour on every channel;
@@ -25,7 +30,10 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComb
 from .spike_curation_views import unit_color
 
 COLUMNS = ["Ch", "Unit", "Label", "Spikes", "Rate (Hz)", "ISI viol (%)", "SNR", "P2P (µV)", "Isolation",
-           "L-ratio", "Silhouette"]
+           "L-ratio", "Silhouette", "Presence", "Amp. cutoff", "d′"]
+TIPS = {"Presence": "Share of the recording (60 s bins) in which the unit fires: low = lost or drifted",
+        "Amp. cutoff": "Estimated share of the unit's spikes missed below the detection threshold (0 … 0.5)",
+        "d′": "Separation from the other spikes of the channel along the best direction (higher = better)"}
 GROUP_COLORS = {"good": QColor("#e8f5e9"), "mua": QColor("#fff8e1"), "noise": QColor("#eceff1")}
 RED = QColor("#c62828")
 FILTERS = ["All units", "unsorted", "good", "mua", "noise"]
@@ -77,12 +85,17 @@ class UnitTable(QWidget):
         self._updating = False
         self._toggled = False      # a check box was just clicked (its row click must not pick only that unit)
         self._colors: dict = {}    # (channel, label) -> QColor shown
+        self._shown = None         # what the table was last built from (rebuilt only when this changes)
+        self._ticked: set = set()  # units ticked now
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels(COLUMNS)
+        for col, name in enumerate(COLUMNS):
+            if name in TIPS:
+                self.table.horizontalHeaderItem(col).setToolTip(TIPS[name])
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionMode(QAbstractItemView.NoSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)   # fitted once per rebuild
         self.table.setSortingEnabled(True)
         self.table.itemChanged.connect(self._item_changed)
         self.table.cellClicked.connect(self._cell_clicked)
@@ -160,11 +173,20 @@ class UnitTable(QWidget):
         if limits is not None:
             self.limits = dict(limits)
             self.hint.setText(limits_text(self.limits))
+        shown = (id(metrics), len(metrics), tuple(sorted(self.limits.items())),
+                 tuple(sorted((colors or {}).items())), tuple(sorted(names.items(), key=str)))
+        if shown == self._shown:            # the same rows: only silhouettes may be new
+            self.update_silhouettes(sil or {})
+            return
+        self._shown = shown
         keep = set(self.selected())
         self._updating = True
         sort_col = self.table.horizontalHeader().sortIndicatorSection()
         sort_order = self.table.horizontalHeader().sortIndicatorOrder()
         self.table.setSortingEnabled(False)
+        self.table.setUpdatesEnabled(False)
+        self.table.blockSignals(True)
+        self._ticked = set()
         self.table.setRowCount(len(metrics))
         self._keys = []
         top: dict = {}
@@ -180,8 +202,9 @@ class UnitTable(QWidget):
                       (m.get("group", "unsorted"), None), (str(m.get("n", "")), m.get("n")),
                       self._num(m.get("rate_hz"), 2), self._num(m.get("isi_viol"), 2), self._num(m.get("snr"), 1),
                       self._num(m.get("p2p"), 1), self._num(m.get("iso"), 1), self._num(m.get("lratio"), 3),
-                      self._num(s, 2)]
-            keys = [None, None, None, None, "rate", "isi_viol", "snr", None, "iso", "lratio", None]
+                      self._num(s, 2), self._num(m.get("presence"), 2), self._num(m.get("amp_cutoff"), 3),
+                      self._num(m.get("d_prime"), 2)]
+            keys = [None, None, None, None, "rate", "isi_viol", "snr", None, "iso", "lratio", None, None, None, None]
             bg = GROUP_COLORS.get(m.get("group"))
             for col, ((text, num), key) in enumerate(zip(values, keys)):
                 item = _Num(text)
@@ -200,11 +223,33 @@ class UnitTable(QWidget):
                 if bg is not None:
                     item.setBackground(QBrush(bg))
                 self.table.setItem(r, col, item)
+        self.table.blockSignals(False)
         self.table.setSortingEnabled(True)
         self.table.sortItems(sort_col, sort_order)
+        self.table.resizeColumnsToContents()
+        self.table.setUpdatesEnabled(True)
         self._apply_filter()
         self._select(keep)
         self._updating = False
+
+    def update_silhouettes(self, sil: dict):
+        """Fill the silhouette cells of the units in `sil` {(channel, label): value} (no rebuild)."""
+        if not sil:
+            return
+        col = COLUMNS.index("Silhouette")
+        was, self._updating = self._updating, True
+        self.table.setSortingEnabled(False)
+        for r in range(self.table.rowCount()):
+            key = self._row_key(r)
+            if key not in sil:
+                continue
+            item = self.table.item(r, col)
+            text, num = self._num(sil[key], 2)
+            if item is not None and item.text() != text:
+                item.setText(text)
+                item.setData(Qt.UserRole + 1, num)
+        self.table.setSortingEnabled(True)
+        self._updating = was
 
     @staticmethod
     def _num(v, decimals):
@@ -243,10 +288,17 @@ class UnitTable(QWidget):
         return out
 
     def _select(self, keys):
-        """Tick exactly these units (no signal)."""
+        """Tick exactly these units (no signal); only the rows whose tick changes are touched."""
+        keys = set(keys)
         was, self._updating = self._updating, True
+        sorting = self.table.isSortingEnabled()
+        self.table.setSortingEnabled(False)          # a changed cell would otherwise re-sort the table
         for r in range(self.table.rowCount()):
-            on = self._row_key(r) in keys
+            key = self._row_key(r)
+            on = key in keys
+            first = self.table.item(r, 0)
+            if first is None or (first.checkState() == Qt.Checked) == on and (key in self._ticked) == on:
+                continue
             for col in range(self.table.columnCount()):
                 item = self.table.item(r, col)
                 if item is None:
@@ -256,6 +308,9 @@ class UnitTable(QWidget):
                 font = item.font()
                 font.setBold(on)
                 item.setFont(font)
+        present = set(self._keys)
+        self._ticked = {k for k in keys if k in present}
+        self.table.setSortingEnabled(sorting)
         self._updating = was
         self._enable()
 

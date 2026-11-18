@@ -14,11 +14,10 @@ the pass-through fingerprint and make every block downstream recompute for a dis
 """
 from __future__ import annotations
 
-from nims.core.registry import RENAMED, view
+from nims.core.registry import view
 from nims.data import SignalData, SpikeData
 
 BLOCK_NAME = "Signal view"
-RENAMED["Signal Viewer"] = BLOCK_NAME      # its name until 2026-11
 
 
 @view(BLOCK_NAME, inputs={"in": SignalData, "spikes?": SpikeData}, outputs={"out": SignalData}, icon="traces")

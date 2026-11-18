@@ -15,5 +15,5 @@ from . import view_block
 
 BLOCK_NAME = "Cluster view"
 
-view_block(BLOCK_NAME, ClusterData, icon="scatter", old_names=["Clusters view"],
+view_block(BLOCK_NAME, ClusterData, icon="scatter",
            doc="Spike clusters of one channel: PCA scatter, quality table, means.")

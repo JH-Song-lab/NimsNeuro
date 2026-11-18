@@ -55,12 +55,53 @@ def default_pattern(path: str, reader: str | None = None) -> str:
 
 
 # moving blocks between graphs ------------------------------------------------------------------
-def move_nodes(src: Graph, dst: Graph, node_ids) -> list[Link]:
+def _in_loop(g: Graph | None) -> bool:
+    for _ in range(64):
+        if g is None or g.parent is None:
+            return False
+        if isinstance(g.parent, ForEachNode):
+            return True
+        g = g.parent.graph
+    return False
+
+
+def _save_blocks(nodes) -> list:
+    from .model import GroupNode, SinkNode
+    out = []
+    for n in nodes:
+        if isinstance(n, SinkNode) and n.mode == SinkNode.SAVE:
+            out.append(n)
+        elif isinstance(n, GroupNode):
+            out += _save_blocks(n.inner.nodes.values())
+    return out
+
+
+def _fit_save_paths(nodes, into_loop: bool, notes: list | None):
+    """Save blocks entering a frame write one file per recording (the recording's name in front of their file
+    name); leaving a frame, they write one file again."""
+    from .per_file_names import to_fixed, to_per_file
+    for n in _save_blocks(nodes):
+        new = to_per_file(n.path) if into_loop else to_fixed(n.path)
+        if new != n.path:
+            n.path = new
+            if notes is not None:
+                what = (f"'{n.title}' now saves one file per recording: {os.path.basename(new)}" if into_loop else
+                        f"'{n.title}' now saves one file: {os.path.basename(new)}" if new else
+                        f"'{n.title}' saved next to each recording — choose its file name again")
+                notes.append(what)
+            if n.graph is not None:
+                n.graph.emit("node_changed", node=n)
+
+
+def move_nodes(src: Graph, dst: Graph, node_ids, notes: list | None = None) -> list[Link]:
     """Move blocks from `src` to `dst` (e.g. into / out of a frame). Links between the moved blocks
-    move with them; links that would cross between the graphs are removed and returned."""
+    move with them; links that would cross between the graphs are removed and returned. Save blocks that
+    cross a frame border get a per-recording file name (or one fixed name again); `notes` collects what
+    changed."""
     ids = [i for i in node_ids if i in src.nodes]
     if not ids or src is dst:
         return []
+    was_loop, is_loop = _in_loop(src), _in_loop(dst)
     sel = set(ids)
     internal = [l for l in src.links.values() if l.src in sel and l.dst in sel]
     crossing = [l for l in src.links.values() if (l.src in sel) != (l.dst in sel)]
@@ -81,6 +122,8 @@ def move_nodes(src: Graph, dst: Graph, node_ids) -> list[Link]:
             l.id = new_id()
         dst.links[l.id] = l
         dst.emit("link_added", link=l)
+    if was_loop != is_loop:
+        _fit_save_paths(moved, is_loop, notes)
     for n in moved:
         n.invalidate()
     for n in moved:
@@ -88,17 +131,17 @@ def move_nodes(src: Graph, dst: Graph, node_ids) -> list[Link]:
     return crossing
 
 
-def move_into(frame: ForEachNode, node_ids) -> list[Link]:
+def move_into(frame: ForEachNode, node_ids, notes: list | None = None) -> list[Link]:
     """Move blocks of the frame's outer graph into the frame (see move_nodes)."""
     g = frame.graph
     ids = [i for i in node_ids if i in g.nodes and can_be_member(g.nodes[i])]
-    return move_nodes(g, frame.inner, ids)
+    return move_nodes(g, frame.inner, ids, notes)
 
 
-def move_out(frame: ForEachNode, node_ids) -> list[Link]:
+def move_out(frame: ForEachNode, node_ids, notes: list | None = None) -> list[Link]:
     """Move blocks out of the frame into its outer graph (its own Current file / Loop outputs stay)."""
     ids = [i for i in node_ids if i in frame.inner.nodes and not is_fixed_member(frame.inner.nodes[i])]
-    return move_nodes(frame.inner, frame.graph, ids)
+    return move_nodes(frame.inner, frame.graph, ids, notes)
 
 
 # links across the border ---------------------------------------------------------------------------
@@ -192,7 +235,7 @@ def wrap_in_foreach(graph: Graph, node_ids, title: str = "For each file") -> tup
     out_specs = [(l.src, l.src_port, l.dst, l.dst_port, link_text(graph, l)) for l in outgoing
                  if not (source_selected and l.src == source.id)]
 
-    move_nodes(graph, frame.inner, [n.id for n in inside])
+    move_nodes(graph, frame.inner, [n.id for n in inside], report)
     if source_selected:
         graph.remove_node(source)
     for dst_id, port in targets:

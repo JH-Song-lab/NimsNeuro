@@ -1,6 +1,7 @@
 """View block: Spike waveforms.
 
-Shows the detected spike waveforms of one channel overlaid, with their mean.
+Shows the detected spike waveforms of one channel overlaid, with their mean (or the mean ± SD / SEM, or their
+density). Clusters: all units of the channel in their colours, one unit, or one panel per unit.
 
 Input   "in"   SpikeData
 Output  "out"  the input unchanged (bypass), so the view can sit in the middle of a pipeline.
@@ -15,5 +16,5 @@ from . import view_block
 
 BLOCK_NAME = "Spike waveform view"
 
-view_block(BLOCK_NAME, SpikeData, icon="spike", old_names=["Spike waveforms"],
-           doc="Spike waveforms of one channel overlaid, with their mean.")
+view_block(BLOCK_NAME, SpikeData, icon="spike",
+           doc="Spike waveforms of one channel overlaid, with their mean (± SD / SEM), per unit for clusters.")

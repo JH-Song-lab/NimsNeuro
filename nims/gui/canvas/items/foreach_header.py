@@ -2,8 +2,8 @@
 
     [⟳ For each file]  [D:/rec/*.rhs ▾]  40 files   preview [rec01 ▾]   cores [6]   [▶ Run]
 
-The file button opens a menu (choose a folder, pick files, edit the pattern); those need dialogs,
-so they are sent to the main window as frame actions (`on_action(name)`). Preview file and core count
+The file button opens a menu (choose a folder, pick files, use the files loaded on the canvas, edit the
+pattern); those need dialogs, so they are sent to the main window as frame actions (`on_action(name)`). Preview file and core count
 are set on the block directly (both are undoable edits). `sync()` pulls the block's state back in
 without emitting change signals.
 """
@@ -62,6 +62,7 @@ class FrameHeader(QWidget):
         menu = QMenu(self.source)
         menu.addAction("Choose folder…", lambda: self._action("folder"))
         menu.addAction("Pick files…", lambda: self._action("files"))
+        menu.addAction("Use loaded files…", lambda: self._action("loaded"))
         menu.addAction("Edit pattern…", lambda: self._action("pattern"))
         self.source.setMenu(menu)
         lay.addWidget(self.source)
@@ -101,8 +102,9 @@ class FrameHeader(QWidget):
         self._source_text = text
         self._elide_source(self._source_w)
         files = n.listed_files()
-        self.source.setToolTip(f"{text}\n{len(files)} file(s). Click to choose a folder / files or edit "
-                               "the pattern (** searches sub-folders). You can also drop files onto the frame.")
+        self.source.setToolTip(f"{text}\n{len(files)} file(s). Click to choose a folder / files, use the files "
+                               "loaded on the canvas, or edit the pattern (** searches sub-folders). You can also "
+                               "drop files onto the frame.")
         self.count.setText(f"{len(files)} file{'s' if len(files) != 1 else ''}")
         self.preview.blockSignals(True)
         if files != self._files or self.preview.count() != len(files):  # rebuild only when the list changed

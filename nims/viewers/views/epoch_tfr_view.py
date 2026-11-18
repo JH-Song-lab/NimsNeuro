@@ -16,5 +16,5 @@ from . import view_block
 
 BLOCK_NAME = "Time-frequency view"
 
-view_block(BLOCK_NAME, EpochTfrData, icon="tfr", old_names=["Epoch time-frequency view"],
+view_block(BLOCK_NAME, EpochTfrData, icon="tfr",
            doc="ERSP or ITC image of one channel (time from the event × frequency).")

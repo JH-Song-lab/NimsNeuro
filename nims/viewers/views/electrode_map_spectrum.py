@@ -15,5 +15,5 @@ from . import view_block
 
 BLOCK_NAME = "Spectrum map view"
 
-view_block(BLOCK_NAME, SpectrumData, icon="map", old_names=["Electrode map (spectrum)"],
+view_block(BLOCK_NAME, SpectrumData, icon="map",
            doc="Band power per channel coloured on the probe layout.")

@@ -15,5 +15,5 @@ from . import view_block
 
 BLOCK_NAME = "Bar / box plot view"
 
-view_block(BLOCK_NAME, TableData, icon="bars", old_names=["Group plot"],
+view_block(BLOCK_NAME, TableData, icon="bars",
            doc="Bar or box plot of a table column per group.")

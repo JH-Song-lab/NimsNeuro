@@ -21,7 +21,7 @@ data type the view block's input accepts; nothing is added to the canvas then.
 """
 from __future__ import annotations
 
-from nims.core.registry import PROCESSORS, RENAMED, view
+from nims.core.registry import PROCESSORS, view
 
 VIEW_CATEGORY = "Viewer"
 VIEW_INPUT = "in"
@@ -32,12 +32,10 @@ def _pass_through(p, **inputs):
     return inputs[VIEW_INPUT]
 
 
-def view_block(name: str, data_type: type, icon: str = "", doc: str = "", old_names=()):
+def view_block(name: str, data_type: type, icon: str = "", doc: str = ""):
     """Register a display-only block: input "in" of `data_type`, bypass output "out" (the same data). `icon`:
-    the picture on its canvas monitor; `old_names`: earlier names, so saved workspaces still find it."""
+    the picture on its canvas monitor."""
     view(name, inputs={VIEW_INPUT: data_type}, outputs={"out": data_type}, icon=icon, doc=doc)(_pass_through)
-    for old in old_names:
-        RENAMED[old] = name
     return PROCESSORS[name]
 
 

@@ -1,8 +1,6 @@
 """Viewer block: Spectral analysis — legacy "Frequency analysis" tab as a live block.
 
-Inputs  "in"   the signal to analyse (legacy "Filtered data")
-        "raw?" optional second signal (legacy "Raw data"); when connected the window offers the
-               legacy Raw / Filtered choice separately for the PSD and the spectrogram.
+Input   "in"   the signal to analyse (to compare raw and filtered data, use two Spectral analysis blocks)
 Outputs "psd"          SpectrumData of every good channel (or their mean when averaging)
         "spectrogram"  SpectrogramData of every good channel ("Spectrogram channels": all / the shown channel /
                        chosen ones). Within SG_BUDGET_MB in all: past it, frames are averaged in time
@@ -53,7 +51,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from nims.core.params import Pick, param, split_list
-from nims.core.registry import RENAMED, processor
+from nims.core.registry import processor
 from nims.core.warnings import warn
 from nims.data import SignalData, SpectrogramData, SpectrumData, TableData
 from nims.analysis.spectral.band_fields import BandFields
@@ -65,9 +63,6 @@ from nims.analysis.spectral.wavelet import CYCLE_MODES, SPACINGS, cycles_per_fre
 from nims.processing._pickers import channel_options
 
 BLOCK_NAME = "Spectral analysis"
-RENAMED["Spectral Viewer"] = BLOCK_NAME    # its name until 2026-11
-FILTERED, RAW = "Filtered data", "Raw data"      # legacy comboBox_psd_dataType items
-SOURCES = [FILTERED, RAW]
 COLORMAPS = ["viridis", "plasma", "inferno", "magma", "turbo", "CET-L17"]
 SG_ALL, SG_SHOWN, SG_CHOSEN = "All channels", "Shown channel", "Chosen channels"
 SG_CHANNELS = [SG_ALL, SG_SHOWN, SG_CHOSEN]
@@ -76,12 +71,9 @@ SG_BUDGET_MB = 512            # the whole spectrogram output (all its channels)
 
 @dataclass
 class SpectralViewerOptions:
-    psd_source: str = param(FILTERED, label="PSD data", choices=SOURCES,
-                            help="Filtered = the 'in' port, Raw = the 'raw' port (legacy Raw/Filtered choice)")
     segment: float = param(10.0, label="PSD segment length (s)", min=0.001, decimals=3,
                            help="Welch nperseg = fs × segment (legacy: 10 s)")
     average: bool = param(False, label="Average channels", help="Legacy 'averaging': mean PSD of all good channels")
-    spec_source: str = param(FILTERED, label="Spectrogram data", choices=SOURCES)
     sg_channels: str = param(SG_ALL, label="Spectrogram channels", choices=SG_CHANNELS,
                              help="Channels in the 'spectrogram' output (the window shows the one picked under "
                                   "Display). All: every good channel; a long recording may get a coarser time step")
@@ -159,14 +151,6 @@ class _Memo:
 
 
 _memo = _Memo()
-
-
-def pick_source(choice: str, x_in: SignalData, raw: SignalData | None, what: str) -> SignalData:
-    if choice == RAW:
-        if raw is not None:
-            return raw
-        warn(f"{what}: 'Raw data' selected but the 'raw' port is not connected — using 'in'")
-    return x_in
 
 
 def channel_row(x: SignalData, channel: str) -> int:
@@ -311,15 +295,14 @@ def spectral_bands(s: SpectrumData, p: SpectralViewerParams) -> TableData:
     return _memo.get(s, ("bands",) + band_key(p), make)
 
 
-@processor(BLOCK_NAME, inputs={"in": SignalData, "raw?": SignalData},
+@processor(BLOCK_NAME, inputs={"in": SignalData},
            outputs={"psd": SpectrumData, "spectrogram": SpectrogramData, "bands": TableData},
            params=SpectralViewerParams, category="Spectral", window=BLOCK_NAME)
 def spectral_viewer(p: SpectralViewerParams, **inputs) -> dict:
     """Live PSD + band power + spectrogram (legacy Frequency analysis tab), plus a band power table
-    of every channel ('bands'). Optional 'raw' input enables the legacy Raw / Filtered data choice."""
-    x_in, raw = inputs["in"], inputs.get("raw")
+    of every channel ('bands')."""
+    x_in = inputs["in"]
     if x_in.n_channels == 0 or x_in.n_samples == 0:
         raise ValueError("The input has no data")
-    psd = spectral_psd(pick_source(p.psd_source, x_in, raw, "PSD"), p)
-    return {"psd": psd, "bands": spectral_bands(psd, p),
-            "spectrogram": spectral_spectrogram(pick_source(p.spec_source, x_in, raw, "Spectrogram"), p)}
+    psd = spectral_psd(x_in, p)
+    return {"psd": psd, "bands": spectral_bands(psd, p), "spectrogram": spectral_spectrogram(x_in, p)}

@@ -102,6 +102,8 @@ class ForEachActions:
             self.choose_frame_folder(frame)
         elif action == "files":
             self.pick_frame_files(frame)
+        elif action == "loaded":
+            self.use_loaded_files(frame)
         elif action == "pattern":
             self.edit_frame_pattern(frame)
 
@@ -151,6 +153,34 @@ class ForEachActions:
                                                 self._reader_filter())
         if paths:
             self.set_frame_files(frame, paths)
+
+    def loaded_files(self) -> list[tuple[str, str]]:
+        """[(block title, path)] of the data blocks on the canvas (and in groups; not inside For-each frames),
+        each file once, in canvas order (top to bottom, left to right)."""
+        from nims.graph.nodes.foreach_node import inside_loop
+        found, seen = [], set()
+        nodes = [n for n in self.ws.graph.iter_all()
+                 if type(n) is M.DataNode and n.path and os.path.exists(n.path) and inside_loop(n) is None]
+        for n in sorted(nodes, key=lambda n: (n.pos[1], n.pos[0])):
+            key = os.path.normcase(os.path.normpath(n.path))
+            if key not in seen:
+                seen.add(key)
+                found.append((n.title or os.path.basename(n.path), os.path.normpath(n.path)))
+        return found
+
+    def use_loaded_files(self, frame: M.ForEachNode):
+        """The frame's files: some or all of the files loaded on the canvas (its data blocks)."""
+        if not self._guard():
+            return
+        files = self.loaded_files()
+        if not files:
+            QMessageBox.information(self, APP_NAME, "There are no data blocks on the canvas. Load files first "
+                                                    "(drop them on the canvas, or use Load data).")
+            return
+        from ..dialogs.loaded_files_dialog import LoadedFilesDialog
+        dlg = LoadedFilesDialog(files, frame.files if frame.mode == M.ForEachNode.FILES else None, self)
+        if dlg.exec() and dlg.paths():
+            self.set_frame_files(frame, dlg.paths())
 
     def edit_frame_pattern(self, frame: M.ForEachNode):
         if not self._guard():
