@@ -1,11 +1,11 @@
 """Resample block: down and up, anti-alias, rational rates, matching another signal."""
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.params import from_dict
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData
+from nims.framework.core import load_plugins
+from nims.framework.core.params import from_dict
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
 
 load_plugins()
 
@@ -80,7 +80,7 @@ def test_resample_matches_another_signal():
     assert same.fs == 1000.0 and np.array_equal(same.data, x.data)
     # the rate setting is hidden while the match input is connected
     spec = PROCESSORS["Resample"]
-    f = next(f for f in __import__("nims.core.params", fromlist=["describe"]).describe(spec.params_cls))
+    f = next(f for f in __import__("nims.framework.core.params", fromlist=["describe"]).describe(spec.params_cls))
     p = spec.params_cls()
     assert f.shown(p, {"in", "match"}) is False and f.shown(p, {"in"}) is True
     assert spec.category == "Data Editor" and "match" in spec.optional_inputs()

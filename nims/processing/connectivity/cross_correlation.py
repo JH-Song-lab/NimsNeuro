@@ -27,10 +27,10 @@ from dataclasses import dataclass
 import numpy as np
 
 from nims.analysis.spectral.cross_correlation import cross_correlation
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import SignalData, TableData
+from nims.framework.core.params import param, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import SignalData, TableData
 from nims.processing._block_plot import attach_plot
 
 from ._pairs import PairFields, pairs_text, resolve_pairs

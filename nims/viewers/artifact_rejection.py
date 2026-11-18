@@ -2,7 +2,7 @@
 automatically. Double-click opens its window, where the marks are drawn.
 
 One block, two sources of marks, both applied:
-  * drawn by hand: the block's window (nims/gui/viewers/artifact_rejection_window.py) scrolls through
+  * drawn by hand: the block's window (nims/framework/gui/viewers/artifact_rejection_window.py) scrolls through
     the input; drag bad intervals, click channels bad. The marks are stored in the block PARAMS as
     editable text, so they are saved with the workspace, reproduced by pipeline templates and change
     the block fingerprint (everything downstream recomputes).
@@ -12,7 +12,7 @@ One block, two sources of marks, both applied:
     marks" turns them into hand marks (then editable) and switches the detection off.
 Marks already on the input (upstream) are kept (Upstream marks = add) or dropped (replace).
 
-The output is the input annotated with the marks (nims/data/annotations.py): the data itself is never
+The output is the input annotated with the marks (nims/framework/datatype/annotations.py): the data itself is never
 cut; every block respects the annotations. The history step reports what the detection found.
 
 Text formats (hand-editable, e.g. inline on the block):
@@ -28,11 +28,11 @@ import numbers
 import re
 from dataclasses import dataclass
 
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import SignalData
-from nims.data.annotations import annotate, merge_intervals
+from nims.framework.core.params import param, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import SignalData
+from nims.framework.datatype.annotations import annotate, merge_intervals
 from nims.processing.editor._artifact_detect import SCOPE_ANY, SCOPE_CHANNEL, auto_marks
 
 BLOCK_NAME = "Artifact rejection"

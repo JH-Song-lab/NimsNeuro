@@ -10,12 +10,12 @@ os.environ.setdefault("QT_QPA_FONTDIR", "C:/Windows/Fonts")
 import numpy as np
 from scipy import integrate, signal
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData, TableData
-from nims.data.annotations import annotate
-from nims.graph.model import DataNode, ProcessorNode
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData, TableData
+from nims.framework.datatype.annotations import annotate
+from nims.framework.graph.model import DataNode, ProcessorNode
 
 load_plugins()
 FS = 1000.0
@@ -169,7 +169,7 @@ def test_bands_respect_artifacts():
 
 def test_bands_table_saves_and_loads():
     import tempfile
-    from nims.data import DataObject
+    from nims.framework.datatype import DataObject
     t = bands(tones(seconds=10.0), db=True, average=True)
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "bands.npz")
@@ -194,7 +194,7 @@ def _pump(app, cond, timeout=20.0):
 
 def test_window_band_box_edits_table_and_bars():
     from PySide6.QtWidgets import QApplication
-    from nims.gui.main_window.window import MainWindow
+    from nims.framework.gui.main_window.window import MainWindow
     app = QApplication.instance() or QApplication([])
     mw = MainWindow()
     g = mw.graph

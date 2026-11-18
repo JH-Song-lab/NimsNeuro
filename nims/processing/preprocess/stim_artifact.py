@@ -25,10 +25,10 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 
-from nims.core.params import param, split_list, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import EventData, SignalData
+from nims.framework.core.params import param, split_list, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import EventData, SignalData
 
 from nims.processing._pickers import labels_pick
 

@@ -5,13 +5,13 @@ import tempfile
 
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData
-from nims.graph.engine import Engine
-from nims.graph.model import DataNode, Graph, ProcessorNode, SinkNode
-from nims.graph.serialize import Workspace
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
+from nims.framework.graph.engine import Engine
+from nims.framework.graph.model import DataNode, Graph, ProcessorNode, SinkNode
+from nims.framework.graph.serialize import Workspace
 
 load_plugins()
 FS = 1000.0
@@ -164,19 +164,19 @@ from PySide6.QtGui import QDropEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from nims.core import load_plugins
-from nims.core.channel_expr import parse_items, split_top
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData
-from nims.graph import model as M
-from nims.graph.engine import Engine
+from nims.framework.core import load_plugins
+from nims.framework.core.channel_expr import parse_items, split_top
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
+from nims.framework.graph import model as M
+from nims.framework.graph.engine import Engine
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
 
-from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
-from nims.gui.views import load_views  # noqa: E402
+from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
+from nims.framework.gui.views import load_views  # noqa: E402
 
 load_views()
 FS = 1000.0
@@ -253,7 +253,7 @@ def test_channel_divider_names_per_output_and_block_summary():
     assert td.describe(td.params_cls(ranges="0-10; 30-end")) == [("out1", "0–10 s"), ("out2", "30 s – end")]
     assert td.describe(td.params_cls(mode="Equal parts", parts=3)) == [("Split", "3 equal parts")]
     # all their parameters live in the editor window: nothing raw on the block
-    from nims.core.params import describe as fields
+    from nims.framework.core.params import describe as fields
     assert all(f.hidden for f in fields(spec.params_cls)) and all(f.hidden for f in fields(td.params_cls))
 
 

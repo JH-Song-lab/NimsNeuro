@@ -18,8 +18,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from nims.core.params import Pick
-from nims.data import ClusterData, SpikeData
+from nims.framework.core.params import Pick
+from nims.framework.datatype import ClusterData, SpikeData
 from nims.processing._block_plot import attach_plot, plot_of  # noqa: F401  (the blocks import them from here)
 from nims.processing.events.psth import UNIT_MODES, make_units, select_units, unit_options  # noqa: F401
 

@@ -14,10 +14,10 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import TableData
+from nims.framework.core.params import param, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import TableData
 
 from ._common import Field, check_columns, get_table, load_list, numeric_columns, result, short_list
 

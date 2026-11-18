@@ -17,9 +17,9 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import fft, signal
 
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
-from nims.data import SignalData
+from nims.framework.core.params import param, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.datatype import SignalData
 from nims.processing.filter.frequency_filter import butter_sos
 
 from ._shared import CATEGORY

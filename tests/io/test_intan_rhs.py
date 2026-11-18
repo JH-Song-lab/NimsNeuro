@@ -8,13 +8,13 @@ import tempfile
 
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.registry import find_reader
-from nims.core.warnings import collect
-from nims.data import SignalData
-from nims.io.readers.intan_rhs import read_intan_header, read_rhs
-from nims.io.vendor import importrhsutilities as vendor
-from nims.io.writers import write
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import find_reader
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
+from nims.framework.io.readers.intan_rhs import read_intan_header, read_rhs
+from nims.framework.io.vendor import importrhsutilities as vendor
+from nims.framework.io.writers import write
 
 load_plugins()
 STEP = 0.195

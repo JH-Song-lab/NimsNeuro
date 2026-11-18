@@ -5,14 +5,14 @@ A view block shows one kind of data in a window and produces no result of its ow
 pipeline without changing anything below it. View blocks never edit data: blocks that change data
 by hand (Artifact rejection, Spike Curation, ...) are processing blocks with a window.
 
-Adding a view block = one file here and one widget in nims/gui/scopes/:
+Adding a view block = one file here and one widget in nims/framework/gui/scopes/:
 
     # nims/viewers/views/isi_view.py
     BLOCK_NAME = "ISI view"
     view_block(BLOCK_NAME, SpikeData, icon="bars",
            doc="Inter-spike interval histogram of one channel.")
 
-    # nims/gui/scopes/isi_view.py
+    # nims/framework/gui/scopes/isi_view.py
     @register_view(BLOCK_NAME)
     def open_isi_view(data, title, parent) -> QWidget: ...
 
@@ -21,7 +21,7 @@ data type the view block's input accepts; nothing is added to the canvas then.
 """
 from __future__ import annotations
 
-from nims.core.registry import PROCESSORS, view
+from nims.framework.core.registry import PROCESSORS, view
 
 VIEW_CATEGORY = "Viewer"
 VIEW_INPUT = "in"

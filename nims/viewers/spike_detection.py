@@ -5,7 +5,7 @@ multiple of its noise σ); the others use the threshold for all channels (nims/v
 The default is −4.5 × each channel's noise σ (MAD), so the first run already fits every channel's noise.
 Changing one channel recomputes that channel only (nims/viewers/spike_compute.py).
 
-The window (nims/gui/viewers/spike_detection_window.py) shows all channels stacked, or only the chosen
+The window (nims/framework/gui/viewers/spike_detection_window.py) shows all channels stacked, or only the chosen
 ones, each with its own draggable threshold lines and spike boxes, and a waveform preview of the
 current channel. Which channels are shown is a view setting: it never changes the result.
 
@@ -19,9 +19,9 @@ from dataclasses import dataclass, fields
 
 from nims.analysis.spike.detect import ALIGNS, AS_DETECTED
 from nims.analysis.spike.threshold import BOTH, HIGH, LOW
-from nims.core.params import param
-from nims.core.registry import processor
-from nims.data import SignalData, SpikeData
+from nims.framework.core.params import param
+from nims.framework.core.registry import processor
+from nims.framework.datatype import SignalData, SpikeData
 
 from .spike_compute import detect_only
 from .spike_settings import MAD, METHODS, UV, settings_from_sorting, sorting_signature

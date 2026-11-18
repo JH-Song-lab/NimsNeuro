@@ -21,8 +21,8 @@ import numpy as np
 from scipy import fft as sfft
 from scipy import signal
 
-from nims.data import SignalData
-from nims.data.annotations import good_mask
+from nims.framework.datatype import SignalData
+from nims.framework.datatype.annotations import good_mask
 
 MIN_CHUNK = 1 << 16
 

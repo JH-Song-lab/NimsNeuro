@@ -1,10 +1,10 @@
 """Stim artifact removal: only the window around each stimulus is replaced; events input, labels, methods."""
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import EventData, SignalData
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import EventData, SignalData
 
 load_plugins()
 FS = 1000.0

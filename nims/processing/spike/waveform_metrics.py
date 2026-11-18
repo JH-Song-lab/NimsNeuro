@@ -20,10 +20,10 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from nims.analysis.spike.waveform_metrics import POLARITIES, AUTO, template_metrics
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import SpikeData, TableData
+from nims.framework.core.params import param, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import SpikeData, TableData
 
 from ._train_units import UNIT_MODES, attach_plot, per_cluster, units_pick
 from nims.processing.events.psth import make_units, select_units

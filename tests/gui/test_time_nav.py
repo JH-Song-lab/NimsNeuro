@@ -1,4 +1,4 @@
-"""Wheel / keyboard paging of time plots (nims/gui/widgets/time_nav.py), offscreen Qt."""
+"""Wheel / keyboard paging of time plots (nims/framework/gui/widgets/time_nav.py), offscreen Qt."""
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -27,7 +27,7 @@ def _key(widget, key, mods=Qt.NoModifier):
 
 def _plot(t1=100.0):
     import pyqtgraph as pg
-    from nims.gui.widgets.time_nav import TimeNav
+    from nims.framework.gui.widgets.time_nav import TimeNav
     plot = pg.PlotWidget()
     plot.resize(600, 300)
     t = np.linspace(0, t1, 10001)
@@ -105,8 +105,8 @@ def test_up_down_go_to_channels_and_shift_wheel():
 
 def test_signal_viewer_stacked_traces():
     _app()
-    from nims.data import SignalData
-    from nims.gui.viewers.signal_viewer_traces import StackedTraces
+    from nims.framework.datatype import SignalData
+    from nims.framework.gui.viewers.signal_viewer_traces import StackedTraces
     x = SignalData(data=np.random.default_rng(0).normal(size=(4, 20000)), fs=1000.0, channels=[1, 2, 3, 4])
     w = StackedTraces()
     w.resize(800, 400)
@@ -124,8 +124,8 @@ def test_signal_viewer_stacked_traces():
 def test_signal_viewer_double_click_shows_one_channel():
     _app()
     from PySide6.QtCore import QPointF
-    from nims.data import SignalData
-    from nims.gui.viewers.signal_viewer_traces import StackedTraces
+    from nims.framework.datatype import SignalData
+    from nims.framework.gui.viewers.signal_viewer_traces import StackedTraces
     x = SignalData(data=np.random.default_rng(2).normal(size=(4, 20000)), fs=1000.0, channels=[1, 2, 3, 4])
     w = StackedTraces()
     w.resize(800, 400)

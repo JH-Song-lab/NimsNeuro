@@ -6,10 +6,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np  # noqa: E402
 
 from nims.analysis.spike.waveform_metrics import POSITIVE, template_metrics  # noqa: E402
-from nims.core import load_plugins  # noqa: E402
-from nims.core.params import from_dict  # noqa: E402
-from nims.core.registry import PROCESSORS  # noqa: E402
-from nims.data import ClusterData, SpikeData  # noqa: E402
+from nims.framework.core import load_plugins  # noqa: E402
+from nims.framework.core.params import from_dict  # noqa: E402
+from nims.framework.core.registry import PROCESSORS  # noqa: E402
+from nims.framework.datatype import ClusterData, SpikeData  # noqa: E402
 from nims.processing._block_plot import plot_of  # noqa: E402
 
 from helpers.spike import _pump, close, main_window  # noqa: E402
@@ -73,7 +73,7 @@ def test_block_rows_per_unit_and_window():
     view = plot_of(table)
     assert view.units == ["1/0", "1/1"] and view.templates.shape == (2, PRE + POST)
     # the window draws the template with its marks
-    from nims.graph.model import DataNode, ProcessorNode
+    from nims.framework.graph.model import DataNode, ProcessorNode
     app, mw = main_window()
     d = mw.graph.add_node(DataNode())
     d.data = x

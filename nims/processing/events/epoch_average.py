@@ -10,9 +10,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core.params import param, split_list, to_dict
-from nims.core.registry import processor
-from nims.data import EpochedData, SignalData
+from nims.framework.core.params import param, split_list, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.datatype import EpochedData, SignalData
 from nims.processing._pickers import labels_pick
 
 BLOCK_NAME = "Epoch average"

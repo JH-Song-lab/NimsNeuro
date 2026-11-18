@@ -12,16 +12,16 @@ import numpy as np
 from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QApplication
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.data import ClusterData, EventData, SpikeData, TableData
-from nims.graph import model as M
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.datatype import ClusterData, EventData, SpikeData, TableData
+from nims.framework.graph import model as M
 from nims.processing._block_plot import plot_of
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
 
-from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
+from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
 
 FS = 1000.0
 
@@ -108,7 +108,7 @@ def _ticks(plot):
 
 
 def test_window_raster_histogram_live_and_export():
-    from nims.gui.figures import find_plots, save_figure
+    from nims.framework.gui.figures import find_plots, save_figure
     ev = EventData(times=np.arange(6) * 1.0 + 0.5, labels=["s", "t"] * 3)
     t = np.sort(np.r_[np.add.outer(ev.times, [0.01, 0.02]).ravel(), ev.times[1::2] + 0.05])
     sp = SpikeData(fs=FS, channels=[1, 2], spike_channel=np.r_[np.ones(len(t), int), [2]],
@@ -154,9 +154,9 @@ def test_window_raster_histogram_live_and_export():
         with tempfile.TemporaryDirectory() as tmp:
             for k in range(2):
                 assert os.path.getsize(save_figure(win, os.path.join(tmp, f"p{k}.png"), k)) > 1000
-        from nims.gui.figures.extract import extract
-        from nims.gui.figures.render import preview_png
-        from nims.gui.figures.style import FigureStyle
+        from nims.framework.gui.figures.extract import extract
+        from nims.framework.gui.figures.render import preview_png
+        from nims.framework.gui.figures.style import FigureStyle
         for _, item in plots:
             assert preview_png(extract(item), FigureStyle(), 400, 300)[1:4] == b"PNG"
     finally:

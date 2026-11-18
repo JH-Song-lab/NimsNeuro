@@ -4,12 +4,12 @@ Shows one row per event label with a tick per event (absolute time), and a table
 
 Input   "in"   EventData
 Output  "out"  the input unchanged (bypass), so the view can sit in the middle of a pipeline.
-The window is drawn by the view widget registered under the same name (nims/gui/scopes/); right-click
+The window is drawn by the view widget registered under the same name (nims/framework/gui/scopes/); right-click
 a block → View ▸ Event raster opens the same window without adding a block.
 """
 from __future__ import annotations
 
-from nims.data import EventData
+from nims.framework.datatype import EventData
 
 from . import view_block
 

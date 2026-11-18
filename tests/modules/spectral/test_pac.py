@@ -6,10 +6,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np  # noqa: E402
 
 from nims.analysis.spectral.pac import modulation_index  # noqa: E402
-from nims.core import load_plugins  # noqa: E402
-from nims.core.params import from_dict  # noqa: E402
-from nims.core.registry import PROCESSORS  # noqa: E402
-from nims.data import SignalData  # noqa: E402
+from nims.framework.core import load_plugins  # noqa: E402
+from nims.framework.core.params import from_dict  # noqa: E402
+from nims.framework.core.registry import PROCESSORS  # noqa: E402
+from nims.framework.datatype import SignalData  # noqa: E402
 from nims.processing._block_plot import plot_of  # noqa: E402
 
 from helpers.spike import _pump, close, main_window  # noqa: E402
@@ -80,7 +80,7 @@ def test_comodulogram_peaks_at_the_coupled_frequencies_and_window():
     assert view.phase_freqs[i] == 6.0 and view.amp_freqs[j] in (40.0, 60.0)
     rows = run(x, rows="per frequency pair (comodulogram)", **params).df
     assert len(rows) == 6 * 5 and {"phase_hz", "amp_hz", "mi"} <= set(rows.columns)
-    from nims.graph.model import DataNode, ProcessorNode
+    from nims.framework.graph.model import DataNode, ProcessorNode
     app, mw = main_window()
     d = mw.graph.add_node(DataNode())
     d.data = x

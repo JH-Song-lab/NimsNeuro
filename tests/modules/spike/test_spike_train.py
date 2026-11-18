@@ -11,9 +11,9 @@ from PySide6.QtWidgets import QApplication
 
 from nims.analysis.spike.correlogram import correlogram
 from nims.analysis.spike.spike_train import centred_correlogram, count_within, isi_counts, smooth_rate
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.data import ClusterData, DataObject, SpikeData, TableData
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.datatype import ClusterData, DataObject, SpikeData, TableData
 from nims.processing.spike._train_units import UnitPlot, plot_of
 
 from helpers.spike import cluster, detect, pump, spiky_signal
@@ -214,7 +214,7 @@ def test_sorted_units_labels_and_pickers():
     spec = PROCESSORS["Correlogram"]
     p = spec.params_cls(units=str(c.channels[0]))
     assert [v for v, _ in pair_options({"spikes": c}, p)] == [f"{names[0]} × {names[1]}"]
-    from nims.core.params import describe
+    from nims.framework.core.params import describe
     fields = {f.name: f for f in describe(spec.params_cls)}
     assert [v for v, _ in fields["units"].pick.choices({"spikes": c}, p)] == names
     assert not fields["pairs"].shown(p) and fields["pairs"].shown(spec.params_cls(kind="Cross (unit pairs)"))
@@ -234,7 +234,7 @@ def test_sorted_units_labels_and_pickers():
 # --- block window -----------------------------------------------------------------------------------
 def _window(w, block, data, **params):
     from PySide6.QtCore import QPointF
-    from nims.graph import model as M
+    from nims.framework.graph import model as M
     d = w.graph.add_node(M.DataNode())
     d.data = data
     node = w.add_processor(block, QPointF(250, 0))
@@ -255,8 +255,8 @@ def _close(w, wins):
 
 
 def test_firing_rate_window_draws_each_unit_and_follows_settings():
-    from nims.gui.figures import find_plots, save_figure
-    from nims.gui.main_window import MainWindow
+    from nims.framework.gui.figures import find_plots, save_figure
+    from nims.framework.gui.main_window import MainWindow
     w = MainWindow()
     w.resize(1200, 800)
     w.show()
@@ -306,7 +306,7 @@ def test_firing_rate_window_draws_each_unit_and_follows_settings():
 
 def test_correlogram_window_units_and_pairs():
     from PySide6.QtCore import Qt
-    from nims.gui.main_window import MainWindow
+    from nims.framework.gui.main_window import MainWindow
     w = MainWindow()
     w.resize(1200, 800)
     w.show()

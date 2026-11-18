@@ -11,18 +11,18 @@ from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QApplication
 from scipy import signal
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData, TableData
-from nims.data.annotations import annotate
-from nims.graph import model as M
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData, TableData
+from nims.framework.datatype.annotations import annotate
+from nims.framework.graph import model as M
 from nims.processing._block_plot import plot_of
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
 
-from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
+from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
 
 FS = 1000.0
 COH, XC = "Coherence", "Cross-correlation"
@@ -176,7 +176,7 @@ def _curves(plot):
 
 
 def test_coherence_window_draws_follows_settings_and_exports():
-    from nims.gui.figures import find_plots, save_figure
+    from nims.framework.gui.figures import find_plots, save_figure
     w = _window()
     win = None
     try:
@@ -228,7 +228,7 @@ def test_coherence_window_draws_follows_settings_and_exports():
         with tempfile.TemporaryDirectory() as tmp:
             png = save_figure(win, os.path.join(tmp, "coh.png"), 0)
             assert os.path.getsize(png) > 1000
-        from nims.gui.figures.extract import extract
+        from nims.framework.gui.figures.extract import extract
         assert extract(plots[0][1]).of  # the Pro editor can redraw it
     finally:
         _close(w, *([win] if win else []))

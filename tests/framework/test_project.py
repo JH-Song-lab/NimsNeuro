@@ -6,10 +6,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from nims.core import load_plugins  # noqa: E402
-from nims.graph import model as M  # noqa: E402
-from nims.graph import project  # noqa: E402
-from nims.graph.serialize import Workspace  # noqa: E402
+from nims.framework.core import load_plugins  # noqa: E402
+from nims.framework.graph import model as M  # noqa: E402
+from nims.framework.graph import project  # noqa: E402
+from nims.framework.graph.serialize import Workspace  # noqa: E402
 
 load_plugins()
 
@@ -51,7 +51,7 @@ def test_names():
 
 def test_save_dialog_marks_a_taken_name_red_without_asking():
     _app()
-    from nims.gui.dialogs.project_dialog import ProjectSaveDialog
+    from nims.framework.gui.dialogs.project_dialog import ProjectSaveDialog
     root = tempfile.mkdtemp()
     project.create(root, "exp")
     dlg = ProjectSaveDialog(None, "exp", root)
@@ -64,7 +64,7 @@ def test_save_dialog_marks_a_taken_name_red_without_asking():
 
 def test_open_dialog_accepts_a_project_folder():
     _app()
-    from nims.gui.dialogs.project_dialog import WorkspaceOpenDialog
+    from nims.framework.gui.dialogs.project_dialog import WorkspaceOpenDialog
     root = tempfile.mkdtemp()
     ws = project.create(root, "exp")
     Workspace(path=ws).save()
@@ -76,7 +76,7 @@ def test_open_dialog_accepts_a_project_folder():
 
 def test_save_block_takes_a_name_and_writes_into_results():
     _app()
-    from nims.gui.dialogs.sink_dialog import SinkDialog
+    from nims.framework.gui.dialogs.sink_dialog import SinkDialog
     root = tempfile.mkdtemp()
     ws = project.create(root, "exp")
     results = project.subfolder(ws, project.RESULTS)
@@ -100,7 +100,7 @@ def test_save_block_takes_a_name_and_writes_into_results():
 
 def test_unsaved_workspace_creates_the_project_on_ok():
     _app()
-    from nims.gui.dialogs.sink_dialog import SinkDialog
+    from nims.framework.gui.dialogs.sink_dialog import SinkDialog
     root = tempfile.mkdtemp()
     made = {}
 

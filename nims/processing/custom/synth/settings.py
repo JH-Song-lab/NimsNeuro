@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from nims.core.params import param
+from nims.framework.core.params import param
 
 from . import network, peripheral
 

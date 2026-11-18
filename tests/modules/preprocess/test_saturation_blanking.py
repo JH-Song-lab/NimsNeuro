@@ -1,10 +1,10 @@
 """Saturation blanking block: finds saturated stretches, widens and replaces them, per channel or on all."""
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.params import from_dict
-from nims.core.registry import PROCESSORS
-from nims.data import SignalData
+from nims.framework.core import load_plugins
+from nims.framework.core.params import from_dict
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.datatype import SignalData
 
 load_plugins()
 FS = 1000.0
@@ -59,7 +59,7 @@ def test_every_channel_direction_own_limit_and_bad_intervals():
 
 
 def test_bad_channels_are_left_alone():
-    from nims.data.annotations import annotate
+    from nims.framework.datatype.annotations import annotate
     x = annotate(clipped(), channels=[1])
     out = run(x, level_uv=4000.0)
     np.testing.assert_array_equal(out.data, x.data)

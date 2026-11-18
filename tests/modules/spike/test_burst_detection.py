@@ -6,11 +6,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np  # noqa: E402
 
 from nims.analysis.spike.bursts import max_interval_bursts, poisson_surprise_bursts, surprise  # noqa: E402
-from nims.core import load_plugins  # noqa: E402
-from nims.core.params import from_dict  # noqa: E402
-from nims.core.registry import PROCESSORS  # noqa: E402
-from nims.data import SpikeData  # noqa: E402
-from nims.data.annotations import annotate  # noqa: E402
+from nims.framework.core import load_plugins  # noqa: E402
+from nims.framework.core.params import from_dict  # noqa: E402
+from nims.framework.core.registry import PROCESSORS  # noqa: E402
+from nims.framework.datatype import SpikeData  # noqa: E402
+from nims.framework.datatype.annotations import annotate  # noqa: E402
 from nims.processing._block_plot import plot_of  # noqa: E402
 
 load_plugins()

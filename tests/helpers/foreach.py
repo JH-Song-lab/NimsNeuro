@@ -5,10 +5,10 @@ import os
 
 import numpy as np
 
-from nims.core import load_plugins
-from nims.data import SignalData
-from nims.graph import foreach as F
-from nims.graph import model as M
+from nims.framework.core import load_plugins
+from nims.framework.datatype import SignalData
+from nims.framework.graph import foreach as F
+from nims.framework.graph import model as M
 
 load_plugins()
 FS = 1000.0

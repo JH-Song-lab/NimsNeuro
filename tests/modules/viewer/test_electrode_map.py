@@ -7,8 +7,8 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from nims.data import SpectrumData, TableData  # noqa: E402
-from nims.data.probe import NIMS_32_8x4, Contact, ProbeLayout  # noqa: E402
+from nims.framework.datatype import SpectrumData, TableData  # noqa: E402
+from nims.framework.datatype.probe import NIMS_32_8x4, Contact, ProbeLayout  # noqa: E402
 
 
 def _app():
@@ -21,8 +21,8 @@ def _by_channel(view):
 
 def test_table_values_on_the_grid_in_value_order_and_missing_grey():
     _app()
-    from nims.gui.scopes.electrode_map import TableElectrodeMap
-    from nims.gui.widgets.electrode_map import GRID, MISSING
+    from nims.framework.gui.scopes.electrode_map import TableElectrodeMap
+    from nims.framework.gui.widgets.electrode_map import GRID, MISSING
     chans = [c for c in range(1, 33) if c != 7]                        # channel 7 is missing
     df = pd.DataFrame({"name": [f"A{c}" for c in chans], "channel": chans, "peak": [float(c) for c in chans]})
     s = TableElectrodeMap(TableData(df=df))
@@ -52,7 +52,7 @@ def test_table_values_on_the_grid_in_value_order_and_missing_grey():
 
 def test_filter_and_combine_rows_per_channel_change_the_drawing():
     _app()
-    from nims.gui.scopes.electrode_map import ALL, TableElectrodeMap, channel_values, key_columns
+    from nims.framework.gui.scopes.electrode_map import ALL, TableElectrodeMap, channel_values, key_columns
     rows = []
     for c in range(1, 33):
         for b, k in (("Alpha", 1.0), ("Beta", -1.0)):
@@ -91,10 +91,10 @@ def test_band_table_shows_power_not_the_band_edges():
     """Spectral analysis's "bands" table: the band edges (f_lo / f_hi) are the same on every channel, so the map
     shows power first and lists only the band (not the edges, not the power values) to choose from."""
     _app()
-    from nims.core import load_plugins
-    from nims.core.registry import PROCESSORS
-    from nims.data import SignalData
-    from nims.gui.scopes.electrode_map import TableElectrodeMap, default_value_column, key_columns
+    from nims.framework.core import load_plugins
+    from nims.framework.core.registry import PROCESSORS
+    from nims.framework.datatype import SignalData
+    from nims.framework.gui.scopes.electrode_map import TableElectrodeMap, default_value_column, key_columns
     load_plugins()
     fs, t = 1000.0, np.arange(10000) / 1000.0
     rng = np.random.default_rng(0)
@@ -115,8 +115,8 @@ def test_band_table_shows_power_not_the_band_edges():
 
 def test_display_choices_range_log_labels_and_modes():
     _app()
-    from nims.gui.scopes.electrode_map import TableElectrodeMap
-    from nims.gui.widgets.electrode_map import LABELS_BOTH, POSITIONS, RANGE_FIXED, RANGE_SYM, SMOOTH
+    from nims.framework.gui.scopes.electrode_map import TableElectrodeMap
+    from nims.framework.gui.widgets.electrode_map import LABELS_BOTH, POSITIONS, RANGE_FIXED, RANGE_SYM, SMOOTH
     df = pd.DataFrame({"Channel": list(range(1, 33)), "amp": np.linspace(-5, 10, 32)})
     s = TableElectrodeMap(TableData(df=df))
     v = s.view
@@ -147,7 +147,7 @@ def test_display_choices_range_log_labels_and_modes():
 
 def test_coordinate_layout_draws_circles_automatically():
     _app()
-    from nims.gui.widgets.electrode_map import POSITIONS, ElectrodeMap, follows_grid
+    from nims.framework.gui.widgets.electrode_map import POSITIONS, ElectrodeMap, follows_grid
     lay = ProbeLayout("stagger", contacts=[Contact(i + 1, i, 0, x=(i % 2) * 20.0, y=100.0 - 10 * i)
                                            for i in range(8)], rows=8, cols=1)
     assert not follows_grid(lay) and follows_grid(NIMS_32_8x4)
@@ -159,8 +159,8 @@ def test_coordinate_layout_draws_circles_automatically():
 
 def test_spectrum_band_power_map_and_view_blocks():
     _app()
-    from nims.gui.views import views_for
-    from nims.gui.scopes.electrode_map_spectrum import RELATIVE, SpectrumElectrodeMap, band_values
+    from nims.framework.gui.views import views_for
+    from nims.framework.gui.scopes.electrode_map_spectrum import RELATIVE, SpectrumElectrodeMap, band_values
     assert [s.name for s in views_for(TableData)][0] == "Table view"
     assert "Electrode map view" in [s.name for s in views_for(TableData)]
     assert "Spectrum map view" in [s.name for s in views_for(SpectrumData)]

@@ -23,8 +23,8 @@ import numpy as np
 
 from nims.analysis.spectral.band_fields import chosen_bands
 from nims.analysis.spectral.band_power import TRAPEZOID, band_power
-from nims.core.params import param
-from nims.core.warnings import warn
+from nims.framework.core.params import param
+from nims.framework.core.warnings import warn
 
 SUM, WHOLE, RANGE = "Sum of the bands", "Whole spectrum", "Range of my own"
 TOTALS = [SUM, WHOLE, RANGE]

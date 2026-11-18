@@ -17,10 +17,10 @@ from functools import lru_cache
 
 from helpers.compare import check, same, snapshot
 from helpers.samples import inputs_for
-from nims.core.params import from_dict, to_dict
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import DataObject
+from nims.framework.core.params import from_dict, to_dict
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import DataObject
 
 
 def blocks() -> list[str]:
@@ -77,7 +77,7 @@ def test_every_block_declares_data_ports():
         spec = PROCESSORS[n]
         for port, t in {**spec.inputs, **spec.outputs_for(spec.params_cls())}.items():
             if not (isinstance(t, type) and issubclass(t, DataObject)):
-                problems.append(f"{n}: port '{port}' has type {t!r}, not a data type from nims.data")
+                problems.append(f"{n}: port '{port}' has type {t!r}, not a data type from nims.framework.datatype")
         if spec.kind == "view" and "in" not in spec.fixed_inputs():
             problems.append(f"{n}: a view block needs an input 'in'")
     check(problems)

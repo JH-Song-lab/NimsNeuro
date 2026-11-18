@@ -7,10 +7,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPointF, Qt  # noqa: E402
 
-from nims.graph import foreach as F  # noqa: E402
-from nims.graph import model as M  # noqa: E402
-from nims.graph import per_file_names as P  # noqa: E402
-from nims.graph.foreach_run import check_frame, run_loop  # noqa: E402
+from nims.framework.graph import foreach as F  # noqa: E402
+from nims.framework.graph import model as M  # noqa: E402
+from nims.framework.graph import per_file_names as P  # noqa: E402
+from nims.framework.graph.foreach_run import check_frame, run_loop  # noqa: E402
 
 from helpers.foreach import loop_graph, write_recs  # noqa: E402
 from helpers.qt import close_window as _close, main_window as _window  # noqa: E402
@@ -76,7 +76,7 @@ def test_save_blocks_moved_in_and_out_of_a_frame_and_saved_column():
 
 
 def test_save_dialog_inside_a_frame_builds_the_name_from_choices():
-    from nims.gui.dialogs.sink_dialog import SinkDialog
+    from nims.framework.gui.dialogs.sink_dialog import SinkDialog
     with tempfile.TemporaryDirectory() as tmp:
         recs = write_recs(tmp)
         res = os.path.join(tmp, "results")
@@ -118,7 +118,7 @@ def test_save_dialog_inside_a_frame_builds_the_name_from_choices():
 
 
 def test_frame_uses_the_files_loaded_on_the_canvas():
-    from nims.gui.dialogs.loaded_files_dialog import LoadedFilesDialog
+    from nims.framework.gui.dialogs.loaded_files_dialog import LoadedFilesDialog
     with tempfile.TemporaryDirectory() as tmp:
         recs = write_recs(tmp, n=3)
         w = _window()

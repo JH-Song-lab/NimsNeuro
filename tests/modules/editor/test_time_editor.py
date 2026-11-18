@@ -5,12 +5,12 @@ import tempfile
 
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData
-from nims.graph.engine import Engine
-from nims.graph.model import DataNode, Graph, ProcessorNode, SinkNode
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
+from nims.framework.graph.engine import Engine
+from nims.framework.graph.model import DataNode, Graph, ProcessorNode, SinkNode
 
 load_plugins()
 FS = 1000.0
@@ -162,18 +162,18 @@ import numpy as np
 from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QApplication
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData
-from nims.graph import model as M
-from nims.graph.engine import Engine
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
+from nims.framework.graph import model as M
+from nims.framework.graph.engine import Engine
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
 
-from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
-from nims.gui.views import load_views  # noqa: E402
+from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
+from nims.framework.gui.views import load_views  # noqa: E402
 
 load_views()
 FS = 1000.0

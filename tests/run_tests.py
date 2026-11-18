@@ -54,8 +54,8 @@ def test_files(filters: list[str]) -> list[str]:
 
 # --- --changed: from the files git reports as changed to the tests they can affect ----------------------
 ROOT = os.path.dirname(HERE)
-MODULE_DIRS = ("nims/processing/", "nims/viewers/", "nims/gui/viewers/", "nims/gui/scopes/", "nims/io/readers/",
-               "nims/io/writers/", "nims/analysis/")
+MODULE_DIRS = ("nims/processing/", "nims/viewers/", "nims/framework/gui/viewers/", "nims/framework/gui/scopes/", "nims/framework/io/readers/",
+               "nims/framework/io/writers/", "nims/analysis/")
 NAME_PATTERNS = [r'BLOCK_NAME\s*=\s*"([^"]+)"', r'@(?:processor|viewer|view|reader|writer|register_window)\(\s*"([^"]+)"',
                  r'view_block\(\s*"([^"]+)"']
 

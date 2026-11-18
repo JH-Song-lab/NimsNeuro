@@ -1,7 +1,7 @@
 """Helpers shared by Stitch (channels) and Stitch (time) (private module: not a block)."""
 from __future__ import annotations
 
-from nims.data import SignalData
+from nims.framework.datatype import SignalData
 
 
 def input_label(x: SignalData, k: int) -> str:

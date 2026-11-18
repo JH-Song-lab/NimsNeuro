@@ -7,10 +7,10 @@ os.environ.setdefault("QT_QPA_FONTDIR", "C:/Windows/Fonts")
 import numpy as np
 from PySide6.QtWidgets import QApplication
 
-from nims.core import load_plugins
-from nims.core import params as P
-from nims.core.registry import PROCESSORS
-from nims.data import SignalData
+from nims.framework.core import load_plugins
+from nims.framework.core import params as P
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.datatype import SignalData
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()

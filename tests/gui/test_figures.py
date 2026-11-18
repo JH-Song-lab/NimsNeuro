@@ -7,8 +7,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from nims.graph import project  # noqa: E402
-from nims.graph.serialize import Workspace  # noqa: E402
+from nims.framework.graph import project  # noqa: E402
+from nims.framework.graph.serialize import Workspace  # noqa: E402
 
 
 def _app():
@@ -16,7 +16,7 @@ def _app():
 
 
 def _project():
-    from nims.gui.figures import set_project_source
+    from nims.framework.gui.figures import set_project_source
     root = tempfile.mkdtemp()
     ws = project.create(root, "exp")
     Workspace(path=ws).save()
@@ -54,7 +54,7 @@ def _busy_plot():
 
 def test_extract_reads_data_offsets_and_labels():
     _app()
-    from nims.gui.figures.extract import Bars, Image, Line, Points, RefLine, Span, Text, extract
+    from nims.framework.gui.figures.extract import Bars, Image, Line, Points, RefLine, Span, Text, extract
     w = _busy_plot()
     spec = extract(w.plotItem)
     lines = spec.of(Line)
@@ -79,9 +79,9 @@ def test_extract_reads_data_offsets_and_labels():
 def test_render_every_format_at_the_requested_size():
     _app()
     from PySide6.QtGui import QImage
-    from nims.gui.figures.extract import extract
-    from nims.gui.figures.render import save
-    from nims.gui.figures.style import FigureStyle
+    from nims.framework.gui.figures.extract import extract
+    from nims.framework.gui.figures.render import save
+    from nims.framework.gui.figures.style import FigureStyle
     w = _busy_plot()
     spec = extract(w.plotItem)
     d = tempfile.mkdtemp()
@@ -97,7 +97,7 @@ def test_render_every_format_at_the_requested_size():
 
 
 def test_thin_keeps_peaks_and_leaves_snippets_alone():
-    from nims.gui.figures.render import thin
+    from nims.framework.gui.figures.render import thin
     x = np.linspace(0, 100, 1_000_000)
     y = np.zeros_like(x)
     y[123_457] = 50.0
@@ -112,7 +112,7 @@ def test_thin_keeps_peaks_and_leaves_snippets_alone():
 
 def test_quick_export_dialog_names_and_numbers_into_figures():
     _app()
-    from nims.gui.figures.export_dialog import FigureExportDialog
+    from nims.framework.gui.figures.export_dialog import FigureExportDialog
     ws = _project()
     host = QApplication.instance() and _busy_plot()
     host.setWindowTitle("Signal view")
@@ -137,7 +137,7 @@ def test_quick_export_of_several_graphs_in_one_image_or_one_file_each():
     from PySide6.QtGui import QImage
     from PySide6.QtWidgets import QGridLayout, QWidget
     _app()
-    from nims.gui.figures.export_dialog import EACH_FILE, FigureExportDialog
+    from nims.framework.gui.figures.export_dialog import EACH_FILE, FigureExportDialog
     ws = _project()
     host = QWidget()
     host.setWindowTitle("Probe map")
@@ -188,8 +188,8 @@ def test_quick_export_of_several_graphs_in_one_image_or_one_file_each():
 def test_pro_editor_saves_journal_size_and_keeps_open():
     _app()
     from PySide6.QtGui import QImage
-    from nims.gui.figures.editor import FigureEditor
-    from nims.gui.figures.style import SIZE_PRESETS
+    from nims.framework.gui.figures.editor import FigureEditor
+    from nims.framework.gui.figures.style import SIZE_PRESETS
     ws = _project()
     w = _busy_plot()
     ed = FigureEditor(w.plotItem, "spikes", "Fig2")
@@ -210,9 +210,9 @@ def test_pro_editor_saves_journal_size_and_keeps_open():
 
 def test_signal_viewer_traces_are_named_by_channel():
     _app()
-    from nims.data import SignalData
-    from nims.gui.figures.extract import Line, extract
-    from nims.gui.viewers.signal_viewer_traces import StackedTraces
+    from nims.framework.datatype import SignalData
+    from nims.framework.gui.figures.extract import Line, extract
+    from nims.framework.gui.viewers.signal_viewer_traces import StackedTraces
     x = SignalData(data=np.random.default_rng(1).normal(size=(3, 5000)), fs=1000.0, channels=[4, 5, 6])
     st = StackedTraces()
     st.resize(700, 400)
@@ -224,7 +224,7 @@ def test_signal_viewer_traces_are_named_by_channel():
 def test_colour_bars_are_not_listed_as_graphs_of_their_own():
     import pyqtgraph as pg
     _app()
-    from nims.gui.figures import find_plots
+    from nims.framework.gui.figures import find_plots
     w = pg.GraphicsLayoutWidget()
     p = w.addPlot(title="Spectrogram")
     img = pg.ImageItem(np.random.default_rng(0).random((10, 10)))
@@ -240,9 +240,9 @@ def test_pro_editor_keeps_map_shapes_marker_sizes_and_colour_scale():
     import pyqtgraph as pg
     from matplotlib.collections import EllipseCollection
     _app()
-    from nims.gui.figures.extract import extract
-    from nims.gui.figures.render import render
-    from nims.gui.figures.style import FigureStyle
+    from nims.framework.gui.figures.extract import extract
+    from nims.framework.gui.figures.render import render
+    from nims.framework.gui.figures.style import FigureStyle
     # a probe-like map: locked aspect, circles 40 µm wide, a colour bar inserted in the plot
     w = pg.PlotWidget(title="map")
     w.resize(900, 300)                                     # a wide window: the locked plot widens its x range

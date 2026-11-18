@@ -18,11 +18,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import SignalData
-from nims.data.annotations import good_rows
+from nims.framework.core.params import param, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import SignalData
+from nims.framework.datatype.annotations import good_rows
 
 from ._shared import CATEGORY, clean_samples
 

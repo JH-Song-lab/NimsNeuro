@@ -24,10 +24,10 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from nims.analysis.spectral.specparam import FIXED, KNEE, ap_fixed, ap_knee, fit_spectrum
-from nims.core.params import Pick, param, split_list, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import SpectrumData, TableData
+from nims.framework.core.params import Pick, param, split_list, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import SpectrumData, TableData
 from nims.processing._block_plot import attach_plot
 from nims.processing._pickers import channel_options
 

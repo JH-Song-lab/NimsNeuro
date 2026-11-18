@@ -6,14 +6,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QPointF, Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from nims.core import load_plugins  # noqa: E402
-from nims.graph import model as M  # noqa: E402
+from nims.framework.core import load_plugins  # noqa: E402
+from nims.framework.graph import model as M  # noqa: E402
 
 load_plugins()
 
 
 def _scene_with(*nodes):
-    from nims.gui.canvas.scene import GraphScene
+    from nims.framework.gui.canvas.scene import GraphScene
     app = QApplication.instance() or QApplication([])
     g = M.Graph()
     for n in nodes:
@@ -70,7 +70,7 @@ def test_clicking_control_button_toggles_without_moving():
 
 
 def test_channel_spacing_steps():
-    from nims.gui.widgets.spacing_spin import SpacingSpinBox, next_spacing
+    from nims.framework.gui.widgets.spacing_spin import SpacingSpinBox, next_spacing
     up = [50.0]
     while up[-1] < 6000:
         up.append(next_spacing(up[-1], True))

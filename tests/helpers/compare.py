@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from nims.data import TableData
+from nims.framework.datatype import TableData
 
 
 def snapshot(obj):

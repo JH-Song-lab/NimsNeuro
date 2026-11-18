@@ -3,8 +3,8 @@ the preset works end to end."""
 import numpy as np
 from scipy import signal
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
 from nims.processing.custom import signal_generator as G
 from nims.processing.custom.synth import geometry, neurons
 

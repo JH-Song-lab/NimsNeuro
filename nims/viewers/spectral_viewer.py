@@ -9,7 +9,7 @@ Outputs "psd"          SpectrumData of every good channel (or their mean when av
                        channel × band — channel, (name), band, f_lo, f_hi, power, power_db, relative.
                        Save it or feed it to the statistics blocks.
 
-The window (nims/gui/viewers/spectral_viewer_window.py) shows the PSD in dB, the band power bars of
+The window (nims/framework/gui/viewers/spectral_viewer_window.py) shows the PSD in dB, the band power bars of
 the shown channel and the spectrogram image; its controls edit these params, which recomputes the
 block live. Both computations respect artifact annotations (bad channels skipped, bad intervals
 left out of the PSD, spectrogram frames over bad intervals blank); the band table is made from the
@@ -50,10 +50,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core.params import Pick, param, split_list
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import SignalData, SpectrogramData, SpectrumData, TableData
+from nims.framework.core.params import Pick, param, split_list
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import SignalData, SpectrogramData, SpectrumData, TableData
 from nims.analysis.spectral.band_fields import BandFields
 from nims.analysis.spectral.band_power import INTEGRATION_HELP, INTEGRATIONS, TRAPEZOID
 from nims.analysis.spectral.band_table import BandTableOptions, band_columns, options_dict, usable_bands

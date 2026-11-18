@@ -59,10 +59,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import SignalData
+from nims.framework.core.params import param, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import SignalData
 
 BLOCK_NAME = "__NAME__"
 
@@ -93,9 +93,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
-from nims.data import SignalData
+from nims.framework.core.params import param, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.datatype import SignalData
 from nims.processing._pickers import channel_pick
 
 BLOCK_NAME = "__NAME__"
@@ -137,7 +137,7 @@ VIEWER = '''"""Block with a window: __NAME__ (Processor ▸ __CATEGORY__) — TO
 Inputs  "in"   SignalData
 Outputs "out"  TableData, one row per channel (TODO)
 
-The window lives in nims/gui/viewers/__SLUG___window.py. This file stays Qt-free: the compute runs in the
+The window lives in nims/framework/gui/viewers/__SLUG___window.py. This file stays Qt-free: the compute runs in the
 live worker thread and in For-each runs without a GUI.
 """
 from __future__ import annotations
@@ -147,9 +147,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from nims.core.params import param, to_dict
-from nims.core.registry import viewer
-from nims.data import SignalData, TableData
+from nims.framework.core.params import param, to_dict
+from nims.framework.core.registry import viewer
+from nims.framework.datatype import SignalData, TableData
 
 BLOCK_NAME = "__NAME__"
 
@@ -229,12 +229,12 @@ Shows TODO (what the window shows, in one or two lines).
 
 Input   "in"   SignalData
 Output  "out"  the input unchanged (bypass), so the view can sit in the middle of a pipeline.
-The widget is nims/gui/scopes/__SLUG__.py. Right-click a block → View ▸ __NAME__ opens the same window
+The widget is nims/framework/gui/scopes/__SLUG__.py. Right-click a block → View ▸ __NAME__ opens the same window
 without adding a block.
 \"\"\"
 from __future__ import annotations
 
-from nims.data import SignalData
+from nims.framework.datatype import SignalData
 
 from . import view_block
 
@@ -250,7 +250,7 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from nims.data import SignalData
+from nims.framework.datatype import SignalData
 from nims.viewers.views.__SLUG__ import BLOCK_NAME
 
 from ..views.registry import register_view
@@ -298,8 +298,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.core.registry import reader
-from nims.data import SignalData
+from nims.framework.core.registry import reader
+from nims.framework.datatype import SignalData
 
 from ._common import source_info
 
@@ -324,7 +324,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.data import SignalData
+from nims.framework.datatype import SignalData
 
 from . import writer
 
@@ -390,9 +390,9 @@ import tempfile
 
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS, READERS
-from nims.data import SignalData
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS, READERS
+from nims.framework.datatype import SignalData
 
 load_plugins()
 
@@ -450,7 +450,7 @@ def test___SLUG___reads():
 TEST_WRITER = '''
 
 def test___SLUG___writes():
-    from nims.io.writers import WRITERS
+    from nims.framework.io.writers import WRITERS
     path = WRITERS["__NAME__"].write(_signal(), os.path.join(tempfile.mkdtemp(), "out"))
     # TODO: check what the file holds (or read it back with the matching reader)
     assert path.endswith(".__EXT__") and os.path.getsize(path) > 0
@@ -472,15 +472,15 @@ def plan(kind: str, name: str, category: str, ext: str) -> list[tuple[str, str]]
         files.append((f"nims/processing/{folder}/{s}.py", BLOCK if kind == "block" else FORM_BLOCK))
         tests = f"tests/modules/{folder}"
     elif kind == "viewer":
-        files += [(f"nims/viewers/{s}.py", VIEWER), (f"nims/gui/viewers/{s}_window.py", VIEWER_WINDOW)]
+        files += [(f"nims/viewers/{s}.py", VIEWER), (f"nims/framework/gui/viewers/{s}_window.py", VIEWER_WINDOW)]
         tests = f"tests/modules/{CATEGORY_FOLDERS.get(category, slug(category))}"
     elif kind == "view":
-        files += [(f"nims/viewers/views/{s}.py", VIEW_BLOCK), (f"nims/gui/scopes/{s}.py", VIEW_WIDGET)]
+        files += [(f"nims/viewers/views/{s}.py", VIEW_BLOCK), (f"nims/framework/gui/scopes/{s}.py", VIEW_WIDGET)]
     elif kind in ("reader", "writer"):
-        files.append((f"nims/io/{kind}s/{s}.py", READER if kind == "reader" else WRITER))
+        files.append((f"nims/framework/io/{kind}s/{s}.py", READER if kind == "reader" else WRITER))
         tests = "tests/io"
     elif kind == "datatype":
-        files.append((f"nims/data/{s}.py", DATATYPE))
+        files.append((f"nims/framework/datatype/{s}.py", DATATYPE))
     else:
         raise ValueError(f"unknown kind {kind!r} (one of {', '.join(KINDS)})")
     if kind in TESTS:   # what the module computes; tests/contract checks the rest by itself
@@ -500,9 +500,9 @@ def name_taken(kind: str, name: str, root: str = ROOT) -> bool:
     replaced silently: the registries are keyed by name)."""
     if root not in sys.path:
         sys.path.insert(0, root)
-    from nims.core.registry import PROCESSORS, READERS, load_plugins
-    from nims.data import DATA_TYPES
-    from nims.io.writers import WRITERS
+    from nims.framework.core.registry import PROCESSORS, READERS, load_plugins
+    from nims.framework.datatype import DATA_TYPES
+    from nims.framework.io.writers import WRITERS
     load_plugins()
     if kind == "datatype":
         return slug(name) in DATA_TYPES
@@ -530,7 +530,7 @@ def create(kind: str, name: str, category: str = "Filter", ext: str = "", root: 
                 fh.write("")
         with open(path, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
-    if kind == "datatype":   # data types are imported by name in nims/data/__init__.py
+    if kind == "datatype":   # data types are imported by name in nims/framework/datatype/__init__.py
         init = os.path.join(root, "nims", "data", "__init__.py")
         with open(init, "a", encoding="utf-8", newline="\n") as fh:
             fh.write(f"from .{slug(name)} import {camel(name)}Data\n")

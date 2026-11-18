@@ -8,11 +8,11 @@ from dataclasses import dataclass  # noqa: E402
 from PySide6.QtCore import QPoint  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from nims.core import load_plugins  # noqa: E402
-from nims.data import (ClusterData, DataObject, EpochedData, EventData, SignalData, SpikeData,  # noqa: E402
+from nims.framework.core import load_plugins  # noqa: E402
+from nims.framework.datatype import (ClusterData, DataObject, EpochedData, EventData, SignalData, SpikeData,  # noqa: E402
                        SpectrumData, TableData)
-from nims.graph import model as M  # noqa: E402
-from nims.graph.engine import Engine  # noqa: E402
+from nims.framework.graph import model as M  # noqa: E402
+from nims.framework.graph.engine import Engine  # noqa: E402
 
 from helpers.spike import spiky_signal  # noqa: E402
 
@@ -20,7 +20,7 @@ load_plugins()
 
 
 def _scene(g):
-    from nims.gui.canvas.scene import GraphScene
+    from nims.framework.gui.canvas.scene import GraphScene
     app = QApplication.instance() or QApplication([])
     sc = GraphScene()
     sc.set_graph(g)
@@ -32,7 +32,7 @@ def _link(sc, src, dst):
 
 
 def test_each_data_type_has_its_own_colour_and_plain_name():
-    from nims.gui.canvas.items.type_colors import ANY, type_color, type_name, type_text
+    from nims.framework.gui.canvas.items.type_colors import ANY, type_color, type_name, type_text
     main = [SignalData, EpochedData, EventData, SpikeData, ClusterData, TableData, SpectrumData]
     names = {type_color(t).name() for t in main}
     assert len(names) == len(main)                                    # all different
@@ -53,7 +53,7 @@ def test_each_data_type_has_its_own_colour_and_plain_name():
 
 
 def test_links_ports_follow_the_type_and_learn_it_once_the_block_ran():
-    from nims.gui.canvas.items.type_colors import ANY, type_color
+    from nims.framework.gui.canvas.items.type_colors import ANY, type_color
     g = M.Graph()
     d = g.add_node(M.DataNode())
     d.data = spiky_signal(n_ch=2, seconds=0.5)
@@ -80,7 +80,7 @@ def test_links_ports_follow_the_type_and_learn_it_once_the_block_ran():
 
 
 def test_double_clicked_link_tells_what_flows_through_it():
-    from nims.gui.canvas.items.link_info import LinkInfo, show_link_info
+    from nims.framework.gui.canvas.items.link_info import LinkInfo, show_link_info
     g = M.Graph()
     d = g.add_node(M.DataNode())
     d.data = spiky_signal(n_ch=2, seconds=0.5)

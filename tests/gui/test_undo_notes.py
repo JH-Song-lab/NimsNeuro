@@ -13,22 +13,22 @@ import numpy as np
 from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QApplication
 
-from nims.core import load_plugins
-from nims.core.params import param
-from nims.core.registry import processor
-from nims.data import SignalData
-from nims.graph import grouping
-from nims.graph import model as M
-from nims.graph.history import History
-from nims.graph.serialize import Workspace
-from nims.graph.template import group_from_template, template_dict
+from nims.framework.core import load_plugins
+from nims.framework.core.params import param
+from nims.framework.core.registry import processor
+from nims.framework.datatype import SignalData
+from nims.framework.graph import grouping
+from nims.framework.graph import model as M
+from nims.framework.graph.history import History
+from nims.framework.graph.serialize import Workspace
+from nims.framework.graph.template import group_from_template, template_dict
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
 
-from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
-from nims.gui.views import load_views  # noqa: E402
-from nims.gui.figures import find_plots, save_figure  # noqa: E402
+from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
+from nims.framework.gui.views import load_views  # noqa: E402
+from nims.framework.gui.figures import find_plots, save_figure  # noqa: E402
 
 load_views()
 FS = 1000.0
@@ -331,7 +331,7 @@ def test_note_edit_resize_color_save_load_and_template():
 
 # --- figure export -----------------------------------------------------------------------------------
 def test_export_figure_from_view_and_viewer_window():
-    from nims.core.registry import PROCESSORS
+    from nims.framework.core.registry import PROCESSORS
     with tempfile.TemporaryDirectory() as tmp:
         w, d = _window(tmp)
         try:
@@ -361,9 +361,9 @@ def test_export_figure_from_view_and_viewer_window():
                 assert _png_ok(save_figure(vw, os.path.join(tmp, "viewer.png"), 0, scale=1))
                 assert _svg_ok(save_figure(vw, os.path.join(tmp, "viewer.svg"), 0))
                 # the Pro editor redraws every graph of the window from its data
-                from nims.gui.figures.extract import extract
-                from nims.gui.figures.render import preview_png
-                from nims.gui.figures.style import FigureStyle
+                from nims.framework.gui.figures.extract import extract
+                from nims.framework.gui.figures.render import preview_png
+                from nims.framework.gui.figures.style import FigureStyle
                 for label, item in vplots + plots:
                     spec = extract(item)
                     assert preview_png(spec, FigureStyle(), 400, 300)[1:4] == b"PNG", label

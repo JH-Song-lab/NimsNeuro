@@ -42,7 +42,7 @@ import zlib
 
 import numpy as np
 
-from nims.data import ClusterData
+from nims.framework.datatype import ClusterData
 
 from .cluster import cluster_labels
 from .detect import snippets

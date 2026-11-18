@@ -63,7 +63,7 @@ pip install -e ".[isosplit,spatial3d,iclabel,fast]"   # 선택 기능까지
 ```bash
 python -m nims                   # 빈 워크스페이스
 python -m nims 작업.nimsws        # 저장한 워크스페이스 열기 (프로젝트 폴더를 줘도 됨)
-python -m nims.io.convert rec.rhs rec.nwb   # (스크립트용) GUI 없이 여러 파일 일괄 변환
+python -m nims.framework.io.convert rec.rhs rec.nwb   # (스크립트용) GUI 없이 여러 파일 일괄 변환
 ```
 
 Windows에서는 프로젝트 폴더의 **run_nims.bat**을 더블클릭해도 됩니다(conda 환경 `nimsneuro`를 찾아 켜고 실행, `.nimsws` 파일이나 프로젝트 폴더를 끌어다 놓으면 그 워크스페이스로 열림). 환경 이름이 다르면 파일 위쪽의 `ENV_NAME`을 바꾸세요.
@@ -367,7 +367,7 @@ tests/           contract/ (모든 모듈 자동 검사), modules/ (모듈별 �
 
 - `param(..., hidden=True)`: 블록 위·대화상자에 안 보이고 편집 창에서만 편집.
 - `param(..., show=lambda p: p.source == "Manual")`: 조건부 표시(파라미터·연결된 포트 기준). 블록 위, 대화상자, 편집 창 모두 적용.
-- `param(..., pick=Pick(...))`: 입력 데이터에서 고르는 값(드롭다운, 체크 목록, 파일, 시간 표, 자동/숫자). 저장 형식은 그대로 텍스트. 블록에 `window="Settings form"`을 주면 편집 창이 자동으로 만들어짐 (`nims/processing/_pickers.py`, `nims/gui/widgets/pick_widgets.py`).
+- `param(..., pick=Pick(...))`: 입력 데이터에서 고르는 값(드롭다운, 체크 목록, 파일, 시간 표, 자동/숫자). 저장 형식은 그대로 텍스트. 블록에 `window="Settings form"`을 주면 편집 창이 자동으로 만들어짐 (`nims/processing/_pickers.py`, `nims/framework/gui/widgets/pick_widgets.py`).
 - `@processor(..., window=..., describe=...)`: 전용 편집 창과 블록 위 요약 줄 + Edit… 버튼.
 
 ### 새 블록 추가
@@ -377,7 +377,7 @@ tests/           contract/ (모든 모듈 자동 검사), modules/ (모듈별 �
 ```python
 # nims/processing/filter/gain.py
 from dataclasses import dataclass
-from nims.core import SignalData, param, processor
+from nims.framework.core import SignalData, param, processor
 
 @dataclass
 class GainParams:
@@ -395,13 +395,13 @@ def gain(p: GainParams, **inputs) -> SignalData:
   - `"name?"`: 연결하지 않아도 되는 입력
   - `outputs_fn=lambda p: {...}`: 파라미터에 따라 바뀌는 출력
 - **경고와 오류**
-  - `nims.core.warnings.warn("...")`: 멈추지 않고 블록에 경고 표시
+  - `nims.framework.core.warnings.warn("...")`: 멈추지 않고 블록에 경고 표시
   - 처리할 수 없으면 `ValueError`를 발생시킵니다.
 - **보기 전용 파라미터**: `param(..., view=True)`는 캐시 판단에서 제외됩니다. 컬러맵처럼 표시만 바꾸는 설정에 씁니다.
 - **다른 확장**
-  - 창이 있는 블록: `nims/viewers/`에 `@viewer`, `nims/gui/viewers/`에 `ViewerWindow` 하위 클래스(`@register_window`)
-  - 리더 / 라이터: `nims/io/readers/`(`@reader(..., probe=...)`), `nims/io/writers/`(`@writer`)
-  - View 블록(보기 전용): `nims/viewers/views/`에 `view_block(이름, 데이터 타입)`, `nims/gui/scopes/`에 위젯(`@register_view(이름)`). 우클릭 View ▸ 메뉴에도 자동으로 나옵니다.
+  - 창이 있는 블록: `nims/viewers/`에 `@viewer`, `nims/framework/gui/viewers/`에 `ViewerWindow` 하위 클래스(`@register_window`)
+  - 리더 / 라이터: `nims/framework/io/readers/`(`@reader(..., probe=...)`), `nims/framework/io/writers/`(`@writer`)
+  - View 블록(보기 전용): `nims/viewers/views/`에 `view_block(이름, 데이터 타입)`, `nims/framework/gui/scopes/`에 위젯(`@register_view(이름)`). 우클릭 View ▸ 메뉴에도 자동으로 나옵니다.
 - **외부 플러그인**: 환경변수 `NIMS_PLUGIN_PATH`에 폴더를 지정하면 그 안의 `.py` 파일도 불러옵니다.
 
 ### 테스트

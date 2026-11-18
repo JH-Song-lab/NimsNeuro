@@ -2,11 +2,11 @@
 import numpy as np
 from scipy import signal
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData
-from nims.data.annotations import annotate
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
+from nims.framework.datatype.annotations import annotate
 from nims.processing.editor.downsample import DECIMATE, PICK, POLYPHASE, decimation_stages
 
 load_plugins()

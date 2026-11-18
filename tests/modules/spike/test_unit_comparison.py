@@ -6,10 +6,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np  # noqa: E402
 
 from nims.analysis.spike.unit_similarity import compare_templates  # noqa: E402
-from nims.core import load_plugins  # noqa: E402
-from nims.core.params import from_dict  # noqa: E402
-from nims.core.registry import PROCESSORS  # noqa: E402
-from nims.data import ClusterData  # noqa: E402
+from nims.framework.core import load_plugins  # noqa: E402
+from nims.framework.core.params import from_dict  # noqa: E402
+from nims.framework.core.registry import PROCESSORS  # noqa: E402
+from nims.framework.datatype import ClusterData  # noqa: E402
 from nims.processing._block_plot import plot_of  # noqa: E402
 
 load_plugins()
@@ -79,7 +79,7 @@ def test_within_one_input_and_between_two():
     z = ClusterData(waveforms=np.tile(tpl, (40, 1)).astype(np.float32), spike_channel=np.ones(40, int),
                     peak_index=np.arange(40) * 300, pre=15, post=30, fs=15000.0, channels=[1],
                     labels=np.zeros(40, int), features=np.zeros((40, 0)), metrics=[])
-    from nims.core.warnings import collect
+    from nims.framework.core.warnings import collect
     with collect() as warned:
         zt = run([x, z])
     assert zt.df["correlation"].max() > 0.98

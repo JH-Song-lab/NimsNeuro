@@ -3,10 +3,10 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from nims.core import load_plugins
-from nims.core.params import from_dict
-from nims.core.registry import PROCESSORS
-from nims.data import TableData
+from nims.framework.core import load_plugins
+from nims.framework.core.params import from_dict
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.datatype import TableData
 from nims.processing.statistics._common import (BONFERRONI, FDR_BH, FDR_BY, HOLM, NO_CORRECTION, P_CORRECTED,
                                                 SIG_CORRECTED, adjust_p)
 
@@ -143,5 +143,5 @@ def test_correct_p_values_block():
         assert "double correction" in str(e)
     spec = PROCESSORS["Correct p-values"]
     assert spec.category == "Statistics" and spec.window == "Statistics form"
-    from nims.core.params import describe
+    from nims.framework.core.params import describe
     assert all(f.hidden for f in describe(spec.params_cls))

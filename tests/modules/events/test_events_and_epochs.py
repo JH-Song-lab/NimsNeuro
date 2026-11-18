@@ -9,16 +9,16 @@ os.environ.setdefault("QT_QPA_FONTDIR", "C:/Windows/Fonts")
 import numpy as np
 from PySide6.QtWidgets import QApplication
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import DataObject, EpochedData, EventData, SignalData
-from nims.graph import model as M
-from nims.graph.engine import Engine
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import DataObject, EpochedData, EventData, SignalData
+from nims.framework.graph import model as M
+from nims.framework.graph.engine import Engine
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
-from nims.gui.views import load_views  # noqa: E402
+from nims.framework.gui.views import load_views  # noqa: E402
 
 load_views()
 FS = 1000.0

@@ -8,11 +8,11 @@ import numpy as np  # noqa: E402
 
 from nims.analysis.complexity import (hjorth, lempel_ziv, lz76_phrases, permutation_entropy, sample_entropy,  # noqa: E402
                                       spectral_entropy)
-from nims.core import load_plugins  # noqa: E402
-from nims.core.params import from_dict  # noqa: E402
-from nims.core.registry import PROCESSORS  # noqa: E402
-from nims.data import SignalData  # noqa: E402
-from nims.data.annotations import annotate  # noqa: E402
+from nims.framework.core import load_plugins  # noqa: E402
+from nims.framework.core.params import from_dict  # noqa: E402
+from nims.framework.core.registry import PROCESSORS  # noqa: E402
+from nims.framework.datatype import SignalData  # noqa: E402
+from nims.framework.datatype.annotations import annotate  # noqa: E402
 from nims.processing._block_plot import plot_of  # noqa: E402
 
 load_plugins()

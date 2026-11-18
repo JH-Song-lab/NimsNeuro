@@ -8,12 +8,12 @@ import numpy as np
 from PySide6.QtCore import Qt
 from scipy import signal
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import ClusterData, SignalData, SpectrogramData, SpectrumData
-from nims.data.annotations import annotate
-from nims.graph.model import DataNode, Graph, ProcessorNode
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import ClusterData, SignalData, SpectrogramData, SpectrumData
+from nims.framework.datatype.annotations import annotate
+from nims.framework.graph.model import DataNode, Graph, ProcessorNode
 
 load_plugins()
 FS = 1000.0
@@ -137,7 +137,7 @@ def test_spectral_analysis_uses_its_one_input():
     np.testing.assert_allclose(out["spectrogram"].sxx[0],
                                signal.spectrogram(filt.data[0], fs=FS, nperseg=256, noverlap=128)[2], rtol=1e-5)
     # a workspace saved with the old Raw / Filtered choice still opens (the choice is ignored)
-    from nims.core.params import from_dict
+    from nims.framework.core.params import from_dict
     old = from_dict(PROCESSORS["Spectral analysis"].params_cls, {"psd_source": "Raw data", "segment": 2.0})
     assert old.segment == 2.0 and not hasattr(old, "psd_source")
 
@@ -168,7 +168,7 @@ def build_pipeline(n_ch=8, seconds=20.0):
     """MainWindow + Data → Frequency filter → {Signal view (+ clustered spikes), Spectral analysis (+ raw)}."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
-    from nims.gui.main_window.window import MainWindow
+    from nims.framework.gui.main_window.window import MainWindow
     app = QApplication.instance() or QApplication([])
     mw = MainWindow()
     g: Graph = mw.graph
@@ -197,7 +197,7 @@ def _close(mw, *windows):
 
 
 def test_spectral_viewer_window_params_and_channel_link():
-    from nims.gui.viewers.channel_link import channel_bus
+    from nims.framework.gui.viewers.channel_link import channel_bus
     app, mw, n = build_pipeline()
     node = n["spectral"]
     w = mw.open_viewer(node)
@@ -264,11 +264,11 @@ import os
 import numpy as np
 from scipy import signal
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import ClusterData, SignalData, SpectrogramData, SpectrumData
-from nims.graph.model import ProcessorNode
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import ClusterData, SignalData, SpectrogramData, SpectrumData
+from nims.framework.graph.model import ProcessorNode
 from nims.analysis.spectral.band_power import band_power
 
 from helpers.analysis import ANALYSES, run_analysis  # noqa: E402

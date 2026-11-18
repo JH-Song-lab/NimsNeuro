@@ -2,7 +2,7 @@
 
 Neighbours
   * Probe layout if known: when the channels are exactly those of a known electrode layout
-    (nims/data/probe.py, e.g. NIMS 32ch 8x4), the neighbours are the electrodes directly above,
+    (nims/framework/datatype/probe.py, e.g. NIMS 32ch 8x4), the neighbours are the electrodes directly above,
     below, left and right on the probe grid (plus the four diagonal ones with "Include diagonals").
     Otherwise the channel id neighbours below are used.
   * Adjacent channel ids: the channels with id - 1 and id + 1 (the previous / next data row when the
@@ -18,11 +18,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import SignalData
-from nims.data.probe import LAYOUTS, ProbeLayout, row_grid
+from nims.framework.core.params import param, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import SignalData
+from nims.framework.datatype.probe import LAYOUTS, ProbeLayout, row_grid
 
 from ._shared import CATEGORY
 

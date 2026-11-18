@@ -1,4 +1,4 @@
-"""Option lists for picked parameters (Qt-free; see nims.core.params.Pick).
+"""Option lists for picked parameters (Qt-free; see nims.framework.core.params.Pick).
 
 Each helper returns an `options(inputs, params)` function that lists what the block's inputs actually
 contain, so the editor window can offer drop-downs / check lists instead of typed text:
@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from nims.core.params import Pick
+from nims.framework.core.params import Pick
 
 
 def natural_key(s: str):
@@ -37,7 +37,7 @@ def channel_options(port: str = "in"):
 
 def labels_of(x, default: str = "") -> list[str] | None:
     """Event labels carried by a data object (None when it carries none)."""
-    from nims.data import EpochedData, EventData, SignalData
+    from nims.framework.datatype import EpochedData, EventData, SignalData
     if isinstance(x, EventData):
         labels = list(x.labels)
     elif isinstance(x, EpochedData):

@@ -29,10 +29,10 @@ import numpy as np
 
 from nims.analysis.spike.bursts import max_interval_bursts, poisson_surprise_bursts
 from nims.analysis.spike.curation import duration_s
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import EventData, SpikeData, TableData
+from nims.framework.core.params import param, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import EventData, SpikeData, TableData
 
 from ._train_units import UNIT_MODES, attach_plot, get_units, per_cluster, unit_columns, units_pick
 

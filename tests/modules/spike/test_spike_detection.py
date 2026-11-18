@@ -4,12 +4,12 @@ import os
 import numpy as np
 
 from nims.analysis.spike.detect import SpikeDetectParams, detect_spikes
-from nims.core import load_plugins
-from nims.core.params import from_dict
-from nims.core.registry import PROCESSORS
-from nims.data import SpikeData
-from nims.data.annotations import annotate
-from nims.graph.model import DataNode, Graph, ProcessorNode
+from nims.framework.core import load_plugins
+from nims.framework.core.params import from_dict
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.datatype import SpikeData
+from nims.framework.datatype.annotations import annotate
+from nims.framework.graph.model import DataNode, Graph, ProcessorNode
 
 from helpers.spike import _pump, spiky_signal
 
@@ -75,7 +75,7 @@ def test_annotations_skip_bad_intervals_and_channels():
 def _window():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
-    from nims.gui.main_window.window import MainWindow
+    from nims.framework.gui.main_window.window import MainWindow
     app = QApplication.instance() or QApplication([])
     mw = MainWindow()
     g: Graph = mw.graph
@@ -150,7 +150,7 @@ def test_default_threshold_is_mad_minus_4_5_sigma():
 def _biphasic(fs=20000.0, seconds=2.0, seed=3):
     """Spikes with a trough and, 0.4 ms later, a peak; every 2nd one has the larger peak (Both mode marks it
     there). Returns (signal, trough samples)."""
-    from nims.data import SignalData
+    from nims.framework.datatype import SignalData
     rng = np.random.default_rng(seed)
     n = int(fs * seconds)
     data = rng.normal(0, 2, size=(1, n))
@@ -184,7 +184,7 @@ def test_align_puts_both_threshold_spikes_on_one_phase():
 def test_detection_panel_align_setting():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
-    from nims.gui.viewers.spike_detection_panel import DetectionPanel
+    from nims.framework.gui.viewers.spike_detection_panel import DetectionPanel
     from nims.viewers.spike_detection import SpikeDetectionParams
     QApplication.instance() or QApplication([])
     panel = DetectionPanel()
@@ -199,10 +199,10 @@ import os
 import numpy as np
 from scipy import signal
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.data import SignalData, SpikeData
-from nims.graph.model import ProcessorNode
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.datatype import SignalData, SpikeData
+from nims.framework.graph.model import ProcessorNode
 
 from helpers.analysis import ANALYSES, run_analysis  # noqa: E402
 

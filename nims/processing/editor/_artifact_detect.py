@@ -17,16 +17,16 @@ with scope "Per channel" only bad channels are produced.
 Channels already marked bad upstream are skipped (unless upstream marks are replaced), and the
 robust statistics are estimated from data outside existing bad intervals. Work is done in chunks
 and the statistics on a subsample, so long multichannel recordings stay fast.
-auto_marks() returns the marks and a short report; see nims/data/annotations.py for the marks.
+auto_marks() returns the marks and a short report; see nims/framework/datatype/annotations.py for the marks.
 """
 from __future__ import annotations
 
 import numpy as np
 
-from nims.core.channels import select_rows
-from nims.core.warnings import warn
-from nims.data import SignalData
-from nims.data.annotations import good_mask
+from nims.framework.core.channels import select_rows
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import SignalData
+from nims.framework.datatype.annotations import good_mask
 
 SCOPE_ANY = "Any channel marks all channels (time intervals)"
 SCOPE_CHANNEL = "Per channel: mark bad channels"

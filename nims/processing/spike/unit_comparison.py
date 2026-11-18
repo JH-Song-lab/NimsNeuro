@@ -28,10 +28,10 @@ import numpy as np
 
 from nims.analysis.spike.curation import duration_s
 from nims.analysis.spike.unit_similarity import compare_templates
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import ClusterData, SpikeData, TableData
+from nims.framework.core.params import param, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import ClusterData, SpikeData, TableData
 from nims.processing.events.psth import make_units
 
 from ._train_units import UNIT_MODES, attach_plot

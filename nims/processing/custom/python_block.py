@@ -32,10 +32,10 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from nims.core.params import param
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import DATA_TYPES, DataObject, EpochedData, EventData, SignalData, TableData
+from nims.framework.core.params import param
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import DATA_TYPES, DataObject, EpochedData, EventData, SignalData, TableData
 
 BLOCK_NAME = "Python"
 FILENAME = "<Python block>"

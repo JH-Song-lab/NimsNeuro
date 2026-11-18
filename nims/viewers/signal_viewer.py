@@ -9,13 +9,13 @@ Like every view block (nims/viewers/views/) it only shows data, and it also open
 any signal output (right-click a block → View ▸ Signal view) without a block on the canvas.
 
 The block has no parameters on purpose: spacing, zoom, scroll and the selected channel are view
-state kept by the window (nims/gui/viewers/signal_viewer_window.py). A parameter would change
+state kept by the window (nims/framework/gui/viewers/signal_viewer_window.py). A parameter would change
 the pass-through fingerprint and make every block downstream recompute for a display tweak.
 """
 from __future__ import annotations
 
-from nims.core.registry import view
-from nims.data import SignalData, SpikeData
+from nims.framework.core.registry import view
+from nims.framework.datatype import SignalData, SpikeData
 
 BLOCK_NAME = "Signal view"
 

@@ -8,11 +8,11 @@ import tempfile
 
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS, find_reader
-from nims.core.warnings import collect
-from nims.data import SignalData
-from nims.io.writers import write
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS, find_reader
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
+from nims.framework.io.writers import write
 
 load_plugins()
 TMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # removed at exit
@@ -161,7 +161,7 @@ def test_edf_many_events_spread_over_records():
     want = ["event BAD start" if s == "BAD start" else s for s in labels]
     assert_events(y, times, want, shift=-T0, atol=1e-6)
     assert y.bad_intervals == [[0.5, 1.0]]
-    from nims.io.readers._edf_header import read_edf_header
+    from nims.framework.io.readers._edf_header import read_edf_header
     h = read_edf_header(p)
     assert h["n_records"] == 5 and h["n_annotations"] == n
     # the TALs are spread evenly: the annotation channel is about total size / records, not total size

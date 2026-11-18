@@ -5,7 +5,7 @@ from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import QApplication
 
 from nims import __version__
-from nims.core.registry import load_plugins
+from nims.framework.core.registry import load_plugins
 
 
 def main():
@@ -19,8 +19,8 @@ def main():
     except AttributeError:
         pass
     load_plugins()
-    from nims.gui.main_window import MainWindow
-    from nims.gui.views import load_views
+    from nims.framework.gui.main_window import MainWindow
+    from nims.framework.gui.views import load_views
     load_views()
     win = MainWindow()
     win.show()

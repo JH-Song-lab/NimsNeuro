@@ -1,7 +1,7 @@
 """Viewer block: Spike Curation — spike sorting step 3, the human check after automatic sorting.
 
 Input "clusters" (Spike Clustering, or a saved Clusters file); optional "signal" (the recording) shows each
-spike in its raw trace. In the window (nims/gui/viewers/spike_curation_window.py) you
+spike in its raw trace. In the window (nims/framework/gui/viewers/spike_curation_window.py) you
     label units good / MUA / noise, merge units, split a unit, give a unit another number or colour,
     select single spikes (click, drag a line across waveforms, or a box in the PCA view) and delete them
     (wrong detections) or move them to another or a new cluster,
@@ -20,10 +20,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from nims.analysis.spike.curation import apply_curation
-from nims.core.params import param
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import ClusterData, SignalData
+from nims.framework.core.params import param
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import ClusterData, SignalData
 
 BLOCK_NAME = "Spike Curation"
 
@@ -44,7 +44,7 @@ class SpikeCurationParams:
     # view settings (never change the result)
     channel: str = param("", label="Current channel", view=True, hidden=True)
     units: list = param([], label="Selected units", view=True, hidden=True)
-    # waveform lines behind the average (nims/gui/widgets/line_controls.py)
+    # waveform lines behind the average (nims/framework/gui/widgets/line_controls.py)
     wave_opacity: int = param(0, label="Waveform opacity", view=True, hidden=True)   # %, 0 = automatic
     wave_width: float = param(0.0, label="Waveform lines", view=True, hidden=True)   # px, 0 = automatic
     max_drawn: int = param(1200, label="Waveforms drawn", view=True, hidden=True)    # per unit

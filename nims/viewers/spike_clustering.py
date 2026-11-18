@@ -8,7 +8,7 @@ by the content of its waveforms, so a threshold change upstream re-clusters only
 
 Input: "spikes" from Spike Detection, or a saved Spikes / Clusters file. Saved clusters are shown as
 saved (their settings are loaded into the block) until a channel is clustered again.
-The window (nims/gui/viewers/spike_clustering_window.py) shows every channel's cluster means ± SEM, and for
+The window (nims/framework/gui/viewers/spike_clustering_window.py) shows every channel's cluster means ± SEM, and for
 the current channel each cluster's waveforms and the PCA scatter. Output: "clusters" (ClusterData).
 """
 from __future__ import annotations
@@ -16,9 +16,9 @@ from __future__ import annotations
 import dataclasses
 from dataclasses import dataclass, fields
 
-from nims.core.params import param
-from nims.core.registry import processor
-from nims.data import ClusterData, SpikeData
+from nims.framework.core.params import param
+from nims.framework.core.registry import processor
+from nims.framework.datatype import ClusterData, SpikeData
 
 from .spike_compute import cluster_only
 from .spike_settings import ALGORITHMS, settings_from_sorting, sorting_signature
@@ -49,7 +49,7 @@ class SpikeClusteringParams:
     tab: str = param("", label="Window tab", view=True, hidden=True)   # the tab shown in the window
     map_width: int = param(0, label="Probe map plot width", view=True, hidden=True)    # px, 0 = fit the window
     map_height: int = param(0, label="Probe map plot height", view=True, hidden=True)  # px, 0 = fit the window
-    # lines & colours of the window (nims/gui/viewers/spike_clustering_style.py)
+    # lines & colours of the window (nims/framework/gui/viewers/spike_clustering_style.py)
     colors: dict = param({}, label="Cluster colours", view=True, hidden=True)        # {"0": "#rrggbb"}, "-1": not clustered
     wave_width: float = param(0.0, label="Waveform lines", view=True, hidden=True)     # px, 0 = automatic
     wave_opacity: int = param(0, label="Waveform opacity", view=True, hidden=True)     # %, 0 = automatic

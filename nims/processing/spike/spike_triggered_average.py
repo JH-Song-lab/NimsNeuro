@@ -36,10 +36,10 @@ import numpy as np
 
 from nims.analysis.spike.triggered_average import (POLARITIES, peak_of, triggered_average, usable_windows,
                                                    window_samples, window_starts)
-from nims.core.params import Pick, param, split_list, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import ClusterData, SignalData, SpikeData, TableData
+from nims.framework.core.params import Pick, param, split_list, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import ClusterData, SignalData, SpikeData, TableData
 from nims.processing._pickers import channel_options
 
 from ._train_units import UNIT_MODES, attach_plot, get_units, units_pick

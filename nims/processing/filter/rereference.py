@@ -1,6 +1,6 @@
 """Block: common average (CAR) / common median (CMR) reference. Legacy carFilter / cmrFilter.
 
-Channels marked bad (x.bad_channels, see nims/data/annotations.py) are left out of the
+Channels marked bad (x.bad_channels, see nims/framework/datatype/annotations.py) are left out of the
 reference automatically, in addition to the `exclude` list. Every channel (bad ones too)
 still has the reference subtracted. The channels to exclude are ticked in the editor window
 (double-click the block) from the input's channels.
@@ -11,9 +11,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core.params import Pick, param, parse_id_list, to_dict
-from nims.core.registry import processor
-from nims.data import SignalData
+from nims.framework.core.params import Pick, param, parse_id_list, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.datatype import SignalData
 from nims.processing._pickers import channel_options
 
 

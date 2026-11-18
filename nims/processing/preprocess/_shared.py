@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.data.annotations import good_mask
+from nims.framework.datatype.annotations import good_mask
 
 CATEGORY = "Preprocess"
 

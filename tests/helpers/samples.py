@@ -16,9 +16,9 @@ from functools import lru_cache
 import numpy as np
 import pandas as pd
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.data import (DATA_TYPES, ClusterData, DataObject, EpochedData, EpochTfrData, EventData, SignalData,
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.datatype import (DATA_TYPES, ClusterData, DataObject, EpochedData, EpochTfrData, EventData, SignalData,
                        SpectrogramData, SpectrumData, SpikeData, TableData)
 
 load_plugins()

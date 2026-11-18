@@ -5,7 +5,7 @@ from nims.analysis.spectral.psd import compute_psd
 from nims.analysis.spectral.spectrogram import compute_spectrogram
 from nims.analysis.spike.cluster import cluster_spikes
 from nims.analysis.spike.detect import SpikeDetectParams, detect_spikes
-from nims.core.channels import select_rows
+from nims.framework.core.channels import select_rows
 
 ANALYSES = ("PSD", "Spectrogram", "Spike Detect", "Spike Cluster")
 

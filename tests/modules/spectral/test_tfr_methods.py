@@ -11,13 +11,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np
 from scipy import signal
 
-from nims.core import load_plugins
-from nims.core.params import describe, from_dict
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import DataObject, EpochedData, SignalData, SpectrogramData
-from nims.data.annotations import annotate
-from nims.data.epoch_tfr import EpochTfrData
+from nims.framework.core import load_plugins
+from nims.framework.core.params import describe, from_dict
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import DataObject, EpochedData, SignalData, SpectrogramData
+from nims.framework.datatype.annotations import annotate
+from nims.framework.datatype.epoch_tfr import EpochTfrData
 from nims.analysis.spectral.multitaper import dpss_tapers, n_tapers
 from nims.analysis.spectral.sliding_fft import tapered_spectrogram
 from nims.analysis.spectral.wavelet import (cycles_per_frequency, frequency_grid, wavelet_spectrogram)
@@ -268,8 +268,8 @@ def _pump(app, cond, timeout=20.0):
 
 def test_spectral_viewer_window_method_choice():
     app = _app()
-    from nims.graph.model import DataNode, ProcessorNode
-    from nims.gui.main_window.window import MainWindow
+    from nims.framework.graph.model import DataNode, ProcessorNode
+    from nims.framework.gui.main_window.window import MainWindow
     mw = MainWindow()
     g = mw.graph
     d = g.add_node(DataNode())

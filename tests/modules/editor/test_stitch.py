@@ -4,11 +4,11 @@ import tempfile
 
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.data import DataObject, SignalData
-from nims.graph.engine import Engine
-from nims.graph.model import DataNode, Graph, ProcessorNode, SinkNode
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.datatype import DataObject, SignalData
+from nims.framework.graph.engine import Engine
+from nims.framework.graph.model import DataNode, Graph, ProcessorNode, SinkNode
 
 load_plugins()
 FS = 1000.0

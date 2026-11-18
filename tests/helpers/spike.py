@@ -4,10 +4,10 @@ import time
 
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.params import from_dict
-from nims.core.registry import PROCESSORS
-from nims.data import SignalData
+from nims.framework.core import load_plugins
+from nims.framework.core.params import from_dict
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.datatype import SignalData
 
 load_plugins()
 FS = 20000.0
@@ -72,7 +72,7 @@ def main_window():
     """(app, MainWindow) offscreen."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
-    from nims.gui.main_window.window import MainWindow
+    from nims.framework.gui.main_window.window import MainWindow
     app = QApplication.instance() or QApplication([])
     return app, MainWindow()
 

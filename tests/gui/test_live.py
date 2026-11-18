@@ -13,19 +13,19 @@ import numpy as np
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtWidgets import QApplication
 
-from nims.core import load_plugins
-from nims.core.params import param
-from nims.core.registry import PROCESSORS, processor, viewer
-from nims.data import SignalData, SpectrumData
-from nims.graph import model as M
-from nims.graph.serialize import Workspace
+from nims.framework.core import load_plugins
+from nims.framework.core.params import param
+from nims.framework.core.registry import PROCESSORS, processor, viewer
+from nims.framework.datatype import SignalData, SpectrumData
+from nims.framework.graph import model as M
+from nims.framework.graph.serialize import Workspace
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
 
-from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
-from nims.gui.main_window.block_actions import block_kind  # noqa: E402
-from nims.gui.views import load_views  # noqa: E402
+from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
+from nims.framework.gui.main_window.block_actions import block_kind  # noqa: E402
+from nims.framework.gui.views import load_views  # noqa: E402
 
 load_views()
 FS = 1000.0
@@ -70,7 +70,7 @@ def _live_split(p, **inputs):
 
 @processor("_LiveWarn", inputs={"in": SignalData}, outputs={"out": SignalData}, category="_test")
 def _live_warn(p, **inputs):
-    from nims.core.warnings import warn
+    from nims.framework.core.warnings import warn
     warn("channel counts differ")
     return inputs["in"]
 
@@ -314,7 +314,7 @@ def test_variadic_and_param_dependent_ports_relayout():
 
 
 def test_view_block_shape_and_warning_badge():
-    from nims.gui.canvas.items import ProcessorItem, ViewerItem
+    from nims.framework.gui.canvas.items import ProcessorItem, ViewerItem
     with tempfile.TemporaryDirectory() as tmp:
         w, (d,) = _window(tmp)
         try:
@@ -359,7 +359,7 @@ def test_workspace_open_probes_data_blocks_without_summary():
 
 
 def test_view_widget_update_data_keeps_channel():
-    from nims.gui.scopes.spectrum import SpectrumScope
+    from nims.framework.gui.scopes.spectrum import SpectrumScope
     rng = np.random.default_rng(1)
     freqs = np.linspace(0, 500, 257)
     spec = SpectrumData(freqs=freqs, psd=rng.random((4, 257)) + 1, fs=FS, channels=[1, 2, 3, 4])

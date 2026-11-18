@@ -13,7 +13,7 @@ That needs the sorting's snippet window (pre / post), merge window and start tim
 of them changed, every channel is detected again from the signal with the settings the file used.
 
 Speed: channels are detected on threads (numpy releases the GIL) and clustered in worker processes
-(nims/core/workers.py) when there is enough work. The silhouette — by far the costliest metric — is
+(nims/framework/core/workers.py) when there is enough work. The silhouette — by far the costliest metric — is
 not computed here unless p.silhouette_all: the window computes it for the channel being looked at.
 """
 from __future__ import annotations
@@ -28,10 +28,10 @@ from nims.analysis.spike.detect import AS_DETECTED, align_peaks, assemble_spikes
 from nims.analysis.spike.memo import ChannelMemo, WeakResults
 from nims.analysis.spike.silhouette import cluster_silhouettes
 from nims.analysis.spike.threshold import merge_ticks, noise_sigma
-from nims.core.params import result_dict
-from nims.core.workers import POOL, thread_map
-from nims.data import ClusterData
-from nims.data.annotations import in_bad_intervals
+from nims.framework.core.params import result_dict
+from nims.framework.core.workers import POOL, thread_map
+from nims.framework.datatype import ClusterData
+from nims.framework.datatype.annotations import in_bad_intervals
 
 from .spike_settings import (MAD, SAVED, channel_clustering, channel_detection, clustered_channels,
                              default_clustering, default_detection, editable, editable_clustering, own_channels,
@@ -180,7 +180,7 @@ def _detect(p, x, s):
 
 def _cluster(p, spikes, s, from_file: dict, keys: dict) -> ClusterData:
     """Cluster the chosen channels: saved clusters as they are, remembered ones from the memo, the rest
-    in parallel worker processes when the work is big enough (nims/core/workers.py)."""
+    in parallel worker processes when the work is big enough (nims/framework/core/workers.py)."""
     n = spikes.n_spikes
     chans = [c for c in clustered_channels(p, list(spikes.channels)) if c not in set(spikes.bad_channels)]
     done: dict = {}       # channel -> (spike indices, labels, PCA scores, metric rows)

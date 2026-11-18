@@ -6,10 +6,10 @@ import numpy as np
 
 from nims.analysis.spike.correlogram import correlogram, isi_histogram
 from nims.analysis.spike.curation import channel_signature
-from nims.core import load_plugins
-from nims.core.params import from_dict
-from nims.core.registry import PROCESSORS
-from nims.graph.model import DataNode, Graph, ProcessorNode
+from nims.framework.core import load_plugins
+from nims.framework.core.params import from_dict
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.graph.model import DataNode, Graph, ProcessorNode
 
 from helpers.spike import _pump, cluster, detect, spiky_signal
 
@@ -217,8 +217,8 @@ def test_window_pick_delete_move_label_merge_and_undo():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     import pyqtgraph as pg
     from PySide6.QtWidgets import QApplication
-    from nims.gui import plot_theme
-    from nims.gui.main_window.window import MainWindow
+    from nims.framework.gui import plot_theme
+    from nims.framework.gui.main_window.window import MainWindow
     app = QApplication.instance() or QApplication([])
     mw = MainWindow()
     g: Graph = mw.graph
@@ -274,7 +274,7 @@ def test_window_pick_delete_move_label_merge_and_undo():
         assert a < t_far.min() < t_far.max() < b and b - a < 1.2 * (t_far.max() - t_far.min()) + 0.01
         assert len(pens()) == 2                       # the shown unit's other spikes in its colour; unit 1: grey
         # many spikes in view (zoomed far out): dots at the peaks instead of waveforms
-        from nims.gui.viewers import spike_curation_strip
+        from nims.framework.gui.viewers import spike_curation_strip
         limit, spike_curation_strip.SEGMENT_LIMIT = spike_curation_strip.SEGMENT_LIMIT, 3
         try:
             strip.refresh()
@@ -476,7 +476,7 @@ def test_selection_geometry():
 def test_unit_table_marks_units_past_the_users_limits():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
-    from nims.gui.viewers.spike_curation_units import UnitTable
+    from nims.framework.gui.viewers.spike_curation_units import UnitTable
     QApplication.instance() or QApplication([])
     rows = [{"channel": 1, "label": 0, "n": 100, "rate_hz": 5.0, "isi_viol": 0.5, "snr": 4.0, "p2p": 80.0,
              "iso": 30.0, "lratio": 0.01, "group": "unsorted"}]
@@ -487,7 +487,7 @@ def test_unit_table_marks_units_past_the_users_limits():
     t.update_units(rows, {1: "1"}, limits={"isi_viol": 0.2, "snr": 5.0, "iso": 20.0, "lratio": 0.05})
     assert red(5) and red(6) and not red(8) and "0.2 %" in t.hint.text()
     spec = PROCESSORS["Spike Curation"]
-    from nims.core.params import is_view_only
+    from nims.framework.core.params import is_view_only
     p = spec.params_cls()
     assert all(is_view_only(p, k) for k in ("max_isi_viol", "min_snr", "min_isolation", "max_lratio"))
     assert not is_view_only(p, "refractory_ms")
@@ -510,8 +510,8 @@ def test_window_unit_check_boxes_colours_numbers_and_correlogram_window():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
-    from nims.gui.main_window.window import MainWindow
-    from nims.gui.viewers.spike_curation_checks import auto_window
+    from nims.framework.gui.main_window.window import MainWindow
+    from nims.framework.gui.viewers.spike_curation_checks import auto_window
     app = QApplication.instance() or QApplication([])
     mw = MainWindow()
     g: Graph = mw.graph
@@ -575,7 +575,7 @@ def test_window_unit_check_boxes_colours_numbers_and_correlogram_window():
         w.checks.window_box.setCurrentIndex(w.checks.window_box.findData(20))
         assert cur.params.correlogram_ms == 20 and "window 20 ms" in w.checks.info.text()
         # PCA: a click within POINT_PX of a point picks it (it was 2 % of the view)
-        from nims.gui.viewers.spike_curation_views import POINT_PX
+        from nims.framework.gui.viewers.spike_curation_views import POINT_PX
         f = w.features
         px, py = f._xy(f.pool)
         vb = f.plot.plotItem.getViewBox()
@@ -662,7 +662,7 @@ def test_unit_table_is_not_rebuilt_for_picking_or_the_same_result():
     rebuilt cell by cell with a fit-to-contents header: seconds per tick)."""
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
-    from nims.gui.viewers.spike_curation_units import UnitTable
+    from nims.framework.gui.viewers.spike_curation_units import UnitTable
     QApplication.instance() or QApplication([])
     out = curate(_clusters())
     t = UnitTable()

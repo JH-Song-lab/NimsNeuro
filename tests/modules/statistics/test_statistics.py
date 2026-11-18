@@ -14,17 +14,17 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtWidgets import QApplication
 from scipy import stats
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData, TableData
-from nims.graph import model as M
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData, TableData
+from nims.framework.graph import model as M
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
 
-from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
-from nims.gui.views import VIEWS, load_views  # noqa: E402
+from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
+from nims.framework.gui.views import VIEWS, load_views  # noqa: E402
 
 load_views()
 
@@ -203,7 +203,7 @@ def test_filter_rows_and_select_columns():
 
 # --- group plot scope ------------------------------------------------------------------------
 def test_group_plot_scope():
-    from nims.gui.scopes.group_plot import box_stats
+    from nims.framework.gui.scopes.group_plot import box_stats
     spec = VIEWS["Bar / box plot view"]
     t = table()
     scope = spec.factory(t, "t", None)
@@ -217,8 +217,8 @@ def test_group_plot_scope():
         scope.update_data(table(1))  # live update keeps the choice
         assert scope.value_combo.currentText() == "rate" and scope.kind_combo.currentText() == "Box plot"
         with tempfile.TemporaryDirectory() as tmp:
-            from nims.gui.figures import save_figure
-            from nims.gui.figures.extract import extract
+            from nims.framework.gui.figures import save_figure
+            from nims.framework.gui.figures.extract import extract
             path = save_figure(scope, os.path.join(tmp, "plot.png"))   # the graph only
             assert os.path.getsize(path) > 1000
             assert not extract(scope.plot.plotItem).skipped   # the Pro editor can redraw it

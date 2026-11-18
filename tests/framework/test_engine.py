@@ -7,16 +7,16 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.params import param
-from nims.core.registry import PROCESSORS, processor, viewer
-from nims.data import SignalData
-from nims.data.annotations import annotate, good_mask, good_rows, good_segments, in_bad_intervals, merge_intervals
-from nims.graph.cache import OutputCache
-from nims.graph.engine import Engine
-from nims.graph.live import LiveSession, Subscription, affects
-from nims.graph.model import DONE, STALE, DataNode, Graph, ProcessorNode, SinkNode
-from nims.graph.serialize import Workspace
+from nims.framework.core import load_plugins
+from nims.framework.core.params import param
+from nims.framework.core.registry import PROCESSORS, processor, viewer
+from nims.framework.datatype import SignalData
+from nims.framework.datatype.annotations import annotate, good_mask, good_rows, good_segments, in_bad_intervals, merge_intervals
+from nims.framework.graph.cache import OutputCache
+from nims.framework.graph.engine import Engine
+from nims.framework.graph.live import LiveSession, Subscription, affects
+from nims.framework.graph.model import DONE, STALE, DataNode, Graph, ProcessorNode, SinkNode
+from nims.framework.graph.serialize import Workspace
 
 load_plugins()
 FS = 1000.0
@@ -195,7 +195,7 @@ def test_blocks_without_input_pass_on_what_they_hold():
 
 
 def test_memory_before_finished_checkpoints_is_released():
-    from nims.graph import memory
+    from nims.framework.graph import memory
     with tempfile.TemporaryDirectory() as tmp:
         g, d, a, ram, b, sv = _chain(tmp)
         cache = OutputCache()
@@ -277,7 +277,7 @@ def test_annotations_helpers_and_propagation():
     assert cut.t0 == 0.2 and cut.bad_intervals == [[0.2, 0.3]]  # absolute time, clipped to the cut
     with tempfile.TemporaryDirectory() as tmp:
         y.save(os.path.join(tmp, "y.npz"))
-        from nims.data import DataObject
+        from nims.framework.datatype import DataObject
         assert DataObject.load(os.path.join(tmp, "y.npz")).bad_intervals == [[0.1, 0.3]]
 
 
@@ -350,7 +350,7 @@ def test_window_below_a_ram_block_fills_it_and_frees_the_steps_before():
 
 @processor("_Warns", inputs={"in": SignalData}, outputs={"out": SignalData}, category="_test")
 def _warns(p, **inputs):
-    from nims.core.warnings import warn
+    from nims.framework.core.warnings import warn
     warn("something odd")
     return inputs["in"]
 

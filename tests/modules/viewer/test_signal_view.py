@@ -6,11 +6,11 @@ import time
 import numpy as np
 from scipy import signal
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.data import ClusterData, SignalData
-from nims.data.annotations import annotate
-from nims.graph.model import DataNode, Graph, ProcessorNode
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.datatype import ClusterData, SignalData
+from nims.framework.datatype.annotations import annotate
+from nims.framework.graph.model import DataNode, Graph, ProcessorNode
 
 load_plugins()
 FS = 1000.0
@@ -59,7 +59,7 @@ def build_pipeline(n_ch=8, seconds=20.0):
     """MainWindow + Data → Frequency filter → {Signal view (+ clustered spikes), Spectral analysis (+ raw)}."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
-    from nims.gui.main_window.window import MainWindow
+    from nims.framework.gui.main_window.window import MainWindow
     app = QApplication.instance() or QApplication([])
     mw = MainWindow()
     g: Graph = mw.graph

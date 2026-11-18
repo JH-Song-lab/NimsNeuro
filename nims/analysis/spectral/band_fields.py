@@ -17,7 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from nims.analysis.spectral.band_power import BANDS
-from nims.core.params import param
+from nims.framework.core.params import param
 
 _D, _T, _A, _B, _G, _H = BANDS
 

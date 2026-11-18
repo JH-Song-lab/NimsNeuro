@@ -12,10 +12,10 @@ import numpy as np
 from PySide6.QtWidgets import QApplication
 
 from nims.analysis.spike.triggered_average import triggered_average, usable_windows
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import ClusterData, DataObject, SignalData, SpikeData, TableData
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import ClusterData, DataObject, SignalData, SpikeData, TableData
 from nims.processing.spike._train_units import plot_of
 from nims.processing.spike.spike_triggered_average import StaPlot
 
@@ -294,9 +294,9 @@ def test_table_saves_like_any_table():
 def test_block_window_draws_units_compares_and_follows_settings():
     import time
     from PySide6.QtCore import QPointF, Qt
-    from nims.graph import model as M
-    from nims.gui.figures import find_plots, save_figure
-    from nims.gui.main_window import MainWindow
+    from nims.framework.graph import model as M
+    from nims.framework.gui.figures import find_plots, save_figure
+    from nims.framework.gui.main_window import MainWindow
 
     def pump(cond, timeout=10.0):
         end = time.time() + timeout

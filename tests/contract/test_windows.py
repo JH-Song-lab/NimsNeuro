@@ -12,8 +12,8 @@ from PySide6.QtCore import QPointF
 from helpers.compare import check
 from helpers.qt import add_sample, close_window, main_window, pump, set_sample
 from helpers.samples import kind_of
-from nims.core.registry import PROCESSORS
-from nims.gui.viewers import window_for
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.gui.viewers import window_for
 
 ERROR_COLOUR = "#e53935"
 

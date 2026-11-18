@@ -13,21 +13,21 @@ import pandas as pd
 from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QApplication, QMenu
 
-from nims.core import load_plugins
-from nims.core.params import param
-from nims.core.registry import PROCESSORS, processor
-from nims.data import (ClusterData, EpochedData, EventData, SignalData, SpectrogramData, SpectrumData, SpikeData,
+from nims.framework.core import load_plugins
+from nims.framework.core.params import param
+from nims.framework.core.registry import PROCESSORS, processor
+from nims.framework.datatype import (ClusterData, EpochedData, EventData, SignalData, SpectrogramData, SpectrumData, SpikeData,
                        TableData)
-from nims.data.epoch_tfr import EpochTfrData
-from nims.graph import model as M
-from nims.graph.serialize import Workspace
+from nims.framework.datatype.epoch_tfr import EpochTfrData
+from nims.framework.graph import model as M
+from nims.framework.graph.serialize import Workspace
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
 
-from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
-from nims.gui.main_window.block_actions import block_kind  # noqa: E402
-from nims.gui.views import load_views  # noqa: E402
+from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
+from nims.framework.gui.main_window.block_actions import block_kind  # noqa: E402
+from nims.framework.gui.views import load_views  # noqa: E402
 from nims.viewers.views import is_view_block  # noqa: E402
 
 load_views()

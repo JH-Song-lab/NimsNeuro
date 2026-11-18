@@ -42,10 +42,10 @@ from nims.analysis.spike.curation import UNSORTED, _cluster_rows, channel_index,
 from nims.analysis.spike.realign import source_row
 from nims.analysis.spike.template_realign import LARGER, REFERENCES, cut, drop_doubles, fits, pca_fast, realign_unit
 from nims.analysis.spike.unit_quality import d_prime
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import ClusterData, SignalData, TableData
+from nims.framework.core.params import param, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import ClusterData, SignalData, TableData
 from nims.processing._block_plot import attach_plot
 
 BLOCK_NAME = "Template realign"

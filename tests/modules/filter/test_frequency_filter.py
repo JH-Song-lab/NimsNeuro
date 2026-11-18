@@ -2,11 +2,11 @@
 import numpy as np
 from scipy import signal
 
-from nims.core import load_plugins
-from nims.core.params import from_dict, result_dict
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData
+from nims.framework.core import load_plugins
+from nims.framework.core.params import from_dict, result_dict
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
 from nims.processing.filter.frequency_filter import BESSEL, BUTTER, CHEBY1, CHEBY2, DESIGNS, ELLIP, FIR, fir_taps
 
 load_plugins()
@@ -97,7 +97,7 @@ def test_design_specific_settings():
     assert rms(c2.data)[1] / rms(x.data)[1] < 10 ** (-30 / 20) * 1.05
     # only the settings of the chosen design are shown
     spec = PROCESSORS["Frequency filter"]
-    from nims.core.params import describe
+    from nims.framework.core.params import describe
     def shown(**kw):
         p = from_dict(spec.params_cls, kw)
         return {f.name for f in describe(spec.params_cls) if f.shown(p)}
@@ -155,10 +155,10 @@ def test_filter_errors_are_readable():
 import numpy as np
 from scipy import signal
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
 
 from helpers.analysis import ANALYSES, run_analysis  # noqa: E402
 

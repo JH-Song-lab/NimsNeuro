@@ -5,12 +5,12 @@ probe layout (a "topomap").
 
 Input   "in"   TableData
 Output  "out"  the input unchanged (bypass), so the view can sit in the middle of a pipeline.
-The window is drawn by the view widget registered under the same name (nims/gui/scopes/); right-click
+The window is drawn by the view widget registered under the same name (nims/framework/gui/scopes/); right-click
 a block → View ▸ Electrode map (table) opens the same window without adding a block.
 """
 from __future__ import annotations
 
-from nims.data import TableData
+from nims.framework.datatype import TableData
 
 from . import view_block
 

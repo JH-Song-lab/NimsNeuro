@@ -6,15 +6,15 @@ import tempfile
 
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData
-from nims.data.annotations import annotate
-from nims.graph.cache import OutputCache
-from nims.graph.engine import Engine
-from nims.graph.model import DataNode, Graph, ProcessorNode, SinkNode
-from nims.graph.serialize import Workspace
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
+from nims.framework.datatype.annotations import annotate
+from nims.framework.graph.cache import OutputCache
+from nims.framework.graph.engine import Engine
+from nims.framework.graph.model import DataNode, Graph, ProcessorNode, SinkNode
+from nims.framework.graph.serialize import Workspace
 from nims.viewers.artifact_rejection import (BLOCK_NAME, ArtifactParams, format_channels, format_intervals,
                                           parse_channels, parse_intervals, resolve_channels)
 
@@ -156,7 +156,7 @@ def test_window_shows_and_copies_automatic_marks():
 
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
-    from nims.gui.main_window import MainWindow
+    from nims.framework.gui.main_window import MainWindow
 
     def pump(cond, timeout=20.0):
         end = time.time() + timeout
@@ -200,11 +200,11 @@ import time
 
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData
-from nims.data.annotations import annotate
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
+from nims.framework.datatype.annotations import annotate
 from nims.processing.editor._artifact_detect import SCOPE_CHANNEL, merge_runs
 
 load_plugins()

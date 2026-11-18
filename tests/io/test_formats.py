@@ -9,13 +9,13 @@ import tempfile
 
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.registry import READERS, find_reader
-from nims.data import ClusterData, DataObject, EventData, SignalData, SpikeData, TableData
-from nims.graph.engine import Engine
-from nims.graph.model import DONE, STALE, DataNode, Graph, SinkNode
-from nims.graph.serialize import Workspace
-from nims.io.writers import WRITERS, find_writer, write
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import READERS, find_reader
+from nims.framework.datatype import ClusterData, DataObject, EventData, SignalData, SpikeData, TableData
+from nims.framework.graph.engine import Engine
+from nims.framework.graph.model import DONE, STALE, DataNode, Graph, SinkNode
+from nims.framework.graph.serialize import Workspace
+from nims.framework.io.writers import WRITERS, find_writer, write
 
 load_plugins()
 
@@ -417,7 +417,7 @@ def test_save_block_rejects_incompatible_type_clearly():
 
 # --- convert() -------------------------------------------------------------------
 def test_convert_utility_and_cli():
-    from nims.io.convert import convert, main
+    from nims.framework.io.convert import convert, main
     with tempfile.TemporaryDirectory() as tmp:
         src = os.path.join(tmp, "raw.npz")
         signal().save(src)
@@ -450,7 +450,7 @@ def write_nsx(path, counts, ts0=48_000, fs=30_000, analog=(-8191, 8191), digital
 
 
 def test_blackrock_nsx_scales_to_uv_and_keeps_start_time():
-    from nims.io.readers.blackrock_nsx import _read_brpylib, read_nsx
+    from nims.framework.io.readers.blackrock_nsx import _read_brpylib, read_nsx
     counts = np.random.default_rng(0).integers(-4000, 4000, size=(3, 600)).astype(np.int16)
     want = counts / 4.0                     # analog ±8191 µV over digital ±32764
     with tempfile.TemporaryDirectory() as tmp:

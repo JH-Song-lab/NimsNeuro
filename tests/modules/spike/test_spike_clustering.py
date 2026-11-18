@@ -4,10 +4,10 @@ import os
 import numpy as np
 
 from nims.analysis.spike.cluster import cluster_spikes
-from nims.core import load_plugins
-from nims.data import ClusterData
-from nims.data.annotations import annotate
-from nims.graph.model import DataNode, Graph, ProcessorNode
+from nims.framework.core import load_plugins
+from nims.framework.datatype import ClusterData
+from nims.framework.datatype.annotations import annotate
+from nims.framework.graph.model import DataNode, Graph, ProcessorNode
 from nims.viewers import spike_compute
 
 from helpers.spike import _pump, cluster, detect, spiky_signal
@@ -89,7 +89,7 @@ def test_window_overview_waveforms_and_per_channel_settings():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     import pyqtgraph as pg
     from PySide6.QtWidgets import QApplication
-    from nims.gui.main_window.window import MainWindow
+    from nims.framework.gui.main_window.window import MainWindow
     app = QApplication.instance() or QApplication([])
     mw = MainWindow()
     g: Graph = mw.graph
@@ -256,10 +256,10 @@ import tempfile
 
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.data import ClusterData, DataObject, SignalData
-from nims.graph.model import ProcessorNode
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.datatype import ClusterData, DataObject, SignalData
+from nims.framework.graph.model import ProcessorNode
 
 from helpers.analysis import ANALYSES, run_analysis  # noqa: E402
 

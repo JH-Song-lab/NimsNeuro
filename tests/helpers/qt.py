@@ -22,17 +22,17 @@ from PySide6.QtCore import QPointF  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from helpers.samples import sample, sample_types  # noqa: E402
-from nims.core import load_plugins  # noqa: E402
-from nims.core.params import param  # noqa: E402
-from nims.core.registry import processor  # noqa: E402
-from nims.data import SignalData  # noqa: E402
-from nims.graph import model as M  # noqa: E402
+from nims.framework.core import load_plugins  # noqa: E402
+from nims.framework.core.params import param  # noqa: E402
+from nims.framework.core.registry import processor  # noqa: E402
+from nims.framework.datatype import SignalData  # noqa: E402
+from nims.framework.graph import model as M  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
 
-from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
-from nims.gui.views import load_views  # noqa: E402
+from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
+from nims.framework.gui.views import load_views  # noqa: E402
 
 load_views()
 SAMPLE_TYPES = sample_types()

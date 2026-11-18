@@ -34,10 +34,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from nims.core.params import Pick, param, split_list, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import ClusterData, EventData, SpikeData, TableData
+from nims.framework.core.params import Pick, param, split_list, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import ClusterData, EventData, SpikeData, TableData
 from nims.processing._block_plot import attach_plot
 from nims.processing._pickers import labels_pick
 

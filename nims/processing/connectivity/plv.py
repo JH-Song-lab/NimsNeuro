@@ -26,11 +26,11 @@ import numpy as np
 
 from nims.analysis.spectral.band_fields import BandFields, bands_text, chosen_bands
 from nims.analysis.spectral.band_phase import band_analytic, check_band, edge_samples
-from nims.core.params import to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import SignalData, TableData
-from nims.data.annotations import good_segments
+from nims.framework.core.params import to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import SignalData, TableData
+from nims.framework.datatype.annotations import good_segments
 from nims.processing._block_plot import attach_plot
 
 from ._pairs import PairFields, pairs_text, resolve_pairs

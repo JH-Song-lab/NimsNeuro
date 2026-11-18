@@ -8,7 +8,7 @@ picture (raster, curves …), so its window (double-click the block) only draws 
 
 The attachment lives only in memory, next to the table (a saved or copied table is just the table).
 Used by PSTH, Coherence, Cross-correlation and the spike-train / STA blocks; their windows derive from
-nims/gui/viewers/settings_plot_window.py.
+nims/framework/gui/viewers/settings_plot_window.py.
 """
 from __future__ import annotations
 

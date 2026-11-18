@@ -203,7 +203,7 @@ for %%F in (iclabel isosplit fast spatial3d) do (
 rem 4. check that it starts, then the desktop shortcut
 echo.
 echo [4/4] Checking...
-python -c "import nims.core, nims.gui; from nims.core import load_plugins; load_plugins(); import nims; print('    NIMS Neuro ' + nims.__version__ + ' is ready.')"
+python -c "import nims.framework.core, nims.framework.gui; from nims.framework.core import load_plugins; load_plugins(); import nims; print('    NIMS Neuro ' + nims.__version__ + ' is ready.')"
 if errorlevel 1 goto :failed
 if not "%NIMS_NO_SHORTCUT%"=="1" (
     powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'NimsNeuro.lnk')); $s.TargetPath='%~dp0run_nims.bat'; $s.WorkingDirectory='%~dp0'; $s.WindowStyle=7; $s.Save()" && echo     Desktop shortcut "NimsNeuro" made.

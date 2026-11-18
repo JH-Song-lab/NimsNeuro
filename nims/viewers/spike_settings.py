@@ -189,7 +189,7 @@ def _plain(v):
 
 def settings_from_sorting(p, s) -> dict:
     """Parameter changes that show sorting `s` exactly as it was saved (each block keeps its own fields)."""
-    from nims.data import ClusterData
+    from nims.framework.datatype import ClusterData
 
     det = s.detection or {}
     changes = dict(sorting_id=sorting_signature(s),

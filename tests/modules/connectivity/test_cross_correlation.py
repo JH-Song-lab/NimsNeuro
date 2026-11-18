@@ -10,17 +10,17 @@ from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QApplication
 from scipy import signal
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.data import SignalData, TableData
-from nims.data.annotations import annotate
-from nims.graph import model as M
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.datatype import SignalData, TableData
+from nims.framework.datatype.annotations import annotate
+from nims.framework.graph import model as M
 from nims.processing._block_plot import plot_of
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
 
-from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
+from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
 
 FS = 1000.0
 COH, XC = "Coherence", "Cross-correlation"
@@ -151,7 +151,7 @@ def _curves(plot):
 
 
 def test_cross_correlation_window_draws_peak_and_follows_settings():
-    from nims.gui.figures import find_plots
+    from nims.framework.gui.figures import find_plots
     rng = np.random.default_rng(2)
     s = signal.lfilter([1], [1, -0.8], rng.normal(size=int(FS * 10)))
     w = _window()

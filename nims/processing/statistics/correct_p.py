@@ -33,9 +33,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from nims.core.params import param, to_dict
-from nims.core.registry import processor
-from nims.data import TableData
+from nims.framework.core.params import param, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.datatype import TableData
 
 from ._common import (CORRECTIONS, HOLM, NO_CORRECTION, Field, add_correction, check_columns, get_table, load_list,
                       result, short_list)

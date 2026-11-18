@@ -11,18 +11,18 @@ import numpy as np
 from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QApplication
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import EpochedData
-from nims.graph import model as M
-from nims.graph.engine import Engine
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import EpochedData
+from nims.framework.graph import model as M
+from nims.framework.graph.engine import Engine
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
 
-from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
-from nims.gui.views import load_views  # noqa: E402
+from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
+from nims.framework.gui.views import load_views  # noqa: E402
 
 load_views()
 FS = 1000.0
@@ -109,7 +109,7 @@ def test_measure_values():
     spec = PROCESSORS["Measure"]
     assert spec.describe(spec.params_cls(start=0.1, end=0.25, polarity="min")) == [
         ("Window", "0.1 – 0.25 s"), ("Measure", "peak (min), latency, mean"), ("Rows", "each epoch")]
-    from nims.core.params import describe as fields
+    from nims.framework.core.params import describe as fields
     assert all(f.hidden for f in fields(spec.params_cls)) and spec.window == "Measure"
 
 

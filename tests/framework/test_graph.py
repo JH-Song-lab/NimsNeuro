@@ -8,16 +8,16 @@ import tempfile
 import numpy as np
 from scipy import signal
 
-from nims.core import load_plugins
-from nims.core.registry import processor
-from nims.data import DataObject, EpochedData, SignalData
-from nims.graph import grouping
-from nims.graph.engine import Engine
-from nims.graph.model import (DONE, ERROR, MISSING, STALE, DataNode, Graph, GraphError, ProcessorNode,
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import processor
+from nims.framework.datatype import DataObject, EpochedData, SignalData
+from nims.framework.graph import grouping
+from nims.framework.graph.engine import Engine
+from nims.framework.graph.model import (DONE, ERROR, MISSING, STALE, DataNode, Graph, GraphError, ProcessorNode,
                               SinkNode)
-from nims.graph.package import pack, unpack
-from nims.graph.serialize import Workspace
-from nims.graph.template import load_template, save_template
+from nims.framework.graph.package import pack, unpack
+from nims.framework.graph.serialize import Workspace
+from nims.framework.graph.template import load_template, save_template
 
 load_plugins()
 
@@ -69,7 +69,7 @@ def test_data_roundtrip_and_summary():
 
 
 def test_reader_lookup():
-    from nims.core.registry import find_reader
+    from nims.framework.core.registry import find_reader
     assert find_reader("a.rhs").name == "Intan RHS"
     assert find_reader("a.ns5").name == "Blackrock NSx"
     assert find_reader("a.TSQ").folder
@@ -298,7 +298,7 @@ def test_pack_unpack():
 def test_pack_includes_companion_files():
     import json
     import zipfile
-    from nims.graph.package import companions
+    from nims.framework.graph.package import companions
     with tempfile.TemporaryDirectory() as tmp:
         dat = os.path.join(tmp, "rec.dat")
         open(dat, "wb").write(b"\0" * 8)

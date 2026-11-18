@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.data.probe import LAYOUTS, auto_layout
+from nims.framework.datatype.probe import LAYOUTS, auto_layout
 
 AUTO_GRID = "Grid (as the views' Auto layout)"
 LINEAR = "Linear (1 column)"

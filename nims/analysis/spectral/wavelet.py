@@ -172,9 +172,9 @@ MAX_RESULT_BYTES = 256 * 1024 ** 2   # Spectral analysis wavelet image: widen th
 
 def wavelet_signal_spectrogram(x, rows: list[int], freqs: np.ndarray, cycles, step_s: float, step: dict):
     """SpectrogramData of the given rows of a SignalData (power in signal units², bad bins NaN)."""
-    from nims.core.warnings import warn
-    from nims.data import SpectrogramData
-    from nims.data.annotations import good_mask
+    from nims.framework.core.warnings import warn
+    from nims.framework.datatype import SpectrogramData
+    from nims.framework.datatype.annotations import good_mask
 
     freqs = np.asarray(freqs, float)
     if not len(freqs) or freqs.min() <= 0:

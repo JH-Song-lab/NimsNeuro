@@ -8,10 +8,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from nims.data.probe import NIMS_32_8x4, PROJECT, ProbeLayout, auto_layout, row_grid  # noqa: E402
-from nims.graph import project  # noqa: E402
-from nims.graph.serialize import Workspace  # noqa: E402
-from nims.io import probe_files, probe_library  # noqa: E402
+from nims.framework.datatype.probe import NIMS_32_8x4, PROJECT, ProbeLayout, auto_layout, row_grid  # noqa: E402
+from nims.framework.graph import project  # noqa: E402
+from nims.framework.graph.serialize import Workspace  # noqa: E402
+from nims.framework.io import probe_files, probe_library  # noqa: E402
 
 
 def _app():
@@ -25,7 +25,7 @@ def _isolated(test):
 
     @functools.wraps(test)
     def run():
-        from nims.gui import project_context
+        from nims.framework.gui import project_context
         before = os.environ.get(probe_library.ENV)
         os.environ[probe_library.ENV] = tempfile.mkdtemp(prefix="nims-probes-")
         try:
@@ -40,7 +40,7 @@ def _isolated(test):
 
 
 def _project():
-    from nims.gui import project_context
+    from nims.framework.gui import project_context
     root = tempfile.mkdtemp()
     ws = project.create(root, "exp")
     Workspace(path=ws).save()
@@ -111,7 +111,7 @@ def test_library_lists_project_then_library_then_built_in():
     lays = probe_library.available(ws)
     assert [(l.name, l.origin) for l in lays][:2] == [("NIMS 32ch 8x4", "project"), ("Shared", "library")]
     assert len([l for l in lays if l.name == "NIMS 32ch 8x4"]) == 1 and lays[0].grid[0, 0] == custom.grid[0, 0]
-    from nims.gui.probes import layouts_for_channels
+    from nims.framework.gui.probes import layouts_for_channels
     names = [l.name for l in layouts_for_channels(list(range(1, 33)))]
     assert names[0] == "NIMS 32ch 8x4" and names[-1].startswith("Auto")
     assert [l.name for l in layouts_for_channels([101, 102])][:1] == ["Auto 1x2"]   # nothing fits: only Auto
@@ -121,8 +121,8 @@ def test_library_lists_project_then_library_then_built_in():
 @_isolated
 def test_editor_grid_edits_undo_and_save_rules():
     _app()
-    from nims.gui.probes import probe_bus
-    from nims.gui.probes.editor import ProbeEditor
+    from nims.framework.gui.probes import probe_bus
+    from nims.framework.gui.probes.editor import ProbeEditor
     ws = _project()
     got = []
     probe_bus.saved.connect(got.append)
@@ -167,7 +167,7 @@ def test_editor_grid_edits_undo_and_save_rules():
 @_isolated
 def test_editor_coordinates_turn_off_grid_following():
     _app()
-    from nims.gui.probes.editor import ProbeEditor
+    from nims.framework.gui.probes.editor import ProbeEditor
     _project()
     ed = ProbeEditor(NIMS_32_8x4, list(range(1, 33)))
     assert ed.follow and ed.coords.rowCount() == 32
@@ -192,8 +192,8 @@ def test_editor_coordinates_turn_off_grid_following():
 @_isolated
 def test_picker_follows_saved_layouts():
     _app()
-    from nims.gui.probes import LayoutPicker
-    from nims.gui.viewers.spike_clustering_overview import MeansOverview
+    from nims.framework.gui.probes import LayoutPicker
+    from nims.framework.gui.viewers.spike_clustering_overview import MeansOverview
     _project()
     grid = MeansOverview(["Mean ± SEM"])
     chans = list(range(101, 109))          # no built-in or library layout has these channels

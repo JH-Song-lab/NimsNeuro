@@ -8,10 +8,10 @@ import numpy as np  # noqa: E402
 
 from nims.analysis.spike.curation import channel_signature  # noqa: E402
 from nims.analysis.spike.template_realign import PEAK, TROUGH, reference_offset  # noqa: E402
-from nims.core import load_plugins  # noqa: E402
-from nims.core.params import from_dict  # noqa: E402
-from nims.core.registry import PROCESSORS  # noqa: E402
-from nims.data import ClusterData, SignalData  # noqa: E402
+from nims.framework.core import load_plugins  # noqa: E402
+from nims.framework.core.params import from_dict  # noqa: E402
+from nims.framework.core.registry import PROCESSORS  # noqa: E402
+from nims.framework.datatype import ClusterData, SignalData  # noqa: E402
 from nims.processing._block_plot import plot_of  # noqa: E402
 
 from helpers.spike import close  # noqa: E402

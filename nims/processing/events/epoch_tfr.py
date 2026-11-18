@@ -39,11 +39,11 @@ from nims.analysis.spectral.sliding_fft import epoch_tapered_tfr
 from nims.analysis.spectral.tfr_methods import METHODS, MULTITAPER, STFT, WAVELET
 from nims.analysis.spectral.wavelet import (CYCLE_MODES, SPACINGS, WAVELET_SD, cycles_per_frequency,  # noqa: F401
                                             epoch_wavelet_tfr, frequency_grid, morlet, wavelet_length)
-from nims.core.params import param, split_list, to_dict
-from nims.core.registry import processor
-from nims.core.warnings import warn
-from nims.data import EpochedData
-from nims.data.epoch_tfr import EpochTfrData
+from nims.framework.core.params import param, split_list, to_dict
+from nims.framework.core.registry import processor
+from nims.framework.core.warnings import warn
+from nims.framework.datatype import EpochedData
+from nims.framework.datatype.epoch_tfr import EpochTfrData
 from nims.processing._pickers import labels_pick
 
 BLOCK_NAME = "Epoch time-frequency"

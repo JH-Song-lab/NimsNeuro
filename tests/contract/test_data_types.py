@@ -9,7 +9,7 @@ import tempfile
 
 from helpers.compare import check, same, snapshot
 from helpers.samples import kind_of, sample
-from nims.data import DATA_TYPES, ChannelData, DataObject
+from nims.framework.datatype import DATA_TYPES, ChannelData, DataObject
 
 
 def types() -> list[type]:

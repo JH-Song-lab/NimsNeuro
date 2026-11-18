@@ -5,12 +5,12 @@ import tempfile
 
 import numpy as np
 
-from nims.core.params import from_dict
-from nims.core.registry import PROCESSORS, find_reader
-from nims.data import ClusterData, DataObject
-from nims.graph.cache import OutputCache
-from nims.graph.model import DataNode, ProcessorNode
-from nims.io.writers import write
+from nims.framework.core.params import from_dict
+from nims.framework.core.registry import PROCESSORS, find_reader
+from nims.framework.datatype import ClusterData, DataObject
+from nims.framework.graph.cache import OutputCache
+from nims.framework.graph.model import DataNode, ProcessorNode
+from nims.framework.io.writers import write
 from nims.viewers import spike_compute
 from nims.viewers.spike_settings import FROM_FILE, OWN, SAVED, channel_detection, sorting_signature
 

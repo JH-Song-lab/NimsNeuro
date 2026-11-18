@@ -4,9 +4,9 @@ import os
 import numpy as np
 
 from nims.analysis.spike import silhouette as S
-from nims.core import workers
-from nims.data import ClusterData
-from nims.graph.model import DataNode, ProcessorNode
+from nims.framework.core import workers
+from nims.framework.datatype import ClusterData
+from nims.framework.graph.model import DataNode, ProcessorNode
 from nims.viewers import spike_compute
 
 from helpers.spike import close, cluster, detect, main_window, pump, spiky_signal
@@ -91,8 +91,8 @@ def test_worker_count_setting_and_serial_fallbacks():
 
 
 def test_window_fills_silhouette_on_demand():
-    from nims.gui.scopes.clusters import ClustersScope
-    from nims.gui.scopes.silhouette_jobs import PENDING
+    from nims.framework.gui.scopes.clusters import ClustersScope
+    from nims.framework.gui.scopes.silhouette_jobs import PENDING
 
     app, mw = main_window()
     g = mw.graph

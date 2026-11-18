@@ -1,0 +1,132 @@
+"""Free memory held by the steps before finished RAM/Save blocks.
+
+A RAM/Save block that holds an up-to-date result is a checkpoint: the blocks after it start from it
+(nims/framework/graph/engine.py). So once it is done, the steps before it no longer need to stay in memory:
+the samples of the data blocks feeding it and the cached results of the processors between them.
+
+A block is released only when everything it feeds ends at such a checkpoint (directly or through
+other released blocks). Kept: blocks that also feed something else (a block that is not done, a
+group, a For-each frame) or feed nothing (a processor being tuned with a viewer), RAM/Save results
+themselves, data that has no file to load again from, and whatever an open window still pulls from
+(`pulled_by`). Released values come back by themselves when needed: data blocks load their file
+again, processors recompute.
+
+Open windows use RAM/Save blocks as checkpoints too (nims/framework/graph/live.py): a window below a RAM/Save
+block that is empty or out of date fills it first (`to_fill`), then the steps before it are released.
+"""
+from __future__ import annotations
+
+import os
+
+from .cache import OutputCache, estimate_bytes
+from .model import (DONE, CurrentFileNode, DataNode, Graph, GroupInputNode, GroupNode, Node, ProcessorNode,
+                    SinkNode)
+from .nodes.foreach_node import has_placeholder, inside_loop
+
+
+def is_checkpoint(node: Node) -> bool:
+    """A finished RAM/Save block that holds its result (in memory or in its file)."""
+    return (isinstance(node, SinkNode) and node.state == DONE
+            and (node.result is not None or node.has_file))
+
+
+def pulled_by(nodes) -> set[str]:
+    """Ids of the blocks whose values `nodes` (open windows' blocks) pull, the nodes included."""
+    return set(_pulled(nodes))
+
+
+def _pulled(nodes) -> dict[str, Node]:
+    """The walk goes up the links, out of groups through their inputs and into groups through their
+    outputs, and stops at checkpoints: nothing above a RAM/Save block that holds an up-to-date
+    result is pulled."""
+    seen: dict[str, Node] = {}
+    stack = list(nodes)
+    while stack:
+        n = stack.pop()
+        g = n.graph
+        if n.id in seen or g is None:
+            continue
+        seen[n.id] = n
+        if isinstance(n, SinkNode) and is_checkpoint(n):
+            continue
+        stack.extend(g.nodes[l.src] for l in g.links.values() if l.dst == n.id and l.src in g.nodes)
+        if isinstance(n, GroupNode):
+            stack.extend(n.output_nodes())
+        if isinstance(n, GroupInputNode) and g.parent is not None and g.parent.graph is not None:
+            outer = g.parent.graph
+            link = outer.input_link(g.parent, n.name)
+            if link is not None and link.src in outer.nodes:
+                stack.append(outer.nodes[link.src])
+    return seen
+
+
+def fillable(node: Node) -> bool:
+    """A RAM/Save block a window may fill by itself: connected, outside For-each frames (one value
+    per file there), and for Save a fixed file path."""
+    if not isinstance(node, SinkNode) or node.graph is None or node.graph.input_link(node, "in") is None:
+        return False
+    if inside_loop(node) is not None:
+        return False
+    return node.mode == SinkNode.RAM or (bool(node.path) and not has_placeholder(node.path))
+
+
+def to_fill(node: Node) -> list[SinkNode]:
+    """RAM/Save blocks above `node` (or `node` itself) that are empty or out of date, up to the
+    nearest checkpoint on every path. Filling them (upstream first) makes them the checkpoints."""
+    return [n for n in _pulled([node]).values() if fillable(n) and not is_checkpoint(n)]
+
+
+def releasable(graph: Graph, keep: set[str] | frozenset = frozenset()) -> list[Node]:
+    """Data / processor blocks of `graph` (and of the groups in it) whose every use ends at a checkpoint.
+    Blocks whose id is in `keep` (pulled by open windows) are not released."""
+    memo: dict[str, bool] = {}
+
+    def covered(n: Node) -> bool:
+        if n.id not in memo:
+            memo[n.id] = False  # cycle guard
+            links = graph.output_links(n)
+            memo[n.id] = bool(links) and all(_ends_at_checkpoint(graph.nodes[l.dst]) for l in links)
+        return memo[n.id]
+
+    def _ends_at_checkpoint(dst: Node) -> bool:
+        if isinstance(dst, SinkNode):
+            return is_checkpoint(dst)
+        return isinstance(dst, ProcessorNode) and covered(dst)
+
+    out = [n for n in graph.nodes.values()
+           if isinstance(n, (DataNode, ProcessorNode)) and not isinstance(n, CurrentFileNode)
+           and n.id not in keep and covered(n)]
+    for n in graph.nodes.values():
+        if isinstance(n, GroupNode):
+            out.extend(releasable(n.inner, keep))
+    return out
+
+
+def release(root: Graph, cache: OutputCache | None = None, engine=None,
+            keep: set[str] | frozenset = frozenset()) -> dict:
+    """Unload / drop what `releasable` finds. Returns {"data": n, "results": n, "bytes": n}."""
+    freed = {"data": 0, "results": 0, "bytes": 0}
+    for node in releasable(root, keep):
+        if isinstance(node, DataNode):
+            # data set in memory by a script has no file to come back from
+            if node.data is not None and node.path and os.path.exists(node.path):
+                freed["bytes"] += estimate_bytes(node.data)
+                node.unload()
+                freed["data"] += 1
+        elif cache is not None and engine is not None:
+            try:
+                size = cache.discard(engine.fingerprint(root, node))
+            except Exception:  # a block that cannot be fingerprinted holds nothing cached
+                continue
+            if size is not None:
+                freed["bytes"] += size
+                freed["results"] += 1
+    return freed
+
+
+def format_bytes(n: int) -> str:
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+    return f"{n:.1f} GB"

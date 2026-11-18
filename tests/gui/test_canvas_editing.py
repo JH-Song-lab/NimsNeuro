@@ -13,8 +13,8 @@ from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from helpers.qt import close_window as _close, pump, window_with_files as _window  # noqa: E402
-from nims.graph import model as M  # noqa: E402
-from nims.gui.main_window.clipboard_actions import MIME  # noqa: E402
+from nims.framework.graph import model as M  # noqa: E402
+from nims.framework.gui.main_window.clipboard_actions import MIME  # noqa: E402
 
 FILTER = "Frequency filter"
 
@@ -166,7 +166,7 @@ def test_block_marks_and_fill():
     with tempfile.TemporaryDirectory() as tmp:
         w, (d,) = _window(tmp)
         try:
-            from nims.gui.canvas.items.block_marks import EDITOR, PLOT
+            from nims.framework.gui.canvas.items.block_marks import EDITOR, PLOT
             items = {name: w.scene.node_items[w.add_processor(name, QPointF(300, 150 * i), d).id]
                      for i, name in enumerate(("Spectral analysis", "Channel editor", FILTER, "Spike-triggered average"))}
             assert items["Spectral analysis"].mark == PLOT and items["Channel editor"].mark == EDITOR
@@ -189,7 +189,7 @@ def _drag(view, a: QPoint, b: QPoint, mods=Qt.NoModifier):
 
 
 def test_grid_snap_while_dragging_keeps_the_arrangement():
-    from nims.gui.canvas.snap import GRID
+    from nims.framework.gui.canvas.snap import GRID
     with tempfile.TemporaryDirectory() as tmp:
         w, (d,) = _window(tmp)
         try:

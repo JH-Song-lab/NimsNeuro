@@ -6,15 +6,15 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 
-from nims.core import load_plugins
-from nims.graph import autosave
-from nims.graph import model as M
-from nims.graph.serialize import Workspace
+from nims.framework.core import load_plugins
+from nims.framework.graph import autosave
+from nims.framework.graph import model as M
+from nims.framework.graph.serialize import Workspace
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
 
-from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
+from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
 
 
 def _clear_recovery_folder():

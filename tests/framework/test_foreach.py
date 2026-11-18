@@ -13,20 +13,20 @@ import pandas as pd
 from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QApplication
 
-from nims.core import load_plugins
-from nims.data import SignalData, TableData
-from nims.graph import foreach as F
-from nims.graph import model as M
-from nims.graph.engine import Engine
-from nims.graph.foreach_run import check_frame, process_file, run_loop
-from nims.graph.history import History
-from nims.graph.serialize import Workspace
-from nims.graph.template import group_from_template, template_dict
+from nims.framework.core import load_plugins
+from nims.framework.datatype import SignalData, TableData
+from nims.framework.graph import foreach as F
+from nims.framework.graph import model as M
+from nims.framework.graph.engine import Engine
+from nims.framework.graph.foreach_run import check_frame, process_file, run_loop
+from nims.framework.graph.history import History
+from nims.framework.graph.serialize import Workspace
+from nims.framework.graph.template import group_from_template, template_dict
 
 APP = QApplication.instance() or QApplication([])
 load_plugins()
 
-from nims.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
+from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
 from helpers.foreach import loop_graph, write_recs  # noqa: E402
 
 FS = 1000.0
@@ -203,7 +203,7 @@ def test_preview_evaluation_and_frame_outputs():
         out = prev.evaluate(g, fr)["outputs"]
         assert list(out["table"].df["file"].unique()) == ["rec0"] and out["status"].df["status"][0] == "preview"
         # blocks after the frame (cached by fingerprint) also follow the preview file until the loop has run
-        from nims.graph.cache import OutputCache
+        from nims.framework.graph.cache import OutputCache
         live = Engine(log=lambda m: None, commit=False, cache=OutputCache())
         summ = g.add_node(M.ProcessorNode("Descriptive summary", pos=(900, 0)))
         g.connect(fr, "table", summ, next(iter(summ.inputs())))

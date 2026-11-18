@@ -1,10 +1,10 @@
 """Bad channel interpolation: from adjacent ids or from the probe layout."""
 import numpy as np
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
 
 load_plugins()
 FS = 1000.0
@@ -37,7 +37,7 @@ def test_bad_channel_interp_adjacent_ids():
 
 
 def test_bad_channel_interp_probe_layout():
-    from nims.data.probe import NIMS_32_8x4
+    from nims.framework.datatype.probe import NIMS_32_8x4
     rng = np.random.default_rng(1)
     data = rng.normal(size=(32, 300))
     x = SignalData(data=data, fs=FS, channels=list(range(1, 33)), bad_channels=[23])   # grid number 22

@@ -5,10 +5,10 @@ import os
 import numpy as np
 from scipy import signal
 
-from nims.core import load_plugins
-from nims.core.registry import PROCESSORS
-from nims.core.warnings import collect
-from nims.data import SignalData
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
 from nims.processing.custom import signal_generator as G
 
 load_plugins()
@@ -40,7 +40,7 @@ def gen(*specs, **rec) -> SignalData:
 
 def run(name, inputs, **kw):
     spec = PROCESSORS[name]
-    from nims.core.params import from_dict
+    from nims.framework.core.params import from_dict
     return spec.run(from_dict(spec.params_cls, kw), inputs)
 
 
@@ -230,7 +230,7 @@ def test_generator_window_and_live_view():
     import time
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
-    from nims.gui.main_window.window import MainWindow
+    from nims.framework.gui.main_window.window import MainWindow
     app = QApplication.instance() or QApplication([])
 
     def pump(cond, timeout=20.0):
