@@ -27,7 +27,7 @@ from nims.framework.core.warnings import warn
 from nims.framework.datatype import SignalData
 from nims.framework.datatype.annotations import annotate, good_rows
 
-from nims.modules.processor.preprocess.stim_artifact import CUBIC, LINEAR, MEAN, ZERO, merge_windows, remove_windows
+from nims.modlib.internal.preprocess.blanking import CUBIC, LINEAR, MEAN, ZERO, merge_windows, remove_windows
 
 BLOCK_NAME = "Saturation blanking"
 LEVEL, OWN_LIMIT = "Above a level (µV)", "Flat at the channel's limit"

@@ -44,7 +44,7 @@ class SpikeCurationParams:
     # view settings (never change the result)
     channel: str = param("", label="Current channel", view=True, hidden=True)
     units: list = param([], label="Selected units", view=True, hidden=True)
-    # waveform lines behind the average (nims/framework/gui/widgets/line_controls.py)
+    # waveform lines behind the average (nims/modlib/internal/plots/line_controls.py)
     wave_opacity: int = param(0, label="Waveform opacity", view=True, hidden=True)   # %, 0 = automatic
     wave_width: float = param(0.0, label="Waveform lines", view=True, hidden=True)   # px, 0 = automatic
     max_drawn: int = param(1200, label="Waveforms drawn", view=True, hidden=True)    # per unit

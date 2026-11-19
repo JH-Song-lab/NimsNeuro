@@ -21,7 +21,8 @@ from nims.framework.core.registry import processor
 from nims.framework.datatype import ClusterData, SpikeData
 
 from nims.modlib.internal.spike.spike_compute import cluster_only
-from nims.modlib.internal.spike.spike_settings import ALGORITHMS, settings_from_sorting, sorting_signature
+from nims.modlib.internal.spike.spike_settings import (ALGORITHMS, CLUSTER_STYLE_DEFAULTS as LOOK,
+                                                     settings_from_sorting, sorting_signature)
 
 BLOCK_NAME = "Spike Clustering"
 MEAN, MEDIAN = "Mean ± SEM", "Median ± SEM"
@@ -49,15 +50,15 @@ class SpikeClusteringParams:
     tab: str = param("", label="Window tab", view=True, hidden=True)   # the tab shown in the window
     map_width: int = param(0, label="Probe map plot width", view=True, hidden=True)    # px, 0 = fit the window
     map_height: int = param(0, label="Probe map plot height", view=True, hidden=True)  # px, 0 = fit the window
-    # lines & colours of the window (nims/modlib/internal/windows/spike_clustering_style.py)
-    colors: dict = param({}, label="Cluster colours", view=True, hidden=True)        # {"0": "#rrggbb"}, "-1": not clustered
-    wave_width: float = param(0.0, label="Waveform lines", view=True, hidden=True)     # px, 0 = automatic
-    wave_opacity: int = param(0, label="Waveform opacity", view=True, hidden=True)     # %, 0 = automatic
-    mean_width: float = param(2.0, label="Average line", view=True, hidden=True)       # px
-    mean_color: str = param("", label="Average colour", view=True, hidden=True)        # "" = dark grey
-    overview_width: float = param(1.5, label="Overview lines", view=True, hidden=True)  # px
-    band_opacity: int = param(27, label="± SEM band", view=True, hidden=True)          # %
-    point_size: float = param(7.0, label="PCA points", view=True, hidden=True)         # px
+    # lines & colours of the window (defaults and units: CLUSTER_STYLE_DEFAULTS in spike_settings.py)
+    colors: dict = param(dict(LOOK["colors"]), label="Cluster colours", view=True, hidden=True)
+    wave_width: float = param(LOOK["wave_width"], label="Waveform lines", view=True, hidden=True)
+    wave_opacity: int = param(LOOK["wave_opacity"], label="Waveform opacity", view=True, hidden=True)
+    mean_width: float = param(LOOK["mean_width"], label="Average line", view=True, hidden=True)
+    mean_color: str = param(LOOK["mean_color"], label="Average colour", view=True, hidden=True)
+    overview_width: float = param(LOOK["overview_width"], label="Overview lines", view=True, hidden=True)
+    band_opacity: int = param(LOOK["band_opacity"], label="± SEM band", view=True, hidden=True)
+    point_size: float = param(LOOK["point_size"], label="PCA points", view=True, hidden=True)
 
 
 def from_sorting(p: SpikeClusteringParams, s: SpikeData) -> dict:

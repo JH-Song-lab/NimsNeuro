@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (QColorDialog, QDialog, QDoubleSpinBox, QFormLayou
 
 from nims.modlib.internal.spike.waveform_stats import draw_style
 from nims.framework.datatype import ClusterData
-from nims.modules.processor.spike.spike_clustering import SpikeClusteringParams
+from nims.modlib.internal.spike.spike_settings import CLUSTER_STYLE_DEFAULTS
 
 from nims.framework.gui import plot_theme
 
@@ -90,7 +90,7 @@ class ClusterStyle:
 
 
 def default_style() -> ClusterStyle:
-    return ClusterStyle.of(SpikeClusteringParams())
+    return ClusterStyle(**{k: (dict(v) if isinstance(v, dict) else v) for k, v in CLUSTER_STYLE_DEFAULTS.items()})
 
 
 def _spin(lo, hi, step, suffix: str, auto: bool = False, decimals: int | None = 1):
@@ -248,5 +248,4 @@ class LinesColoursDialog(QDialog):
         self.changed.emit({"mean_color": QColor(name).name()})
 
     def reset(self):
-        d = SpikeClusteringParams()
-        self.changed.emit({f.name: getattr(d, f.name) for f in fields(ClusterStyle) if f.name != "n_colors"})
+        self.changed.emit({k: (dict(v) if isinstance(v, dict) else v) for k, v in CLUSTER_STYLE_DEFAULTS.items()})

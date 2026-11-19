@@ -107,7 +107,7 @@ def test_event_view_interval_table():
 
 def test_table_view_search_filter_summary_and_copy():
     _app()
-    from nims.modules.viewer.table_view_window import TableScope, filter_rows
+    from nims.modlib.internal.plots.table_widget import TableScope, filter_rows
     df = pd.DataFrame({"channel": [1, 2, 3, 4], "band": ["Alpha", "Beta", "Alpha", "Beta"], "power": [1., 2., 3., 4.]})
     assert list(filter_rows(df, "", "power", "≥", "3")["channel"]) == [3, 4]
     assert list(filter_rows(df, "beta", "", "=", "")["channel"]) == [2, 4]

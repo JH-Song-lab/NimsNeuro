@@ -13,8 +13,7 @@ from PySide6.QtWidgets import QDoubleSpinBox, QLabel, QPushButton, QScrollBar, Q
 
 from nims.framework.datatype import SignalData
 from nims.framework.datatype.probe import row_grid
-
-from ..probes import LayoutPicker
+from nims.framework.gui.probes import LayoutPicker
 from nims.modlib.internal.plots.plot_helpers import controls_row
 
 

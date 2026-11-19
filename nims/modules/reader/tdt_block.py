@@ -9,7 +9,7 @@ import numpy as np
 
 from nims.framework.core.registry import reader
 from nims.framework.datatype import SignalData
-
+from nims.modlib.internal.io.neo_io import neo_probe, neo_read
 from nims.modlib.internal.io.reader_common import source_info
 
 
@@ -40,7 +40,6 @@ def _neo_stream(r) -> int:
 
 
 def probe_tdt(path: str) -> dict:
-    from nims.modules.reader.neo_generic import neo_probe
     r = _neo(_folder(path))
     return neo_probe(r, "tdt", _neo_stream(r))
 
@@ -52,7 +51,6 @@ def read_tdt(path: str) -> SignalData:
     try:
         from tdt import read_block
     except ImportError:
-        from nims.modules.reader.neo_generic import neo_read
         r = _neo(folder)
         # neo labels TDT streams "uV" but the stored floats are volts (as with the tdt package)
         return neo_read(r, folder, "tdt", _neo_stream(r), scale=1e6)

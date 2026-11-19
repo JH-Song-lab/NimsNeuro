@@ -3,7 +3,7 @@
   Channels     stacked traces with a µV scale in every row, spacing (+/-), scrollbars, clickable channel bands,
                spike marks, bad intervals / bad channels; double-click a channel to see it alone, large, with a
                µV axis (double-click again to go back) (nims/modlib/internal/windows/signal_viewer_traces.py)
-  Spatial 3D   probe surface over time (nims/framework/gui/widgets/spatial_3d.py; needs PyOpenGL)
+  Spatial 3D   probe surface over time (nims/modlib/internal/plots/spatial_3d.py; needs PyOpenGL)
 
 The legacy "Idv Channels" tab (one plot per channel) is replaced by the single-channel view.
 The Signal view is the view block for signals: it also opens as a temporary View on any block that gives a
@@ -71,7 +71,7 @@ class SignalViewerWindow(ViewerWindow):
             self._build_spatial()
 
     def _build_spatial(self):
-        from nims.framework.gui.widgets.spatial_3d import open_spatial_3d
+        from nims.modlib.internal.plots.spatial_3d import open_spatial_3d
         old = self.spatial
         frame = getattr(getattr(old, "scroll", None), "value", lambda: 0)()
         try:

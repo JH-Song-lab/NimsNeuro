@@ -26,7 +26,7 @@ from nims.framework.core.warnings import warn
 from nims.framework.datatype import SpikeData, TableData
 
 from nims.modlib.internal.spike.train_units import UNIT_MODES, attach_plot, per_cluster, units_pick
-from nims.modules.processor.events.psth import make_units, select_units
+from nims.modlib.internal.spike.units import make_units, select_units
 
 BLOCK_NAME = "Waveform metrics"
 METRICS = ("polarity", "trough_uv", "peak_uv", "p2p_uv", "trough_to_peak_ms", "half_width_ms", "peak_trough_ratio",

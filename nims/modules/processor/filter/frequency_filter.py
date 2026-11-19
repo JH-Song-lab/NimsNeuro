@@ -43,6 +43,7 @@ from nims.framework.core.registry import processor
 from nims.framework.core.warnings import warn
 from nims.framework.datatype import SignalData
 from nims.modlib.internal.common import per_channel
+from nims.modlib.internal.filters import butter_sos, check_edges, filter_band
 
 BLOCK_NAME = "Frequency filter"
 BAND, HIGH, LOW = "Band-pass", "High-pass", "Low-pass"
@@ -103,44 +104,13 @@ class FrequencyFilterParams:
                              help="Off = causal filter, as in the legacy app (delays and reshapes spikes)")
 
 
-def check_edges(fs: float, low: float, high: float):
-    """Readable ValueError for impossible edges (0 = that edge off)."""
-    nyq = fs / 2
-    for name, f in (("Low cut", low), ("High cut", high)):
-        if f >= nyq:
-            raise ValueError(f"{name} {f:g} Hz must be below Nyquist ({nyq:g} Hz).")
-    if low > 0 and high > 0 and low >= high:
-        raise ValueError(f"Low cut ({low:g} Hz) must be below High cut ({high:g} Hz).")
-
-
-def _band(low: float, high: float):
-    """(btype, Wn) for the edges, or None when both are 0."""
-    if low > 0 and high > 0:
-        return "bandpass", [low, high]
-    if low > 0:
-        return "highpass", low
-    if high > 0:
-        return "lowpass", high
-    return None
-
-
-def butter_sos(fs: float, low: float, high: float, order: int):
-    """Butterworth SOS: band-pass with both edges, high-pass with only `low`, low-pass with only `high`
-    (0 = that edge off); None when both are 0. Raises a readable ValueError for impossible edges."""
-    check_edges(fs, low, high)
-    band = _band(low, high)
-    if band is None:
-        return None
-    return signal.butter(order, band[1], btype=band[0], fs=fs, output="sos")
-
-
 def iir_sos(design: str, fs: float, low: float, high: float, order: int, ripple_db: float = 1.0,
             stop_db: float = 40.0):
     """SOS of an IIR design (Butterworth, Bessel, Chebyshev I / II, Elliptic); edges as butter_sos."""
     if design == BUTTER:
         return butter_sos(fs, low, high, order)
     check_edges(fs, low, high)
-    band = _band(low, high)
+    band = filter_band(low, high)
     if band is None:
         return None
     btype, wn = band
@@ -176,7 +146,7 @@ def fir_taps(fs: float, by: str, taps: int, width: float, window: str, stop_db: 
 def fir_kernel(fs: float, low: float, high: float, taps: int, window: str, stop_db: float = 40.0):
     """Linear-phase FIR taps (firwin, odd length) for the edges (0 = that edge off); None when both are 0."""
     check_edges(fs, low, high)
-    band = _band(low, high)
+    band = filter_band(low, high)
     if band is None:
         return None
     btype, wn = band

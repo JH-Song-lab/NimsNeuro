@@ -10,7 +10,7 @@ import numpy as np
 
 from nims.framework.core.registry import reader
 from nims.framework.datatype import SignalData
-
+from nims.modlib.internal.io.mne_io import mne_probe, mne_read
 from nims.modlib.internal.io.reader_common import source_info
 
 
@@ -19,7 +19,6 @@ def _fmt(path: str) -> str:
 
 
 def probe_nsx(path: str) -> dict:
-    from nims.modules.reader.mne_formats import mne_probe
     return mne_probe(path, _fmt(path))
 
 
@@ -63,7 +62,6 @@ def _read_brpylib(path: str) -> SignalData:
 @reader("Blackrock NSx", description="Blackrock (.ns1-.ns9)",
         matcher=lambda ext: re.fullmatch(r"ns\d", ext) is not None, probe=probe_nsx)
 def read_nsx(path: str) -> SignalData:
-    from nims.modules.reader.mne_formats import mne_read
     try:
         return mne_read(path, _fmt(path))
     except Exception:

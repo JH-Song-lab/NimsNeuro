@@ -7,7 +7,7 @@ recomputes live. The spectrogram method (STFT / Morlet wavelet / Multitaper) sho
 settings: the rows follow the params' `show` conditions (nims/modules/processor/spectral/spectral_analysis.py).
 Right: PSD in dB | band power bars with legend (legacy plotPSD), and the spectrogram image with a
 colour bar and a time scrollbar (legacy plotSpectrogram / nSingleChannelWidget). Log-spaced wavelet frequencies are drawn one row per frequency with Hz labels
-(nims/modules/viewer/spectrogram_view_window.py).
+(nims/modlib/internal/plots/tf_image.py).
 
 The "Band power" box sets up the block's "bands" table (and the bars, so both agree): a tick box and
 from / to edges per band (Delta … High Gamma and two custom bands with a name of their own),
@@ -36,7 +36,7 @@ from nims.modules.processor.spectral.spectral_analysis import (BLOCK_NAME, COLOR
                                           channel_row, integration_of)
 
 from nims.modlib.internal.plots.plot_helpers import ScrollPlot, channel_color, fast_plot
-from nims.modules.viewer.spectrogram_view_window import FreqAxis, db_levels, draw_tf_image
+from nims.modlib.internal.plots.tf_image import FreqAxis, db_levels, draw_tf_image
 from nims.framework.gui.windows.base import ViewerWindow
 from nims.framework.gui.windows.registry import register_window
 

@@ -8,7 +8,7 @@ frequency at the clicked time (dashed line on the image). The mouse shows time, 
 
 Wavelet frequencies may be log-spaced: then the image has one equal-height row per frequency and the left
 axis is labelled with round frequencies at their place; evenly spaced frequencies (linear wavelets, STFT,
-multitaper) are drawn on a plain Hz axis (draw_tf_image, nims/modules/viewer/spectrogram_view_window.py). STFT / multitaper
+multitaper) are drawn on a plain Hz axis (draw_tf_image, nims/modlib/internal/plots/tf_image.py). STFT / multitaper
 time points whose window does not fit inside the epoch are NaN and stay blank.
 """
 from __future__ import annotations
@@ -26,7 +26,7 @@ from nims.modules.viewer.time_frequency_view import BLOCK_NAME
 from nims.framework.gui.views.registry import register_view
 from nims.framework.gui.widgets.channel_checklist import ChannelChecklist
 from nims.modlib.internal.plots.plot_helpers import ChannelPicker, controls_row
-from nims.modules.viewer.spectrogram_view_window import COLORMAPS, FreqAxis, draw_tf_image
+from nims.modlib.internal.plots.tf_image import COLORMAPS, FreqAxis, draw_tf_image
 
 SHOW = ["ERSP", "ITC"]
 ONE, GRID, MEAN = "One channel", "Grid", "Mean of channels"

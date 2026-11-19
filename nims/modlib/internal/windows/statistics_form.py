@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout
 from nims.framework.datatype import TableData
 from nims.modlib.internal.statistics.common import dump_list, levels, load_list, numeric_columns
 
-from nims.modules.viewer.table_view_window import TableScope
+from nims.modlib.internal.plots.table_widget import TableScope
 from nims.framework.gui.windows.result_editor_window import ResultEditorWindow
 
 NONE = "(none)"

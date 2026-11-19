@@ -20,7 +20,7 @@ from scipy import fft, signal
 from nims.framework.core.params import param, to_dict
 from nims.framework.core.registry import processor
 from nims.framework.datatype import SignalData
-from nims.modules.processor.filter.frequency_filter import butter_sos
+from nims.modlib.internal.filters import butter_sos
 
 
 BLOCK_NAME = "Hilbert (amplitude & phase)"

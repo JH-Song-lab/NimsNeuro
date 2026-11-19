@@ -3,7 +3,7 @@
 WaveformView  the units' waveforms in their colours (the more lines the thinner / fainter) with the average;
               click a waveform to pick it, or draw a cut line across waveforms (✂ button or Ctrl+drag) to pick
               every spike that crosses it. Shift adds to the picked spikes. The Lines row above the plot
-              (widgets/line_controls.py) sets the opacity / width / number of the waveform lines while looking.
+              (nims/modlib/internal/plots/line_controls.py) sets the opacity / width / number of the waveform lines while looking.
 FeatureView   PC1 / PC2 of the same spikes; click a point, or draw a polygon (⬠ button: click the corners,
               double click or click the first corner to close; right click or Esc drops it).
 Both pick among every spike of the shown units (not only the drawn subset) and show the picked spikes in
@@ -22,7 +22,7 @@ from nims.modlib.internal.spike.selection import crossing_line, inside_polygon, 
 
 from nims.framework.gui import plot_theme
 from nims.modlib.internal.plots.plot_helpers import channel_color, snippets_path
-from nims.framework.gui.widgets.line_controls import LineControls
+from nims.modlib.internal.plots.line_controls import LineControls
 from nims.modlib.internal.windows.spike_curation_select import SelectPlot
 
 MAX_PICKED_DRAWN = 600

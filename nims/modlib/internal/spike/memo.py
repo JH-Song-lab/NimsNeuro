@@ -16,10 +16,13 @@ from collections import OrderedDict
 
 import numpy as np
 
+from nims.framework.core.caches import on_clear_cache
+
 BUDGET_BYTES = 128 * 1024 ** 2
 _ALL: "weakref.WeakSet[ChannelMemo]" = weakref.WeakSet()
 
 
+@on_clear_cache
 def clear_all():
     """Empty every ChannelMemo (the status bar's Clear cache)."""
     for m in list(_ALL):

@@ -23,13 +23,11 @@ import numpy as np
 
 from nims.framework.core.registry import reader
 from nims.framework.datatype import DATA_TYPES, ClusterData, DataObject, SignalData
-
+from nims.modlib.internal.io.nwb_names import NIMS_EVENTS_DESCRIPTION
 from nims.modlib.internal.io.reader_common import source_info
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
 
 META = "scratch/nims_meta"
-NIMS_EVENTS = "events"  # AnnotationSeries in /acquisition written by the NIMS NWB writer
-NIMS_EVENTS_DESCRIPTION = "Recording events exported by NIMS (timestamps in s, data = event label)"
 
 
 def _text(v):

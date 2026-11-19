@@ -32,7 +32,7 @@ from nims.framework.core.params import param, to_dict
 from nims.framework.core.registry import processor
 from nims.framework.core.warnings import warn
 from nims.framework.datatype import ClusterData, SpikeData, TableData
-from nims.modules.processor.events.psth import make_units
+from nims.modlib.internal.spike.units import make_units
 
 from nims.modlib.internal.spike.train_units import UNIT_MODES, attach_plot
 

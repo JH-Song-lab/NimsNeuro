@@ -96,7 +96,7 @@ def _add_events(nwb, obj: SignalData):
     """Recording events -> AnnotationSeries "events" in /acquisition (nothing when there are none)."""
     from pynwb.misc import AnnotationSeries
 
-    from nims.modules.reader.nwb import NIMS_EVENTS, NIMS_EVENTS_DESCRIPTION
+    from nims.modlib.internal.io.nwb_names import NIMS_EVENTS, NIMS_EVENTS_DESCRIPTION
     times, labels = recording_events(obj, "NWB")
     if not len(times):
         return

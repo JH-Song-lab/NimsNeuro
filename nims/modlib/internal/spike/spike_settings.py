@@ -30,6 +30,18 @@ MODES = [LOW, HIGH, BOTH]
 ALGORITHMS = ["KMeans", "GMM", "Isosplit"]
 DET_KEYS = ("method", "mode", "high", "low", "high_sd", "low_sd")
 CLU_KEYS = ("algorithm", "n_clusters", "n_pcs")
+# Look of the Spike Clustering window (view settings of the block, see nims/modlib/internal/windows/
+# spike_clustering_style.py): one place for the defaults, read by the block's parameters and by the window.
+CLUSTER_STYLE_DEFAULTS = {
+    "colors": {},            # {"0": "#rrggbb"}, "-1": not clustered; the others come from the palette
+    "wave_width": 0.0,       # px, 0 = automatic
+    "wave_opacity": 0,       # %, 0 = automatic
+    "mean_width": 2.0,       # px
+    "mean_color": "",        # "" = dark grey
+    "overview_width": 1.5,   # px
+    "band_opacity": 27,      # %
+    "point_size": 7.0,       # px
+}
 # where a channel's settings come from
 ALL, OWN, FROM_FILE = "all", "own", "saved"
 

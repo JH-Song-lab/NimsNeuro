@@ -40,20 +40,12 @@ from nims.framework.core.warnings import warn
 from nims.framework.datatype import ClusterData, EventData, SpikeData, TableData
 from nims.framework.core.block_plot import attach_plot
 from nims.framework.core.pickers import labels_pick
+from nims.modlib.internal.spike.units import UNIT_MODES, make_units, select_units, unit_options
 
 BLOCK_NAME = "PSTH"
-UNIT_MODES = ["per cluster", "per channel"]
 PER_BIN, PER_UNIT = "per bin", "per unit"
 ROW_MODES = [PER_BIN, PER_UNIT]
 MAX_BINS = 100_000
-
-
-def unit_options(inputs: dict, p) -> list[tuple[str, str]]:
-    """Units of the spikes input ("5" or "5/1") with their spike counts, for the editor's check list."""
-    x = inputs.get("spikes")
-    if not isinstance(x, SpikeData):
-        return []
-    return [(name, f"{name}  ({int(mask.sum())} spikes)") for name, _, _, mask in make_units(x, p.unit_mode)]
 
 
 @dataclass
@@ -133,43 +125,6 @@ class PsthView:
         """Mean firing rate per bin (Hz)."""
         counts, n = self.histogram(unit, labels)
         return counts / (n * self.bin_size) if n and self.bin_size else counts * 0.0
-
-
-def make_units(x: SpikeData, mode: str) -> list[tuple[str, object, int, np.ndarray]]:
-    """[(name, channel id, cluster (-1 = all), spike mask)] in channel order."""
-    per_cluster = isinstance(x, ClusterData) and mode == "per cluster" and len(x.labels) == x.n_spikes
-    present = x.counts()
-    order = [c for c in x.channels if c in present] + [c for c in present if c not in x.channels]
-    out = []
-    for ch in order:
-        m = x.mask(ch)
-        if per_cluster:
-            for k in x.cluster_ids(ch):
-                out.append((f"{ch}/{k}", ch, int(k), m & (x.labels == k)))
-        else:
-            out.append((str(ch), ch, -1, m))
-    return out
-
-
-def select_units(units: list, text: str) -> list:
-    """Keep the units named in `text` ("5, 7/1"); raises ValueError with the available names."""
-    items = [s.strip() for s in str(text or "").replace(";", ",").split(",") if s.strip()]
-    if not items:
-        return units
-    keep, unknown = [], []
-    for item in items:
-        if "/" in item:
-            hit = [u for u in units if u[0] == item]
-        else:
-            hit = [u for u in units if str(u[1]) == item]
-        if not hit:
-            unknown.append(item)
-        keep += [u for u in hit if u not in keep]
-    if unknown:
-        names = [u[0] for u in units]
-        listed = ", ".join(names[:40]) + (" …" if len(names) > 40 else "")
-        raise ValueError(f"PSTH: unknown unit(s) {', '.join(unknown)}. Units: {listed or '-'}")
-    return keep
 
 
 def bin_edges(before: float, after: float, bin_ms: float) -> np.ndarray:

@@ -199,9 +199,9 @@ class LiveController(QObject):
 
     def clear_cache(self):
         """Drop every cached block result (values are recomputed when needed)."""
-        from nims.modlib.internal.spike.memo import clear_all
+        from nims.framework.core.caches import clear_module_caches
         self.cache.clear()
-        clear_all()  # per-channel spike results (small, but they hold references to old inputs)
+        clear_module_caches()  # caches modules keep themselves (e.g. per-channel spike results)
 
     def wait(self, ms: int = 5000):
         if self._worker is not None:

@@ -1,7 +1,7 @@
 """Shared parts of the spike blocks (Firing Rate, ISI Histogram, Correlogram, Spike-triggered average); not a
 block.
 
-Units are named and chosen as in the PSTH block (its make_units / select_units / unit_options): with Spikes
+Units are named and chosen as in the PSTH block (nims/modlib/internal/spike/units.py): with Spikes
 every channel that has spikes is a unit ("5"); with Clusters each cluster is a unit ("5/1": channel /
 cluster), or "per channel" pools the clusters of a channel. Each unit also carries its curation label
 (good / mua / noise / unsorted, from Spike Curation) so the tables can be filtered or grouped by it.
@@ -21,7 +21,7 @@ import numpy as np
 from nims.framework.core.params import Pick
 from nims.framework.datatype import ClusterData, SpikeData
 from nims.framework.core.block_plot import attach_plot, plot_of  # noqa: F401  (the blocks import them from here)
-from nims.modules.processor.events.psth import UNIT_MODES, make_units, select_units, unit_options  # noqa: F401
+from nims.modlib.internal.spike.units import UNIT_MODES, make_units, select_units, unit_options  # noqa: F401
 
 PAIR_SEP = " × "
 MAX_PAIR_OPTIONS = 5000
