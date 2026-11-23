@@ -12,7 +12,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QMenu
 
 from nims.framework.datatype import DataObject
-from nims.framework.core.registry import types_compatible
+from nims.framework.core.registry import readers_for, types_compatible
 from nims.framework.graph import foreach, grouping, memory
 from nims.framework.graph import model as M
 
@@ -185,6 +185,14 @@ class ContextMenus:
             if node.data is None:
                 menu.addAction("Load into memory", lambda: self.run_targets([node], "loading"))
             self._compute_entries(menu, [node], None)
+            readers = readers_for(node.path) if node.path else []
+            if len(readers) > 1:   # e.g. a CSV as a signal or as a table
+                sub = menu.addMenu("Read as")
+                for spec in readers:
+                    act = sub.addAction(spec.description or spec.name,
+                                        lambda _=False, r=spec.name: self.read_as(node, r))
+                    act.setCheckable(True)
+                    act.setChecked(spec.name == node.reader)
             if not node.cached_summary and node.state != M.MISSING:
                 menu.addAction("Read metadata", node.probe)
             menu.addAction("Locate file…", lambda: self.relink(node))

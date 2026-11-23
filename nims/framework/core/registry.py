@@ -108,6 +108,9 @@ class ReaderSpec:
     # probe(path) -> {"kind": "signal", "summary": {...}, "header": {...}} without loading the data.
     # Lets a data block show its metadata while the samples stay on disk until a block needs them.
     probe: Callable | None = field(default=None)
+    # False: never chosen automatically for a file, only picked by hand (data block ▸ Read as), e.g. a CSV
+    # read as a table instead of a signal
+    auto: bool = True
 
     def matches(self, ext: str) -> bool:
         ext = ext.lower().lstrip(".")
@@ -191,10 +194,11 @@ def view(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | None 
 
 
 def reader(name: str, *, extensions: list[str] = (), folder: bool = False, description: str = "",
-           matcher: Callable | None = None, probe: Callable | None = None):
+           matcher: Callable | None = None, probe: Callable | None = None, auto: bool = True):
+    """auto=False: the reader is only used when chosen on the data block (Read as), never picked by itself."""
     def deco(func):
         READERS[name] = ReaderSpec(name=name, func=func, extensions=[e.lower() for e in extensions],
-                                   folder=folder, description=description, matcher=matcher, probe=probe)
+                                   folder=folder, description=description, matcher=matcher, probe=probe, auto=auto)
         return func
     return deco
 
@@ -208,11 +212,15 @@ def reader_probe(name: str):
 
 
 def find_reader(path: str) -> ReaderSpec | None:
+    """The reader used for a file by itself (readers with auto=False are left out)."""
+    return next((spec for spec in readers_for(path) if spec.auto), None)
+
+
+def readers_for(path: str) -> list[ReaderSpec]:
+    """Every reader that can open the file: the automatic ones first (the data block's Read as choice)."""
     ext = os.path.splitext(path)[1]
-    for spec in READERS.values():
-        if spec.matches(ext):
-            return spec
-    return None
+    found = [spec for spec in READERS.values() if spec.matches(ext)]
+    return [s for s in found if s.auto] + [s for s in found if not s.auto]
 
 
 def types_compatible(src: type, dst: type) -> bool:

@@ -95,6 +95,33 @@ class DataNode(Node):
                 self.set_state(DONE)
         return self.data
 
+    def set_reader(self, name: str) -> list[str]:
+        """Read the file with another reader (e.g. a CSV as a table instead of a signal). Its metadata is read
+        again and everything below is out of date; links into inputs that cannot take the new data type are
+        removed. Returns those links as text."""
+        if name == self.reader:
+            return []
+        with self._lock:
+            self.reader = name
+            self.data = None
+        self.cached_summary, self.probe_header, self.kind = {}, {}, None
+        if os.path.exists(self.path):
+            self.set_state(IDLE)
+            self.probe()
+        dropped = []
+        g = self.graph
+        if g is not None:
+            from nims.framework.core.registry import types_compatible
+            new = self.outputs()["out"]
+            for link in list(g.output_links(self)):
+                dst = g.nodes.get(link.dst)
+                want = dst.inputs().get(link.dst_port) if dst is not None else None
+                if want is not None and new is not DataObject and not types_compatible(new, want):
+                    dropped.append(f"{self.title} → {dst.title}.{link.dst_port}")
+                    g.disconnect(link)
+        self.changed()
+        return dropped
+
     def unload(self):
         with self._lock:
             self.data = None

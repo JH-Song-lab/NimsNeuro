@@ -269,6 +269,8 @@ def open_isi(data, title, parent) -> QWidget:
 ## 6. 파일 형식
 
 **Reader** (`nims/modules/reader/`): `@reader("이름", extensions=["pl2"])`인 함수 `(path) -> DataObject`.
+같은 확장자를 다른 방식으로 읽는 리더(예: CSV를 표로)는 `auto=False`로 등록합니다. 파일을 열 때 저절로 골라지지 않고,
+데이터 블록의 **Read as**에서 고를 때만 쓰입니다.
 `source=source_info(path, "이름")`(`nims/modlib/internal/io/reader_common.py`)을 넣고, 녹음 안의 이벤트는 `event_times` / `event_labels`로 넘깁니다.
 큰 파일이면 `@reader_probe("이름")`으로 데이터를 읽지 않고 요약만 주는 함수를 더하면, 블록을 놓을 때 바로 정보가 보이고 데이터는 필요할 때 읽습니다
 (`nims/modlib/internal/io/reader_probe.py`의 `signal_probe` 참고). 폴더 형식이면 `folder=True`.

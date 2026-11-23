@@ -74,6 +74,7 @@ Windows에서는 프로젝트 폴더의 **run_nims.bat**을 더블클릭해도 �
 
 - 툴바 **Load data**(Ctrl+L)를 누르거나 탐색기에서 파일을 캔버스로 끌어다 놓습니다.
 - 파란 **데이터 블록**이 생기고 채널 수, 길이, fs, 파일 크기가 표시됩니다. 더블클릭하면 헤더 전체를 볼 수 있습니다.
+- **읽기 형식 바꾸기(Read as)**: 한 파일을 여러 방식으로 읽을 수 있으면(예: CSV를 신호로 / 표로) 데이터 블록 더블클릭 창 위쪽이나 우클릭 ▸ **Read as**에서 고릅니다. CSV는 처음엔 지금처럼 신호(열 = 채널)로 열리므로, Save 블록으로 저장한 결과 표를 다시 불러올 때는 **CSV as a table**을 고르세요(Load data 창의 파일 형식에서 미리 골라도 됩니다). 바꾼 형식을 받을 수 없는 블록으로 가던 선은 지워지고 로그에 남습니다. 실행 취소할 수 있습니다.
 - 이 단계에서는 메타데이터만 읽기 때문에 큰 파일도 바로 올라갑니다.
 
 ### 2. 블록 연결하기
@@ -350,7 +351,7 @@ Viewer 블록은 보기 전용입니다: 결과를 만들지 않고 입력을 �
 
 | 구분 | 형식 |
 |---|---|
-| 읽기 | Intan RHS, Blackrock NSx, Spike2 SMR, TDT, CSV, NWB, MATLAB `.mat`, binary `.dat`(+`.json` / Kilosort `params.py`), NIMS `.npz` |
+| 읽기 | Intan RHS, Blackrock NSx, Spike2 SMR, TDT, CSV(신호, 또는 Read as로 표), NWB, MATLAB `.mat`, binary `.dat`(+`.json` / Kilosort `params.py`), NIMS `.npz` |
 | 읽기 (mne) | EDF / BDF / GDF, BrainVision, FIF, EEGLAB, Neuroscan |
 | 읽기 (neo) | Open Ephys, Neuralynx, Plexon, Axon ABF, Intan RHD, SpikeGLX 등 |
 | 쓰기 | **NWB (권장)**, NIMS `.npz`, MATLAB `.mat`, binary `.dat`, EDF+, MNE FIF, CSV, Intan RHS `.rhs`, 결과 표는 CSV / Excel `.xlsx` |

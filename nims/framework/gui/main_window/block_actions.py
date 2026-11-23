@@ -15,9 +15,10 @@ import os
 from collections import defaultdict
 
 from PySide6.QtCore import QPointF
-from PySide6.QtWidgets import QFileDialog, QInputDialog, QMenu, QMessageBox, QPushButton
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox,
+                               QPushButton, QVBoxLayout, QWidget)
 
-from nims.framework.core.registry import PROCESSORS, READERS
+from nims.framework.core.registry import PROCESSORS, READERS, readers_for
 from nims.framework.core.view_blocks import VIEW_CATEGORY
 from nims.framework.graph import foreach, project
 from nims.framework.graph.nodes.foreach_node import inside_loop
@@ -184,28 +185,34 @@ class BlockActions:
             after = None
         return self._add(node, pos, after, port)
 
-    def _reader_filter(self) -> str:
-        exts = []
-        parts = []
+    def _reader_filters(self) -> dict[str, str | None]:
+        """File dialog filter text -> the reader it stands for (None: chosen by the file's extension)."""
+        exts, parts = [], {}
         for spec in READERS.values():
             pats = [f"*.{e}" for e in spec.extensions] or (["*.ns1 *.ns2 *.ns3 *.ns4 *.ns5 *.ns6"]
                                                            if spec.matcher else [])
             exts += pats
-            parts.append(f"{spec.description or spec.name} ({' '.join(pats)})")
-        return ";;".join([f"All supported ({' '.join(exts)})"] + parts + ["All files (*.*)"])
+            parts[f"{spec.description or spec.name} ({' '.join(pats)})"] = spec.name
+        return {f"All supported ({' '.join(dict.fromkeys(exts))})": None, **parts, "All files (*.*)": None}
+
+    def _reader_filter(self) -> str:
+        return ";;".join(self._reader_filters())
 
     def load_data_dialog(self, pos: QPointF | None = None):
         if not self._guard():
             return
-        paths, _ = QFileDialog.getOpenFileNames(self, "Load data", self.ws.base_dir, self._reader_filter())
-        if paths:
-            self.add_data_files(paths, pos)
+        filters = self._reader_filters()
+        paths, chosen = QFileDialog.getOpenFileNames(self, "Load data", self.ws.base_dir, ";;".join(filters))
+        if paths:   # a format's own filter (e.g. "CSV as a table") reads the files with that reader
+            self.add_data_files(paths, pos, reader=filters.get(chosen))
 
-    def add_data_files(self, paths: list[str], pos: QPointF | None = None):
+    def add_data_files(self, paths: list[str], pos: QPointF | None = None, reader: str | None = None):
         start = QPointF(*self._new_pos(pos))
         nodes = []
         for i, p in enumerate(paths):
-            node = M.DataNode(path=p)
+            spec = READERS.get(reader or "")
+            node = M.DataNode(path=p, reader=reader if spec is not None and spec.matches(os.path.splitext(p)[1])
+                              else None)
             if node.reader is None:
                 self.log(f"no reader for {os.path.basename(p)} — skipped")
                 continue
@@ -341,16 +348,41 @@ class BlockActions:
             node.set_params(params)
 
     def show_data_details(self, node: M.DataNode):
-        extra = None
+        """Double-click on a data block: its details; "Read as" when more than one reader can open the file."""
+        extra = QWidget()
+        lay = QVBoxLayout(extra)
+        lay.setContentsMargins(0, 0, 0, 0)
+        readers = readers_for(node.path) if node.path else []
+        if len(readers) > 1:
+            row = QHBoxLayout()
+            row.addWidget(QLabel("Read as"))
+            combo = QComboBox()
+            for spec in readers:
+                combo.addItem(spec.description or spec.name, spec.name)
+            combo.setCurrentIndex(max(0, combo.findData(node.reader)))
+            combo.setToolTip("How the file is read: e.g. a CSV as a signal (columns = channels) or as a table")
+            combo.currentIndexChanged.connect(lambda _i: (dlg.reject(), self.read_as(node, combo.currentData())))
+            row.addWidget(combo, 1)
+            lay.addLayout(row)
         if node.data is None:
             if node.state == M.MISSING:
-                extra = QPushButton("File is missing — locate it…")
-                extra.clicked.connect(lambda: (dlg.reject(), self.relink(node)))
+                btn = QPushButton("File is missing — locate it…")
+                btn.clicked.connect(lambda: (dlg.reject(), self.relink(node)))
             else:
-                extra = QPushButton("Not loaded — load now to see the full header")
-                extra.clicked.connect(lambda: (dlg.reject(), self.run_targets([node], "loading")))
-        dlg = DetailsDialog(node.title, node.details(), self, extra)
+                btn = QPushButton("Not loaded — load now to see the full header")
+                btn.clicked.connect(lambda: (dlg.reject(), self.run_targets([node], "loading")))
+            lay.addWidget(btn)
+        dlg = DetailsDialog(node.title, node.details(), self, extra if lay.count() else None)
         dlg.exec()
+
+    def read_as(self, node: M.DataNode, reader: str):
+        """Read a data block's file with another reader (undoable); links the new data cannot feed are removed."""
+        if not self._guard() or not reader or reader == node.reader:
+            return
+        dropped = node.set_reader(reader)
+        spec = READERS.get(reader)
+        self.log(f"{node.title}: read as {spec.description if spec else reader}"
+                 + (f"; removed {len(dropped)} link(s) that cannot take it: " + "; ".join(dropped) if dropped else ""))
 
     def show_sink_details(self, node: M.SinkNode):
         btn = QPushButton("Output settings (RAM / Save)…")
