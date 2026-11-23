@@ -226,12 +226,12 @@ def test_epoch_tfr_window_methods_details():
             assert msg in str(e), (kw, str(e))
         else:
             raise AssertionError(kw)
-    # wavelet with cycles increasing with frequency; old workspaces keep the wavelet method
+    # wavelet with cycles increasing with frequency; the wavelet method is the default
     inc = run("Epoch time-frequency", {"in": E}, fmin=5, fmax=40, n_freqs=6, cycles_mode="increasing",
               cycles=3, cycles_max=8)["out"]
     assert inc.method == "Morlet wavelet" and np.isfinite(inc.ersp).all()
-    old = from_dict(PROCESSORS["Epoch time-frequency"].params_cls, {"fmin": 4.0, "cycles": 3.0})
-    assert old.method == "Morlet wavelet" and old.cycles_mode == "fixed"
+    default = from_dict(PROCESSORS["Epoch time-frequency"].params_cls, {})
+    assert default.method == "Morlet wavelet" and default.cycles_mode == "fixed"
     with collect() as w:
         run("Epoch time-frequency", {"in": E}, fmin=1, fmax=40, n_freqs=3, cycles_mode="increasing", cycles=7,
             cycles_max=7.5)

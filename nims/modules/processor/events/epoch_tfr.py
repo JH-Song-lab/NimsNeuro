@@ -5,8 +5,7 @@ Method (only the settings of the chosen method are shown):
   Morlet wavelet  each epoch of each channel is convolved with complex Morlet wavelets, from `min`
                   to `max` Hz, `count` frequencies spaced evenly on a log or linear scale. Cycles are
                   the same at every frequency ("fixed") or rise linearly from `cycles` at the lowest
-                  to `cycles (highest)` at the highest frequency ("increasing"). This is the method
-                  of workspaces saved before the choice existed.
+                  to `cycles (highest)` at the highest frequency ("increasing").
   STFT            a Hann window of `Window` ms centred on each time point (Fourier frequencies
                   every 1 / window Hz between min and max).
   Multitaper      the same sliding window with several DPSS tapers averaged (`Time-bandwidth NW`,

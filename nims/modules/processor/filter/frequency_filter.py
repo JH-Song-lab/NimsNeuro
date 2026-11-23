@@ -55,8 +55,7 @@ MAX_TAPS = 1_000_001
 
 
 # Settings that do not apply to the chosen design are "view-only" for the cache: changing them does
-# not make results out of date, and a Butterworth block has exactly the result key it had before the
-# design choice existed (so cached results of older workspaces stay valid).
+# not make results out of date.
 def _uses_ripple(p) -> bool:
     return p.design in (CHEBY1, ELLIP)
 
@@ -68,7 +67,7 @@ def _uses_stop(p) -> bool:
 @dataclass
 class FrequencyFilterParams:
     mode: str = param(BAND, label="Type", choices=[BAND, HIGH, LOW])
-    design: str = param(BUTTER, label="Design", choices=DESIGNS, view=lambda p: p.design == BUTTER,
+    design: str = param(BUTTER, label="Design", choices=DESIGNS,
                         help="Butterworth: flat pass band (default). Bessel: least ringing, keeps spike shape. "
                              "Chebyshev / Elliptic: steeper, with ripple. FIR: linear phase, no feedback.")
     low: float = param(300.0, label="Low cut (Hz)", min=0.001, decimals=3,

@@ -45,10 +45,11 @@ def test_butterworth_default_is_unchanged():
         sos = signal.butter(order, wn, btype=btype, fs=x.fs, output="sos")
         ref = (signal.sosfiltfilt if zp else signal.sosfilt)(sos, x.data, axis=-1).astype(np.float32)
         assert np.array_equal(y.data, ref), params
-        # history and result key are the ones of the block before the design choice existed
-        assert set(y.history[-1]) == {"op", "mode", "low", "high", "order", "zero_phase"}
+        # the history step and the result key name the design; settings it does not use are left out
+        assert set(y.history[-1]) == {"op", "mode", "design", "low", "high", "order", "zero_phase"}
     spec = PROCESSORS["Frequency filter"]
-    assert set(result_dict(from_dict(spec.params_cls, {}))) == {"mode", "low", "high", "order", "zero_phase"}
+    assert set(result_dict(from_dict(spec.params_cls, {}))) == {"mode", "design", "low", "high", "order",
+                                                                 "zero_phase"}
     assert from_dict(spec.params_cls, {"mode": "Band-pass", "low": 1.0}).design == BUTTER
 
 
