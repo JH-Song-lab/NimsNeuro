@@ -19,7 +19,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtWidgets import QCheckBox, QComboBox, QLabel, QStackedWidget, QVBoxLayout, QWidget
 
 from nims.api import EpochedData
-from nims.api.gui import channel_color, register_view
+from nims.api.gui import TIME_EVENT, channel_color, link_time_axis, register_view
 from nims.modlib.internal.plots.plot_helpers import ChannelPicker, controls_row, snippets_path
 from nims.modlib.internal.widgets.channel_checklist import ChannelChecklist
 from nims.modules.viewer.epochs_view import BLOCK_NAME
@@ -61,6 +61,7 @@ class EpochsScope(QWidget):
         self.data = data
         self.plot = pg.PlotWidget()
         self.plot.setLabel("bottom", "Time from onset", units="s")
+        link_time_axis(self.plot, TIME_EVENT)   # Link time (window header); the image follows
         self.plot.addLine(x=0, pen=pg.mkPen((120, 120, 120), style=Qt.DashLine))
         self.lines = pg.PlotCurveItem(pen=pg.mkPen((96, 125, 139, 60)), connect="finite")
         self.mean = pg.PlotCurveItem(pen=pg.mkPen((30, 136, 229), width=2.5))
@@ -249,6 +250,7 @@ class EpochsScope(QWidget):
             if k and k % cols == 0:
                 self.grid.nextRow()
             plot = self.grid.addPlot(title=d.channel_label(c))
+            link_time_axis(plot, TIME_EVENT)
             plot.titleLabel.setText(plot.titleLabel.text, size="8pt")
             avg, half = average(self.waves(rows, c), stat, band)
             color = channel_color(c, max(d.n_channels, 1))

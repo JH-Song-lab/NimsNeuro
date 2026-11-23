@@ -16,7 +16,8 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QSplitter, QVBoxLayout, QWidget
 
-from nims.api.gui import SettingsPlotWindow, channel_color, controls_row, keep_choice, register_window
+from nims.api.gui import (TIME_EVENT, SettingsPlotWindow, channel_color, controls_row, keep_choice, link_time_axis,
+                          register_window)
 from nims.modules.processor.events.psth import BLOCK_NAME, PsthView
 
 MAX_TICKS = 300_000   # raster ticks drawn
@@ -38,6 +39,7 @@ class PsthWindow(SettingsPlotWindow):
         self.hist.setTitle("PSTH")
         self.hist.setLabel("left", "Rate", units="Hz")
         self.hist.setLabel("bottom", "Time from event", units="s")
+        link_time_axis(self.hist, TIME_EVENT)   # Link time (window header); the raster follows
         self.hist.setXLink(self.raster)
         self.hist.addLine(x=0, pen=dash)
         self.legend = self.hist.addLegend(offset=(-10, 10))

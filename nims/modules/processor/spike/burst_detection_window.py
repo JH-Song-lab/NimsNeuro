@@ -13,7 +13,7 @@ import pyqtgraph as pg
 from PySide6.QtWidgets import QComboBox, QSplitter, QVBoxLayout, QWidget
 from PySide6.QtCore import Qt
 
-from nims.api.gui import SettingsPlotWindow, controls_row, keep_choice, plot_theme, register_window
+from nims.api.gui import SettingsPlotWindow, controls_row, keep_choice, link_time_axis, plot_theme, register_window
 from nims.modules.processor.spike.burst_detection import BLOCK_NAME, BurstView
 
 SPIKE = plot_theme.DARK
@@ -29,6 +29,7 @@ class BurstDetectionWindow(SettingsPlotWindow):
         self.info.setWordWrap(True)
         self.raster = pg.PlotWidget(title="Spikes and bursts")
         self.raster.setLabel("bottom", "Time (s)")   # plain seconds: recordings often start at 3000 s (no "ks")
+        link_time_axis(self.raster)   # Link time (window header); the interval plot follows
         self.raster.hideAxis("left")
         self.raster.setMouseEnabled(y=False)
         self.isi = pg.PlotWidget(title="Interval to the next spike")

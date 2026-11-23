@@ -23,7 +23,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtWidgets import QCheckBox, QComboBox, QLabel, QSpinBox, QSplitter, QStackedWidget, QVBoxLayout, QWidget
 
 from nims.api import ClusterData, SpikeData
-from nims.api.gui import channel_color, plot_theme, register_view
+from nims.api.gui import channel_color, link_time_axis, plot_theme, register_view
 from nims.modlib.internal.plots.plot_helpers import ChannelPicker, controls_row, snippets_path
 from nims.modlib.internal.plots.spike_plot import SpikePlot
 from nims.modules.viewer.spike_waveform_view import BLOCK_NAME
@@ -106,6 +106,7 @@ class SpikeWaveformsScope(QWidget):
         self.amp_hist.setLabel("left", "Spikes")
         self.amp_time = pg.PlotWidget(title="Amplitude over the recording")
         self.amp_time.setLabel("bottom", "Time", units="s")
+        link_time_axis(self.amp_time)   # Link time (window header)
         self.amp_time.setLabel("left", "Peak to peak", units="µV")
         self.info = QLabel("")
         self.info.setStyleSheet("color:#455a64;")

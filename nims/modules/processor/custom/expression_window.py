@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QLabel, QLin
                                QWidget)
 
 from nims.api import SignalData
-from nims.api.gui import ResultEditorWindow, register_window
+from nims.api.gui import ResultEditorWindow, link_time_axis, register_window
 from nims.modules.processor.custom.expression import BLOCK_NAME, EXAMPLES, FUNCTIONS, FUNCTION_HELP, parse
 
 
@@ -93,6 +93,7 @@ class ExpressionWindow(ResultEditorWindow):
         self.plot = pg.PlotWidget()
         self.plot.addLegend(offset=(10, 10))
         self.plot.setLabel("bottom", "Time", units="s")
+        link_time_axis(self.plot)   # Link time (window header)
         self.plot.plotItem.setDownsampling(ds=True, auto=True, mode="peak")
         self.plot.plotItem.setClipToView(True)
         prev_head = QHBoxLayout()

@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QButtonGroup, QCheckBox, QCombo
                                QVBoxLayout, QWidget)
 
 from nims.api import collect_warnings as collect
-from nims.api.gui import ViewerWindow, channel_color, register_window
+from nims.api.gui import ViewerWindow, channel_color, link_time_axis, register_window
 from nims.modules.editor.time_editor import (BLOCK_NAME, MAX_PARTS, fmt_time, format_ranges, parse_range,
                                              range_texts, segments)
 
@@ -236,6 +236,7 @@ class TimeEditorWindow(ViewerWindow):
         span = (hi - lo) or 1.0
         self.curve.setData(t2, (np.clip(y2, lo, hi) - lo) / span)  # 0..1, behind the bars
         self.plot.setYRange(-0.05, 1.05, padding=0)
+        link_time_axis(self.plot, offset=float(getattr(x, "t0", 0.0)))   # Link time: this axis starts at 0
         self.plot.setXRange(0, x.duration, padding=0.01)
 
     # params -> widgets ---------------------------------------------------------------------

@@ -12,7 +12,7 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QSplitter, QVBoxLayout, QWidget
 
-from nims.api.gui import SettingsPlotWindow, controls_row, keep_choice, plot_theme, register_window
+from nims.api.gui import SettingsPlotWindow, controls_row, keep_choice, link_time_axis, plot_theme, register_window
 from nims.modlib.internal.plots.plot_helpers import fast_plot
 from nims.modules.processor.events.oscillation_events import BLOCK_NAME, OscillationView
 
@@ -35,6 +35,7 @@ class OscillationEventsWindow(SettingsPlotWindow):
         self.env_plot = pg.PlotWidget(title="Band envelope")
         fast_plot(self.env_plot)
         self.env_plot.setLabel("bottom", "Time (s)")   # plain seconds: recordings often start at 3000 s (no "ks")
+        link_time_axis(self.env_plot)   # Link time (window header); the event plot stays on its event
         self.env_plot.setLabel("left", "Envelope (SD)")
         self.env_plot.setMouseEnabled(y=False)
         self.env_plot.scene().sigMouseClicked.connect(self._clicked)

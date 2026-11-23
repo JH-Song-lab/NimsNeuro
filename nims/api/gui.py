@@ -15,6 +15,7 @@ from nims.framework.gui.windows.settings_plot_window import SettingsPlotWindow, 
 from nims.framework.gui.windows.registry import register_window
 from nims.framework.gui.views.registry import register_view
 from nims.framework.gui.windows.channel_link import channel_bus
+from nims.framework.gui.windows.time_link import TIME_EVENT, TIME_RECORDING, link_time_axis, time_bus
 
 # --- look and figures --------------------------------------------------------------------------------------
 from nims.framework.gui import plot_theme
@@ -31,5 +32,5 @@ __all__ = [
     "ViewerWindow", "ResultEditorWindow", "SettingsFormWindow", "SettingsPlotWindow", "controls_row", "keep_choice",
     "register_window", "register_view", "channel_bus", "plot_theme", "channel_color", "export_figure_dialog",
     "hook_plot_menus", "editor_value_equals", "make_editor", "on_editor_change", "read_editor", "set_editor",
-    "PickControl", "LayoutPicker",
+    "PickControl", "LayoutPicker", "link_time_axis", "TIME_RECORDING", "TIME_EVENT", "time_bus",
 ]

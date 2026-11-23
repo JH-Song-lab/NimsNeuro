@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLab
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from nims.api import Pick, SignalData, TableData
-from nims.api.gui import PickControl, SettingsFormWindow, register_window
+from nims.api.gui import PickControl, SettingsFormWindow, link_time_axis, register_window
 from nims.modlib.internal.preprocess.shared import find_channel
 from nims.modules.processor.preprocess.ica import BLOCK_NAME, component_correlations
 
@@ -223,6 +223,7 @@ class IcaWindow(SettingsFormWindow):
         self.plot.setMenuEnabled(False)
         self.plot.setMinimumHeight(180)
         self.plot.setLabel("bottom", "time", "s")
+        link_time_axis(self.plot)   # Link time (window header)
         self.ref_curve = pg.PlotCurveItem(pen=pg.mkPen((176, 190, 197), width=1))
         self.comp_curve = pg.PlotCurveItem(pen=pg.mkPen((21, 101, 192), width=1))
         self.plot.addItem(self.ref_curve)

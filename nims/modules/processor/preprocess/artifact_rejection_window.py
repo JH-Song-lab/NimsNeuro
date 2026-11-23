@@ -38,8 +38,8 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox
                                QListWidgetItem, QMenu, QPushButton, QSplitter, QToolButton, QVBoxLayout, QWidget)
 
 from nims.api import SignalData, describe_params, merge_intervals
-from nims.api.gui import (ViewerWindow, channel_color, editor_value_equals, make_editor, on_editor_change,
-                          plot_theme, read_editor, register_window, set_editor)
+from nims.api.gui import (ViewerWindow, channel_color, editor_value_equals, link_time_axis, make_editor,
+                          on_editor_change, plot_theme, read_editor, register_window, set_editor)
 from nims.modlib.internal.widgets.auto_spacing import auto_spacing
 from nims.modlib.internal.widgets.spacing_spin import SpacingSpinBox, next_spacing
 from nims.modlib.internal.widgets.time_nav import TimeNav
@@ -192,6 +192,7 @@ class ArtifactRejectionWindow(ViewerWindow):
         self.axis = _ChannelAxis(self)
         self.plot = pg.PlotWidget(viewBox=self.vb, axisItems={"left": self.axis})
         self.plot.setLabel("bottom", "Time", units="s")
+        link_time_axis(self.plot)   # Link time (window header)
         self.plot.showGrid(x=True, y=False, alpha=0.15)
         self.plot.setMenuEnabled(False)
         self.vb.sigXRangeChanged.connect(self._x_changed)

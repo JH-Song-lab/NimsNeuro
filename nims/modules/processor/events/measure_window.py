@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSp
                                QVBoxLayout, QWidget)
 
 from nims.api import EpochedData, collect_warnings as collect
-from nims.api.gui import ViewerWindow, register_window
+from nims.api.gui import TIME_EVENT, TIME_RECORDING, ViewerWindow, link_time_axis, register_window
 from nims.modules.processor.events.measure import BLOCK_NAME, MEASURES, POLARITIES, ROWS, measure_waves
 
 
@@ -200,6 +200,9 @@ class MeasureWindow(ViewerWindow):
             self.curve.setData([], [])
             self._update_preview()
             return
+        # Link time (window header): epochs in time from the onset, else from the start of the data (0 here)
+        link_time_axis(self.plot, TIME_EVENT if self.is_epochs else TIME_RECORDING,
+                       offset=0.0 if self.is_epochs else float(getattr(x, "t0", 0.0)))
         if self.is_epochs:
             label = self.label_combo.currentData() if self.label_combo.currentIndex() > 0 else None
             rows = [i for i, s in enumerate(x.epoch_labels) if label is None or s == label] \

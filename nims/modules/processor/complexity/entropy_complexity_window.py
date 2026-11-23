@@ -10,7 +10,8 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtWidgets import QComboBox, QVBoxLayout, QWidget
 
-from nims.api.gui import SettingsPlotWindow, channel_color, controls_row, keep_choice, plot_theme, register_window
+from nims.api.gui import (SettingsPlotWindow, channel_color, controls_row, keep_choice, link_time_axis, plot_theme,
+                          register_window)
 from nims.modules.processor.complexity.entropy_complexity import BLOCK_NAME, COLUMNS, EntropyView
 
 ALL = "All channels"
@@ -53,6 +54,7 @@ class EntropyComplexityWindow(SettingsPlotWindow):
         picked = self.channel_combo.currentIndex() - 1
         if view.windowed:
             self.plot.setLabel("bottom", "Window start", units="s")
+            link_time_axis(self.plot)   # Link time (window header)
             self.plot.getAxis("bottom").setTicks(None)
             for i in range(n):
                 width = 3 if i == picked else 1.2
@@ -61,6 +63,7 @@ class EntropyComplexityWindow(SettingsPlotWindow):
                           name=str(view.channels[i]))
         else:
             self.plot.setLabel("bottom", "Channel")
+            link_time_axis(self.plot, None)
             v = values[:, 0]
             brushes = [pg.mkBrush(channel_color(i, n, 255 if picked < 0 or i == picked else 90)) for i in range(n)]
             item.addItem(pg.BarGraphItem(x=np.arange(n), height=np.nan_to_num(v), width=0.7, brushes=brushes,

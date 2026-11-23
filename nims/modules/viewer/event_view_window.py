@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QDoubleSpinBox, QHeaderView, QLabel, QListWidget,
                                QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from nims.api import EventData
-from nims.api.gui import channel_color, register_view
+from nims.api.gui import channel_color, link_time_axis, register_view
 from nims.modlib.internal.plots.plot_helpers import controls_row
 from nims.modlib.internal.widgets.time_nav import TimeNav
 from nims.modules.viewer.event_view import BLOCK_NAME
@@ -55,11 +55,13 @@ class EventsScope(QWidget):
         self.data = data
         self.plot = pg.PlotWidget()
         self.plot.setLabel("bottom", "Time", units="s")
+        link_time_axis(self.plot)   # Link time (window header)
         self.plot.setMouseEnabled(x=True, y=False)
         self.nav = TimeNav(self.plot)
         self.nav.on_shift_wheel = lambda _n: None   # rows are fixed
         self.rate_plot = pg.PlotWidget()
         self.rate_plot.setLabel("bottom", "Time", units="s")
+        link_time_axis(self.rate_plot)
         self.rate_plot.setLabel("left", "Events / s")
         self.rate_plot.addLegend(offset=(-10, 10))
         self.iv_plot = pg.PlotWidget()

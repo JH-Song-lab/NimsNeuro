@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QLabel, QSplitter, QSt
                                QWidget)
 
 from nims.api import EpochTfrData
-from nims.api.gui import register_view
+from nims.api.gui import TIME_EVENT, link_time_axis, register_view
 from nims.modlib.internal.plots.plot_helpers import ChannelPicker, controls_row
 from nims.modlib.internal.plots.tf_image import COLORMAPS, FreqAxis, draw_tf_image
 from nims.modlib.internal.spectral.band_power import BANDS
@@ -42,6 +42,7 @@ class EpochTfrScope(QWidget):
         self.clicked_t: float | None = None
         self.plot = pg.PlotWidget()
         self.plot.setLabel("bottom", "Time from onset", units="s")
+        link_time_axis(self.plot, TIME_EVENT)   # Link time (window header)
         self.plot.setLabel("left", "Frequency (Hz)")
         self.image = pg.ImageItem()
         self.plot.addItem(self.image)
@@ -59,6 +60,7 @@ class EpochTfrScope(QWidget):
         self.slice_plot.setLabel("bottom", "Frequency", units="Hz")
         self.band_plot = pg.PlotWidget()
         self.band_plot.setLabel("bottom", "Time from onset", units="s")
+        link_time_axis(self.band_plot, TIME_EVENT)
         self.band_plot.setMaximumHeight(170)
         self.band_plot.addLine(x=0, pen=pg.mkPen((150, 150, 150), style=Qt.DashLine))
         self.info = QLabel()
@@ -222,6 +224,7 @@ class EpochTfrScope(QWidget):
             if k and k % cols == 0:
                 self.grid.nextRow()
             plot = self.grid.addPlot(title=d.channel_label(r) if r < d.n_channels else str(r))
+            link_time_axis(plot, TIME_EVENT)
             plot.titleLabel.setText(plot.titleLabel.text, size="8pt")
             img = pg.ImageItem()
             plot.addItem(img)

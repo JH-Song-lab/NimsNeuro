@@ -20,7 +20,7 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QStackedWidget, QVBoxLayout, QWidget
 
-from nims.api.gui import SettingsPlotWindow, hook_plot_menus, plot_theme
+from nims.api.gui import TIME_RECORDING, SettingsPlotWindow, hook_plot_menus, link_time_axis, plot_theme
 from nims.modlib.internal.spike.train_units import UnitPlot
 
 VIEWS = ["One", "All (grid)"]
@@ -120,6 +120,7 @@ class SpikeTrainWindow(SettingsPlotWindow):
     def _axis_labels(self, plot: pg.PlotItem):
         d = self.data
         plot.setLabel("bottom", d.x_label, units=d.x_units or None)
+        link_time_axis(plot, TIME_RECORDING if (d.x_label, d.x_units) == ("Time", "s") else None)  # firing rate
         plot.setLabel("left", d.y_label, units=d.y_units or None)
 
     def _clear_one(self):

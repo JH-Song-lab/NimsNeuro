@@ -24,7 +24,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QScrollBar, QVBoxLayout, QWidget
 
 from nims.api import ClusterData, SignalData, SpikeData
-from nims.api.gui import plot_theme
+from nims.api.gui import link_time_axis, plot_theme
 from nims.modlib.internal.plots.plot_helpers import controls_row, fast_plot
 from nims.modlib.internal.widgets.auto_spacing import auto_spacing
 from nims.modlib.internal.widgets.lazy_curve import LazyCurve
@@ -97,6 +97,7 @@ class StackedTraces(QWidget):
         fast_plot(self.plot)
         self.plot.disableAutoRange()          # ranges are set explicitly (auto range re-scans every sample)
         self.plot.setLabel("bottom", "Time", units="s")
+        link_time_axis(self.plot)   # Link time (window header)
         self.marks = SpikeMarks(self.plot)
         self.scale = StackScale(self.plot)
         self.plot.scene().sigMouseClicked.connect(self._scene_clicked)

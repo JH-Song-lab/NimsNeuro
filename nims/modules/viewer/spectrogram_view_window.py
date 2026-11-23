@@ -22,7 +22,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QSplitter, QStackedWidget, QVBoxLayout, QWidget
 
 from nims.api import SpectrogramData
-from nims.api.gui import register_view
+from nims.api.gui import link_time_axis, register_view
 from nims.modlib.internal.plots.plot_helpers import ChannelPicker, ScrollPlot, controls_row
 from nims.modlib.internal.plots.tf_image import COLORMAPS, FreqAxis, draw_tf_image
 from nims.modlib.internal.spectral.band_power import BANDS
@@ -52,6 +52,7 @@ class SpectrogramScope(QWidget):
         self.plot = self.view.plot
         self.plot.setLabel("left", "Frequency", units="Hz")
         self.plot.setLabel("bottom", "Time", units="s")
+        link_time_axis(self.plot)   # Link time (window header); the band plot follows the image
         self.image = pg.ImageItem()
         self.plot.addItem(self.image)
         self.colorbar = pg.ColorBarItem(colorMap="viridis", label="dB")

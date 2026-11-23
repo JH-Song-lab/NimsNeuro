@@ -10,6 +10,10 @@ Subclass contract
         def on_data(self, result: dict): ...  # {"inputs": {port: value}, "outputs": {port: value}}
         def on_channel(self, channel_id): ... # optional: another linked window selected a channel
 
+Time link: mark each plot whose x axis is time with link_time_axis(plot, TIME_RECORDING or TIME_EVENT)
+(nims/framework/gui/windows/time_link.py). The window then shows a "Link time" box (off at first); while it is
+ticked, zooming / panning / scrolling such a plot moves every other ticked window to the same time range.
+
 Helpers
     self.node / self.params                   # the block and its current params
     self.set_params(threshold=-60)            # edit params (e.g. after dragging a threshold line);
@@ -33,12 +37,13 @@ from __future__ import annotations
 import dataclasses
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QProgressBar, QPushButton, QToolButton, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QHBoxLayout, QLabel, QProgressBar, QPushButton, QToolButton,
+                               QVBoxLayout, QWidget)
 
 from nims.framework.gui import icons
 from nims.framework.gui.figures import export_figure_dialog, hook_plot_menus
 from nims.framework.gui.windows.channel_link import channel_bus
+from nims.framework.gui.windows.time_link import plot_time_range, show_time_range, time_bus, time_plots
 
 
 class ViewerWindow(QWidget):
@@ -67,6 +72,14 @@ class ViewerWindow(QWidget):
         self.link_box = QCheckBox("Link channel")
         self.link_box.setChecked(True)
         self.link_box.setToolTip("Follow / broadcast the selected channel with other linked windows")
+        self.time_box = QCheckBox("Link time")
+        self.time_box.setChecked(False)
+        self.time_box.setVisible(False)            # shown once the window has a plot over time
+        self.time_box.setToolTip("Show the same time range as the other windows where this is ticked\n"
+                                 "(time in the recording; epoch windows: time from the event onset)")
+        self.time_box.toggled.connect(self._time_toggled)
+        self._time_applying = False
+        self._time_sent = None                     # (kind, start, end) last sent or followed
         self.export_button = QToolButton()
         self.export_button.setText("Export figure…")
         self.export_button.setIcon(icons.export_figure())
@@ -78,6 +91,7 @@ class ViewerWindow(QWidget):
         head.setContentsMargins(6, 6, 6, 2)
         head.addWidget(self._status, 1)
         head.addWidget(self.link_box)
+        head.addWidget(self.time_box)
         head.addWidget(self.export_button)
         head.addWidget(self._refresh)
 
@@ -104,6 +118,8 @@ class ViewerWindow(QWidget):
         self.build(self.body)
         hook_plot_menus(self)
         channel_bus.channelSelected.connect(self._channel_from_bus)
+        time_bus.rangeChanged.connect(self._time_from_bus)
+        self._update_time_box()
         self._subscribe()
 
     def _subscribe(self):
@@ -193,11 +209,20 @@ class ViewerWindow(QWidget):
         self._refresh.setVisible(False)
         self.status("up to date")
         self.setWindowTitle(self.window_title())
+        self._time_applying = True   # a redraw (e.g. back to the whole recording) is not sent to linked windows
         try:
             self.on_data(result)
         except Exception as e:  # a drawing bug must not kill the app
             self.status(f"display error: {type(e).__name__}: {e}", error=True)
+        finally:
+            self._time_applying = False
         hook_plot_menus(self)  # plots created while drawing get the same right-click export
+        self._update_time_box()
+        if self.time_box.isChecked() and self._time_sent is not None:
+            try:
+                self.show_time_range(*self._time_sent)   # linked: stay on the shared time range
+            except Exception:
+                pass
 
     def _got_source(self, result: dict):
         """Temporary View: hand the followed output to on_data() as the "in" input."""
@@ -230,12 +255,70 @@ class ViewerWindow(QWidget):
             except Exception:
                 pass
 
+    # time link ----------------------------------------------------------------------
+    def _update_time_box(self):
+        self.time_box.setVisible(bool(time_plots(self)))
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._update_time_box()
+
+    def show_time_range(self, kind: str, t0: float, t1: float):
+        """Show t0…t1 (s) on every plot of this window marked with `kind` (without sending it on)."""
+        self._time_sent = (kind, t0, t1)
+        self._time_applying = True
+        try:
+            for item in time_plots(self):
+                if item._nims_time[0] == kind:
+                    show_time_range(item, t0, t1)
+        finally:
+            self._time_applying = False
+
+    def _time_from_plot(self, kind: str, t0: float, t1: float):
+        if self._time_applying or self._closed or not self.time_box.isChecked():
+            return
+        last = self._time_sent
+        if last is not None and last[0] == kind and abs(last[1] - t0) <= 1e-9 and abs(last[2] - t1) <= 1e-9:
+            return                                  # the same range again (plots linked inside this window)
+        self._time_sent = (kind, t0, t1)
+        time_bus.rangeChanged.emit(kind, t0, t1, self)
+
+    def _time_from_bus(self, kind: str, t0: float, t1: float, sender):
+        if sender is not self and not self._closed and self.time_box.isChecked():
+            try:
+                self.show_time_range(kind, t0, t1)
+            except Exception:
+                pass
+
+    def _linked_range(self, kind: str):
+        """The time range another open window with "Link time" ticked shows on a plot of `kind`, else None."""
+        for w in QApplication.topLevelWidgets():
+            if w is self or not isinstance(w, ViewerWindow) or w._closed or not w.time_box.isChecked():
+                continue
+            for item in time_plots(w):
+                if item._nims_time[0] == kind:
+                    return plot_time_range(item)
+        return None
+
+    def _time_toggled(self, on: bool):
+        """Ticked: take the range the linked windows show; with none yet, the others take this window's."""
+        if not on:
+            return
+        for item in time_plots(self):
+            kind = item._nims_time[0]
+            other = self._linked_range(kind)
+            if other is not None:
+                self.show_time_range(kind, *other)
+            else:
+                self._time_from_plot(kind, *plot_time_range(item))
+
     def closeEvent(self, e):
         self._closed = True
         if self._sub is not None:
             self.controller.unsubscribe(self._sub)
             self._sub = None
         for sig, slot in ((channel_bus.channelSelected, self._channel_from_bus),
+                          (time_bus.rangeChanged, self._time_from_bus),
                           (getattr(self.controller, "subBusy", None), self._sub_busy)):
             try:
                 if sig is not None:

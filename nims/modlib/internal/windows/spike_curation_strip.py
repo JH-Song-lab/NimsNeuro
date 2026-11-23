@@ -22,7 +22,7 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from nims.api.gui import plot_theme
+from nims.api.gui import link_time_axis, plot_theme
 from nims.modlib.internal.plots.plot_helpers import ScrollPlot
 from nims.modlib.internal.windows.spike_curation_views import GREY, unit_color
 
@@ -88,6 +88,7 @@ class ChannelStrip(QWidget):
         super().__init__(parent)
         self.view = ScrollPlot(0.0, VIEW_S, VIEW_S, plot=pg.PlotWidget(viewBox=_StripViewBox(self)))
         self.plot = self.view.plot
+        link_time_axis(self.plot)   # Link time (window header)
         self.plot.setLabel("left", "µV")
         self.plot.setMenuEnabled(False)
         self.vb = self.plot.plotItem.getViewBox()

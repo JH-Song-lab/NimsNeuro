@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSp
                                QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
 from nims.api import describe_params as describe
-from nims.api.gui import ViewerWindow, channel_color, register_window
+from nims.api.gui import ViewerWindow, channel_color, link_time_axis, register_window
 from nims.modlib.internal.plots.plot_helpers import ScrollPlot, fast_plot
 from nims.modlib.internal.plots.tf_image import FreqAxis, db_levels, draw_tf_image
 from nims.modlib.internal.spectral.band_fields import BAND_KEYS, CUSTOM_KEYS, band_name, chosen_bands
@@ -222,6 +222,7 @@ class SpectralViewerWindow(ViewerWindow):
         self.sg_plot = self.sg_view.plot
         self.sg_plot.setLabel("left", "Frequency", units="Hz")
         self.sg_plot.setLabel("bottom", "Time", units="s")
+        link_time_axis(self.sg_plot)   # Link time (window header)
         self.image = pg.ImageItem()
         self.sg_plot.addItem(self.image)
         self.colorbar = pg.ColorBarItem(colorMap="viridis", label="dB")

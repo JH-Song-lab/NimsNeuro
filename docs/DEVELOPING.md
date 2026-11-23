@@ -196,6 +196,7 @@ Live 모드에서는 파라미터나 입력이 바뀐 블록과 그 아래만 �
 | `self.params` | 지금 파라미터 |
 | `self.set_params(threshold=-60)` | 창에서 바꾼 값을 블록에 저장 → 아래 블록이 다시 계산됨 |
 | `self.select_channel(ch)` / `on_channel(ch)` | 다른 창과 선택 채널 맞추기 (Link channel) |
+| `link_time_axis(plot, kind, scale=1, offset=0)` | 가로축이 시간인 plot을 표시해서 다른 창과 시간 구간을 맞춤(Link time). `kind`: `TIME_RECORDING`(녹음 시간, s) / `TIME_EVENT`(이벤트로부터의 시간, s). 축 값과 시간이 다르면 `시간 = offset + 축 값 × scale`(ms 축: `scale=0.001`, 데이터 시작이 0인 축: `offset=t0`). 시간 축이 아니게 되면 `kind=None`. 창의 Link time 상자는 표시된 plot이 있을 때만 보입니다 |
 | `self.status("…")` | 창 위 상태 글 |
 
 창은 계산하지 않습니다. 값은 백그라운드 작업자가 계산해서 `on_data`로 보내줍니다.
