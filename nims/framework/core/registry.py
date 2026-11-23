@@ -9,7 +9,8 @@ Adding a new block = one new file in nims/modules/<menu>/ with one decorated fun
 
 The menu comes from the folder (category_of): modules/processor/<sub>/ -> Processor > <Sub>,
 modules/editor/ -> Data Editor, modules/statistics/ -> Statistics, modules/viewer/ -> Viewer.
-`category=` is only for blocks defined outside nims/modules (tests, external plug-in files).
+Module files outside this project (the module library, a project's modules folder: user_modules.py) use the
+same folders. `category=` is only for blocks defined elsewhere (tests).
 A block's window lives next to it as <block file>_window.py and is imported only when the GUI starts.
 
 Inputs are passed as keyword arguments named after the input ports ("in" is a Python
@@ -35,10 +36,8 @@ the raw parameter values (e.g. "out1: 0–10 s"); the block then shows them with
 from __future__ import annotations
 
 import importlib
-import importlib.util
 import os
 import pkgutil
-import sys
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -121,6 +120,7 @@ PROCESSORS: dict[str, ProcessorSpec] = {}
 READERS: dict[str, ReaderSpec] = {}
 
 MODULES_PACKAGE = "nims.modules"
+USER_PACKAGE = "nims_user"         # module files from outside: nims_user.library.<folders>.<file>, nims_user.project...
 WINDOW_SUFFIX = "_window"          # <block file>_window.py: the block's window (needs Qt; loaded with the GUI)
 MENU_FOLDERS = {"editor": "Data Editor", "statistics": "Statistics", "viewer": "Viewer"}
 
@@ -131,15 +131,19 @@ def folder_label(folder: str) -> str:
 
 
 def category_of(module_name: str, given: str | None = None) -> str:
-    """Menu of a block, from the folder of its file under nims/modules (see the module docstring).
-    Blocks defined elsewhere use `given` (tests, plug-in files), else "General"."""
-    prefix = MODULES_PACKAGE + "."
-    if module_name.startswith(prefix):
-        folders = module_name[len(prefix):].split(".")[:-1]
-        if folders and folders[0] in MENU_FOLDERS:
-            return MENU_FOLDERS[folders[0]]
-        if len(folders) >= 2 and folders[0] == "processor":
-            return folder_label(folders[1])
+    """Menu of a block, from the folder of its file under nims/modules or a user modules folder (see the module
+    docstring). Blocks defined elsewhere use `given` (tests), else "General"."""
+    parts = module_name.split(".")
+    if module_name.startswith(MODULES_PACKAGE + "."):
+        folders = parts[2:-1]
+    elif parts[0] == USER_PACKAGE and len(parts) > 2:
+        folders = parts[2:-1]
+    else:
+        return given or "General"
+    if folders and folders[0] in MENU_FOLDERS:
+        return MENU_FOLDERS[folders[0]]
+    if len(folders) >= 2 and folders[0] == "processor":
+        return folder_label(folders[1])
     return given or "General"
 
 
@@ -232,29 +236,13 @@ def import_all(package_name: str, windows: bool | None = None):
         importlib.import_module(m.name)
 
 
-def load_plugins(extra_dirs: list[str] | None = None):
-    """Import every module under nims/modules (blocks, readers, writers; not their windows), plus any .py
-    files in NIMS_PLUGIN_PATH dirs."""
+def load_plugins():
+    """Import every module under nims/modules (blocks, readers, writers; not their windows), then the module
+    library's files (user_modules.py; a project's own modules are loaded when it is opened)."""
     global _loaded
     if _loaded:
         return
     _loaded = True
     import_all(MODULES_PACKAGE, windows=False)
-
-    dirs = list(extra_dirs or [])
-    env = os.environ.get("NIMS_PLUGIN_PATH")
-    if env:
-        dirs += env.split(os.pathsep)
-    for d in dirs:
-        if not os.path.isdir(d):
-            continue
-        for fn in sorted(os.listdir(d)):
-            if fn.endswith(".py") and not fn.startswith("_"):
-                mod_name = f"nims_plugin_{os.path.splitext(fn)[0]}"
-                spec = importlib.util.spec_from_file_location(mod_name, os.path.join(d, fn))
-                mod = importlib.util.module_from_spec(spec)
-                sys.modules[mod_name] = mod
-                try:
-                    spec.loader.exec_module(mod)
-                except Exception as e:  # a broken plugin must not kill the app
-                    print(f"[nims] failed to load plugin {fn}: {e}")
+    from . import user_modules
+    user_modules.load_library()

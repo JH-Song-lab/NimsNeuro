@@ -412,7 +412,7 @@ def gain(p: GainParams, **inputs) -> SignalData:
   - 창이 있는 블록: 블록 파일에 `@viewer`, 옆의 `<이름>_window.py`에 `ViewerWindow` 하위 클래스(`@register_window`, `nims.api.gui`)
   - 리더 / 라이터: `nims/modules/reader/`(`@reader(..., probe=...)`), `nims/modules/writer/`(`@writer`)
   - View 블록(보기 전용): `nims/modules/viewer/`에 `view_block(이름, 데이터 타입)`과 옆의 `<이름>_window.py`에 위젯(`@register_view(이름)`). 우클릭 View ▸ 메뉴에도 자동으로 나옵니다.
-- **외부 플러그인**: 환경변수 `NIMS_PLUGIN_PATH`에 폴더를 지정하면 그 안의 `.py` 파일도 불러옵니다.
+- **모듈 폴더**: 저장소 밖에서 만든 모듈은 `%LOCALAPPDATA%\NIMS Neuro\modules`(모든 프로젝트) 또는 프로젝트 폴더의 `modules\`(그 프로젝트만)에 두면 앱이 불러옵니다. 폴더 구조는 `nims/modules`와 같고(폴더 = 메뉴), 불러오지 못하면 Log 창에 이유가 나옵니다. 자세한 규칙은 `docs/DEVELOPING.md`의 "이 저장소 밖의 모듈"에 있습니다.
 
 ### 테스트
 

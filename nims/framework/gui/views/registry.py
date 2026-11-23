@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+from nims.framework.core import user_modules
 from nims.framework.core.registry import PROCESSORS
 from nims.framework.core.view_blocks import is_view_block, view_input_type
 
@@ -28,6 +29,7 @@ class ViewSpec:
 
 
 VIEWS: dict[str, ViewSpec] = {}
+user_modules.track("view", VIEWS)   # view widgets of modules outside nims/modules
 
 
 def register_view(name: str, order: int = 100):

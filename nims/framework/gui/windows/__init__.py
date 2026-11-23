@@ -18,3 +18,5 @@ def load_windows():
         load_plugins()
         import_all("nims.framework.gui.windows")            # windows shared by many blocks (Settings form, ...)
         import_all(MODULES_PACKAGE, windows=True)            # each block's own window (<block>_window.py)
+        from nims.framework.core import user_modules
+        user_modules.load_windows()                          # and those of the module library / open project

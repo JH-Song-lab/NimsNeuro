@@ -5,10 +5,12 @@ the folder or the .nimsws inside it."""
 from __future__ import annotations
 
 import os
+import shutil
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
+from nims.framework.core import user_modules
 from nims.framework.graph import model as M
 from nims.framework.graph import project
 from nims.framework.graph.package import PKG_EXT, pack, unpack
@@ -21,6 +23,7 @@ from .common import APP_NAME
 class WorkspaceActions:
     def new_workspace(self):
         if self._guard() and self._confirm_discard():
+            self._use_project_modules(None)
             self._set_workspace(Workspace())
 
     def open_workspace(self, path: str | None = None):
@@ -35,10 +38,12 @@ class WorkspaceActions:
             QMessageBox.critical(self, APP_NAME, f"No NIMS workspace ({WS_EXT}) in\n{path}")
             return
         path = found
+        self._use_project_modules(path)   # before reading the workspace: its blocks must be known to keep settings
         try:
             self._set_workspace(Workspace.load(path))
         except Exception as e:
             QMessageBox.critical(self, APP_NAME, f"Could not open workspace:\n{e}")
+            self._use_project_modules(self.ws.path)   # the workspace still open keeps its project's modules
             return
         self.probe_data_blocks()
         missing = [n for n in self.ws.graph.iter_all() if n.state == M.MISSING]
@@ -90,9 +95,23 @@ class WorkspaceActions:
         old = self.ws.path
         self.ws.path = path
         if self.save_workspace():
+            self._copy_project_modules(path)
             return True
         self.ws.path = old
         return False
+
+    def _copy_project_modules(self, ws_path: str):
+        """Save as made a new project folder: take the open project's modules along, so it opens with its blocks."""
+        src, dst = user_modules.project_dir(), project.modules_dir(ws_path)
+        if not src or not os.path.isdir(src) or os.path.exists(dst):
+            return
+        try:
+            shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
+        except OSError as e:
+            self.log(f"could not copy the project's modules folder to {dst}: {e}")
+            return
+        user_modules.relocate_project(dst)
+        self.log(f"copied the project's modules folder to {dst}")
 
     def pack_workspace(self):
         if not self._guard():

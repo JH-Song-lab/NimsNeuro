@@ -19,6 +19,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Callable
 
+from nims.framework.core import user_modules
 from nims.framework.datatype import DataObject
 
 
@@ -70,6 +71,7 @@ class WriterSpec:
 
 
 WRITERS: dict[str, WriterSpec] = {}
+user_modules.track("writer", WRITERS)   # module files outside nims/modules may add writers
 
 
 def writer(name: str, *, extension: str, data_types: tuple = (DataObject,), description: str = "",

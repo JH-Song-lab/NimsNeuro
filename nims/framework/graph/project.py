@@ -5,6 +5,7 @@
       results/                Save blocks: only a file name is asked, the file goes here
       figures/                exported figures
       probes/                 probe layouts made for this project
+      modules/                this project's own blocks (optional, made by the user: framework/core/user_modules.py)
 
 Saving a new workspace creates the whole folder (create()). Opening accepts the folder or the
 .nimsws inside it (find_workspace()). A workspace saved before projects existed is opened as is:
@@ -22,6 +23,7 @@ from .serialize import WS_EXT
 
 RESULTS, FIGURES, PROBES = "results", "figures", "probes"
 SUBFOLDERS = (RESULTS, FIGURES, PROBES)
+MODULES = "modules"   # not made by create(): most projects have no modules of their own
 
 _BAD_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
@@ -97,6 +99,11 @@ def find_workspace(path: str) -> str | None:
 
 def project_dir(ws_path: str | None) -> str | None:
     return os.path.dirname(os.path.abspath(ws_path)) if ws_path else None
+
+
+def modules_dir(ws_path: str | None) -> str | None:
+    """The project's modules folder (it may not exist); None while unsaved."""
+    return subfolder(ws_path, MODULES, make=False)
 
 
 def subfolder(ws_path: str | None, kind: str, make: bool = True) -> str | None:

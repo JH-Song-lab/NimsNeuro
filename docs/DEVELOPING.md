@@ -52,6 +52,24 @@ reader·writer는 `tests/io/`)를 만듭니다. 모든 모듈이 지켜야 할 �
 새 하위 폴더를 만들면(`--category "My tools"`) Processor 메뉴에 새 하위 메뉴가 생깁니다. 메뉴를 옮기려면 파일을 옮깁니다.
 결과를 눈으로 봐야 하는 분석은 자기 창에 그림을 그리고, 출력은 결과 표 하나(`table`)로 냅니다. 그림만을 위한 데이터 타입은 만들지 않습니다.
 
+### 이 저장소 밖의 모듈 (모듈 폴더)
+
+저장소를 고치지 않고 모듈을 쓰려면 `.py`를 아래 두 폴더 중 하나에 둡니다. 폴더 구조는 `nims/modules`와 같습니다
+(`modules\processor\spike\내블록.py` → Processor ▸ Spike).
+
+| 폴더 | 불러오는 때 | 쓰는 곳 |
+|---|---|---|
+| `%LOCALAPPDATA%\NIMS Neuro\modules` (환경 변수 `NIMS_MODULE_DIR`로 바꿀 수 있음) | 앱 시작 | 모든 프로젝트 |
+| `<프로젝트 폴더>\modules` | 그 프로젝트를 열 때 (워크스페이스보다 먼저) | 그 프로젝트만. 다른 프로젝트를 열면 빠짐 |
+
+- 모듈은 `nims.api`(창 파일은 `nims.api.gui`)만 import합니다. `nims.modlib`은 이 저장소 안 코드라 밖의 모듈에서 쓰면 버전이 바뀔 때 깨질 수 있습니다.
+- 창 파일(`<블록>_window.py`)은 블록 이름을 문자열로 적어 등록합니다(`@register_window("내 블록")`). 블록 파일을 import하지 않습니다.
+- 내장 블록·리더·라이터와 **같은 이름**인 모듈은 불러오지 않습니다. 프로젝트 모듈과 라이브러리 모듈이 같은 이름이면 그 프로젝트가 열린 동안 프로젝트 것을 씁니다.
+- 불러오지 못한 모듈은 앱의 **Log** 창에 파일과 줄 번호, 이유가 나오고 Log 창이 열립니다. 앱은 멈추지 않습니다.
+- 앱이 켜진 채로 파일을 고치면 프로젝트를 다시 열거나(프로젝트 모듈) 앱을 다시 시작해야(라이브러리 모듈) 반영됩니다.
+- 다른 이름으로 저장(Save as)하면 프로젝트의 `modules` 폴더도 새 프로젝트로 복사됩니다.
+- 구현: `nims/framework/core/user_modules.py`.
+
 ## 2. 구조 한눈에
 
 ```
@@ -84,7 +102,7 @@ nims/
 | `modlib/internal/` | `nims.api`, `nims.api.gui`, `nims.modlib` |
 | `modlib/external/` | 우리 코드를 쓰지 않음(원본 새 버전으로 그대로 덮어쓸 수 있게) |
 | `api/` | `nims.framework` |
-| `framework/` | `nims.framework`만. 모듈은 시작할 때 `nims/modules`를 훑어서만 앎 |
+| `framework/` | `nims.framework`만. 모듈은 `nims/modules`와 모듈 폴더를 훑어서만 앎 |
 
 - 두 모듈이 같은 코드를 쓰게 되면 그 코드를 `nims/modlib/internal/<분야>/`로 옮기고 둘 다 거기서 가져다 씁니다.
   그래야 한 모듈을 고치거나 지워도 다른 모듈이 깨지지 않습니다.

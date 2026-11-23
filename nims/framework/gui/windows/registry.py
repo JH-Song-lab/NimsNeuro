@@ -5,7 +5,10 @@ window_for() loads those widgets the first time a name is not found.
 """
 from __future__ import annotations
 
+from nims.framework.core import user_modules
+
 WINDOWS: dict[str, type] = {}
+user_modules.track("window", WINDOWS)   # window files of modules outside nims/modules
 
 
 def register_window(name: str):

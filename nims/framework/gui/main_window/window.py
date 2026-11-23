@@ -7,7 +7,9 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QDockWidget, QMainWindow, QMessageBox, QPlainTextEdit
 
+from nims.framework.core import user_modules
 from nims.framework.graph import model as M
+from nims.framework.graph import project
 from nims.framework.graph.serialize import Workspace
 
 from ..canvas.scene import GraphScene
@@ -70,6 +72,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         self.scene.moved.connect(self._schedule_step)  # moves / resizes / view mode: one undo step
 
         self._build_log()
+        self._log_module_messages()   # modules of the module library that could not be loaded
         self.live.message.connect(self.log)
         self.live.message.connect(lambda _m: self._mark_dirty())  # a filled Save block wrote its file
         self.scene.nudgeRequested.connect(self.nudge_selected)
@@ -106,6 +109,19 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
     def log(self, text: str):
         self.log_view.appendPlainText(text)
         self.statusBar().showMessage(text, 4000)
+
+    def _log_module_messages(self):
+        """Write what loading module files reported; a problem opens the log so it is seen."""
+        msgs = user_modules.take_messages()
+        for _problem, text in msgs:
+            self.log(text)
+        if any(problem for problem, _ in msgs):
+            self.log_dock.show()
+
+    def _use_project_modules(self, ws_path: str | None):
+        """Load the modules folder of the project of `ws_path` (none: drop the previous project's modules)."""
+        user_modules.load_project(project.modules_dir(ws_path))
+        self._log_module_messages()
 
     @property
     def graph(self) -> M.Graph:

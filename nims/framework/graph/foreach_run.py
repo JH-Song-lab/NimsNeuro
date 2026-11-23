@@ -26,6 +26,7 @@ import os
 import time
 import traceback
 
+from nims.framework.core import user_modules
 from nims.framework.core.workers import NimsWorker, install_prep_hook, spawn_context
 
 from .nodes.foreach_node import (STATUS_PORT, CurrentFileNode, ForEachNode, LoopOutputNode, display_names,
@@ -39,9 +40,11 @@ class NimsLoopWorker(NimsWorker):
     """Spawned worker process of a For-each run (child start-up skips the launching script)."""
 
 
-def _init_worker():
+def _init_worker(project_modules: str | None = None):
+    from nims.framework.core import user_modules
     from nims.framework.core.registry import load_plugins
     load_plugins()
+    user_modules.load_project(project_modules)   # the open project's own modules, as in the app
 
 
 def process_file(job: dict) -> dict:
@@ -189,7 +192,7 @@ def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_c
         else:
             install_prep_hook()
             executor = cf.ProcessPoolExecutor(max_workers=n_workers, mp_context=spawn_context(NimsLoopWorker),
-                                              initializer=_init_worker)
+                                              initializer=_init_worker, initargs=(user_modules.project_dir(),))
             try:
                 futures = {executor.submit(process_file, job): k for k, job in enumerate(jobs)}
                 for k in range(min(n_workers, n)):

@@ -94,10 +94,12 @@ class AutosaveActions:
     def _recover(self, path: str) -> bool:
         if not self._guard() or not self._confirm_discard():
             return False
+        self._use_project_modules((autosave.read_info(path) or {}).get("of"))   # the copy's project, before reading it
         try:
             ws = autosave.load(path)
         except Exception as e:
             QMessageBox.critical(self, APP_NAME, f"Could not recover the workspace:\n{e}")
+            self._use_project_modules(self.ws.path)
             return False
         self._set_workspace(ws)
         self.probe_data_blocks()
