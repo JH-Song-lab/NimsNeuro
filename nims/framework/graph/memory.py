@@ -118,7 +118,7 @@ def release(root: Graph, cache: OutputCache | None = None, engine=None,
         if isinstance(node, DataNode):
             # data set in memory by a script has no file to come back from
             if node.data is not None and node.path and os.path.exists(node.path):
-                freed["bytes"] += estimate_bytes(node.data)
+                freed["bytes"] += estimate_bytes(node.held())
                 node.unload()
                 freed["data"] += 1
         elif cache is not None and engine is not None:
@@ -162,7 +162,7 @@ def held(root: Graph, nodes, cache: OutputCache | None = None) -> list[tuple[Nod
         size = 0
         if isinstance(n, DataNode) and not isinstance(n, CurrentFileNode):
             if n.data is not None and n.path and os.path.exists(n.path):
-                size = estimate_bytes(n.data)
+                size = estimate_bytes(n.held())
         elif isinstance(n, (SinkNode, ForEachNode)):
             if n.result is not None:
                 size = estimate_bytes(n.result)
@@ -219,7 +219,7 @@ def summary(root: Graph, cache: OutputCache | None = None) -> dict:
     out = {"cache": sum(size for _fp, _out, size in entries), "results": 0, "data": 0}
     for n in root.iter_all():
         if isinstance(n, DataNode) and not isinstance(n, CurrentFileNode):
-            value, key = n.data, "data"
+            value, key = n.held(), "data"
         elif isinstance(n, (SinkNode, ForEachNode)):
             value, key = n.result, "results"
         else:

@@ -269,6 +269,8 @@ def open_isi(data, title, parent) -> QWidget:
 ## 6. 파일 형식
 
 **Reader** (`nims/modules/reader/`): `@reader("이름", extensions=["pl2"])`인 함수 `(path) -> DataObject`.
+한 파일에서 데이터가 여럿 나오면(예: 샘플링 레이트가 다른 채널 묶음) `{"포트 이름": DataObject}`를 돌려주고, probe에
+`"outputs": {"포트 이름": {"kind": "signal"}}`를 넣습니다. 데이터 블록이 포트마다 출력을 냅니다(`nims/modules/reader/spike2_smr.py`).
 같은 확장자를 다른 방식으로 읽는 리더(예: CSV를 표로)는 `auto=False`로 등록합니다. 파일을 열 때 저절로 골라지지 않고,
 데이터 블록의 **Read as**에서 고를 때만 쓰입니다.
 `source=source_info(path, "이름")`(`nims/modlib/internal/io/reader_common.py`)을 넣고, 녹음 안의 이벤트는 `event_times` / `event_labels`로 넘깁니다.

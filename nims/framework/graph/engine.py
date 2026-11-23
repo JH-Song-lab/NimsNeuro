@@ -288,7 +288,8 @@ class Engine:
 
     def _dispatch(self, ctx: _Ctx, node: Node, target: bool) -> dict:
         if isinstance(node, DataNode):
-            return {"out": self._data(node)}
+            self._data(node)
+            return node.values()   # {"out": data}, or one port per output (e.g. per sampling rate)
         if isinstance(node, SinkNode):
             return {"out": self._sink(ctx, node, target)}
         if isinstance(node, ProcessorNode):

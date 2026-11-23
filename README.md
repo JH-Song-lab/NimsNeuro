@@ -356,6 +356,8 @@ Viewer 블록은 보기 전용입니다: 결과를 만들지 않고 입력을 �
 | 읽기 (neo) | Open Ephys, Neuralynx, Plexon, Axon ABF, Intan RHD, SpikeGLX 등 |
 | 쓰기 | **NWB (권장)**, NIMS `.npz`, MATLAB `.mat`, binary `.dat`, EDF+, MNE FIF, CSV, Intan RHS `.rhs`, 결과 표는 CSV / Excel `.xlsx` |
 
+Spike2 `.smr` 파일은 채널마다 샘플링 레이트가 다를 수 있습니다(예: EMG 5 kHz, 다른 채널 1 kHz). 그러면 데이터 블록이 레이트마다 출력을 하나씩 냅니다(`5000 Hz`, `1000 Hz` 포트). 각 출력은 보통 신호라 다른 블록에 바로 연결되고, 하나로 합치려면 Resample로 레이트를 맞춘 뒤 Stitch (channels)로 붙입니다. 채널 번호는 파일 순서 그대로라 출력끼리 겹치지 않습니다. 같은 레이트 안에서 채널마다 시작·끝이 다르면 모두 있는 구간으로 잘리고 경고가 나옵니다.
+
 Intan RHS 파일의 디지털 입력 상승 에지(`DIN1` …)와 채널별 자극 펄스 시작(`stim ch5` …)은 이벤트로 읽혀 Events 블록의 "From recording"에서 쓸 수 있고, RHS로 저장하면 원본 헤더(필터 설정, 노트, 채널 이름·임피던스)와 이 이벤트들이 다시 기록됩니다. NWB / FIF / EDF / MATLAB / Binary .dat / CSV / NIMS .npz로 저장해도 기록 이벤트가 각 형식의 표준 방식(NWB AnnotationSeries, FIF·EDF 주석 등)으로 함께 저장되어, 다시 불러오면 그대로 복원됩니다. 단, EDF에는 t0가 없어 이벤트 시각이 파일 시작 기준으로 바뀌고 빈 라벨은 "event"로 저장되며, CSV는 이벤트를 `<이름>.events.csv` 파일에 따로 저장합니다.
 
 NWB로 저장하면 다음이 표준 형식 그대로 들어갑니다. 전극 정보, 나쁜 구간(`invalid_times`), 나쁜 채널, 스파이크/클러스터(units table).

@@ -155,6 +155,7 @@ def _update_data(node: DataNode, d: dict) -> bool:
     node.data = None
     node.cached_summary = dict(d.get("summary") or {})
     node.kind = d.get("kind")
+    node.port_data, node.port_kinds = {}, dict(d.get("ports") or {})
     exists = os.path.exists(path)
     node.state, node.error = (IDLE, "") if exists else (MISSING, f"File not found: {path}")
     node.changed()
