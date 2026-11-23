@@ -1,4 +1,5 @@
-"""Running a For-each frame: the inner pipeline once per file, in parallel worker processes (Qt-free).
+"""Running a For-each frame: the inner pipeline once per file (and per swept value), in parallel worker
+processes (Qt-free).
 
     res = run_loop(frame, workers=4, log=print, should_cancel=lambda: False)
     res["outputs"]   # {loop output name: stacked TableData, "status": TableData}
@@ -14,6 +15,9 @@ How it works
   * In a worker the "Current file" block is pointed at the file, Save blocks fill their path template
     ({name}, {folder}, {index}, {file}, {ext}; relative paths go next to the recording), and the tables
     reaching the Loop output blocks are sent back. Each worker holds one recording at a time.
+  * With a parameter sweep (frame.sweep) the jobs are files × values: each job also names the block and the value
+    its parameter gets in the worker; results and status rows carry the value in a column after "file", and
+    Save blocks fill {value} ("_{value}" is added to a name without it).
   * One failing file does not stop the others: its row in the status table says why, and its tables
     are left out of the stacked result. Cancelling drops the waiting files and stops the workers.
   * The child processes never re-run the launching script (nims/framework/core/workers.py strips the "main module"
@@ -30,7 +34,8 @@ from nims.framework.core import user_modules
 from nims.framework.core.workers import NimsWorker, install_prep_hook, spawn_context
 
 from .nodes.foreach_node import (STATUS_PORT, CurrentFileNode, ForEachNode, LoopOutputNode, display_names,
-                                 has_placeholder, inside_loop, loop_vars, stack_tables, status_table)
+                                 format_value, has_placeholder, inside_loop, loop_vars, stack_tables, status_table,
+                                 swept_params)
 
 POLL_S = 0.2
 
@@ -50,7 +55,8 @@ def _init_worker(project_modules: str | None = None):
 def process_file(job: dict) -> dict:
     """Run the inner pipeline on one file (worker entry point; also usable in-process).
 
-    job: {"inner": graph dict, "path": file, "index": 1-based, "name": display name}
+    job: {"inner": graph dict, "path": file, "index": 1-based run number, "name": display name,
+          "file_index": 1-based file number (default: index), "sweep": {"node", "param", "value"} or None}
     """
     from nims.framework.core.registry import load_plugins
     from nims.framework.datatype import TableData
@@ -69,9 +75,16 @@ def process_file(job: dict) -> dict:
         if cur is None:
             raise ValueError("the frame has no 'Current file' block")
         cur.path = job["path"]
+        sweep = job.get("sweep")
+        if sweep:   # this run's value of the swept parameter
+            node = next((n for n in g.iter_all() if n.id == sweep["node"]), None)
+            if node is None:
+                raise ValueError("the swept block is no longer in the frame")
+            node.params = swept_params(node, sweep["param"], sweep["value"])
         log = out["log"]
         eng = Engine(log=log.append, cache=None, commit=True)
-        ctx = _Ctx(eng, g, loop_vars=loop_vars(job["path"], job["index"]))
+        ctx = _Ctx(eng, g, loop_vars=loop_vars(job["path"], job.get("file_index", job["index"]),
+                                               sweep["value"] if sweep else None, sweeping=bool(sweep)))
         errors = []
         for c, node in eng._targets(ctx, None):
             if isinstance(node, _FE):
@@ -119,6 +132,11 @@ def check_frame(frame: ForEachNode) -> list[str]:
     names = [o.name for o in frame.output_nodes()]
     if len(set(names)) != len(names):
         problems.append("two Loop outputs have the same name")
+    if frame.sweep:
+        if frame.sweep_target() is None:
+            problems.append("the parameter sweep's block is no longer in the frame: set the sweep again (Sweep…)")
+        elif not frame.sweep_values():
+            problems.append("the parameter sweep has no values: add some (Sweep…)")
     for n in frame.inner.iter_all():
         if isinstance(n, ForEachNode):
             problems.append("For-each frames cannot be nested")
@@ -150,13 +168,24 @@ def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_c
     if problems:
         raise ValueError("; ".join(problems))
     files = frame.resolved_files()
-    names = display_names(files)
+    file_names = display_names(files)
     inner = frame.inner.to_dict()
-    jobs = [{"inner": inner, "path": p, "index": i + 1, "name": names[i]} for i, p in enumerate(files)]
+    column = frame.sweep_column()
+    values = frame.sweep_values() if frame.sweep else [None]
+    runs = [(i, v) for i in range(len(files)) for v in values]          # files × values
+    names = [file_names[i] + (f" · {column} = {format_value(v)}" if column else "") for i, v in runs]
+    jobs = [{"inner": inner, "path": files[i], "index": k + 1, "file_index": i + 1, "name": names[k],
+             "sweep": {"node": frame.sweep["node"], "param": frame.sweep["param"], "value": v} if column else None}
+            for k, (i, v) in enumerate(runs)]
     n = len(jobs)
     n_workers = max(1, min(int(workers or frame.n_workers), n))
-    status = [{"file": names[i], "status": "waiting", "error": "", "seconds": float("nan"), "saved": "", "path": p}
-              for i, p in enumerate(files)]
+    status = []
+    for k, (i, v) in enumerate(runs):
+        row = {"file": file_names[i], "status": "waiting", "error": "", "seconds": float("nan"), "saved": "",
+               "path": files[i]}
+        if column:
+            row[column] = v
+        status.append(row)
     results: dict[int, dict] = {}
 
     def progress():
@@ -175,7 +204,7 @@ def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_c
         log(f"{names[i]}: {res['status']}" + (f" — {res['error']}" if res["error"] else "")
             + f" ({res['seconds']:.1f} s)")
 
-    log(f"For each file: {n} file(s) on {n_workers} core(s)")
+    log(f"For each file: {frame.runs_text(len(files)) if column else f'{n} file(s)'} on {n_workers} core(s)")
     frame.running = True
     cancelled = False
     progress()
@@ -235,14 +264,15 @@ def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_c
     order = sorted(results)
     outputs = {}
     for o in frame.output_nodes():
-        ok = [(names[i], results[i]["tables"][o.name]) for i in order
-              if results[i]["status"] == "done" and o.name in results[i]["tables"]]
-        outputs[o.name] = stack_tables([t for _, t in ok], [nm for nm, _ in ok], o.name)
-    outputs[STATUS_PORT] = status_table(status)
+        ok = [(file_names[runs[k][0]], runs[k][1], results[k]["tables"][o.name]) for k in order
+              if results[k]["status"] == "done" and o.name in results[k]["tables"]]
+        outputs[o.name] = stack_tables([t for _, _, t in ok], [nm for nm, _, _ in ok], o.name, column,
+                                       [v for _, v, _ in ok])
+    outputs[STATUS_PORT] = status_table(status, column)
     progress()
     n_err = sum(1 for s in status if s["status"] == "error")
     if not cancelled:
-        log(f"For each file: {n - n_err} done, {n_err} failed")
+        log(f"For each file: {n - n_err} {'run' if column else 'file'}(s) done, {n_err} failed")
     return {"outputs": outputs, "status": status, "cancelled": cancelled, "results": results}
 
 

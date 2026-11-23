@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, Q
                                QPushButton, QWidget)
 
 from nims.framework.graph import per_file_names as P
-from nims.framework.graph.nodes.foreach_node import display_names
+from nims.framework.graph.nodes.foreach_node import display_names, file_value
 from nims.framework.graph.project import name_error
 
 WHERE = [(P.RESULTS, "Project results folder"), (P.NEXT_TO, "Next to each recording"),
@@ -28,10 +28,12 @@ SHOWN_EXAMPLES = 2
 class PerFileNameBox(QWidget):
     changed = Signal()
 
-    def __init__(self, results_dir: str | None, files: list[str], value: P.PerFileName | None = None, parent=None):
+    def __init__(self, results_dir: str | None, files: list[str], value: P.PerFileName | None = None, parent=None,
+                 sweep_values: list | None = None):
         super().__init__(parent)
         self.results_dir = results_dir
         self.files = list(files)
+        self.sweep_values = list(sweep_values or [])   # the frame's parameter sweep: one file per value too
         value = value or P.PerFileName()
         self.folder = value.folder
         form = QFormLayout(self)
@@ -105,12 +107,19 @@ class PerFileNameBox(QWidget):
         lines = []
         for name, path in zip(display_names(self.files[:SHOWN_EXAMPLES]), self.files[:SHOWN_EXAMPLES]):
             ex = P.example(v, path, self.results_dir, extension)
+            if ex and self.sweep_values:   # "_{value}" is added before the extension: one file per value
+                root, ext = os.path.splitext(ex)
+                ex = f"{root}_{file_value(self.sweep_values[0])}{ext}"
             if ex:
                 lines.append(f"{name} → {ex}")
         if not lines:
             return ""
         more = len(self.files) - SHOWN_EXAMPLES
-        return "\n".join(lines) + (f"\n… and {more} more" if more > 0 else "")
+        text = "\n".join(lines) + (f"\n… and {more} more" if more > 0 else "")
+        if self.sweep_values:
+            shown = ", ".join("_" + file_value(x) for x in self.sweep_values[:4])
+            text += f"\n(parameter sweep: one file per value — {shown}{' …' if len(self.sweep_values) > 4 else ''})"
+        return text
 
     # widgets ----------------------------------------------------------------------------------------
     def _choose(self):

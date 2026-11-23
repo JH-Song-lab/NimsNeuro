@@ -159,6 +159,8 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         self.scene.on_graph_event(event, kw)
         self.live.on_graph_event(event, kw)
         self._history_event(event, kw)
+        if event == "node_removed" and not getattr(self.history, "restoring", False):
+            self.check_sweeps_soon()
         if event in ("node_added", "node_removed", "link_added", "link_removed", "node_changed",
                      "note_added", "note_removed", "note_changed"):
             self._mark_dirty()

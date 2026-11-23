@@ -172,7 +172,11 @@ def _update_sink(node: SinkNode, d: dict) -> bool:
 
 
 def _update_foreach(node, d: dict) -> bool:
-    """For-each frame: file list / preview / cores / size (the inner graph is reconciled recursively)."""
+    """For-each frame: file list / preview / sweep / cores / size (the inner graph is reconciled recursively)."""
+    sweep = d.get("sweep")
+    swept = sweep != node.sweep
+    if swept:
+        node.sweep = dict(sweep, values=list(sweep.get("values") or [])) if sweep else None
     target = (d.get("mode", node.mode), d.get("pattern", node.pattern), list(d.get("files") or []),
               d.get("preview", node.preview))
     size = tuple(d.get("size") or node.size)
@@ -185,6 +189,9 @@ def _update_foreach(node, d: dict) -> bool:
         if preview_changed:
             node._preview_changed()
         node.changed()  # emits node_changed; blocks inside see the (new) current file
+        return True
+    if swept:
+        node.changed()
         return True
     if looks and node.graph is not None:
         node.graph.emit("node_changed", node=node)

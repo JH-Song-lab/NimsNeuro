@@ -153,6 +153,7 @@ class ContextMenus:
         menu.addAction("Choose folder…", lambda: self.choose_frame_folder(frame))
         menu.addAction("Pick files…", lambda: self.pick_frame_files(frame))
         menu.addAction("Edit file pattern…", lambda: self.edit_frame_pattern(frame))
+        menu.addAction("Parameter sweep…", lambda: self.edit_frame_sweep(frame))
         menu.addAction("File status…", lambda: self.show_frame_status(frame))
         if frame.result is not None:
             menu.addAction("Clear loop results", frame.clear)

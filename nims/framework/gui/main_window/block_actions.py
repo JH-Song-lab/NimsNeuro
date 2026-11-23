@@ -368,8 +368,9 @@ class BlockActions:
         if frame is None and node.graph is not None:
             frame = inside_loop(node)
         files = frame.listed_files() if frame is not None else None
+        values = frame.sweep_values() if frame is not None and frame.sweep else None
         return SinkDialog(node, project.subfolder(self.ws.path, project.RESULTS), self, ensure_project, taken,
-                          loop_files=files)
+                          loop_files=files, sweep_values=values)
 
     def sink_settings(self, node: M.SinkNode):
         if not self._guard():

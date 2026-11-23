@@ -46,13 +46,14 @@ class SinkDialog(QDialog):
                      folder (None = cancelled)
     taken            files of the other Save blocks (numbered like existing files)
     loop_files       the For-each frame's recordings when the block is inside one (None: it is not)
+    sweep_values     the frame's parameter sweep values (each gets its own file: "_{value}" is added)
 
     Accepting the dialog also stores the chosen format on the node (callers that only read
     values() still get it).
     """
 
     def __init__(self, node: M.SinkNode, results_dir: str | None, parent=None, ensure_project=None, taken=(),
-                 loop_files: list[str] | None = None):
+                 loop_files: list[str] | None = None, sweep_values: list | None = None):
         super().__init__(parent)
         load_writers()
         self.node = node
@@ -95,7 +96,7 @@ class SinkDialog(QDialog):
         if loop_files is not None:
             chosen = P.parse(node.path, results_dir) if node.path else P.PerFileName()
             if chosen is not None:
-                self.per_file = PerFileNameBox(results_dir, loop_files, chosen)
+                self.per_file = PerFileNameBox(results_dir, loop_files, chosen, sweep_values=sweep_values)
                 self.per_file.changed.connect(self._update)
                 form.addRow(self.per_file)
                 self.name_row.setVisible(False)

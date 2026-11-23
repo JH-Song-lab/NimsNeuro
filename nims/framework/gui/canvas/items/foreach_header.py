@@ -1,6 +1,9 @@
-"""Header bar of a For-each frame (a widget inside the frame item): files, preview file, cores, Run / Stop.
+"""Header bar of a For-each frame (a widget inside the frame item): files, sweep, preview file, cores, Run / Stop.
 
-    [⟳ For each file]  [D:/rec/*.rhs ▾]  40 files   preview [rec01 ▾]   cores [6]   [▶ Run]
+    [⟳ For each file]  [D:/rec/*.rhs ▾]  40 files  [+ Sweep]   preview [rec01 ▾]   cores [6]   [▶ Run]
+    with a parameter sweep:              3 files × 4 = 12 runs  [Sweep: Low cut (Hz) ×4]
+
+The Sweep button opens the sweep form (a frame action, like the file menu).
 
 The file button opens a menu (choose a folder, pick files, use the files loaded on the canvas, edit the
 pattern); those need dialogs, so they are sent to the main window as frame actions (`on_action(name)`). Preview file and core count
@@ -16,14 +19,15 @@ from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QMenu, QPushButto
                                QWidget)
 
 from nims.framework.graph import model as M
-from nims.framework.graph.nodes.foreach_node import display_names
+from nims.framework.graph.nodes.foreach_node import display_names, format_value
 
 STYLE = """
 QWidget#FrameHeader { background: transparent; }
 QLabel { color: white; font-size: 8pt; background: transparent; }
 QLabel#Title { font-weight: bold; font-size: 9pt; }
-QToolButton#Source { color: #004d40; background: rgba(255,255,255,230); border: 1px solid #b2dfdb;
+QToolButton#Source, QToolButton#Sweep { color: #004d40; background: rgba(255,255,255,230); border: 1px solid #b2dfdb;
     border-radius: 3px; padding: 1px 6px; font-size: 8pt; }
+QToolButton#Sweep[on="true"] { color: white; background: #00897b; border: 1px solid #00695c; }
 QComboBox, QSpinBox { font-size: 8pt; padding: 0px 2px; min-height: 17px; max-height: 19px; background: white;
     color: #263238; border: 1px solid #b2dfdb; border-radius: 2px; }
 QComboBox QAbstractItemView { font-size: 8pt; background: white; color: #263238; selection-background-color: #00897b;
@@ -49,6 +53,7 @@ class FrameHeader(QWidget):
         self._files: list[str] = []
         self._source_text = ""
         self._source_w = SOURCE_W
+        self._sweep_text = ""
         lay = QHBoxLayout(self)
         lay.setContentsMargins(4, 2, 4, 2)
         lay.setSpacing(6)
@@ -68,6 +73,10 @@ class FrameHeader(QWidget):
         lay.addWidget(self.source)
         self.count = QLabel()
         lay.addWidget(self.count)
+        self.sweep = QToolButton()
+        self.sweep.setObjectName("Sweep")
+        self.sweep.clicked.connect(lambda: self._action("sweep"))
+        lay.addWidget(self.sweep)
         lay.addSpacing(4)
         lay.addWidget(QLabel("preview"))
         self.preview = QComboBox()
@@ -105,7 +114,25 @@ class FrameHeader(QWidget):
         self.source.setToolTip(f"{text}\n{len(files)} file(s). Click to choose a folder / files, use the files "
                                "loaded on the canvas, or edit the pattern (** searches sub-folders). You can also "
                                "drop files onto the frame.")
-        self.count.setText(f"{len(files)} file{'s' if len(files) != 1 else ''}")
+        k = len(n.sweep_values())
+        self.count.setText(f"{len(files)} file{'s' if len(files) != 1 else ''}" if not n.sweep
+                           else f"{len(files)} file{'s' if len(files) != 1 else ''} × {k} = {len(files) * k} runs")
+        self.count.setToolTip(n.runs_text(len(files)))
+        if n.sweep:
+            t = n.sweep_target()
+            self._sweep_text = f"Sweep: {t[1].label if t else '(block gone)'} ×{k}"
+            self.sweep.setToolTip(f"Parameter sweep: {n.sweep_column() or '(its block is gone)'} = "
+                                  + ", ".join(format_value(v) for v in n.sweep_values()[:20])
+                                  + ("…" if k > 20 else "")
+                                  + "\nThe blocks run again for each value. Click to change or remove it.")
+        else:
+            self._sweep_text = "+ Sweep"
+            self.sweep.setToolTip("Parameter sweep: run the frame again for each value of one parameter of a block "
+                                  "inside it (e.g. a cut-off of 100, 200, 300 Hz); the tables get a column for it")
+        self.sweep.setText(self._sweep_text)
+        self.sweep.setProperty("on", "true" if n.sweep else "false")
+        self.sweep.style().unpolish(self.sweep)
+        self.sweep.style().polish(self.sweep)
         self.preview.blockSignals(True)
         if files != self._files or self.preview.count() != len(files):  # rebuild only when the list changed
             self._files = files
@@ -127,7 +154,7 @@ class FrameHeader(QWidget):
         self.run.style().unpolish(self.run)
         self.run.style().polish(self.run)
         self.run.setEnabled(running or not busy)
-        for w in (self.source, self.preview, self.cores):
+        for w in (self.source, self.sweep, self.preview, self.cores):
             w.setEnabled(not busy)
         self.adjustSize()
 
@@ -136,14 +163,21 @@ class FrameHeader(QWidget):
         self.source.setText(fm.elidedText(self._source_text, Qt.ElideMiddle, max(40, int(width))) + "  ▾")
 
     def fit_width(self, available: float):
-        """Shorten the file text so the header fits `available` pixels; returns the size hint."""
+        """Shorten the file text (then the sweep text) so the header fits `available` pixels; returns the size hint."""
         self._source_w = SOURCE_W
         self._elide_source(SOURCE_W)
+        self.sweep.setText(self._sweep_text)
         self.adjustSize()
         extra = self.sizeHint().width() - available
         if extra > 0:
             self._source_w = max(40, SOURCE_W - extra)
             self._elide_source(self._source_w)
+            self.adjustSize()
+            extra = self.sizeHint().width() - available
+        if extra > 0 and self._sweep_text:
+            fm = self.sweep.fontMetrics()
+            width = max(50, fm.horizontalAdvance(self._sweep_text) - extra)
+            self.sweep.setText(fm.elidedText(self._sweep_text, Qt.ElideMiddle, int(width)))
             self.adjustSize()
         return self.sizeHint()
 

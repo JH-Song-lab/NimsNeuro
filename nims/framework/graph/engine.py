@@ -428,7 +428,9 @@ class Engine:
         for n in frame.inner.iter_all():
             if isinstance(n, SinkNode) and n.mode == SinkNode.SAVE:
                 saves.append((self._ctx_for(sub, n).fp(n), n.path, n.format))
-        return _hash(outs, sorted(saves))
+        sweep = (frame.sweep["node"], frame.sweep["param"], [repr(v) for v in frame.sweep["values"]]) \
+            if frame.sweep else None
+        return _hash(outs, sorted(saves), sweep)
 
     def _foreach(self, ctx: _Ctx, node: ForEachNode) -> dict:
         fp = ctx.fp(node)
@@ -458,15 +460,20 @@ class Engine:
         if not pv:
             raise ValueError("The For-each frame has no files yet: choose a folder or files in its header.")
         name = display_names([pv])[0]
+        target = node.sweep_target()   # with a sweep: the block's own value while editing
+        column = node.sweep_column() if target else None
+        value = getattr(target[0].params, target[1].name) if target else None
         out = {}
         for o in node.output_nodes():
             if sub.graph.input_link(o, "in") is None:
-                out[o.name] = stack_tables([], [], o.name)
+                out[o.name] = stack_tables([], [], o.name, column)
                 continue
-            value = sub.output(o, "out")
-            if not isinstance(value, TableData):
-                raise EvalError(o, f"got {getattr(value, 'label', type(value).__name__)} data. {o.type_hint}")
-            out[o.name] = stack_tables([value], [name], o.name)
-        out[STATUS_PORT] = status_table([{"file": name, "status": "preview", "error": "",
-                                          "seconds": float("nan"), "path": pv}])
+            table = sub.output(o, "out")
+            if not isinstance(table, TableData):
+                raise EvalError(o, f"got {getattr(table, 'label', type(table).__name__)} data. {o.type_hint}")
+            out[o.name] = stack_tables([table], [name], o.name, column, [value])
+        row = {"file": name, "status": "preview", "error": "", "seconds": float("nan"), "path": pv}
+        if column:
+            row[column] = value
+        out[STATUS_PORT] = status_table([row], column)
         return out

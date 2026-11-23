@@ -1,4 +1,7 @@
-"""For-each frames on the canvas: create / wrap a selection / remove, file list dialogs, run & stop.
+"""For-each frames on the canvas: create / wrap a selection / remove, file list dialogs, parameter sweep, run & stop.
+
+A sweep whose block left the frame (deleted, moved out) is removed after the edit and the log says so; the check
+waits for the edit to finish, because moving a block into a group inside the frame removes it for a moment.
 
 The model side is Qt-free (nims/framework/graph/foreach.py, nims/framework/graph/foreach_run.py); the frame item and its
 header are in nims/framework/gui/canvas/items/foreach_item.py / foreach_header.py. Running a frame uses the
@@ -8,13 +11,14 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QPointF
+from PySide6.QtCore import QPointF, QTimer
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
 
 from nims.framework.graph import foreach
 from nims.framework.graph import model as M
 
 from ..dialogs import DetailsDialog
+from ..dialogs.sweep_dialog import SweepDialog
 from .common import APP_NAME, _snap
 
 
@@ -106,6 +110,37 @@ class ForEachActions:
             self.use_loaded_files(frame)
         elif action == "pattern":
             self.edit_frame_pattern(frame)
+        elif action == "sweep":
+            self.edit_frame_sweep(frame)
+
+    def edit_frame_sweep(self, frame: M.ForEachNode):
+        """The Sweep form: which block / parameter / values (or remove the sweep)."""
+        if not self._guard():
+            return
+        dlg = SweepDialog(frame, self)
+        if not dlg.exec():
+            return
+        res = dlg.result_value()
+        if res and res[0] == "remove":
+            frame.clear_sweep()
+            self.log("removed the parameter sweep")
+        elif res:
+            frame.set_sweep(res[1], res[2], res[3])
+            self.log(f"parameter sweep: {frame.sweep_column()} — {frame.runs_text()}")
+        self.scene.sync_frames()
+
+    def check_sweeps_soon(self):
+        """After a block was removed: drop the sweeps whose block is no longer in their frame (once the edit is done)."""
+        if not getattr(self, "_sweep_check_queued", False):
+            self._sweep_check_queued = True
+            QTimer.singleShot(0, self._check_sweeps)
+
+    def _check_sweeps(self):
+        self._sweep_check_queued = False
+        for n in list(self.ws.graph.iter_all()):
+            if isinstance(n, M.ForEachNode) and n.sweep and n.sweep_target() is None:
+                n.clear_sweep()
+                self.log(f"'{n.title}': the parameter sweep was removed (its block is no longer in the frame)")
 
     def _frame_start_dir(self, frame: M.ForEachNode) -> str:
         if frame.preview:
