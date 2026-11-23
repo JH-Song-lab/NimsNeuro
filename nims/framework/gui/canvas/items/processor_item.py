@@ -224,4 +224,6 @@ class ProcessorItem(NodeItem):
     def shape(self):
         path = self.shape_path()
         path.addRect(self.extra)
+        for r in self.control_rects().values():   # the minimise / expand buttons above the block take clicks too
+            path.addRect(r.adjusted(-2, -2, 2, 2))
         return path

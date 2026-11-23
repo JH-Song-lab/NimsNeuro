@@ -4,6 +4,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPointF, Qt  # noqa: E402
+from PySide6.QtGui import QTransform  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from nims.framework.core import load_plugins  # noqa: E402
@@ -59,6 +60,8 @@ def test_clicking_control_button_toggles_without_moving():
     app, g, sc = _scene_with(proc)
     item = sc.node_items[proc.id]
     r = item.control_rects()["min"]
+    for which, rect in item.control_rects().items():   # a click there reaches the block (not the empty canvas)
+        assert sc.itemAt(item.mapToScene(rect.center()), QTransform()) is item, which
     ev = QGraphicsSceneMouseEvent(QEvent.GraphicsSceneMousePress)
     ev.setPos(r.center())
     ev.setScenePos(item.mapToScene(r.center()))
