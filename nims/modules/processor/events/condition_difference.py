@@ -11,11 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.params import Pick, param, split_list, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import EpochedData, SignalData
-from nims.framework.core.pickers import label_options
+from nims.api import EpochedData, Pick, SignalData, label_options, param, processor, split_list, to_dict, warn
 
 BLOCK_NAME = "Condition difference"
 METHODS = ["mean", "median"]

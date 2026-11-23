@@ -17,9 +17,7 @@ import time
 
 import numpy as np
 
-from nims.framework.datatype import DataObject
-
-from nims.framework.io.writer_registry import writer
+from nims.api import DataObject, writer
 from nims.modlib.internal.io.writer_meta import META_KEY, all_int_ids, nims_meta
 
 V5_LIMIT = 2 ** 31 - 2 ** 20  # bytes per variable (leave room for the tag)

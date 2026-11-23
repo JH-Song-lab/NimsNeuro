@@ -30,7 +30,7 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
-from nims.framework.datatype import TableData
+from nims.api import TableData
 
 
 @dataclass

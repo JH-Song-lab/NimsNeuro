@@ -22,14 +22,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from nims.modlib.internal.complexity import hjorth, lempel_ziv, permutation_entropy, sample_entropy, spectral_entropy
-from nims.framework.core.params import Pick, param, split_list, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData, TableData
-from nims.framework.datatype.annotations import good_mask, good_segments
-from nims.framework.core.block_plot import attach_plot
-from nims.framework.core.pickers import channel_options
+from nims.api import (Pick, SignalData, TableData, attach_plot, channel_options, good_mask, good_segments, param,
+                      processor, split_list, to_dict, warn)
+from nims.modlib.internal.complexity import (hjorth, lempel_ziv, permutation_entropy, sample_entropy,
+                                             spectral_entropy)
 
 BLOCK_NAME = "Entropy & complexity"
 COLUMNS = {"sample_entropy": "Sample entropy", "permutation_entropy": "Permutation entropy",

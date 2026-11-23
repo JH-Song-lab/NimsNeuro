@@ -5,14 +5,14 @@ Stacked (legacy nPlotWidget):
   * horizontal / vertical scrollbars synced with the view (nPlotWidget.xRangeChanged / yRangeChanged)
   * a clickable band per channel that selects and highlights it (ChannelRegionItem + channelSelected)
   * the left axis names the channels; a µV scale in every row (lines at ±a, ±2a with numbers on the right
-    axis, faint lines between; nims/framework/gui/widgets/stack_scale.py) — "µV scale" switches it off
+    axis, faint lines between; nims/modlib/internal/widgets/stack_scale.py) — "µV scale" switches it off
 One channel (double-click a row; double-click again to go back): that channel alone, large, with a µV axis;
 Shift+wheel zooms the amplitude and ↑ / ↓ show the previous / next channel.
-Both: spike marks over the spikes (coloured by cluster for ClusterData; nims/framework/gui/widgets/spike_marks.py), bad
-intervals shaded, bad channels greyed; wheel / keys page through time (nims/framework/gui/widgets/time_nav.py).
+Both: spike marks over the spikes (coloured by cluster for ClusterData; nims/modlib/internal/widgets/spike_marks.py), bad
+intervals shaded, bad channels greyed; wheel / keys page through time (nims/modlib/internal/widgets/time_nav.py).
 
 Speed: the view range is set before curves get their data, curves are only refilled when the signal changes,
-and a hidden channel keeps its data but skips all work (nims/framework/gui/widgets/lazy_curve.py), so switching between
+and a hidden channel keeps its data but skips all work (nims/modlib/internal/widgets/lazy_curve.py), so switching between
 all channels and one channel is a visibility switch. New data (upstream parameter change) keeps zoom, scroll, spacing and selection.
 """
 from __future__ import annotations
@@ -23,17 +23,16 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QScrollBar, QVBoxLayout, QWidget
 
-from nims.framework.datatype import ClusterData, SignalData, SpikeData
-
-from nims.framework.gui import plot_theme
+from nims.api import ClusterData, SignalData, SpikeData
+from nims.api.gui import plot_theme
 from nims.modlib.internal.plots.plot_helpers import controls_row, fast_plot
-from nims.framework.gui.widgets.auto_spacing import auto_spacing
-from nims.framework.gui.widgets.lazy_curve import LazyCurve
-from nims.framework.gui.widgets.spacing_spin import SpacingSpinBox, next_spacing
-from nims.framework.gui.widgets.spike_marks import SpikeMarks
-from nims.framework.gui.widgets.stack_scale import StackScale
-from nims.framework.gui.widgets.scrollbars import bar_range, show_range
-from nims.framework.gui.widgets.time_nav import TimeNav
+from nims.modlib.internal.widgets.auto_spacing import auto_spacing
+from nims.modlib.internal.widgets.lazy_curve import LazyCurve
+from nims.modlib.internal.widgets.scrollbars import bar_range, show_range
+from nims.modlib.internal.widgets.spacing_spin import SpacingSpinBox, next_spacing
+from nims.modlib.internal.widgets.spike_marks import SpikeMarks
+from nims.modlib.internal.widgets.stack_scale import StackScale
+from nims.modlib.internal.widgets.time_nav import TimeNav
 
 LEGACY_VIEW_S = 10.0                       # nPlotWidget initial x range
 BAND_BRUSH = QColor(0, 0, 0, 1)            # ChannelRegionItem.unselect

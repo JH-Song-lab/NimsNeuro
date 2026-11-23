@@ -13,10 +13,9 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtWidgets import QGridLayout, QLabel, QVBoxLayout, QWidget
 
-from nims.modlib.internal.spike.waveform_stats import average_waveform
-from nims.framework.datatype import ClusterData
-
+from nims.api import ClusterData
 from nims.modlib.internal.plots.plot_helpers import RangeSync, snippets_path
+from nims.modlib.internal.spike.waveform_stats import average_waveform
 from nims.modlib.internal.windows.spike_clustering_style import ClusterStyle, default_style
 
 MAX_DRAWN = 1500

@@ -11,9 +11,8 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtWidgets import QDoubleSpinBox, QLabel, QPushButton, QScrollBar, QSpinBox, QVBoxLayout, QWidget
 
-from nims.framework.datatype import SignalData
-from nims.framework.datatype.probe import row_grid
-from nims.framework.gui.probes import LayoutPicker
+from nims.api import SignalData, row_grid
+from nims.api.gui import LayoutPicker
 from nims.modlib.internal.plots.plot_helpers import controls_row
 
 

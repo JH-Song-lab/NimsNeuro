@@ -28,14 +28,11 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from nims.framework.core.params import param, result_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import TableData
-
-from nims.modlib.internal.statistics.common import (CORRECTIONS, NO_CORRECTION, Field, add_correction, adjust_p, as_text, check_columns,
-                      correction_field, correction_note, d_label, fmt, get_table, levels, load_list, need, numbers,
-                      result, short_list, significant, verdict)
+from nims.api import TableData, param, processor, result_dict, warn
+from nims.modlib.internal.statistics.common import (CORRECTIONS, Field, NO_CORRECTION, add_correction, adjust_p,
+                                                    as_text, check_columns, correction_field, correction_note,
+                                                    d_label, fmt, get_table, levels, load_list, need, numbers,
+                                                    result, short_list, significant, verdict)
 
 BLOCK_NAME = "Compare two groups"
 WHERE = BLOCK_NAME

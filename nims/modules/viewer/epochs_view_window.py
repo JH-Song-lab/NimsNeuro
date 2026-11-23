@@ -18,12 +18,11 @@ import pyqtgraph as pg
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtWidgets import QCheckBox, QComboBox, QLabel, QStackedWidget, QVBoxLayout, QWidget
 
-from nims.framework.datatype import EpochedData
+from nims.api import EpochedData
+from nims.api.gui import channel_color, register_view
+from nims.modlib.internal.plots.plot_helpers import ChannelPicker, controls_row, snippets_path
+from nims.modlib.internal.widgets.channel_checklist import ChannelChecklist
 from nims.modules.viewer.epochs_view import BLOCK_NAME
-
-from nims.framework.gui.views.registry import register_view
-from nims.framework.gui.widgets.channel_checklist import ChannelChecklist
-from nims.modlib.internal.plots.plot_helpers import ChannelPicker, channel_color, controls_row, snippets_path
 
 MAX_LINES = 500  # epochs drawn individually (the average always uses every epoch)
 MAX_GRID = 64

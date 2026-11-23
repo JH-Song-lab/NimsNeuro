@@ -12,10 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from nims.framework.core.params import Pick, param, split_list
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
-from nims.framework.core.pickers import channel_options
+from nims.api import Pick, SignalData, channel_options, param, split_list, warn
 
 ALL, REF, PICKED = "All pairs", "One channel vs others", "Chosen pairs"
 MODES = [ALL, REF, PICKED]

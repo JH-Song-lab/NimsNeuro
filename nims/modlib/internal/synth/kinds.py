@@ -11,8 +11,7 @@ import dataclasses
 
 import numpy as np
 
-from nims.framework.core.warnings import warn
-
+from nims.api import warn
 from nims.modlib.internal.synth import body, chain, electrodes, lfp, network, neurons, peripheral, processes
 from nims.modlib.internal.synth.settings import SAME_AS_FIRST
 

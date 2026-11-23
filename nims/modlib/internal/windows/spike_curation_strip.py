@@ -1,7 +1,7 @@
 """Spike Curation part: the current channel's whole recording as one long strip over the window.
 
 The trace (the block's "signal" input) in grey with a scrollbar; wheel / arrow keys page through time, Ctrl+wheel
-zooms (nims/framework/gui/widgets/time_nav.py). Only the spikes of the units shown in the window (every unit when none
+zooms (nims/modlib/internal/widgets/time_nav.py). Only the spikes of the units shown in the window (every unit when none
 is picked in the table) are coloured, each in its unit's colour; the rest of the trace (other units, deleted
 spikes) stays grey. The picked spikes are thick and dark. Spikes are drawn only inside the visible range: up to
 SEGMENT_LIMIT as their waveform on the trace, more (zoomed far out) as a dot at each peak.
@@ -22,7 +22,7 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from nims.framework.gui import plot_theme
+from nims.api.gui import plot_theme
 from nims.modlib.internal.plots.plot_helpers import ScrollPlot
 from nims.modlib.internal.windows.spike_curation_views import GREY, unit_color
 

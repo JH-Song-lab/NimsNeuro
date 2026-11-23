@@ -23,13 +23,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from nims.api import SpikeData, TableData, attach_plot, param, processor, to_dict
 from nims.modlib.internal.spike.spike_train import isi_counts
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.datatype import SpikeData, TableData
-
-from nims.modlib.internal.spike.train_units import (UNIT_MODES, UnitPlot, attach_plot, get_units, item_head, per_cluster, unit_columns,
-                           units_pick)
+from nims.modlib.internal.spike.train_units import (UNIT_MODES, UnitPlot, get_units, item_head, per_cluster,
+                                                    unit_columns, units_pick)
 
 BLOCK_NAME = "ISI Histogram"
 BURST_MS = 10.0

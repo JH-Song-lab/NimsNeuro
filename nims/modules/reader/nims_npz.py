@@ -4,8 +4,7 @@ import zipfile
 
 import numpy as np
 
-from nims.framework.core.registry import reader
-from nims.framework.datatype import DATA_TYPES, DataObject, format_duration
+from nims.api import DATA_TYPES, DataObject, format_duration, reader
 
 
 def _array_shapes(path: str) -> dict:

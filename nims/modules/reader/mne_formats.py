@@ -14,7 +14,7 @@ scans all data records for EDF+ annotations when opening.
 """
 from __future__ import annotations
 
-from nims.framework.core.registry import reader
+from nims.api import reader
 from nims.modlib.internal.io.mne_io import mne_probe, mne_read
 
 FORMATS = [  # (reader name, extensions, description)

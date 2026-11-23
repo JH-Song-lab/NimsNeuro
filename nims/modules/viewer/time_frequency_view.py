@@ -10,9 +10,8 @@ a block → View ▸ Epoch time-frequency view opens the same window without add
 """
 from __future__ import annotations
 
-from nims.framework.datatype import EpochTfrData
+from nims.api import EpochTfrData, view_block
 
-from nims.framework.core.view_blocks import view_block
 
 BLOCK_NAME = "Time-frequency view"
 

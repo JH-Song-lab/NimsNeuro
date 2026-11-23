@@ -4,12 +4,12 @@ Shows any set of channels (all of them, or the chosen ones). Every channel row h
     the trace (offset by -spacing × row, like the Signal view)
     its threshold line(s) at row offset + threshold (drag one: thresholdMoved / thresholdFinished with
     the channel and the value relative to the channel's zero line, in µV)
-    spike marks over the detected spikes, only in the visible time range (nims/framework/gui/widgets/spike_marks.py)
+    spike marks over the detected spikes, only in the visible time range (nims/modlib/internal/widgets/spike_marks.py)
     a click band: clicking a row makes its channel current (rowClicked); double-click: rowDoubleClicked
 The left axis names each row (counts are in the window's Channels tab); a µV scale in every row (lines at
-±a, ±2a with numbers on the right axis; nims/framework/gui/widgets/stack_scale.py) can be switched off. With a single row the y range
+±a, ±2a with numbers on the right axis; nims/modlib/internal/widgets/stack_scale.py) can be switched off. With a single row the y range
 follows the trace and its thresholds and the axis is in µV. Wheel / keys page through time and rows
-(nims/framework/gui/widgets/time_nav.py).
+(nims/modlib/internal/widgets/time_nav.py).
 
 Speed: the view range is set before curves are added, and the curves are only replaced when the signal
 or the shown channels change (a new threshold only redraws lines and spike marks), so pyqtgraph does not
@@ -23,17 +23,16 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QLabel, QScrollBar, QVBoxLayout, QWidget
 
-from nims.framework.datatype import ClusterData, SignalData, SpikeData
-
-from nims.framework.gui import plot_theme
+from nims.api import ClusterData, SignalData, SpikeData
+from nims.api.gui import plot_theme
 from nims.modlib.internal.plots.plot_helpers import controls_row, fast_plot
-from nims.framework.gui.widgets.auto_spacing import auto_spacing
-from nims.framework.gui.widgets.spacing_spin import SpacingSpinBox, next_spacing
-from nims.framework.gui.widgets.lazy_curve import LazyCurve
-from nims.framework.gui.widgets.spike_marks import SpikeMarks
-from nims.framework.gui.widgets.stack_scale import StackScale
-from nims.framework.gui.widgets.scrollbars import bar_range, show_range
-from nims.framework.gui.widgets.time_nav import TimeNav
+from nims.modlib.internal.widgets.auto_spacing import auto_spacing
+from nims.modlib.internal.widgets.lazy_curve import LazyCurve
+from nims.modlib.internal.widgets.scrollbars import bar_range, show_range
+from nims.modlib.internal.widgets.spacing_spin import SpacingSpinBox, next_spacing
+from nims.modlib.internal.widgets.spike_marks import SpikeMarks
+from nims.modlib.internal.widgets.stack_scale import StackScale
+from nims.modlib.internal.widgets.time_nav import TimeNav
 from nims.modlib.internal.windows.signal_viewer_traces import BAD_PEN, ChannelBand
 
 DEFAULT_VIEW_S = 10.0

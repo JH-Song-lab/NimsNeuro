@@ -22,14 +22,11 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from nims.framework.core.params import param, result_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import TableData
-
-from nims.modlib.internal.statistics.common import (CORRECTIONS, NO_CORRECTION, Field, add_correction, adjust_p, check_columns, correction_field,
-                      correction_note, fmt, get_table, load_list, need, numbers, r_label, result, short_list,
-                      significant, verdict)
+from nims.api import TableData, param, processor, result_dict, warn
+from nims.modlib.internal.statistics.common import (CORRECTIONS, Field, NO_CORRECTION, add_correction, adjust_p,
+                                                    check_columns, correction_field, correction_note, fmt,
+                                                    get_table, load_list, need, numbers, r_label, result,
+                                                    short_list, significant, verdict)
 
 BLOCK_NAME = "Correlation"
 WHERE = BLOCK_NAME

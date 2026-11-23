@@ -15,11 +15,8 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QVBoxLayout, QWidget
 
+from nims.api.gui import SettingsPlotWindow, channel_color, controls_row, keep_choice, register_window
 from nims.modules.processor.connectivity.cross_correlation import BLOCK_NAME, CrossCorrelationView
-
-from nims.framework.gui.plot_theme import channel_color
-from nims.framework.gui.windows.registry import register_window
-from nims.framework.gui.windows.settings_plot_window import SettingsPlotWindow, controls_row, keep_choice
 
 PEAK_TEXT = {"abs": "largest |r|", "max": "largest r", "min": "most negative r"}
 

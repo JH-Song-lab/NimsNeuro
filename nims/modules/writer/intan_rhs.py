@@ -36,12 +36,9 @@ import struct
 
 import numpy as np
 
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
+from nims.api import SignalData, warn, writer
 from nims.modlib.internal.io.intan_format import (AMP, AMP_UV, BLOCK, DIN, MAGIC, NIMS_PREFIX, SETTINGS,
-                                                 block_dtype, din_label, stim_merge_samples)
-
-from nims.framework.io.writer_registry import writer
+                                                  block_dtype, din_label, stim_merge_samples)
 from nims.modlib.internal.io.writer_meta import nims_meta
 
 MAX_NOTE = 100_000

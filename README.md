@@ -348,42 +348,51 @@ NWB로 저장하면 다음이 표준 형식 그대로 들어갑니다. 전극 �
 새 모듈은 뼈대 생성기로 시작합니다: `python tools/new_module.py` (블록, 편집 창 블록, 창이 있는 블록(viewer), view 블록(view), 리더, 라이터, 데이터 타입).
 자세한 내용은 [docs/DEVELOPING.md](docs/DEVELOPING.md)에 있습니다.
 
-### 폴더 구조 (블록·기능 하나당 파일 하나)
+### 폴더 구조
 
 ```
 nims/
-  core/          파라미터 스키마, 블록 등록(@processor / @viewer / @reader), 채널 선택·가상 채널 식(channel_expr), 경고
-  data/          데이터 타입 (signal, epoched, events, table, psth, epoch_tfr, spectrum, spectrogram, spikes, clusters, probe(격자 + µm), annotations)
-  analysis/      알고리즘 (spectral: psd, spectrogram, band_power / spike: detect, threshold, cluster, pca, quality)
-  processing/    처리 블록 (filter/, editor/, events/, preprocess/, spike/, spectral/, connectivity/, complexity/, statistics/, custom/)
-  viewers/       창이 있는 블록의 정의(spike_detection, spike_clustering, spike_curation, spectral_viewer, artifact_rejection, signal_viewer), views/ (view 블록: 보기 전용)
-  io/            readers/ (형식별 리더), writers/ (형식별 라이터), convert.py, probe_files.py (probeinterface / Kilosort 채널맵), probe_library.py (프로젝트·내 라이브러리 배치 목록)
-  graph/         그래프 모델, 실행 엔진, 캐시, live 세션, 그룹, For-each 틀(foreach.py 편집, foreach_run.py 작업 프로세스 병렬 실행), Undo 기록(history.py), 메모, 워크스페이스/템플릿/패키지 저장, 프로젝트 폴더(project.py), 자동 저장(autosave.py)
-  gui/           main_window/ (툴바 섹션별), canvas/ (블록 모양별), viewers/ (블록 창), views/ (view 블록 창·등록), scopes/ (view 위젯·그림 도구), figures/ (그림 내보내기, Pro 편집기), probes/ (Probe layout 편집기), dialogs/, widgets/
-tests/           contract/ (모든 모듈 자동 검사), modules/ (모듈별 정답), io/, framework/, gui/, helpers/
+  framework/     메인 GUI와 프레임워크: 블록이 하나도 없어도 돌아가는 부분
+    core/          블록 등록(@processor / @viewer / @reader), 파라미터 스키마, 선택 칸(pickers), 경고, 작업 스레드·프로세스
+    datatype/      데이터 타입 (signal, epoched, events, table, epoch_tfr, spectrum, spectrogram, spikes, clusters, probe, annotations)
+    graph/         그래프 모델, 실행 엔진, 캐시, live 세션, 그룹, For each, Undo 기록, 메모, 워크스페이스·템플릿·패키지 저장, 프로젝트, 자동 저장
+    io/            라이터 등록, 형식 변환(convert.py), 전극 배치 파일·라이브러리
+    gui/           메인 창, 캔버스, 대화상자, 그림 내보내기, Probe layout 편집기, 블록 창의 바탕(windows/), view 창(views/)
+  api/           모듈이 쓰는 공식 창구: __init__.py(Qt 없음), gui.py(창 부품). 이름은 바꾸거나 지우지 않음
+  modules/       모듈(블록 하나당 파일 하나 + 그 블록의 창 <이름>_window.py). 폴더 = 메뉴
+    processor/     Processor ▸ filter, preprocess, events, spike, spectral, connectivity, complexity, custom
+    editor/        Data Editor        statistics/   Statistics        viewer/   Viewer (view 블록)
+    reader/        파일 형식 읽기      writer/       파일 형식 저장
+  modlib/        모듈이 쓰는 코드
+    internal/      공유 코드: spectral/, spike/ (계산), plots/ · widgets/ · windows/ (창 부품), io/ (형식별 읽기 코드), synth/ (신호 생성기) …
+    external/      외부에서 가져온 코드 그대로 (Intan 공식 읽기 코드)
+tests/           contract/ (모든 모듈 자동 검사, import 규칙), modules/ (모듈별 정답, nims/modules와 같은 폴더), io/, framework/, gui/, helpers/
 ```
+
+모듈은 framework를 `nims.api`로만 쓰고, 다른 모듈을 import하지 않습니다. 같이 쓰는 코드는 `nims/modlib/internal/`에 둡니다
+(규칙은 [docs/DEVELOPING.md](docs/DEVELOPING.md) 2절, 검사는 `tests/contract/test_import_rules.py`).
 
 ### 파라미터 UI 선언 (문법 입력 없이)
 
 - `param(..., hidden=True)`: 블록 위·대화상자에 안 보이고 편집 창에서만 편집.
 - `param(..., show=lambda p: p.source == "Manual")`: 조건부 표시(파라미터·연결된 포트 기준). 블록 위, 대화상자, 편집 창 모두 적용.
-- `param(..., pick=Pick(...))`: 입력 데이터에서 고르는 값(드롭다운, 체크 목록, 파일, 시간 표, 자동/숫자). 저장 형식은 그대로 텍스트. 블록에 `window="Settings form"`을 주면 편집 창이 자동으로 만들어짐 (`nims/framework/core/pickers.py`, `nims/framework/gui/widgets/pick_widgets.py`).
+- `param(..., pick=Pick(...))`: 입력 데이터에서 고르는 값(드롭다운, 체크 목록, 파일, 시간 표, 자동/숫자). 저장 형식은 그대로 텍스트. 블록에 `window="Settings form"`을 주면 편집 창이 자동으로 만들어짐.
 - `@processor(..., window=..., describe=...)`: 전용 편집 창과 블록 위 요약 줄 + Edit… 버튼.
 
 ### 새 블록 추가
 
-맞는 폴더에 파일 하나를 만들면 됩니다. 팔레트, 블록 위 입력칸, 파라미터 창, 포트 타입 검사는 선언에서 자동으로 만들어집니다.
+메뉴에 맞는 폴더에 파일 하나를 만들면 됩니다. 따로 등록할 곳은 없습니다. 메뉴 위치는 폴더로, 블록 위 입력칸·파라미터 창·포트 타입 검사는 선언에서 자동으로 만들어집니다.
 
 ```python
-# nims/processing/filter/gain.py
+# nims/modules/processor/filter/gain.py   -> Processor ▸ Filter
 from dataclasses import dataclass
-from nims.framework.core import SignalData, param, processor
+from nims.api import SignalData, param, processor
 
 @dataclass
 class GainParams:
     k: float = param(2.0, label="Gain", help="곱할 값")
 
-@processor("Gain", inputs={"in": SignalData}, outputs={"out": SignalData}, params=GainParams, category="Filter")
+@processor("Gain", inputs={"in": SignalData}, outputs={"out": SignalData}, params=GainParams)
 def gain(p: GainParams, **inputs) -> SignalData:
     """신호에 k를 곱합니다."""
     x = inputs["in"]
@@ -395,13 +404,13 @@ def gain(p: GainParams, **inputs) -> SignalData:
   - `"name?"`: 연결하지 않아도 되는 입력
   - `outputs_fn=lambda p: {...}`: 파라미터에 따라 바뀌는 출력
 - **경고와 오류**
-  - `nims.framework.core.warnings.warn("...")`: 멈추지 않고 블록에 경고 표시
+  - `warn("...")`(`from nims.api import warn`): 멈추지 않고 블록에 경고 표시
   - 처리할 수 없으면 `ValueError`를 발생시킵니다.
 - **보기 전용 파라미터**: `param(..., view=True)`는 캐시 판단에서 제외됩니다. 컬러맵처럼 표시만 바꾸는 설정에 씁니다.
 - **다른 확장**
-  - 창이 있는 블록: `nims/viewers/`에 `@viewer`, `nims/framework/gui/windows/`에 `ViewerWindow` 하위 클래스(`@register_window`)
-  - 리더 / 라이터: `nims/modules/reader/`(`@reader(..., probe=...)`), `nims/framework/io/writer_registry/`(`@writer`)
-  - View 블록(보기 전용): `nims/framework/core/view_blocks/`에 `view_block(이름, 데이터 타입)`, `nims/framework/gui/scopes/`에 위젯(`@register_view(이름)`). 우클릭 View ▸ 메뉴에도 자동으로 나옵니다.
+  - 창이 있는 블록: 블록 파일에 `@viewer`, 옆의 `<이름>_window.py`에 `ViewerWindow` 하위 클래스(`@register_window`, `nims.api.gui`)
+  - 리더 / 라이터: `nims/modules/reader/`(`@reader(..., probe=...)`), `nims/modules/writer/`(`@writer`)
+  - View 블록(보기 전용): `nims/modules/viewer/`에 `view_block(이름, 데이터 타입)`과 옆의 `<이름>_window.py`에 위젯(`@register_view(이름)`). 우클릭 View ▸ 메뉴에도 자동으로 나옵니다.
 - **외부 플러그인**: 환경변수 `NIMS_PLUGIN_PATH`에 폴더를 지정하면 그 안의 `.py` 파일도 불러옵니다.
 
 ### 테스트

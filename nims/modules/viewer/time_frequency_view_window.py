@@ -19,14 +19,13 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QLabel, QSplitter, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from nims.modlib.internal.spectral.band_power import BANDS
-from nims.framework.datatype.epoch_tfr import EpochTfrData
-from nims.modules.viewer.time_frequency_view import BLOCK_NAME
-
-from nims.framework.gui.views.registry import register_view
-from nims.framework.gui.widgets.channel_checklist import ChannelChecklist
+from nims.api import EpochTfrData
+from nims.api.gui import register_view
 from nims.modlib.internal.plots.plot_helpers import ChannelPicker, controls_row
 from nims.modlib.internal.plots.tf_image import COLORMAPS, FreqAxis, draw_tf_image
+from nims.modlib.internal.spectral.band_power import BANDS
+from nims.modlib.internal.widgets.channel_checklist import ChannelChecklist
+from nims.modules.viewer.time_frequency_view import BLOCK_NAME
 
 SHOW = ["ERSP", "ITC"]
 ONE, GRID, MEAN = "One channel", "Grid", "Mean of channels"

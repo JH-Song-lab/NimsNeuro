@@ -33,12 +33,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.datatype import TableData
-
-from nims.modlib.internal.statistics.common import (CORRECTIONS, HOLM, NO_CORRECTION, Field, add_correction, check_columns, get_table, load_list,
-                      result, short_list)
+from nims.api import TableData, param, processor, to_dict
+from nims.modlib.internal.statistics.common import (CORRECTIONS, Field, HOLM, NO_CORRECTION, add_correction,
+                                                    check_columns, get_table, load_list, result, short_list)
 
 BLOCK_NAME = "Correct p-values"
 AUTO_P = ("p", "p_value", "p-value", "pvalue", "p value")         # tried in this order when no column is chosen

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from nims.framework.datatype import SignalData, format_duration
+from nims.api import SignalData, format_duration
 
 
 def annotation_summary(bad_intervals=(), bad_channels=()) -> dict:

@@ -27,14 +27,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from nims.api import EventData, SpikeData, TableData, attach_plot, param, processor, to_dict, warn
 from nims.modlib.internal.spike.bursts import max_interval_bursts, poisson_surprise_bursts
 from nims.modlib.internal.spike.curation import duration_s
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import EventData, SpikeData, TableData
-
-from nims.modlib.internal.spike.train_units import UNIT_MODES, attach_plot, get_units, per_cluster, unit_columns, units_pick
+from nims.modlib.internal.spike.train_units import UNIT_MODES, get_units, per_cluster, unit_columns, units_pick
 
 BLOCK_NAME = "Burst detection"
 MAX_INTERVAL, SURPRISE = "Max interval", "Poisson surprise"

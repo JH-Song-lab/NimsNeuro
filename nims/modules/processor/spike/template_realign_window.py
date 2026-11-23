@@ -12,12 +12,9 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QSplitter, QVBoxLayout, QWidget
 
-from nims.modules.processor.spike.template_realign import BLOCK_NAME, RealignView
-
-from nims.framework.gui import plot_theme
+from nims.api.gui import SettingsPlotWindow, controls_row, keep_choice, plot_theme, register_window
 from nims.modlib.internal.plots.plot_helpers import snippets_path
-from nims.framework.gui.windows.registry import register_window
-from nims.framework.gui.windows.settings_plot_window import SettingsPlotWindow, controls_row, keep_choice
+from nims.modules.processor.spike.template_realign import BLOCK_NAME, RealignView
 
 BEFORE, AFTER = plot_theme.CATEGORICAL[1], plot_theme.CATEGORICAL[0]
 

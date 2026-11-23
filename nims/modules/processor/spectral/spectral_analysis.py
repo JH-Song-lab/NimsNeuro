@@ -50,17 +50,14 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.params import Pick, param, split_list
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData, SpectrogramData, SpectrumData, TableData
+from nims.api import (Pick, SignalData, SpectrogramData, SpectrumData, TableData, channel_options, param,
+                      processor, split_list, warn)
 from nims.modlib.internal.spectral.band_fields import BandFields
-from nims.modlib.internal.spectral.band_power import INTEGRATION_HELP, INTEGRATIONS, TRAPEZOID
+from nims.modlib.internal.spectral.band_power import INTEGRATIONS, INTEGRATION_HELP, TRAPEZOID
 from nims.modlib.internal.spectral.band_table import BandTableOptions, band_columns, options_dict, usable_bands
 from nims.modlib.internal.spectral.psd import compute_psd
 from nims.modlib.internal.spectral.tfr_methods import METHODS, MULTITAPER, STFT, WAVELET, signal_tfr
 from nims.modlib.internal.spectral.wavelet import CYCLE_MODES, SPACINGS, cycles_per_frequency, frequency_grid
-from nims.framework.core.pickers import channel_options
 
 BLOCK_NAME = "Spectral analysis"
 COLORMAPS = ["viridis", "plasma", "inferno", "magma", "turbo", "CET-L17"]

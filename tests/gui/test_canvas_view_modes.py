@@ -70,7 +70,7 @@ def test_clicking_control_button_toggles_without_moving():
 
 
 def test_channel_spacing_steps():
-    from nims.framework.gui.widgets.spacing_spin import SpacingSpinBox, next_spacing
+    from nims.modlib.internal.widgets.spacing_spin import SpacingSpinBox, next_spacing
     up = [50.0]
     while up[-1] < 6000:
         up.append(next_spacing(up[-1], True))

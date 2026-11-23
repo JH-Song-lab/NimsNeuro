@@ -19,11 +19,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from nims.api import ClusterData, SignalData, param, processor, warn
 from nims.modlib.internal.spike.curation import apply_curation
-from nims.framework.core.params import param
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import ClusterData, SignalData
 
 BLOCK_NAME = "Spike Curation"
 

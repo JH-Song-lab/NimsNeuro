@@ -26,15 +26,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from nims.api import (Pick, SignalData, TableData, attach_plot, channel_options, good_segments, param, processor,
+                      split_list, to_dict, warn)
 from nims.modlib.internal.spectral.band_phase import band_analytic, check_band, edge_samples
 from nims.modlib.internal.spectral.pac import modulation_index, preferred_phase, surrogate_mis
-from nims.framework.core.params import Pick, param, split_list, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData, TableData
-from nims.framework.datatype.annotations import good_segments
-from nims.framework.core.block_plot import attach_plot
-from nims.framework.core.pickers import channel_options
 
 BLOCK_NAME = "Phase-amplitude coupling"
 SAME, ONE_PHASE = "Each channel with itself", "Phase from one channel"

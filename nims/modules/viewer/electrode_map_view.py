@@ -10,9 +10,8 @@ a block → View ▸ Electrode map (table) opens the same window without adding 
 """
 from __future__ import annotations
 
-from nims.framework.datatype import TableData
+from nims.api import TableData, view_block
 
-from nims.framework.core.view_blocks import view_block
 
 BLOCK_NAME = "Electrode map view"
 

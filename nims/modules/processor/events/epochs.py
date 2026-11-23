@@ -17,11 +17,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.params import param, split_list, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import EpochedData, EventData, SignalData
-from nims.framework.core.pickers import labels_pick
+from nims.api import EpochedData, EventData, SignalData, labels_pick, param, processor, split_list, to_dict, warn
 
 BLOCK_NAME = "Epochs"
 BASELINES = ["none", "mean before onset"]

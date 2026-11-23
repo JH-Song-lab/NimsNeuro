@@ -29,15 +29,10 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
+from nims.api import (EventData, Pick, SignalData, TableData, attach_plot, channel_options, good_segments, param,
+                      processor, split_list, to_dict, warn)
 from nims.modlib.internal.spectral.band_phase import band_analytic, check_band, edge_samples
 from nims.modlib.internal.spectral.oscillation_events import cycles_and_frequency, find_events
-from nims.framework.core.params import Pick, param, split_list, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import EventData, SignalData, TableData
-from nims.framework.datatype.annotations import good_segments
-from nims.framework.core.block_plot import attach_plot
-from nims.framework.core.pickers import channel_options
 
 BLOCK_NAME = "Oscillation events"
 EACH, MEAN = "Each channel on its own", "Mean of the chosen channels"

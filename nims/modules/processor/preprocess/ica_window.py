@@ -18,14 +18,11 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
-from nims.framework.core.params import Pick
-from nims.framework.datatype import SignalData, TableData
-from nims.modules.processor.preprocess.ica import BLOCK_NAME, component_correlations
+from nims.api import Pick, SignalData, TableData
+from nims.api.gui import PickControl, SettingsFormWindow, register_window
 from nims.modlib.internal.preprocess.shared import find_channel
+from nims.modules.processor.preprocess.ica import BLOCK_NAME, component_correlations
 
-from nims.framework.gui.widgets.pick_widgets import PickControl
-from nims.framework.gui.windows.registry import register_window
-from nims.framework.gui.windows.settings_form_window import SettingsFormWindow
 
 PREVIEW_W, PREVIEW_H = 170, 30
 MAX_PREVIEW_SAMPLES = 400_000

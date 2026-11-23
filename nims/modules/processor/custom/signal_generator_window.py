@@ -28,17 +28,16 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFormLay
                                QListView, QListWidget, QListWidgetItem, QMenu, QPushButton, QScrollArea, QSplitter,
                                QToolButton, QVBoxLayout, QWidget)
 
-from nims.framework.core import params as P
-from nims.modules.processor.custom.signal_generator import (AMPLIFIER, ARTIFACTS, BLOCK_NAME, BODY, ELECTRODES, EVENTS,
-                                                        LFP_BG, LINE, NEURONS, NOISE, PERIPHERAL, PRESETS, SHAPES,
-                                                        SPIKES, WAVEFORM, Signal, SignalGeneratorParams,
-                                                        channels_text, format_signals, new_signal, parse_signals,
-                                                        preset_signals, preview, preview_span, summary, title)
-
+from nims.api import describe_params
+from nims.api.gui import (ResultEditorWindow, editor_value_equals, make_editor, on_editor_change, read_editor,
+                          register_window, set_editor)
 from nims.modlib.internal.plots.plot_helpers import fast_plot
-from nims.framework.gui.widgets.param_editors import editor_value_equals, make_editor, on_editor_change, read_editor, set_editor
-from nims.framework.gui.windows.registry import register_window
-from nims.framework.gui.windows.result_editor_window import ResultEditorWindow
+from nims.modules.processor.custom.signal_generator import (AMPLIFIER, ARTIFACTS, BLOCK_NAME, BODY, ELECTRODES,
+                                                            EVENTS, LFP_BG, LINE, NEURONS, NOISE, PERIPHERAL,
+                                                            PRESETS, SHAPES, SPIKES, Signal,
+                                                            SignalGeneratorParams, WAVEFORM, channels_text,
+                                                            format_signals, new_signal, parse_signals,
+                                                            preset_signals, preview, preview_span, summary, title)
 
 DEBOUNCE_MS = 350
 ON_TIME = "On time"
@@ -73,7 +72,7 @@ class _SettingsForm(QWidget):
 
     def __init__(self, kind: str, settings, typing, finished, parent=None):
         super().__init__(parent)
-        self.fields = P.describe(type(settings))
+        self.fields = describe_params(type(settings))
         self.by_name = {f.name: f for f in self.fields}
         self.controls: dict[str, QWidget] = {}
         self.headers: list[tuple[QLabel, list[str]]] = []
@@ -240,7 +239,7 @@ class SignalGeneratorWindow(ResultEditorWindow):
         # recording
         rec = QGroupBox("Recording")
         rl = QHBoxLayout(rec)
-        self.rec_fields = [f for f in P.describe(SignalGeneratorParams) if not f.hidden]
+        self.rec_fields = [f for f in describe_params(SignalGeneratorParams) if not f.hidden]
         self.rec_controls: dict[str, QWidget] = {}
         self.rec_labels: dict[str, QLabel] = {}
         for f in self.rec_fields:

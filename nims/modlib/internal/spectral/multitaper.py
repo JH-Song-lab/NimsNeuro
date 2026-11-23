@@ -16,8 +16,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.signal.windows import dpss
 
-from nims.framework.datatype import SignalData, SpectrogramData
-
+from nims.api import SignalData, SpectrogramData
 from nims.modlib.internal.spectral.sliding_fft import tapered_spectrogram
 from nims.modlib.internal.spectral.spectrogram import bad_frames
 

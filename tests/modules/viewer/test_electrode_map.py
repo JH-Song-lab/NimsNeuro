@@ -22,7 +22,7 @@ def _by_channel(view):
 def test_table_values_on_the_grid_in_value_order_and_missing_grey():
     _app()
     from nims.modules.viewer.electrode_map_view_window import TableElectrodeMap
-    from nims.framework.gui.widgets.electrode_map import GRID, MISSING
+    from nims.modlib.internal.widgets.electrode_map import GRID, MISSING
     chans = [c for c in range(1, 33) if c != 7]                        # channel 7 is missing
     df = pd.DataFrame({"name": [f"A{c}" for c in chans], "channel": chans, "peak": [float(c) for c in chans]})
     s = TableElectrodeMap(TableData(df=df))
@@ -116,7 +116,7 @@ def test_band_table_shows_power_not_the_band_edges():
 def test_display_choices_range_log_labels_and_modes():
     _app()
     from nims.modules.viewer.electrode_map_view_window import TableElectrodeMap
-    from nims.framework.gui.widgets.electrode_map import LABELS_BOTH, POSITIONS, RANGE_FIXED, RANGE_SYM, SMOOTH
+    from nims.modlib.internal.widgets.electrode_map import LABELS_BOTH, POSITIONS, RANGE_FIXED, RANGE_SYM, SMOOTH
     df = pd.DataFrame({"Channel": list(range(1, 33)), "amp": np.linspace(-5, 10, 32)})
     s = TableElectrodeMap(TableData(df=df))
     v = s.view
@@ -147,7 +147,7 @@ def test_display_choices_range_log_labels_and_modes():
 
 def test_coordinate_layout_draws_circles_automatically():
     _app()
-    from nims.framework.gui.widgets.electrode_map import POSITIONS, ElectrodeMap, follows_grid
+    from nims.modlib.internal.widgets.electrode_map import POSITIONS, ElectrodeMap, follows_grid
     lay = ProbeLayout("stagger", contacts=[Contact(i + 1, i, 0, x=(i % 2) * 20.0, y=100.0 - 10 * i)
                                            for i in range(8)], rows=8, cols=1)
     assert not follows_grid(lay) and follows_grid(NIMS_32_8x4)

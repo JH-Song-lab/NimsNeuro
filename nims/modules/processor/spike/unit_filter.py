@@ -10,11 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from nims.api import ClusterData, param, processor, warn
 from nims.modlib.internal.spike.curation import keep_groups
-from nims.framework.core.params import param
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import ClusterData
 
 BLOCK_NAME = "Unit Filter"
 

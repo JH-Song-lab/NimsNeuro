@@ -10,9 +10,8 @@ a block → View ▸ Epochs view opens the same window without adding a block.
 """
 from __future__ import annotations
 
-from nims.framework.datatype import EpochedData
+from nims.api import EpochedData, view_block
 
-from nims.framework.core.view_blocks import view_block
 
 BLOCK_NAME = "Epochs view"
 

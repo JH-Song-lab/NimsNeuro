@@ -25,9 +25,7 @@ from datetime import datetime
 
 import numpy as np
 
-from nims.framework.datatype import ClusterData, SignalData, SpikeData
-
-from nims.framework.io.writer_registry import writer
+from nims.api import ClusterData, SignalData, SpikeData, writer
 from nims.modlib.internal.io.writer_meta import META_KEY, all_int_ids, meta_json, recording_events
 
 

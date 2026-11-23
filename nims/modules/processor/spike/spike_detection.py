@@ -17,14 +17,11 @@ from __future__ import annotations
 import dataclasses
 from dataclasses import dataclass, fields
 
+from nims.api import SignalData, SpikeData, param, processor
 from nims.modlib.internal.spike.detect import ALIGNS, AS_DETECTED
-from nims.modlib.internal.spike.threshold import BOTH, HIGH, LOW
-from nims.framework.core.params import param
-from nims.framework.core.registry import processor
-from nims.framework.datatype import SignalData, SpikeData
-
 from nims.modlib.internal.spike.spike_compute import detect_only
 from nims.modlib.internal.spike.spike_settings import MAD, METHODS, UV, settings_from_sorting, sorting_signature
+from nims.modlib.internal.spike.threshold import BOTH, HIGH, LOW
 
 BLOCK_NAME = "Spike Detection"
 ALL_VIEW, SELECTED_VIEW = "all", "selected"

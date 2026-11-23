@@ -23,13 +23,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from nims.api import (Pick, SpectrumData, TableData, attach_plot, channel_options, param, processor, split_list,
+                      to_dict, warn)
 from nims.modlib.internal.spectral.specparam import FIXED, KNEE, ap_fixed, ap_knee, fit_spectrum
-from nims.framework.core.params import Pick, param, split_list, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SpectrumData, TableData
-from nims.framework.core.block_plot import attach_plot
-from nims.framework.core.pickers import channel_options
 
 BLOCK_NAME = "FOOOF (specparam)"
 PER_CHANNEL, PER_PEAK = "per channel", "per peak"

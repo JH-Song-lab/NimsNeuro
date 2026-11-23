@@ -28,12 +28,10 @@ import struct
 
 import numpy as np
 
-from nims.framework.core.registry import reader
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
+from nims.api import SignalData, reader, warn
 from nims.modlib.internal.io.intan_format import (AMP, AMP_UV, BLOCK, DIN, NIMS_PREFIX, NOTCH_HZ, SETTINGS,
-                                                 block_dtype, din_label, enabled_channels, read_intan_header,
-                                                 stim_merge_samples)
+                                                  block_dtype, din_label, enabled_channels, read_intan_header,
+                                                  stim_merge_samples)
 from nims.modlib.internal.io.reader_common import source_info
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
 

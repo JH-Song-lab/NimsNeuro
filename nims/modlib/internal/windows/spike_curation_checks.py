@@ -15,9 +15,8 @@ import pyqtgraph as pg
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
+from nims.api.gui import plot_theme
 from nims.modlib.internal.spike.correlogram import correlogram, isi_histogram
-
-from nims.framework.gui import plot_theme
 from nims.modlib.internal.windows.spike_curation_views import unit_color
 
 WINDOWS_MS = (20, 50, 100, 200, 500, 1000, 2000)

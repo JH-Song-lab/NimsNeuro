@@ -16,11 +16,10 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout
                                QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSplitter, QTableWidget,
                                QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from nims.framework.datatype import TableData
-from nims.modlib.internal.statistics.common import dump_list, levels, load_list, numeric_columns
-
+from nims.api import TableData
+from nims.api.gui import ResultEditorWindow
 from nims.modlib.internal.plots.table_widget import TableScope
-from nims.framework.gui.windows.result_editor_window import ResultEditorWindow
+from nims.modlib.internal.statistics.common import dump_list, levels, load_list, numeric_columns
 
 NONE = "(none)"
 AUTO = "(automatic)"

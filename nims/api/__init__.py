@@ -1,0 +1,51 @@
+"""nims.api: everything a module (block, view, reader, writer) needs from the framework, in one place.
+
+    from nims.api import processor, param, to_dict, warn, SignalData
+
+Modules (nims/modules/, and modules outside this project) and the code they share (nims/modlib/) import the
+framework only from here; windows import their parts from nims.api.gui. This file needs no Qt, so a block can
+run without a GUI (For each workers, scripts).
+
+Stability: names here are never renamed or removed, only added. When framework files move, only the import
+lines below change. Code in nims/framework itself may change freely.
+"""
+from __future__ import annotations
+
+# --- registering blocks, views, file formats, data types ----------------------------------------------------
+from nims.framework.core.registry import processor, reader, view, viewer
+from nims.framework.core.view_blocks import view_block
+from nims.framework.io.writer_registry import writer
+from nims.framework.datatype import register_data_type, DATA_TYPES
+
+# --- parameters (the block's settings) ---------------------------------------------------------------------
+from nims.framework.core.params import Pick, from_dict, param, parse_id_list, result_dict, split_list, to_dict
+from nims.framework.core.params import describe as describe_params
+from nims.framework.core.pickers import channel_options, channel_pick, label_options, labels_pick
+
+# --- warnings, results drawn in the block's window, caches, parallel work -----------------------------------
+from nims.framework.core.warnings import warn
+from nims.framework.core.warnings import collect as collect_warnings
+from nims.framework.core.block_plot import attach_plot, plot_of
+from nims.framework.core.caches import on_clear_cache
+from nims.framework.core.workers import thread_map
+from nims.framework.core.workers import POOL as compute_pool
+
+# --- data types and their helpers --------------------------------------------------------------------------
+from nims.framework.datatype import (ChannelData, ClusterData, DataObject, EpochedData, EpochTfrData, EventData,
+                                     SignalData, SpectrogramData, SpectrumData, SpikeData, TableData,
+                                     format_duration, to_jsonable)
+from nims.framework.datatype.annotations import (annotate, good_mask, good_rows, good_segments, in_bad_intervals,
+                                                 merge_intervals)
+from nims.framework.datatype.probe import LAYOUTS, ProbeLayout, auto_layout, row_grid
+from nims.framework.datatype.probe import AUTO as PROBE_AUTO
+
+__all__ = [
+    "processor", "reader", "view", "viewer", "view_block", "writer", "register_data_type", "DATA_TYPES",
+    "Pick", "from_dict", "param", "parse_id_list", "result_dict", "split_list", "to_dict", "describe_params",
+    "channel_options", "channel_pick", "label_options", "labels_pick",
+    "warn", "collect_warnings", "attach_plot", "plot_of", "on_clear_cache", "thread_map", "compute_pool",
+    "ChannelData", "ClusterData", "DataObject", "EpochedData", "EpochTfrData", "EventData", "SignalData",
+    "SpectrogramData", "SpectrumData", "SpikeData", "TableData", "format_duration", "to_jsonable",
+    "annotate", "good_mask", "good_rows", "good_segments", "in_bad_intervals", "merge_intervals",
+    "LAYOUTS", "ProbeLayout", "auto_layout", "row_grid", "PROBE_AUTO",
+]

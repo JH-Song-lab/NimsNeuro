@@ -18,10 +18,8 @@ import os
 
 import numpy as np
 
-from nims.framework.datatype import SignalData, TableData
+from nims.api import SignalData, TableData, writer
 from nims.modlib.internal.io.csv_events import EVENTS_HEADER, events_path, read_events_sidecar
-
-from nims.framework.io.writer_registry import writer
 from nims.modlib.internal.io.writer_meta import recording_events
 
 

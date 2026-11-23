@@ -21,8 +21,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.framework.core.registry import reader
-from nims.framework.datatype import DATA_TYPES, ClusterData, DataObject, SignalData
+from nims.api import ClusterData, DATA_TYPES, DataObject, SignalData, reader
 from nims.modlib.internal.io.nwb_names import NIMS_EVENTS_DESCRIPTION
 from nims.modlib.internal.io.reader_common import source_info
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe

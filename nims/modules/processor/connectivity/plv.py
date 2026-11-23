@@ -24,16 +24,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from nims.api import SignalData, TableData, attach_plot, good_segments, processor, to_dict, warn
+from nims.modlib.internal.connectivity.pairs import PairFields, pairs_text, resolve_pairs
 from nims.modlib.internal.spectral.band_fields import BandFields, bands_text, chosen_bands
 from nims.modlib.internal.spectral.band_phase import band_analytic, check_band, edge_samples
-from nims.framework.core.params import to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData, TableData
-from nims.framework.datatype.annotations import good_segments
-from nims.framework.core.block_plot import attach_plot
-
-from nims.modlib.internal.connectivity.pairs import PairFields, pairs_text, resolve_pairs
 
 BLOCK_NAME = "Phase locking (PLV)"
 PHASE_BINS = 36

@@ -10,10 +10,8 @@ from __future__ import annotations
 import numpy as np
 from scipy import signal
 
-from nims.framework.core.channels import select_rows
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData, SpectrumData
-from nims.framework.datatype.annotations import good_segments
+from nims.api import SignalData, SpectrumData, good_segments, warn
+from nims.modlib.internal.channels.select import select_rows
 
 
 def drop_bad_rows(x: SignalData, rows: list[int]) -> list[int]:

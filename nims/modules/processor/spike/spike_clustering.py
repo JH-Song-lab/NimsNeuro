@@ -16,13 +16,10 @@ from __future__ import annotations
 import dataclasses
 from dataclasses import dataclass, fields
 
-from nims.framework.core.params import param
-from nims.framework.core.registry import processor
-from nims.framework.datatype import ClusterData, SpikeData
-
+from nims.api import ClusterData, SpikeData, param, processor
 from nims.modlib.internal.spike.spike_compute import cluster_only
 from nims.modlib.internal.spike.spike_settings import (ALGORITHMS, CLUSTER_STYLE_DEFAULTS as LOOK,
-                                                     settings_from_sorting, sorting_signature)
+                                                       settings_from_sorting, sorting_signature)
 
 BLOCK_NAME = "Spike Clustering"
 MEAN, MEDIAN = "Mean ± SEM", "Median ± SEM"

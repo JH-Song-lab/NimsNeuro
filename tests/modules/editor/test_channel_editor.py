@@ -165,7 +165,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from nims.framework.core import load_plugins
-from nims.framework.core.channel_expr import parse_items, split_top
+from nims.modlib.internal.channels.channel_expr import parse_items, split_top
 from nims.framework.core.registry import PROCESSORS
 from nims.framework.core.warnings import collect
 from nims.framework.datatype import SignalData

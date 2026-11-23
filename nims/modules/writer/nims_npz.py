@@ -4,9 +4,8 @@ Everything is kept, recording events included (event_times as a float64 array, e
 JSON metadata, in their original order)."""
 from __future__ import annotations
 
-from nims.framework.datatype import DataObject
+from nims.api import DataObject, writer
 
-from nims.framework.io.writer_registry import writer
 
 
 @writer("NIMS .npz", extension="npz", data_types=(DataObject,),

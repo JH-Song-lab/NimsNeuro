@@ -18,13 +18,10 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QButtonGroup, QCheckBox, QCombo
                                QHBoxLayout, QLabel, QPushButton, QRadioButton, QScrollArea, QSpinBox, QToolButton,
                                QVBoxLayout, QWidget)
 
-from nims.framework.core.warnings import collect
+from nims.api import collect_warnings as collect
+from nims.api.gui import ViewerWindow, channel_color, register_window
 from nims.modules.editor.time_editor import (BLOCK_NAME, MAX_PARTS, fmt_time, format_ranges, parse_range,
-                                                 range_texts, segments)
-
-from nims.modlib.internal.plots.plot_helpers import channel_color
-from nims.framework.gui.windows.base import ViewerWindow
-from nims.framework.gui.windows.registry import register_window
+                                             range_texts, segments)
 
 MODE_LABELS = [("Ranges", "Set each output"), ("Equal parts", "Equal parts"), ("Fixed length", "Fixed length")]
 MAX_POINTS = 4000  # min/max pairs drawn for the background signal

@@ -13,15 +13,13 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtWidgets import QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from nims.framework.datatype import ClusterData
-from nims.modlib.internal.spike.quality import RECOMMENDED
-from nims.modules.viewer.cluster_view import BLOCK_NAME
-
-from nims.framework.gui import plot_theme
-from nims.framework.gui.views.registry import register_view
-from nims.modlib.internal.plots.plot_helpers import ChannelPicker, channel_color, controls_row
+from nims.api import ClusterData
+from nims.api.gui import channel_color, plot_theme, register_view
+from nims.modlib.internal.plots.plot_helpers import ChannelPicker, controls_row
 from nims.modlib.internal.plots.silhouette_jobs import PENDING, SilhouetteJobs
 from nims.modlib.internal.plots.spike_plot import SpikePlot
+from nims.modlib.internal.spike.quality import RECOMMENDED
+from nims.modules.viewer.cluster_view import BLOCK_NAME
 
 REFRACTORY_MS = 1.5
 ISI_MAX_MS = 100.0

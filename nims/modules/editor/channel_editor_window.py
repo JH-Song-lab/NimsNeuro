@@ -24,12 +24,10 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout,
                                QLabel, QListWidget, QListWidgetItem, QPushButton, QSplitter, QVBoxLayout, QWidget)
 
-from nims.framework.core.channel_expr import NAME_FORBIDDEN, parse_item, split_top
+from nims.api.gui import ViewerWindow, register_window
+from nims.modlib.internal.channels.channel_expr import NAME_FORBIDDEN, parse_item, split_top
+from nims.modlib.internal.widgets.reorder_list import ReorderList
 from nims.modules.editor.channel_editor import BLOCK_NAME, group_texts, ids_text, plan
-
-from nims.framework.gui.widgets.reorder_list import ReorderList
-from nims.framework.gui.windows.base import ViewerWindow
-from nims.framework.gui.windows.registry import register_window
 
 OPS = [("A − B", "-"), ("A + B", "+")]
 BAD_COLOR = QColor("#9e9e9e")

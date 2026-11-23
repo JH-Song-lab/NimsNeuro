@@ -34,12 +34,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from nims.framework.core.params import Pick, param, split_list, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import ClusterData, EventData, SpikeData, TableData
-from nims.framework.core.block_plot import attach_plot
-from nims.framework.core.pickers import labels_pick
+from nims.api import (ClusterData, EventData, Pick, SpikeData, TableData, attach_plot, labels_pick, param,
+                      processor, split_list, to_dict, warn)
 from nims.modlib.internal.spike.units import UNIT_MODES, make_units, select_units, unit_options
 
 BLOCK_NAME = "PSTH"

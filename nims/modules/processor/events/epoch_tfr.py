@@ -34,17 +34,12 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.signal.windows import hann
 
+from nims.api import EpochTfrData, EpochedData, labels_pick, param, processor, split_list, to_dict, warn
 from nims.modlib.internal.spectral.multitaper import dpss_tapers
 from nims.modlib.internal.spectral.sliding_fft import epoch_tapered_tfr
 from nims.modlib.internal.spectral.tfr_methods import METHODS, MULTITAPER, STFT, WAVELET
 from nims.modlib.internal.spectral.wavelet import (CYCLE_MODES, SPACINGS, WAVELET_SD, cycles_per_frequency,  # noqa: F401
-                                            epoch_wavelet_tfr, frequency_grid, morlet, wavelet_length)
-from nims.framework.core.params import param, split_list, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import EpochedData
-from nims.framework.datatype.epoch_tfr import EpochTfrData
-from nims.framework.core.pickers import labels_pick
+                                                   epoch_wavelet_tfr, frequency_grid, morlet, wavelet_length)
 
 BLOCK_NAME = "Epoch time-frequency"
 BASELINES = ["none", "percent change", "dB"]

@@ -11,10 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.params import Pick, param, parse_id_list, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.datatype import SignalData
-from nims.framework.core.pickers import channel_options
+from nims.api import Pick, SignalData, channel_options, param, parse_id_list, processor, to_dict
 
 
 @dataclass

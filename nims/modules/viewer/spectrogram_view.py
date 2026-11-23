@@ -9,9 +9,8 @@ a block → View ▸ Spectrogram view opens the same window without adding a blo
 """
 from __future__ import annotations
 
-from nims.framework.datatype import SpectrogramData
+from nims.api import SpectrogramData, view_block
 
-from nims.framework.core.view_blocks import view_block
 
 BLOCK_NAME = "Spectrogram view"
 

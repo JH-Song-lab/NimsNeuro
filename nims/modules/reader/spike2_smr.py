@@ -4,9 +4,7 @@ The probe parses the file header and block index only (neo parse_header), not th
 """
 import numpy as np
 
-from nims.framework.core.registry import reader
-from nims.framework.datatype import SignalData
-
+from nims.api import SignalData, reader
 from nims.modlib.internal.io.reader_common import source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
 

@@ -17,7 +17,7 @@ from the block's output). "Copy to my marks" turns the purple marks into hand ma
 move, resize, delete) and switches the detection off.
 
 Keys: ←/→ scroll ¼ window (Shift: full), PgUp/PgDn full window, Home/End, ↑/↓ one channel,
-wheel = time, Shift+wheel = channels, Ctrl+wheel = time zoom (nims/framework/gui/widgets/time_nav.py),
+wheel = time, Shift+wheel = channels, Ctrl+wheel = time zoom (nims/modlib/internal/widgets/time_nav.py),
 +/− channel spacing, M mark mode, N/P next/previous mark, Delete remove the selected interval.
 
 Every edit is written to the block params (text, see nims/modules/processor/preprocess/artifact_rejection.py) as soon as a
@@ -37,20 +37,15 @@ from PySide6.QtGui import QBrush, QColor, QFont
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QMenu, QPushButton, QSplitter, QToolButton, QVBoxLayout, QWidget)
 
-from nims.framework.core import params as P
-from nims.framework.datatype import SignalData
-from nims.framework.datatype.annotations import merge_intervals
-from nims.modules.processor.preprocess.artifact_rejection import (AUTO_FIELDS, BLOCK_NAME, format_channels, format_intervals,
-                                             parse_channels, parse_intervals, resolve_channels)
-
-from nims.framework.gui import plot_theme
-from nims.modlib.internal.plots.plot_helpers import channel_color
-from nims.framework.gui.widgets.auto_spacing import auto_spacing
-from nims.framework.gui.widgets.param_editors import editor_value_equals, make_editor, on_editor_change, read_editor, set_editor
-from nims.framework.gui.widgets.spacing_spin import SpacingSpinBox, next_spacing
-from nims.framework.gui.widgets.time_nav import TimeNav
-from nims.framework.gui.windows.base import ViewerWindow
-from nims.framework.gui.windows.registry import register_window
+from nims.api import SignalData, describe_params, merge_intervals
+from nims.api.gui import (ViewerWindow, channel_color, editor_value_equals, make_editor, on_editor_change,
+                          plot_theme, read_editor, register_window, set_editor)
+from nims.modlib.internal.widgets.auto_spacing import auto_spacing
+from nims.modlib.internal.widgets.spacing_spin import SpacingSpinBox, next_spacing
+from nims.modlib.internal.widgets.time_nav import TimeNav
+from nims.modules.processor.preprocess.artifact_rejection import (AUTO_FIELDS, BLOCK_NAME, format_channels,
+                                                                  format_intervals, parse_channels,
+                                                                  parse_intervals, resolve_channels)
 
 OWN_BRUSH = plot_theme.ARTIFACT_FILL
 OWN_HOVER = (229, 57, 53, 130)
@@ -315,7 +310,7 @@ class ArtifactRejectionWindow(ViewerWindow):
         box = QGroupBox("Automatic detection")
         self._auto_form = QFormLayout(box)
         self._auto_form.setContentsMargins(6, 4, 6, 4)
-        self._auto_fields = [f for f in P.describe(type(self.params)) if f.name in AUTO_FIELDS]
+        self._auto_fields = [f for f in describe_params(type(self.params)) if f.name in AUTO_FIELDS]
         self._auto_controls: dict[str, QWidget] = {}
         self._auto_syncing = False
         for f in self._auto_fields:

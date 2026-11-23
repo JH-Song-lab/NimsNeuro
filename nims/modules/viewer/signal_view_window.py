@@ -18,11 +18,9 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QLabel, QTabWidget, QVBoxLayout, QWidget
 
-from nims.modules.viewer.signal_view import BLOCK_NAME
-
-from nims.framework.gui.windows.base import ViewerWindow
-from nims.framework.gui.windows.registry import register_window
+from nims.api.gui import ViewerWindow, register_window
 from nims.modlib.internal.windows.signal_viewer_traces import StackedTraces
+from nims.modules.viewer.signal_view import BLOCK_NAME
 
 TAB_ALL, TAB_3D = 0, 1
 

@@ -6,8 +6,7 @@ import json
 
 import numpy as np
 
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import DataObject, to_jsonable
+from nims.api import DataObject, to_jsonable, warn
 
 META_KEY = "nims_meta"  # name used for the JSON metadata in every format that has room for it
 

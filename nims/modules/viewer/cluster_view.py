@@ -9,9 +9,8 @@ a block → View ▸ Clusters view opens the same window without adding a block.
 """
 from __future__ import annotations
 
-from nims.framework.datatype import ClusterData
+from nims.api import ClusterData, view_block
 
-from nims.framework.core.view_blocks import view_block
 
 BLOCK_NAME = "Cluster view"
 

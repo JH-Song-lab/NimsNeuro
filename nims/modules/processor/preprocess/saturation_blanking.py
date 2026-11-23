@@ -21,12 +21,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
-from nims.framework.datatype.annotations import annotate, good_rows
-
+from nims.api import SignalData, annotate, good_rows, param, processor, to_dict, warn
 from nims.modlib.internal.preprocess.blanking import CUBIC, LINEAR, MEAN, ZERO, merge_windows, remove_windows
 
 BLOCK_NAME = "Saturation blanking"

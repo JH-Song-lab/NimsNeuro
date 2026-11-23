@@ -19,9 +19,7 @@ import os
 
 import numpy as np
 
-from nims.framework.datatype import SignalData, to_jsonable
-
-from nims.framework.io.writer_registry import writer
+from nims.api import SignalData, to_jsonable, writer
 from nims.modlib.internal.io.writer_meta import recording_events
 
 INTAN_GAIN = 0.195  # µV per bit

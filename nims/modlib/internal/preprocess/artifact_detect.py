@@ -23,10 +23,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.framework.core.channels import select_rows
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
-from nims.framework.datatype.annotations import good_mask
+from nims.api import SignalData, good_mask, warn
+from nims.modlib.internal.channels.select import select_rows
 
 SCOPE_ANY = "Any channel marks all channels (time intervals)"
 SCOPE_CHANNEL = "Per channel: mark bad channels"

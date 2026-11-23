@@ -26,15 +26,11 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from nims.api import ClusterData, SpikeData, TableData, attach_plot, param, processor, to_dict, warn
 from nims.modlib.internal.spike.curation import duration_s
+from nims.modlib.internal.spike.train_units import UNIT_MODES
 from nims.modlib.internal.spike.unit_similarity import compare_templates
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import ClusterData, SpikeData, TableData
 from nims.modlib.internal.spike.units import make_units
-
-from nims.modlib.internal.spike.train_units import UNIT_MODES, attach_plot
 
 BLOCK_NAME = "Unit comparison"
 SAME_CHANNEL, ANY_CHANNEL = "Same channel only", "Any channel"

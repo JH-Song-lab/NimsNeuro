@@ -38,10 +38,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import signal
 
-from nims.framework.core.params import param, result_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
+from nims.api import SignalData, param, processor, result_dict, warn
 from nims.modlib.internal.common import per_channel
 from nims.modlib.internal.filters import butter_sos, check_edges, filter_band
 

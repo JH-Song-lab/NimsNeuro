@@ -3,7 +3,7 @@ spectrum (PSD), on the probe layout.
 
 Pick the band (Delta … High Gamma, all frequencies, or your own range) and how the power is shown:
 absolute (µV²), relative (% of the power at all frequencies) or in dB. Display choices as in the table
-Electrode map (nims/framework/gui/widgets/electrode_map.py). A spectrum averaged over channels has no per-channel
+Electrode map (nims/modlib/internal/widgets/electrode_map.py). A spectrum averaged over channels has no per-channel
 values to show.
 """
 from __future__ import annotations
@@ -11,13 +11,11 @@ from __future__ import annotations
 import numpy as np
 from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
+from nims.api import SpectrumData
+from nims.api.gui import channel_bus, register_view
 from nims.modlib.internal.spectral.band_power import BANDS, band_power
-from nims.framework.datatype import SpectrumData
+from nims.modlib.internal.widgets.electrode_map import ElectrodeMapView
 from nims.modules.viewer.spectrum_map_view import BLOCK_NAME
-
-from nims.framework.gui.windows.channel_link import channel_bus
-from nims.framework.gui.widgets.electrode_map import ElectrodeMapView
-from nims.framework.gui.views.registry import register_view
 
 ALL_FREQS, CUSTOM = "All frequencies", "My range"
 ABSOLUTE, RELATIVE, DB = "Absolute (µV²)", "Relative (% of all)", "dB (10·log10)"

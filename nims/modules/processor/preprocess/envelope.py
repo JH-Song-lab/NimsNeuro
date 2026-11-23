@@ -17,10 +17,7 @@ import numpy as np
 from scipy import signal
 from scipy.ndimage import uniform_filter1d
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
+from nims.api import SignalData, param, processor, to_dict, warn
 from nims.modlib.internal.common import per_channel
 
 

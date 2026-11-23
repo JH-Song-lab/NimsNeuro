@@ -37,16 +37,13 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from nims.modlib.internal.spike.curation import UNSORTED, _cluster_rows, channel_index, duration_s, incoming_groups, \
-    unit_metrics
+from nims.api import ClusterData, SignalData, TableData, attach_plot, param, processor, to_dict, warn
+from nims.modlib.internal.spike.curation import (UNSORTED, _cluster_rows, channel_index, duration_s,
+                                                 incoming_groups, unit_metrics)
 from nims.modlib.internal.spike.realign import source_row
-from nims.modlib.internal.spike.template_realign import LARGER, REFERENCES, cut, drop_doubles, fits, pca_fast, realign_unit
+from nims.modlib.internal.spike.template_realign import (LARGER, REFERENCES, cut, drop_doubles, fits, pca_fast,
+                                                         realign_unit)
 from nims.modlib.internal.spike.unit_quality import d_prime
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import ClusterData, SignalData, TableData
-from nims.framework.core.block_plot import attach_plot
 
 BLOCK_NAME = "Template realign"
 SHOWN = 150            # waveforms per unit kept for the window (before and after)

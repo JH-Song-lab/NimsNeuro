@@ -20,9 +20,7 @@ from __future__ import annotations
 import numpy as np
 from scipy import signal
 
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
-from nims.framework.datatype.annotations import good_segments
+from nims.api import SignalData, good_segments, warn
 
 CHUNK_BYTES = 64_000_000   # work memory per chunk of windows
 MIN_WINDOWS = 6            # fewer windows: coherence is strongly biased upward

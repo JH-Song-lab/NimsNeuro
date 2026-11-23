@@ -22,12 +22,10 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel,
                                QVBoxLayout, QWidget)
 
-from nims.framework.core.warnings import collect
-from nims.framework.datatype import EpochedData
+from nims.api import EpochedData, collect_warnings as collect
+from nims.api.gui import ViewerWindow, register_window
 from nims.modules.processor.events.measure import BLOCK_NAME, MEASURES, POLARITIES, ROWS, measure_waves
 
-from nims.framework.gui.windows.base import ViewerWindow
-from nims.framework.gui.windows.registry import register_window
 
 MAX_POINTS = 6000  # min/max pairs drawn for a long signal
 BIG = 1e7

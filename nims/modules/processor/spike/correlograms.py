@@ -30,13 +30,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from nims.api import Pick, SpikeData, TableData, attach_plot, param, processor, split_list, to_dict
 from nims.modlib.internal.spike.spike_train import centred_correlogram, count_within
-from nims.framework.core.params import Pick, param, split_list, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.datatype import SpikeData, TableData
-
-from nims.modlib.internal.spike.train_units import (PAIR_SEP, UNIT_MODES, UnitPlot, all_pairs, attach_plot, get_units, item_head, pair_name,
-                           pair_options, per_cluster, unit_columns, units_pick)
+from nims.modlib.internal.spike.train_units import (PAIR_SEP, UNIT_MODES, UnitPlot, all_pairs, get_units,
+                                                    item_head, pair_name, pair_options, per_cluster, unit_columns,
+                                                    units_pick)
 
 BLOCK_NAME = "Correlogram"
 AUTO, CROSS = "Auto (each unit)", "Cross (unit pairs)"

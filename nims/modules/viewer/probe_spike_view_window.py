@@ -19,15 +19,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from nims.framework.datatype import ClusterData, SpikeData
-from nims.framework.datatype.probe import row_grid
-from nims.modules.viewer.probe_spike_view import BLOCK_NAME
-
-from nims.framework.gui import plot_theme
-from nims.framework.gui.probes import LayoutPicker
-from nims.framework.gui.views.registry import register_view
+from nims.api import ClusterData, SpikeData, row_grid
+from nims.api.gui import LayoutPicker, plot_theme, register_view
 from nims.modlib.internal.plots.plot_helpers import controls_row
 from nims.modlib.internal.plots.spike_plot import SpikePlot, unit_color, unit_text, unit_waves
+from nims.modules.viewer.probe_spike_view import BLOCK_NAME
 
 LINES, MEAN, MEAN_SD = "Lines + mean", "Mean only", "Mean ± SD"
 NO_TINT, BY_COUNT, BY_AMP, BY_RATE = "(nothing)", "Spike count", "Amplitude", "Firing rate"

@@ -16,7 +16,7 @@ import pyqtgraph as pg
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QColor
 
-from .. import plot_theme
+from nims.api.gui import plot_theme
 
 SPIKE_COLOR = QColor(0, 100, 255, 80)     # legacy SpikeRegionItem colour
 BOX_LIMIT = 4000

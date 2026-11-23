@@ -7,7 +7,7 @@ Tabs
                   one sharp peak; jitter widens it)
 Ticked labels only (the list keeps its ticks when the data update). Below: per label — count, first / last
 time, mean ± SD and shortest interval, CV of the intervals, rate (events / s) and mean duration.
-Ctrl+wheel zooms time, wheel / ← → move through it in the raster (nims/framework/gui/widgets/time_nav.py).
+Ctrl+wheel zooms time, wheel / ← → move through it in the raster (nims/modlib/internal/widgets/time_nav.py).
 """
 from __future__ import annotations
 
@@ -17,12 +17,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDoubleSpinBox, QHeaderView, QLabel, QListWidget, QListWidgetItem, QSplitter,
                                QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from nims.framework.datatype import EventData
+from nims.api import EventData
+from nims.api.gui import channel_color, register_view
+from nims.modlib.internal.plots.plot_helpers import controls_row
+from nims.modlib.internal.widgets.time_nav import TimeNav
 from nims.modules.viewer.event_view import BLOCK_NAME
-
-from nims.framework.gui.widgets.time_nav import TimeNav
-from nims.framework.gui.views.registry import register_view
-from nims.modlib.internal.plots.plot_helpers import channel_color, controls_row
 
 COLUMNS = ["Label", "Count", "First (s)", "Last (s)", "Mean interval (s)", "SD (s)", "Shortest (s)", "CV",
            "Rate (/s)", "Mean duration (s)"]

@@ -4,10 +4,9 @@ from __future__ import annotations
 import numpy as np
 import pyqtgraph as pg
 
-from nims.framework.datatype import ClusterData, SpikeData
-
-from nims.framework.gui import plot_theme
-from nims.modlib.internal.plots.plot_helpers import channel_color, snippets_path
+from nims.api import ClusterData, SpikeData
+from nims.api.gui import channel_color, plot_theme
+from nims.modlib.internal.plots.plot_helpers import snippets_path
 
 
 UNCLUSTERED_COLOR = (144, 164, 174)

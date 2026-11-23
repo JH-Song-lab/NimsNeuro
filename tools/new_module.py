@@ -66,10 +66,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
+from nims.api import SignalData, param, processor, to_dict, warn
 
 BLOCK_NAME = "__NAME__"
 
@@ -100,10 +97,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.datatype import SignalData
-from nims.framework.core.pickers import channel_pick
+from nims.api import SignalData, channel_pick, param, processor, to_dict
 
 BLOCK_NAME = "__NAME__"
 MODES = ["Multiply", "Add"]
@@ -154,9 +148,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import viewer
-from nims.framework.datatype import SignalData, TableData
+from nims.api import SignalData, TableData, param, to_dict, viewer
 
 BLOCK_NAME = "__NAME__"
 
@@ -184,8 +176,7 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtWidgets import QComboBox, QVBoxLayout, QWidget
 
-from nims.framework.gui.windows.base import ViewerWindow
-from nims.framework.gui.windows.registry import register_window
+from nims.api.gui import ViewerWindow, register_window
 from __PKG__.__SLUG__ import BLOCK_NAME
 
 
@@ -239,8 +230,7 @@ window without adding a block.
 \"\"\"
 from __future__ import annotations
 
-from nims.framework.core.view_blocks import view_block
-from nims.framework.datatype import SignalData
+from nims.api import SignalData, view_block
 
 BLOCK_NAME = "__NAME__"
 
@@ -254,8 +244,8 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from nims.framework.datatype import SignalData
-from nims.framework.gui.views.registry import register_view
+from nims.api import SignalData
+from nims.api.gui import register_view
 from nims.modlib.internal.plots.plot_helpers import ChannelPicker, controls_row, fast_plot
 from nims.modules.viewer.__SLUG__ import BLOCK_NAME
 
@@ -301,8 +291,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.framework.core.registry import reader
-from nims.framework.datatype import SignalData
+from nims.api import SignalData, reader
 from nims.modlib.internal.io.reader_common import source_info
 
 DEFAULT_FS = 1000.0
@@ -326,8 +315,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.framework.datatype import SignalData
-from nims.framework.io.writer_registry import writer
+from nims.api import SignalData, writer
 
 
 @writer("__NAME__", extension="__EXT__", data_types=(SignalData,), description="__NAME__ (*.__EXT__)",

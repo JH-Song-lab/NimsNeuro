@@ -17,10 +17,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
-
-from nims.framework.io.writer_registry import writer
+from nims.api import SignalData, warn, writer
 from nims.modlib.internal.io.writer_meta import meta_json, not_bad, recording_events, unique_names, warn_renamed
 
 DESCRIPTION_PREFIX = "NIMS:"

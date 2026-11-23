@@ -16,7 +16,7 @@ from collections import OrderedDict
 
 import numpy as np
 
-from nims.framework.core.caches import on_clear_cache
+from nims.api import on_clear_cache
 
 BUDGET_BYTES = 128 * 1024 ** 2
 _ALL: "weakref.WeakSet[ChannelMemo]" = weakref.WeakSet()

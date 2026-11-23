@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .params import parse_id_list
+from nims.api import parse_id_list
 
 FUNCS = {"mean": np.mean, "sum": np.sum, "median": np.median, "min": np.min, "max": np.max}
 ELEMENTWISE = {"abs": np.abs}

@@ -14,8 +14,7 @@ the pass-through fingerprint and make every block downstream recompute for a dis
 """
 from __future__ import annotations
 
-from nims.framework.core.registry import view
-from nims.framework.datatype import SignalData, SpikeData
+from nims.api import SignalData, SpikeData, view
 
 BLOCK_NAME = "Signal view"
 

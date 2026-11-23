@@ -7,7 +7,7 @@ When a channel has several rows (one per band, per epoch, per label …), every 
 within a channel gets its own list: take one value of it (band = Alpha) or "All", and the remaining rows
 of a channel are combined (average, median, sum, largest, smallest).
 Display (layout, grid cells / positions / smooth map, colours, range, labels) is in
-nims/framework/gui/widgets/electrode_map.py. Every choice is kept while the table updates.
+nims/modlib/internal/widgets/electrode_map.py. Every choice is kept while the table updates.
 """
 from __future__ import annotations
 
@@ -15,12 +15,10 @@ import numpy as np
 import pandas as pd
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from nims.framework.datatype import TableData
+from nims.api import TableData
+from nims.api.gui import channel_bus, register_view
+from nims.modlib.internal.widgets.electrode_map import ElectrodeMapView
 from nims.modules.viewer.electrode_map_view import BLOCK_NAME
-
-from nims.framework.gui.windows.channel_link import channel_bus
-from nims.framework.gui.widgets.electrode_map import ElectrodeMapView
-from nims.framework.gui.views.registry import register_view
 
 ALL = "All"
 COMBINE = {"Average": "mean", "Median": "median", "Sum": "sum", "Largest": "max", "Smallest": "min"}

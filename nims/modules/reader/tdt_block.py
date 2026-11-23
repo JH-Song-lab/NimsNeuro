@@ -7,8 +7,7 @@ import os
 
 import numpy as np
 
-from nims.framework.core.registry import reader
-from nims.framework.datatype import SignalData
+from nims.api import SignalData, reader
 from nims.modlib.internal.io.neo_io import neo_probe, neo_read
 from nims.modlib.internal.io.reader_common import source_info
 

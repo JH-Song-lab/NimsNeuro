@@ -14,12 +14,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import TableData
-
-from nims.modlib.internal.statistics.common import Field, check_columns, get_table, load_list, numeric_columns, result, short_list
+from nims.api import TableData, param, processor, to_dict, warn
+from nims.modlib.internal.statistics.common import (Field, check_columns, get_table, load_list, numeric_columns,
+                                                    result, short_list)
 
 BLOCK_NAME = "Descriptive summary"
 WHERE = BLOCK_NAME

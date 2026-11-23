@@ -11,8 +11,7 @@ from __future__ import annotations
 
 import os
 
-from nims.framework.core.registry import reader
-from nims.framework.datatype import SignalData
+from nims.api import SignalData, reader
 from nims.modlib.internal.io.neo_io import neo_probe, neo_read, open_rawio
 
 # (reader name, rawio class, extensions, folder, description)

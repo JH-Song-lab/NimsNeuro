@@ -23,11 +23,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import signal
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
-from nims.framework.datatype.annotations import good_mask
+from nims.api import SignalData, good_mask, param, processor, to_dict, warn
 from nims.modlib.internal.common import per_channel
 
 BLOCK_NAME = "Line noise removal"

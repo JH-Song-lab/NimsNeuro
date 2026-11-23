@@ -21,16 +21,15 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QMenu, QMessageBox, QRadioButton, QSplitter,
                                QStackedWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from nims.modules.processor.spike.spike_detection import ALL_VIEW, BLOCK_NAME, SELECTED_VIEW, from_sorting
-from nims.modlib.internal.spike.spike_settings import (ALL, FROM_FILE, MAD, SAVED, UV, channel_detection, default_detection,
-                                         editable, resolve_channel, saved_entry, sorting_signature, thresholds_uv)
-
+from nims.api.gui import ViewerWindow, register_window
 from nims.modlib.internal.plots.spike_plot import SpikePlot
-from nims.framework.gui.windows.base import ViewerWindow
-from nims.framework.gui.windows.registry import register_window
-from nims.modlib.internal.windows.spike_detection_traces import DetectionTraces
+from nims.modlib.internal.spike.spike_settings import (ALL, FROM_FILE, MAD, SAVED, UV, channel_detection,
+                                                       default_detection, editable, resolve_channel, saved_entry,
+                                                       sorting_signature, thresholds_uv)
 from nims.modlib.internal.windows.spike_detection_channels import ChannelTable
 from nims.modlib.internal.windows.spike_detection_panel import DetectionPanel
+from nims.modlib.internal.windows.spike_detection_traces import DetectionTraces
+from nims.modules.processor.spike.spike_detection import ALL_VIEW, BLOCK_NAME, SELECTED_VIEW, from_sorting
 
 
 @register_window(BLOCK_NAME)

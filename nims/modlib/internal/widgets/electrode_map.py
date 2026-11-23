@@ -22,9 +22,9 @@ from PySide6.QtGui import QBrush, QCursor, QFont
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGraphicsGridLayout, QHBoxLayout, QLabel,
                                QToolTip, QVBoxLayout, QWidget)
 
-from nims.framework.datatype.probe import AUTO, ProbeLayout
+from nims.api import PROBE_AUTO as AUTO, ProbeLayout
+from nims.api.gui import LayoutPicker
 
-from ..probes import LayoutPicker
 
 MISSING = (200, 200, 200)                  # grey: contact without a value
 EDGE = (255, 255, 255)                     # thin white line between cells

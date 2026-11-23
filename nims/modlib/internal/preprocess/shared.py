@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.framework.datatype.annotations import good_mask
+from nims.api import good_mask
 
 
 def parse_numbers(text: str, what: str) -> list[int]:

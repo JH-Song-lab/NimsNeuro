@@ -23,19 +23,17 @@ import zlib
 
 import numpy as np
 
+from nims.api import ClusterData, compute_pool as POOL, in_bad_intervals, result_dict, thread_map
 from nims.modlib.internal.spike.cluster import cluster_channel
-from nims.modlib.internal.spike.detect import AS_DETECTED, align_peaks, assemble_spikes, channel_peaks, snippets, window_samples
+from nims.modlib.internal.spike.detect import (AS_DETECTED, align_peaks, assemble_spikes, channel_peaks, snippets,
+                                               window_samples)
 from nims.modlib.internal.spike.memo import ChannelMemo, WeakResults
 from nims.modlib.internal.spike.silhouette import cluster_silhouettes
+from nims.modlib.internal.spike.spike_settings import (MAD, SAVED, channel_clustering, channel_detection,
+                                                       clustered_channels, default_clustering, default_detection,
+                                                       editable, editable_clustering, own_channels,
+                                                       recorded_detection, thresholds_uv)
 from nims.modlib.internal.spike.threshold import merge_ticks, noise_sigma
-from nims.framework.core.params import result_dict
-from nims.framework.core.workers import POOL, thread_map
-from nims.framework.datatype import ClusterData
-from nims.framework.datatype.annotations import in_bad_intervals
-
-from nims.modlib.internal.spike.spike_settings import (MAD, SAVED, channel_clustering, channel_detection, clustered_channels,
-                             default_clustering, default_detection, editable, editable_clustering, own_channels,
-                             recorded_detection, thresholds_uv)
 
 PARALLEL_MIN_SPIKES = 20_000   # less: clustering here is quicker than handing it to the worker processes
 MEMO = ChannelMemo()

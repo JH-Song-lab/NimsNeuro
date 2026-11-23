@@ -20,11 +20,8 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QStackedWidget, QVBoxLayout, QWidget
 
+from nims.api.gui import SettingsPlotWindow, hook_plot_menus, plot_theme
 from nims.modlib.internal.spike.train_units import UnitPlot
-
-from nims.framework.gui import plot_theme
-from nims.framework.gui.figures import hook_plot_menus
-from nims.framework.gui.windows.settings_plot_window import SettingsPlotWindow
 
 VIEWS = ["One", "All (grid)"]
 MAX_GRID = 64

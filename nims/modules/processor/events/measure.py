@@ -24,10 +24,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import EpochedData, SignalData, TableData
+from nims.api import EpochedData, SignalData, TableData, param, processor, to_dict, warn
 
 BLOCK_NAME = "Measure"
 POLARITIES = ["max", "min", "abs"]

@@ -19,11 +19,11 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QDialog, QDoubleSpinBox, QFormLayout, QGridLayout, QHBoxLayout, QLabel,
                                QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
-from nims.modlib.internal.spike.waveform_stats import draw_style
-from nims.framework.datatype import ClusterData
+from nims.api import ClusterData
+from nims.api.gui import plot_theme
 from nims.modlib.internal.spike.spike_settings import CLUSTER_STYLE_DEFAULTS
+from nims.modlib.internal.spike.waveform_stats import draw_style
 
-from nims.framework.gui import plot_theme
 
 NOT_CLUSTERED = -1
 GREY = (120, 144, 156)

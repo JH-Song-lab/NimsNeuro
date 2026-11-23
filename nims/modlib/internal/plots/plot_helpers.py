@@ -7,11 +7,9 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QScrollBar, QVBoxLayout, QWidget
 
-from nims.framework.datatype import ChannelData
-
-from nims.framework.gui.plot_theme import channel_color  # noqa: F401  (view widgets and viewers import it from here)
-from nims.framework.gui.widgets.scrollbars import bar_range, show_range
-from nims.framework.gui.widgets.time_nav import TimeNav
+from nims.api import ChannelData
+from nims.modlib.internal.widgets.scrollbars import bar_range, show_range
+from nims.modlib.internal.widgets.time_nav import TimeNav
 
 
 def fast_plot(plot: pg.PlotWidget):
@@ -68,7 +66,7 @@ class RangeSync:
 class ScrollPlot(QWidget):
     """PlotWidget with a horizontal scrollbar kept in sync with the x range (legacy nSingleChannelWidget).
 
-    Wheel / arrow keys page through time (`nav`, nims/framework/gui/widgets/time_nav.py)."""
+    Wheel / arrow keys page through time (`nav`, nims/modlib/internal/widgets/time_nav.py)."""
 
     SCALE = 1000
 

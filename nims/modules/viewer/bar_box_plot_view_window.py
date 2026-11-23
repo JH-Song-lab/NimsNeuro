@@ -19,11 +19,9 @@ import pyqtgraph as pg
 from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from scipy import stats
 
-from nims.framework.datatype import TableData
+from nims.api import TableData
+from nims.api.gui import channel_color, register_view
 from nims.modules.viewer.bar_box_plot_view import BLOCK_NAME
-
-from nims.framework.gui.views.registry import register_view
-from nims.modlib.internal.plots.plot_helpers import channel_color
 
 NONE = "(none)"
 BAR_SEM, BAR_SD, BAR_CI, BOX, VIOLIN, STRIP, LINE = ("Bar: mean ± SEM", "Bar: mean ± SD", "Bar: mean ± 95% CI",
@@ -287,7 +285,7 @@ class GroupPlotScope(QWidget):
 
     # export -------------------------------------------------------------------------------------
     def export_dialog(self):
-        from nims.framework.gui.figures import export_figure_dialog
+        from nims.api.gui import export_figure_dialog
         export_figure_dialog(self.window(), self.plot.plotItem)
 
 

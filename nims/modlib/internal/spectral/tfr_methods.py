@@ -12,7 +12,7 @@ block, in one place.
 """
 from __future__ import annotations
 
-from nims.framework.datatype import SignalData, SpectrogramData
+from nims.api import SignalData, SpectrogramData
 
 STFT, WAVELET, MULTITAPER = "STFT", "Morlet wavelet", "Multitaper"
 METHODS = [STFT, WAVELET, MULTITAPER]

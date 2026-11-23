@@ -1,4 +1,4 @@
-"""Wheel / keyboard paging of time plots (nims/framework/gui/widgets/time_nav.py), offscreen Qt."""
+"""Wheel / keyboard paging of time plots (nims/modlib/internal/widgets/time_nav.py), offscreen Qt."""
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -27,7 +27,7 @@ def _key(widget, key, mods=Qt.NoModifier):
 
 def _plot(t1=100.0):
     import pyqtgraph as pg
-    from nims.framework.gui.widgets.time_nav import TimeNav
+    from nims.modlib.internal.widgets.time_nav import TimeNav
     plot = pg.PlotWidget()
     plot.resize(600, 300)
     t = np.linspace(0, t1, 10001)

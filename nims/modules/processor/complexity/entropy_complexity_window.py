@@ -10,12 +10,8 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtWidgets import QComboBox, QVBoxLayout, QWidget
 
+from nims.api.gui import SettingsPlotWindow, channel_color, controls_row, keep_choice, plot_theme, register_window
 from nims.modules.processor.complexity.entropy_complexity import BLOCK_NAME, COLUMNS, EntropyView
-
-from nims.framework.gui import plot_theme
-from nims.framework.gui.plot_theme import channel_color
-from nims.framework.gui.windows.registry import register_window
-from nims.framework.gui.windows.settings_plot_window import SettingsPlotWindow, controls_row, keep_choice
 
 ALL = "All channels"
 

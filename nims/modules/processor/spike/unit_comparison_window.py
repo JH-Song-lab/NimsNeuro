@@ -12,11 +12,8 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QSplitter, QVBoxLayout, QWidget
 
+from nims.api.gui import SettingsPlotWindow, controls_row, keep_choice, plot_theme, register_window
 from nims.modules.processor.spike.unit_comparison import BLOCK_NAME, UnitComparisonView
-
-from nims.framework.gui import plot_theme
-from nims.framework.gui.windows.registry import register_window
-from nims.framework.gui.windows.settings_plot_window import SettingsPlotWindow, controls_row, keep_choice
 
 A_COLOR, B_COLOR = plot_theme.CATEGORICAL[0], plot_theme.CATEGORICAL[1]
 MAX_TICKS = 40

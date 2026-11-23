@@ -1,7 +1,7 @@
 """Channel selection by id text ("all", "1-8, 12") shared by blocks and views."""
 from __future__ import annotations
 
-from .params import parse_id_list
+from nims.api import parse_id_list
 
 
 def select_rows(channels: list, text: str) -> list[int]:

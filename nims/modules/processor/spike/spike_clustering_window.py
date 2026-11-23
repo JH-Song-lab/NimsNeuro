@@ -20,18 +20,16 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QPushButton, QSplitter, QTabWidget, QVBoxLayout,
                                QWidget)
 
-from nims.framework.datatype import ClusterData
-from nims.modules.processor.spike.spike_clustering import BLOCK_NAME, MEAN, MEDIAN, from_sorting
-from nims.modlib.internal.spike.spike_settings import (channel_clustering, clustered_channels, editable_clustering,
-                                         resolve_channel, sorting_signature)
-
+from nims.api import ClusterData
+from nims.api.gui import ViewerWindow, register_window
 from nims.modlib.internal.plots.silhouette_jobs import SilhouetteJobs
-from nims.framework.gui.windows.base import ViewerWindow
-from nims.framework.gui.windows.registry import register_window
+from nims.modlib.internal.spike.spike_settings import (channel_clustering, clustered_channels,
+                                                       editable_clustering, resolve_channel, sorting_signature)
 from nims.modlib.internal.windows.spike_clustering_overview import MeansOverview
-from nims.modlib.internal.windows.spike_clustering_waveforms import ClusterWaveforms
 from nims.modlib.internal.windows.spike_clustering_panel import ClusteringPanel
 from nims.modlib.internal.windows.spike_clustering_style import ClusterStyle, LinesColoursDialog, cluster_numbers
+from nims.modlib.internal.windows.spike_clustering_waveforms import ClusterWaveforms
+from nims.modules.processor.spike.spike_clustering import BLOCK_NAME, MEAN, MEDIAN, from_sorting
 
 
 CHANNEL_TAB, MAP_TAB = "Channel", "Probe map"

@@ -13,9 +13,7 @@ import dataclasses
 
 import numpy as np
 
-from nims.framework.core.registry import reader
-from nims.framework.datatype import DATA_TYPES, DataObject, SignalData
-
+from nims.api import DATA_TYPES, DataObject, SignalData, reader
 from nims.modlib.internal.io.reader_common import source_info
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
 

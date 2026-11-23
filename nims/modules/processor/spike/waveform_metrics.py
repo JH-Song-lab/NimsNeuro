@@ -19,14 +19,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from nims.modlib.internal.spike.waveform_metrics import POLARITIES, AUTO, template_metrics
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SpikeData, TableData
-
-from nims.modlib.internal.spike.train_units import UNIT_MODES, attach_plot, per_cluster, units_pick
+from nims.api import SpikeData, TableData, attach_plot, param, processor, to_dict, warn
+from nims.modlib.internal.spike.train_units import UNIT_MODES, per_cluster, units_pick
 from nims.modlib.internal.spike.units import make_units, select_units
+from nims.modlib.internal.spike.waveform_metrics import AUTO, POLARITIES, template_metrics
 
 BLOCK_NAME = "Waveform metrics"
 METRICS = ("polarity", "trough_uv", "peak_uv", "p2p_uv", "trough_to_peak_ms", "half_width_ms", "peak_trough_ratio",

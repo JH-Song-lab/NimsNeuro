@@ -28,15 +28,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from nims.api import SignalData, TableData, attach_plot, param, processor, to_dict, warn
+from nims.modlib.internal.connectivity.pairs import PairFields, pairs_text, resolve_pairs
 from nims.modlib.internal.spectral.band_fields import BandFields, bands_text, chosen_bands
 from nims.modlib.internal.spectral.coherence import coherence_measures, cross_spectra
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData, TableData
-from nims.framework.core.block_plot import attach_plot
-
-from nims.modlib.internal.connectivity.pairs import PairFields, pairs_text, resolve_pairs
 
 BLOCK_NAME = "Coherence"
 PER_PAIR, PER_FREQ = "per pair (band means)", "per frequency"

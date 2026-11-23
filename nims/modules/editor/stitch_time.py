@@ -19,12 +19,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
-from nims.framework.datatype.annotations import merge_intervals
-
+from nims.api import SignalData, merge_intervals, param, processor, to_dict, warn
 from nims.modlib.internal.editor.stitch import check_same_rate, input_label
 
 

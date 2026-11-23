@@ -9,9 +9,8 @@ a block → View ▸ Event raster opens the same window without adding a block.
 """
 from __future__ import annotations
 
-from nims.framework.datatype import EventData
+from nims.api import EventData, view_block
 
-from nims.framework.core.view_blocks import view_block
 
 BLOCK_NAME = "Event view"
 

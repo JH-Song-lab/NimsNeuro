@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.framework.datatype import ClusterData, SpikeData
+from nims.api import ClusterData, SpikeData
 
 UNIT_MODES = ["per cluster", "per channel"]
 

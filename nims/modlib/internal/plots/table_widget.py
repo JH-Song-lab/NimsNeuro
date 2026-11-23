@@ -17,9 +17,9 @@ from PySide6.QtGui import QBrush, QColor, QGuiApplication
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QHeaderView, QLabel, QLineEdit, QPushButton, QSplitter,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from nims.framework.datatype import TableData
-from nims.framework.gui.widgets.channel_checklist import ChannelChecklist
+from nims.api import TableData
 from nims.modlib.internal.plots.plot_helpers import controls_row
+from nims.modlib.internal.widgets.channel_checklist import ChannelChecklist
 
 MAX_ROWS = 20000
 OPS = ["=", "≠", ">", "≥", "<", "≤", "contains"]

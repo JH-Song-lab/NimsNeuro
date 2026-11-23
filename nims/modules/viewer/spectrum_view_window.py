@@ -19,16 +19,15 @@ from __future__ import annotations
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QHeaderView, QLabel, QSplitter,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QHeaderView, QLabel, QSplitter,
                                QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from nims.api import SpectrumData
+from nims.api.gui import channel_color, register_view
+from nims.modlib.internal.plots.plot_helpers import ChannelPicker, controls_row, fast_plot
 from nims.modlib.internal.spectral.band_power import BANDS, band_powers
-from nims.framework.datatype import SpectrumData
+from nims.modlib.internal.widgets.channel_checklist import ChannelChecklist
 from nims.modules.viewer.spectrum_view import BLOCK_NAME
-
-from nims.framework.gui.widgets.channel_checklist import ChannelChecklist
-from nims.framework.gui.views.registry import register_view
-from nims.modlib.internal.plots.plot_helpers import ChannelPicker, channel_color, controls_row, fast_plot
 
 ONE, OVERLAY, GRID, MEAN, HEATMAP = "One channel", "Overlay", "Grid", "Mean ± SD", "Heatmap"
 SHOWS = [ONE, OVERLAY, GRID, MEAN, HEATMAP]

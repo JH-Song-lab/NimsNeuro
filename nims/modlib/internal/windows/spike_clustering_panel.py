@@ -18,11 +18,10 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSpinBox,
                                QVBoxLayout, QWidget)
 
+from nims.api.gui import plot_theme
+from nims.modlib.internal.plots.silhouette_jobs import PENDING
 from nims.modlib.internal.spike.quality import RECOMMENDED
 from nims.modlib.internal.spike.spike_settings import ALGORITHMS, ALL, FROM_FILE, editable_clustering
-
-from nims.framework.gui import plot_theme
-from nims.modlib.internal.plots.silhouette_jobs import PENDING
 from nims.modlib.internal.windows.spike_clustering_style import ClusterStyle, default_style
 
 

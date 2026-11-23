@@ -16,11 +16,10 @@ from PySide6.QtGui import QColor, QFontDatabase, QPainter, QTextCursor, QTextFor
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QMenu, QPlainTextEdit, QPushButton, QSplitter, QTextEdit,
                                QToolButton, QVBoxLayout, QWidget)
 
-from nims.framework.datatype import DataObject
+from nims.api import DataObject
+from nims.api.gui import ResultEditorWindow, register_window
 from nims.modules.processor.custom.python_block import DEFAULT_CODE, EXAMPLES, RETURN_TYPES
 
-from nims.framework.gui.windows.registry import register_window
-from nims.framework.gui.windows.result_editor_window import ResultEditorWindow
 
 ERROR_LINE = QColor("#ffcdd2")
 _LINE = re.compile(r"line (\d+)")

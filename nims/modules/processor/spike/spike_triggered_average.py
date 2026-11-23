@@ -34,15 +34,11 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from nims.api import (ClusterData, Pick, SignalData, SpikeData, TableData, attach_plot, channel_options, param,
+                      processor, split_list, to_dict, warn)
+from nims.modlib.internal.spike.train_units import UNIT_MODES, get_units, units_pick
 from nims.modlib.internal.spike.triggered_average import (POLARITIES, peak_of, triggered_average, usable_windows,
-                                                   window_samples, window_starts)
-from nims.framework.core.params import Pick, param, split_list, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import ClusterData, SignalData, SpikeData, TableData
-from nims.framework.core.pickers import channel_options
-
-from nims.modlib.internal.spike.train_units import UNIT_MODES, attach_plot, get_units, units_pick
+                                                          window_samples, window_starts)
 
 BLOCK_NAME = "Spike-triggered average"
 CHANNEL_MODES = ["all", "the spike's own channel", "chosen"]

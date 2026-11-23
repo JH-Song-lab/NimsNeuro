@@ -9,9 +9,8 @@ a block → View ▸ Electrode map (spectrum) opens the same window without addi
 """
 from __future__ import annotations
 
-from nims.framework.datatype import SpectrumData
+from nims.api import SpectrumData, view_block
 
-from nims.framework.core.view_blocks import view_block
 
 BLOCK_NAME = "Spectrum map view"
 

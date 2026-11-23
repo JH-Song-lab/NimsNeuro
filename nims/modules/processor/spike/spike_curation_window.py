@@ -38,19 +38,17 @@ from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QPushButton, QSplitter, QTabWidget,
                                QVBoxLayout, QWidget)
 
+from nims.api import ClusterData
+from nims.api.gui import ViewerWindow, register_window
+from nims.modlib.internal.plots.silhouette_jobs import SilhouetteJobs
 from nims.modlib.internal.spike.curation import UNSORTED, channel_index, channel_signature, incoming_groups
 from nims.modlib.internal.spike.realign import source_row
-from nims.framework.datatype import ClusterData
-from nims.modules.processor.spike.spike_curation import BLOCK_NAME
-
-from nims.modlib.internal.plots.silhouette_jobs import SilhouetteJobs
-from nims.framework.gui.windows.base import ViewerWindow
-from nims.framework.gui.windows.registry import register_window
 from nims.modlib.internal.windows.spike_curation_checks import Correlograms
 from nims.modlib.internal.windows.spike_curation_edits import EditLog
 from nims.modlib.internal.windows.spike_curation_strip import ChannelStrip
 from nims.modlib.internal.windows.spike_curation_units import UnitTable
 from nims.modlib.internal.windows.spike_curation_views import FeatureView, WaveformView
+from nims.modules.processor.spike.spike_curation import BLOCK_NAME
 
 NEW_UNIT = "New unit"
 UNDO_DEPTH = 100

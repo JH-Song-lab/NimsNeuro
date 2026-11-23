@@ -14,9 +14,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.datatype import SignalData
+from nims.api import SignalData, param, processor, to_dict
 
 BLOCK_NAME = "Set start time"
 

@@ -11,8 +11,7 @@ from __future__ import annotations
 import numpy as np
 from scipy import signal
 
-from nims.framework.datatype import SignalData, SpectrogramData
-from nims.framework.datatype.annotations import good_mask
+from nims.api import SignalData, SpectrogramData, good_mask
 
 
 def bad_frames(x: SignalData, n_frames: int, window: int, step: int) -> np.ndarray:

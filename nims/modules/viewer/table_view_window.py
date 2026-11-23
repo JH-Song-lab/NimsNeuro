@@ -2,8 +2,8 @@
 search, filter and summarise a result table."""
 from __future__ import annotations
 
-from nims.framework.datatype import TableData
-from nims.framework.gui.views.registry import register_view
+from nims.api import TableData
+from nims.api.gui import register_view
 from nims.modlib.internal.plots.table_widget import TableScope
 from nims.modules.viewer.table_view import BLOCK_NAME
 

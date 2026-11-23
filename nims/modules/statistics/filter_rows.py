@@ -14,11 +14,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import TableData
-
+from nims.api import TableData, param, processor, to_dict, warn
 from nims.modlib.internal.statistics.common import Field, as_text, check_columns, get_table, result
 
 BLOCK_NAME = "Filter rows"

@@ -11,9 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.framework.datatype import ClusterData, SpikeData
-from nims.framework.datatype.annotations import in_bad_intervals
-
+from nims.api import ClusterData, SpikeData, in_bad_intervals
 from nims.modlib.internal.spike.pca import pca_scores
 from nims.modlib.internal.spike.quality import isolation_distance, l_ratio
 from nims.modlib.internal.spike.silhouette import cluster_silhouettes

@@ -21,10 +21,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from nims.api import param, warn
 from nims.modlib.internal.spectral.band_fields import chosen_bands
 from nims.modlib.internal.spectral.band_power import TRAPEZOID, band_power
-from nims.framework.core.params import param
-from nims.framework.core.warnings import warn
 
 SUM, WHOLE, RANGE = "Sum of the bands", "Whole spectrum", "Range of my own"
 TOTALS = [SUM, WHOLE, RANGE]

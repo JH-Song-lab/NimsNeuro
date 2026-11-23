@@ -19,12 +19,10 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QLabel, QPushButton, QScrollArea, QSpinBox,
                                QVBoxLayout, QWidget)
 
-from nims.modlib.internal.spike.waveform_stats import average_waveform
-from nims.framework.datatype import ClusterData
-from nims.framework.datatype.probe import row_grid
-
-from nims.framework.gui.probes import LayoutPicker
+from nims.api import ClusterData, row_grid
+from nims.api.gui import LayoutPicker
 from nims.modlib.internal.plots.plot_helpers import RangeSync, controls_row
+from nims.modlib.internal.spike.waveform_stats import average_waveform
 from nims.modlib.internal.windows.spike_clustering_style import ClusterStyle, default_style
 
 BG, BG_EMPTY, BG_SELECTED = "#ffffff", "#eceff1", "#e3f2fd"

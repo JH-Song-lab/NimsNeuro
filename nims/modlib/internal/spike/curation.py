@@ -42,8 +42,7 @@ import zlib
 
 import numpy as np
 
-from nims.framework.datatype import ClusterData
-
+from nims.api import ClusterData
 from nims.modlib.internal.spike.cluster import cluster_labels
 from nims.modlib.internal.spike.detect import snippets
 from nims.modlib.internal.spike.pca import pca_scores

@@ -16,11 +16,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.channels import select_rows
-from nims.framework.core.params import param, to_dict
-from nims.framework.datatype import SignalData, SpikeData
-from nims.framework.datatype.annotations import in_bad_intervals
-
+from nims.api import SignalData, SpikeData, in_bad_intervals, param, to_dict
+from nims.modlib.internal.channels.select import select_rows
 from nims.modlib.internal.spike.threshold import BOTH, HIGH, LOW, detect_peaks, merge_ticks
 
 

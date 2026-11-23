@@ -18,11 +18,10 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout,
                                QWidget)
 
-from nims.framework.datatype import SignalData
-from nims.modules.processor.custom.expression import (BLOCK_NAME, EXAMPLES, FUNCTION_HELP, FUNCTIONS, parse)
+from nims.api import SignalData
+from nims.api.gui import ResultEditorWindow, register_window
+from nims.modules.processor.custom.expression import BLOCK_NAME, EXAMPLES, FUNCTIONS, FUNCTION_HELP, parse
 
-from nims.framework.gui.windows.registry import register_window
-from nims.framework.gui.windows.result_editor_window import ResultEditorWindow
 
 OPERATORS = [("+", " + ", "add"), ("−", " - ", "subtract"), ("×", " * ", "multiply"), ("÷", " / ", "divide"),
              ("^", " ** ", "power, e.g. x ** 2"), ("(", "(", ""), (")", ")", "")]

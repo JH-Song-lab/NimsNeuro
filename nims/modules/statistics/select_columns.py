@@ -8,11 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import TableData
-
+from nims.api import TableData, param, processor, to_dict, warn
 from nims.modlib.internal.statistics.common import Field, get_table, load_list, result, short_list
 
 BLOCK_NAME = "Select columns"

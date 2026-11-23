@@ -26,14 +26,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.modlib.internal.spectral.cross_correlation import cross_correlation
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData, TableData
-from nims.framework.core.block_plot import attach_plot
-
+from nims.api import SignalData, TableData, attach_plot, param, processor, to_dict, warn
 from nims.modlib.internal.connectivity.pairs import PairFields, pairs_text, resolve_pairs
+from nims.modlib.internal.spectral.cross_correlation import cross_correlation
 
 BLOCK_NAME = "Cross-correlation"
 PEAK_ABS, PEAK_MAX, PEAK_MIN = "Largest |r|", "Largest positive r", "Most negative r"

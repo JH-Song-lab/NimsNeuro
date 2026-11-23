@@ -34,14 +34,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.params import Pick, param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData, TableData
-from nims.framework.datatype.annotations import good_rows
-
-from nims.framework.core.pickers import channel_options
-
+from nims.api import Pick, SignalData, TableData, channel_options, good_rows, param, processor, to_dict, warn
 from nims.modlib.internal.preprocess import ic_rules as _ic_rules, iclabel as _iclabel
 from nims.modlib.internal.preprocess.shared import clean_samples, find_channel, parse_numbers
 

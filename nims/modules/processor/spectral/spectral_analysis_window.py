@@ -26,19 +26,17 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSp
                                QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
+from nims.api import describe_params as describe
+from nims.api.gui import ViewerWindow, channel_color, register_window
+from nims.modlib.internal.plots.plot_helpers import ScrollPlot, fast_plot
+from nims.modlib.internal.plots.tf_image import FreqAxis, db_levels, draw_tf_image
 from nims.modlib.internal.spectral.band_fields import BAND_KEYS, CUSTOM_KEYS, band_name, chosen_bands
-from nims.modlib.internal.spectral.band_power import BANDS, INTEGRATION_HELP, INTEGRATIONS, TRAPEZOID, band_power
+from nims.modlib.internal.spectral.band_power import BANDS, INTEGRATIONS, INTEGRATION_HELP, TRAPEZOID, band_power
 from nims.modlib.internal.spectral.band_table import TOTALS
 from nims.modlib.internal.spectral.tfr_methods import METHODS, MULTITAPER, WAVELET
 from nims.modlib.internal.spectral.wavelet import CYCLE_MODES, SPACINGS
-from nims.framework.core.params import describe
-from nims.modules.processor.spectral.spectral_analysis import (BLOCK_NAME, COLORMAPS, SG_CHANNELS, SG_CHOSEN, SpectralViewerParams,
-                                          channel_row, integration_of)
-
-from nims.modlib.internal.plots.plot_helpers import ScrollPlot, channel_color, fast_plot
-from nims.modlib.internal.plots.tf_image import FreqAxis, db_levels, draw_tf_image
-from nims.framework.gui.windows.base import ViewerWindow
-from nims.framework.gui.windows.registry import register_window
+from nims.modules.processor.spectral.spectral_analysis import (BLOCK_NAME, COLORMAPS, SG_CHANNELS, SG_CHOSEN,
+                                                               SpectralViewerParams, channel_row, integration_of)
 
 LEGACY_VIEW_S = 10.0  # nSingleChannelWidget initial x range
 

@@ -11,7 +11,7 @@ Outputs are separated by ";", the channels of one output by "," (written order i
     "ch1 - mean(ch1:ch8), (ch2+ch3)/2" → virtual channels (re-referencing, averages, …)
     "Ref=3, CA1=5"                     → channels 3 and 5 named "Ref" and "CA1" in this output
 
-Item syntax (channel ids, "all", names, expressions): see nims/framework/core/channel_expr.py. "1-8" is a
+Item syntax (channel ids, "all", names, expressions): see nims/modlib/internal/channels/channel_expr.py. "1-8" is a
 RANGE; the difference of channels 1 and 2 is written "ch1-ch2".
 
 The same channel may appear in several outputs (it is copied). Outputs nobody connects to are simply
@@ -34,11 +34,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.channel_expr import Lookup, evaluate, id_range_text, item_rows, parse_item, parse_items, split_top
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
+from nims.api import SignalData, param, processor, to_dict, warn
+from nims.modlib.internal.channels.channel_expr import (Lookup, evaluate, id_range_text, item_rows, parse_item,
+                                                        parse_items, split_top)
 
 BLOCK_NAME = "Channel editor"
 

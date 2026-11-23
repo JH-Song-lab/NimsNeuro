@@ -24,11 +24,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.params import param, split_list, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import EventData, SignalData
-from nims.framework.core.pickers import labels_pick
+from nims.api import EventData, SignalData, labels_pick, param, processor, split_list, to_dict, warn
 from nims.modlib.internal.preprocess.blanking import CUBIC, LINEAR, MEAN, METHODS, merge_windows, remove_windows
 
 BLOCK_NAME = "Stim artifact removal"

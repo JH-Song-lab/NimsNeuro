@@ -7,7 +7,7 @@ import re
 
 import numpy as np
 
-from nims.framework.datatype import SignalData
+from nims.api import SignalData
 from nims.modlib.internal.io.reader_common import source_info
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
 

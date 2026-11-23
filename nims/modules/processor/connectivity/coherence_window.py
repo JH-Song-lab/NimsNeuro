@@ -15,11 +15,8 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QVBoxLayout, QWidget
 
+from nims.api.gui import SettingsPlotWindow, channel_color, controls_row, keep_choice, register_window
 from nims.modules.processor.connectivity.coherence import BLOCK_NAME, CoherenceView
-
-from nims.framework.gui.plot_theme import channel_color
-from nims.framework.gui.windows.registry import register_window
-from nims.framework.gui.windows.settings_plot_window import SettingsPlotWindow, controls_row, keep_choice
 
 SHOW = {"Coherence": ("coherence", "Coherence", (0.0, 1.0)),
         "Phase": ("phase", "Phase (rad)", (-np.pi, np.pi)),

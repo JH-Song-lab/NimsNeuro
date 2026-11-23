@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from nims.framework.core.params import param
-
+from nims.api import param
 from nims.modlib.internal.synth import network, peripheral
 
 SPREAD_HELP = "Each channel gets its own size between (1 − this) and (1 + this) × the setting (0 = all the same)"

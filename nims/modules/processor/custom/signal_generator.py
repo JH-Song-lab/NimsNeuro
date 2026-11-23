@@ -66,15 +66,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.params import from_dict, param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
-
+from nims.api import SignalData, from_dict, param, processor, to_dict, warn
 from nims.modlib.internal.synth import geometry, kinds, presets, processes
-from nims.modlib.internal.synth.settings import (SPREAD_HELP, AmplifierSettings, BodySettings, ElectrodeSettings, LfpSettings,  # noqa: F401
-                             NeuronSettings, PeripheralSettings)
-from nims.modlib.internal.synth.settings import spread as _spread
+from nims.modlib.internal.synth.settings import (AmplifierSettings, BodySettings, ElectrodeSettings, LfpSettings,  # noqa: F401
+                                                 NeuronSettings, PeripheralSettings, SPREAD_HELP,
+                                                 spread as _spread)
 
 BLOCK_NAME = "Signal generator"
 MAX_SAMPLES = 200_000_000              # channels × samples (800 MB of float32)

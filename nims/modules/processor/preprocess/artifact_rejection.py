@@ -28,11 +28,7 @@ import numbers
 import re
 from dataclasses import dataclass
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import SignalData
-from nims.framework.datatype.annotations import annotate, merge_intervals
+from nims.api import SignalData, annotate, merge_intervals, param, processor, to_dict, warn
 from nims.modlib.internal.preprocess.artifact_detect import SCOPE_ANY, SCOPE_CHANNEL, auto_marks
 
 BLOCK_NAME = "Artifact rejection"

@@ -7,9 +7,7 @@ import numpy as np
 from scipy import signal
 from scipy.ndimage import gaussian_filter1d
 
-from nims.framework.core.params import param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.datatype import SignalData
+from nims.api import SignalData, param, processor, to_dict
 
 
 @dataclass

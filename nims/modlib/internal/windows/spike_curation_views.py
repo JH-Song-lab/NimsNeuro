@@ -18,11 +18,10 @@ import pyqtgraph as pg
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from nims.modlib.internal.spike.selection import crossing_line, inside_polygon, nearest_waveform
-
-from nims.framework.gui import plot_theme
-from nims.modlib.internal.plots.plot_helpers import channel_color, snippets_path
+from nims.api.gui import channel_color, plot_theme
 from nims.modlib.internal.plots.line_controls import LineControls
+from nims.modlib.internal.plots.plot_helpers import snippets_path
+from nims.modlib.internal.spike.selection import crossing_line, inside_polygon, nearest_waveform
 from nims.modlib.internal.windows.spike_curation_select import SelectPlot
 
 MAX_PICKED_DRAWN = 600

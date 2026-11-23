@@ -35,12 +35,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.framework.core.channel_expr import Lookup
-from nims.framework.core.params import Pick, param, to_dict
-from nims.framework.core.registry import processor
-from nims.framework.core.warnings import warn
-from nims.framework.datatype import EventData, SignalData
-from nims.framework.core.pickers import channel_pick, labels_pick
+from nims.api import EventData, Pick, SignalData, channel_pick, labels_pick, param, processor, to_dict, warn
+from nims.modlib.internal.channels.channel_expr import Lookup
 
 BLOCK_NAME = "Events"
 SOURCES = ["Manual", "Periodic", "Threshold", "File", "From recording"]
