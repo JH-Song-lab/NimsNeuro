@@ -76,6 +76,11 @@ class OutputCache:
             self._used -= item[1]
             return item[1]
 
+    def entries(self) -> list[tuple[str, object, int]]:
+        """[(fingerprint, what was put, size)] now (a copy: the cache may change meanwhile)."""
+        with self._lock:
+            return [(fp, out, size) for fp, (out, size) in self._items.items()]
+
     def size_of(self, fp: str) -> int | None:
         """Size of one cached result (None if it is not cached); it stays cached."""
         with self._lock:

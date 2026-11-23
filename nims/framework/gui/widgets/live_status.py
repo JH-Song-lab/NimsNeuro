@@ -1,9 +1,10 @@
-"""Status bar widget: Live mode state (on / off / computing…) and result cache usage + Clear cache.
+"""Status bar widget: Live mode state (on / off / computing…), memory ("Memory 3.2 GB · held 2.8 GB") + Clear cache.
 
-Clicking the cache text chooses the cache size and the number of parallel worker processes (both
-kept for the next start). A bigger cache keeps more
-results (e.g. spikes for many threshold values) so going back is instant; when it is full the least
-recently used results are dropped and recomputed when needed.
+Memory: what this app uses, and what its blocks hold (cached results, RAM / Save results, loaded data; each object
+counted once). Clicking it opens the memory panel (memory_panel.py): what is being computed now (with Stop), what
+each block holds (with Clear), and the settings: the cache size and the number of parallel worker processes (both
+kept for the next start). A bigger cache keeps more results (e.g. spikes for many threshold values) so going back
+is instant; when it is full the least recently used results are dropped and recomputed when needed.
 """
 from __future__ import annotations
 
@@ -12,40 +13,18 @@ from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QProgressBar, QToolButton, QWidget
 
 from nims.framework.core import workers
+from nims.framework.core.system_memory import app_ram, total_ram
+from nims.framework.graph import memory
 from nims.framework.graph.memory import format_bytes
 from nims.framework.gui.settings import app_settings
 
 from .. import icons
+from .memory_panel import MemoryPanel
 
 CACHE_SIZES_GB = [1, 2, 4, 8, 16, 32]
 SETTINGS_KEY = "cache/budget_gb"
 WORKERS_KEY = "compute/workers"
 WORKER_CHOICES = [2, 4, 8, 16]
-
-
-def total_ram() -> int | None:
-    """Physical memory in bytes (None when it cannot be found)."""
-    try:
-        import psutil
-        return int(psutil.virtual_memory().total)
-    except Exception:
-        pass
-    try:
-        import ctypes
-
-        class _Status(ctypes.Structure):
-            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
-                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
-                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
-                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
-                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
-        st = _Status()
-        st.dwLength = ctypes.sizeof(_Status)
-        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
-            return int(st.ullTotalPhys)
-    except Exception:
-        pass
-    return None
 
 
 class LiveStatus(QWidget):
@@ -61,12 +40,13 @@ class LiveStatus(QWidget):
         self.bar.setFixedSize(56, 10)
         self.bar.setTextVisible(False)
         self.bar.setVisible(False)
-        self.cache = QToolButton()
-        self.cache.setAutoRaise(True)
-        self.cache.setStyleSheet("color:#607d8b;")
-        self.cache.setToolTip("Result cache: click to choose its size")
-        self.cache.setPopupMode(QToolButton.InstantPopup)
-        self.cache.setMenu(self._cache_menu())
+        self.memory = QToolButton()
+        self.memory.setAutoRaise(True)
+        self.memory.setStyleSheet("color:#607d8b;")
+        self.memory.setToolTip("Memory this app uses · what its blocks hold (cached results, RAM / Save results, "
+                               "loaded data).\nClick: what is being computed, what each block holds, cache size")
+        self.panel = MemoryPanel(self, self._cache_menu())
+        self.memory.clicked.connect(lambda: self.panel.popup_at(self.memory))
         try:
             saved = float(app_settings().value(SETTINGS_KEY, 0) or 0)
         except (TypeError, ValueError):
@@ -91,7 +71,7 @@ class LiveStatus(QWidget):
         lay.addWidget(self.state)
         lay.addWidget(self.bar)
         lay.addSpacing(10)
-        lay.addWidget(self.cache)
+        lay.addWidget(self.memory)
         lay.addWidget(self.clear_btn)
 
         controller.liveChanged.connect(lambda _: self.update_state())
@@ -116,16 +96,19 @@ class LiveStatus(QWidget):
         self.state.setText(text)
         self.state.setStyleSheet(f"color:{color}; font-weight:bold;")
         self.bar.setVisible(busy)
-        self.update_cache()
+        self.update_memory()
 
-    def update_cache(self):
+    def update_memory(self):
+        session = getattr(self.controller, "session", None)
         cache = self.controller.cache
-        self.cache.setText(f"Cache {format_bytes(cache.used_bytes)} / {format_bytes(cache.budget)}"
-                           f"  ({len(cache)} results)")
+        held = memory.summary(session.root, cache)["held"] if session is not None else cache.used_bytes
+        app = app_ram()
+        self.memory.setText((f"Memory {format_bytes(app)} · " if app is not None else "Memory: ")
+                            + f"held {format_bytes(held)}")
 
     def clear_cache(self):
         self.controller.clear_cache()
-        self.update_cache()
+        self.update_memory()
 
     def _cache_menu(self) -> QMenu:
         menu = QMenu(self)
@@ -174,4 +157,4 @@ class LiveStatus(QWidget):
         """Use a cache of `gb` GB now and from the next start on."""
         self.controller.cache.set_budget(int(gb * 1024 ** 3))
         app_settings().setValue(SETTINGS_KEY, gb)
-        self.update_cache()
+        self.update_memory()

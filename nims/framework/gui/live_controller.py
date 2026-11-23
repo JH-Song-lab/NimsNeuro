@@ -245,6 +245,11 @@ class LiveController(QObject):
         if node.id in memory.pulled_by([sub.node]):
             self.subProgress.emit(sub_id, node.title, float(node.run_progress))
 
+    def running_id(self) -> int | None:
+        """The subscription being computed right now (None: none)."""
+        w = self._worker
+        return w.current if w is not None and w.isRunning() else None
+
     def computing(self) -> list[Subscription]:
         """Subscriptions being computed or waiting to be."""
         if self.session is None:

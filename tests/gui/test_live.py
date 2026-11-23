@@ -139,7 +139,7 @@ def test_toolbar_live_switch_status_and_palettes():
             assert block_kind(PROCESSORS["Compare two groups"]) == "statistics"
             assert "Compare two groups" not in names  # statistics blocks only in their own menu
             assert "Compare two groups" in [a.text() for a in w.block_menus["statistics"].actions()]
-            assert "Cache" in w.live_status.cache.text()
+            assert "held" in w.live_status.memory.text()
             w.live_status.clear_btn.click()
             assert len(w.live.cache) == 0
         finally:

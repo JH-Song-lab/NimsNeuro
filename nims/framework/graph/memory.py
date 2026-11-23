@@ -17,6 +17,10 @@ block that is empty or out of date fills it first (`to_fill`), then the steps be
 held() / clear_held(): what chosen blocks keep in memory (right-click ▸ Clear from memory): a processor's cached
 results, a RAM/Save block's or For-each frame's result, a data block's loaded samples (when its file can load
 them again); a group counts what the blocks inside it keep.
+
+summary() / overview(): the whole workspace, for the status bar and its memory panel. An object held twice (a RAM
+block keeps the very result a processor has in the cache) is counted once in the totals. "Earlier results" are
+cached results of settings no block uses now (e.g. thresholds tried before); clear_earlier() drops them.
 """
 from __future__ import annotations
 
@@ -188,6 +192,67 @@ def clear_held(root: Graph, nodes, cache: OutputCache | None = None) -> dict:
         freed["blocks"] += 1
         freed["bytes"] += size
     return freed
+
+
+KIND_LABEL = {"data": "loaded data", "cache": "cached result", "result": "RAM / Save result",
+              "loop": "For-each results"}
+
+
+def kind_of(node: Node) -> str:
+    if isinstance(node, DataNode):
+        return "data"
+    if isinstance(node, ProcessorNode):
+        return "cache"
+    return "loop" if isinstance(node, ForEachNode) else "result"
+
+
+def _value_ids(entry) -> set[int]:
+    """Ids of the data objects in one cache entry (the engine stores (outputs, warnings))."""
+    outputs = entry[0] if isinstance(entry, tuple) else entry
+    return {id(v) for v in (outputs or {}).values()} if isinstance(outputs, dict) else set()
+
+
+def summary(root: Graph, cache: OutputCache | None = None) -> dict:
+    """Bytes held now: {"cache", "results", "data", "held"} (cheap: no fingerprints; each object counted once)."""
+    entries = cache.entries() if cache is not None else []
+    seen = set().union(*(_value_ids(out) for _fp, out, _size in entries)) if entries else set()
+    out = {"cache": sum(size for _fp, _out, size in entries), "results": 0, "data": 0}
+    for n in root.iter_all():
+        if isinstance(n, DataNode) and not isinstance(n, CurrentFileNode):
+            value, key = n.data, "data"
+        elif isinstance(n, (SinkNode, ForEachNode)):
+            value, key = n.result, "results"
+        else:
+            continue
+        if value is not None and id(value) not in seen:
+            seen.add(id(value))
+            out[key] += estimate_bytes(value)
+    out["held"] = out["cache"] + out["results"] + out["data"]
+    return out
+
+
+def overview(root: Graph, cache: OutputCache | None = None) -> dict:
+    """{"blocks": [(block, kind, bytes)] biggest first, "earlier": bytes of cached results no block uses now,
+    "summary": summary()}. kind: "data", "cache", "result", "loop" (KIND_LABEL)."""
+    blocks = sorted(((n, kind_of(n), size) for n, size in held(root, list(root.iter_all()), cache)),
+                    key=lambda item: -item[2])
+    used = _current_fps(root) if cache is not None else set()
+    earlier = sum(size for fp, _out, size in (cache.entries() if cache is not None else []) if fp not in used)
+    return {"blocks": blocks, "earlier": earlier, "summary": summary(root, cache)}
+
+
+def _current_fps(root: Graph) -> set[str]:
+    fps = set()
+    for n in root.iter_all():
+        if isinstance(n, ProcessorNode):
+            fps |= _fingerprints(root, n)
+    return fps
+
+
+def clear_earlier(root: Graph, cache: OutputCache) -> int:
+    """Drop the cached results of settings no block uses now. Returns the bytes freed."""
+    used = _current_fps(root)
+    return sum(cache.discard(fp) or 0 for fp, _out, _size in cache.entries() if fp not in used)
 
 
 def format_bytes(n: int) -> str:

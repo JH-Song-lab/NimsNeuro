@@ -108,3 +108,33 @@ def test_right_drag_chooses_blocks_and_asks_for_their_menu():
         assert chosen == {src.id, a.id} and far.id not in chosen and len(asked) == 1
     finally:
         close_window(w)
+
+
+def test_memory_status_and_panel_show_computing_and_held_blocks():
+    w = main_window()
+    try:
+        src = add_sample(w, "signal")
+        a = w.add_processor("_SlowSteps", QPointF(250, 0), src)
+        a.set_params(replace(a.params, n=2))
+        w.run_nodes([a])
+        assert pump(lambda: not w.busy)
+        status = w.live_status
+        status.update_state()
+        held = memory.summary(w.ws.graph, w.live.cache)["held"]
+        assert held > 0 and f"held {memory.format_bytes(held)}" in status.memory.text()
+        panel = status.panel
+        panel.popup_at(status.memory)
+        assert a.title in [n.title for n, _k, _s in memory.overview(w.ws.graph, w.live.cache)["blocks"]]
+        assert panel.computing_rows() == []
+        errors = []
+        a.set_params(replace(a.params, n=300))
+        sub = w.live.subscribe(a, on_result=lambda r: None, on_error=errors.append)
+        assert pump(lambda: a.run_progress is not None)
+        rows = panel.computing_rows()
+        assert len(rows) == 1 and rows[0][0].startswith(f"Window on {a.title}: computing {a.title}")
+        rows[0][1]()                                                 # its Stop
+        assert pump(lambda: errors) and errors == [STOPPED]
+        w.live.unsubscribe(sub)
+        panel.hide()
+    finally:
+        close_window(w)

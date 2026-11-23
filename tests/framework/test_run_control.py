@@ -146,3 +146,22 @@ def test_held_and_clear_held_count_cache_results_and_loaded_data():
         freed = memory.clear_held(g, [d, s, ram], cache)
         assert freed == {"blocks": 3, "bytes": 3 * one}
         assert d.data is None and ram.result is None and memory.held_bytes(g, [d, s, ram], cache) == 0
+
+
+def test_summary_counts_each_object_once_and_earlier_results_can_be_dropped():
+    with tempfile.TemporaryDirectory() as tmp:
+        g, d, s, ram = _graph(tmp)
+        cache = OutputCache()
+        assert Engine(log=lambda *_: None, cache=cache).run(g) == []
+        one = 2 * 1000 * 4
+        cached = [entry[0]["out"] for _fp, entry, _size in cache.entries()]   # (outputs, warnings)
+        shared = any(v is ram.result for v in cached)            # the RAM block keeps the processor's own result
+        total = memory.summary(g, cache)
+        assert total == {"cache": one, "results": 0 if shared else one, "data": one,
+                         "held": one * (2 if shared else 3)}
+        ov = memory.overview(g, cache)
+        assert [(n, kind) for n, kind, _size in ov["blocks"]] and ov["earlier"] == 0
+        assert {kind for _n, kind, _size in ov["blocks"]} == {"data", "cache", "result"}
+        s.set_params(type(s.params)(n=4))                         # new settings: the old result is "earlier"
+        assert memory.overview(g, cache)["earlier"] == one
+        assert memory.clear_earlier(g, cache) == one and len(cache) == 0
