@@ -16,7 +16,7 @@ from nims.framework.core import load_plugins
 from nims.framework.core.registry import PROCESSORS
 from nims.framework.core.warnings import collect
 from nims.framework.datatype import ClusterData, DataObject, SignalData, SpikeData, TableData
-from nims.modlib.internal.spike.train_units import plot_of
+from nims.api import plot_of
 from nims.modules.processor.spike.spike_triggered_average import StaPlot
 
 APP = QApplication.instance() or QApplication([])

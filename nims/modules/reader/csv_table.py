@@ -5,7 +5,6 @@ like the legacy app). The probe reads the first rows and counts lines (estimated
 Recording events come from a sidecar "<name>.events.csv" next to the file (written by the NIMS CSV
 writer: columns time (absolute s, same clock as the time column), label), when it exists.
 """
-import csv
 import os
 import re
 

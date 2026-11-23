@@ -14,7 +14,8 @@ from nims.modlib.internal.spike.spike_train import centred_correlogram, count_wi
 from nims.framework.core import load_plugins
 from nims.framework.core.registry import PROCESSORS
 from nims.framework.datatype import ClusterData, DataObject, SpikeData, TableData
-from nims.modlib.internal.spike.train_units import UnitPlot, plot_of
+from nims.api import plot_of
+from nims.modlib.internal.spike.train_units import UnitPlot
 
 from helpers.spike import cluster, detect, pump, spiky_signal
 

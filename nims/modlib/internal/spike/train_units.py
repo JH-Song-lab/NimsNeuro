@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from nims.api import ClusterData, Pick, SpikeData, attach_plot, plot_of
+from nims.api import ClusterData, Pick, SpikeData
 from nims.modlib.internal.spike.units import UNIT_MODES, make_units, select_units, unit_options  # noqa: F401
 
 PAIR_SEP = " × "
