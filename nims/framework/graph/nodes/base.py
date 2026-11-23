@@ -1,6 +1,7 @@
 """Base block: id, title, position, state, ports, (de)serialization."""
 from __future__ import annotations
 
+import time
 import uuid
 from typing import TYPE_CHECKING
 
@@ -24,6 +25,9 @@ class Node:
         self.pos = tuple(pos)
         self.state = IDLE
         self.error = ""
+        self.run_progress: float | None = None   # 0..1 while running, when the block reports it (set_run_progress)
+        self.run_progress_text = ""
+        self._progress_t = 0.0
         self.warnings: list[str] = []  # non-fatal messages from the last run (nims.framework.core.warnings)
         self.view_mode = "normal"  # canvas display: "min" (title only), "normal", "max" (everything)
         self.memo = ""  # free text note of the user (tooltip / badge on the canvas)
@@ -46,8 +50,23 @@ class Node:
     # state -----------------------------------------------------------------
     def set_state(self, state: str, error: str = ""):
         self.state, self.error = state, error
+        self.run_progress, self.run_progress_text, self._progress_t = None, "", 0.0
         if self.graph:
             self.graph.emit("node_state", node=self)
+
+    PROGRESS_EVERY_S = 0.2   # progress events at most this often (unless it moved by 1 % or more)
+
+    def set_run_progress(self, frac: float, text: str = ""):
+        """How far the running block is (0..1), from nims.api progress(); shown on the block and its window.
+        Called from the run's thread; the events are throttled."""
+        now = time.monotonic()
+        old = self.run_progress
+        self.run_progress, self.run_progress_text = frac, text
+        if old is not None and abs(frac - old) < 0.01 and now - self._progress_t < self.PROGRESS_EVERY_S:
+            return
+        self._progress_t = now
+        if self.graph:
+            self.graph.emit("node_progress", node=self)
 
     def invalidate(self):
         """Called when something upstream (or this node's settings) changed."""

@@ -13,14 +13,18 @@ again, processors recompute.
 
 Open windows use RAM/Save blocks as checkpoints too (nims/framework/graph/live.py): a window below a RAM/Save
 block that is empty or out of date fills it first (`to_fill`), then the steps before it are released.
+
+held() / clear_held(): what chosen blocks keep in memory (right-click ▸ Clear from memory): a processor's cached
+results, a RAM/Save block's or For-each frame's result, a data block's loaded samples (when its file can load
+them again); a group counts what the blocks inside it keep.
 """
 from __future__ import annotations
 
 import os
 
 from .cache import OutputCache, estimate_bytes
-from .model import (DONE, CurrentFileNode, DataNode, Graph, GroupInputNode, GroupNode, Node, ProcessorNode,
-                    SinkNode)
+from .model import (DONE, CurrentFileNode, DataNode, ForEachNode, Graph, GroupInputNode, GroupNode, Node,
+                    ProcessorNode, SinkNode)
 from .nodes.foreach_node import has_placeholder, inside_loop
 
 
@@ -121,6 +125,68 @@ def release(root: Graph, cache: OutputCache | None = None, engine=None,
             if size is not None:
                 freed["bytes"] += size
                 freed["results"] += 1
+    return freed
+
+
+def expand_groups(nodes) -> list[Node]:
+    """The nodes, with the blocks inside the groups among them (each once)."""
+    out, seen = [], set()
+    for n in nodes:
+        for m in ([n] + list(n.inner.iter_all()) if isinstance(n, GroupNode) else [n]):
+            if m.id not in seen:
+                seen.add(m.id)
+                out.append(m)
+    return out
+
+
+def _fingerprints(root: Graph, node: Node) -> set[str]:
+    """Cache keys a processor's results can have: from a Run (committing) and from Live (preview)."""
+    from .engine import Engine
+    fps = set()
+    for commit in (True, False):
+        try:
+            fps.add(Engine(log=lambda *_: None, commit=commit).fingerprint(root, node))
+        except Exception:  # e.g. inside a For-each frame: its results are not in this cache
+            pass
+    return fps
+
+
+def held(root: Graph, nodes, cache: OutputCache | None = None) -> list[tuple[Node, int]]:
+    """[(block, bytes it keeps in memory)] for the chosen blocks that keep something (see the module docstring)."""
+    out = []
+    for n in expand_groups(nodes):
+        size = 0
+        if isinstance(n, DataNode) and not isinstance(n, CurrentFileNode):
+            if n.data is not None and n.path and os.path.exists(n.path):
+                size = estimate_bytes(n.data)
+        elif isinstance(n, (SinkNode, ForEachNode)):
+            if n.result is not None:
+                size = estimate_bytes(n.result)
+        elif isinstance(n, ProcessorNode) and cache is not None:
+            size = sum(cache.size_of(fp) or 0 for fp in _fingerprints(root, n))
+        if size:
+            out.append((n, size))
+    return out
+
+
+def held_bytes(root: Graph, nodes, cache: OutputCache | None = None) -> int:
+    return sum(size for _n, size in held(root, nodes, cache))
+
+
+def clear_held(root: Graph, nodes, cache: OutputCache | None = None) -> dict:
+    """Drop what the chosen blocks keep in memory. Returns {"blocks": n, "bytes": n}. It comes back when needed:
+    data blocks load their file again, processors and RAM blocks compute again."""
+    freed = {"blocks": 0, "bytes": 0}
+    for n, size in held(root, nodes, cache):
+        if isinstance(n, DataNode):
+            n.unload()
+        elif isinstance(n, ProcessorNode):
+            for fp in _fingerprints(root, n):
+                cache.discard(fp)
+        else:
+            n.clear()
+        freed["blocks"] += 1
+        freed["bytes"] += size
     return freed
 
 

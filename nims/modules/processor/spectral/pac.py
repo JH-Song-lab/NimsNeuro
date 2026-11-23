@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from nims.api import (Pick, SignalData, TableData, attach_plot, channel_options, good_segments, param, processor,
-                      split_list, to_dict, warn)
+                      progress, split_list, to_dict, warn)
 from nims.modlib.internal.spectral.band_phase import band_analytic, check_band, edge_samples
 from nims.modlib.internal.spectral.pac import modulation_index, preferred_phase, surrogate_mis
 
@@ -174,6 +174,7 @@ def pac(p: PacParams, **inputs) -> TableData:
     n = len(pairs)
     dists, mis, zs, pvals = np.zeros((n, p.n_bins)), np.zeros(n), np.full(n, np.nan), np.full(n, np.nan)
     for k, (pr, ar) in enumerate(pairs):
+        progress(k, n * (2 if p.comodulogram else 1), "channel pairs")
         mis[k], dists[k] = modulation_index(phase[pos[pr]], amp[pos[ar]], p.n_bins)
         if p.surrogates > 0:
             surr = surrogate_mis(phase[pos[pr]], amp[pos[ar]], p.n_bins, p.surrogates, rng)
@@ -186,6 +187,7 @@ def pac(p: PacParams, **inputs) -> TableData:
         za = _collect(x, rows, ab, edge)
         como = np.zeros((n, len(pf), len(af)))
         for k, (pr, ar) in enumerate(pairs):
+            progress(n + k, 2 * n, "comodulogram")
             for i, z1 in enumerate(zp):
                 ph = np.angle(z1[pos[pr]])
                 for j, z2 in enumerate(za):

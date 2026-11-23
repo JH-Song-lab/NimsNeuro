@@ -95,7 +95,8 @@ class ViewerWindow(QWidget):
         head.addWidget(self.export_button)
         head.addWidget(self._refresh)
 
-        # a thin moving bar while this window's values are being computed (Live mode, Refresh)
+        # a thin bar while this window's values are being computed (Live mode, Refresh): moving, or filling up
+        # when the block being computed reports its progress
         self.busy_bar = QProgressBar()
         self.busy_bar.setRange(0, 0)
         self.busy_bar.setTextVisible(False)
@@ -105,6 +106,8 @@ class ViewerWindow(QWidget):
         self.busy_bar.setVisible(False)
         if hasattr(controller, "subBusy"):
             controller.subBusy.connect(self._sub_busy)
+        if hasattr(controller, "subProgress"):
+            controller.subProgress.connect(self._sub_progress)
 
         self.body = QWidget()
         lay = QVBoxLayout(self)
@@ -237,8 +240,16 @@ class ViewerWindow(QWidget):
     def _sub_busy(self, sub_id: int, busy: bool):
         if self._sub is not None and sub_id == self._sub.id and not self._closed:
             self.busy_bar.setVisible(busy)
+            self.busy_bar.setRange(0, 0)   # moving until a block reports its progress
             if busy:
                 self.status("computing…")
+
+    def _sub_progress(self, sub_id: int, title: str, frac: float):
+        """The block `title` this window waits for is `frac` done."""
+        if self._sub is not None and sub_id == self._sub.id and not self._closed and self.busy_bar.isVisible():
+            self.busy_bar.setRange(0, 100)
+            self.busy_bar.setValue(round(frac * 100))
+            self.status(f"computing {title}… {round(frac * 100)}%")
 
     def _err(self, message: str):
         self.status(message, error=True)
@@ -319,7 +330,8 @@ class ViewerWindow(QWidget):
             self._sub = None
         for sig, slot in ((channel_bus.channelSelected, self._channel_from_bus),
                           (time_bus.rangeChanged, self._time_from_bus),
-                          (getattr(self.controller, "subBusy", None), self._sub_busy)):
+                          (getattr(self.controller, "subBusy", None), self._sub_busy),
+                          (getattr(self.controller, "subProgress", None), self._sub_progress)):
             try:
                 if sig is not None:
                     sig.disconnect(slot)

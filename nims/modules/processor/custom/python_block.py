@@ -6,6 +6,7 @@ Written in the block's code window (double-click the block). The code is the bod
     inputs     every connected input, in port order (in1, in2, …): any data (signal, table, epochs, …)
     np, pd     numpy, pandas;   signal, stats   scipy.signal, scipy.stats
     SignalData, TableData, EpochedData, EventData, warn(text)
+    progress(done, total)   how far the code is, shown on the block (and stops there when Stop is pressed)
 
 and must `return` the result:
 
@@ -32,7 +33,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from nims.api import DATA_TYPES, DataObject, EpochedData, EventData, SignalData, TableData, param, processor, warn
+from nims.api import (DATA_TYPES, DataObject, EpochedData, EventData, SignalData, TableData, param, processor,
+                      progress, warn)
 
 BLOCK_NAME = "Python"
 FILENAME = "<Python block>"
@@ -103,7 +105,7 @@ def compile_code(code: str):
     import scipy.stats
     env = {"__builtins__": builtins, "__name__": "nims_python_block", "np": np, "pd": pd,
            "signal": scipy.signal, "stats": scipy.stats, "SignalData": SignalData, "TableData": TableData,
-           "EpochedData": EpochedData, "EventData": EventData, "warn": warn}
+           "EpochedData": EpochedData, "EventData": EventData, "warn": warn, "progress": progress}
     exec(compiled, env)
     return env["__nims_block__"]
 

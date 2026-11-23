@@ -34,7 +34,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.signal.windows import hann
 
-from nims.api import EpochTfrData, EpochedData, labels_pick, param, processor, split_list, to_dict, warn
+from nims.api import EpochTfrData, EpochedData, labels_pick, param, processor, progress, split_list, to_dict, warn
 from nims.modlib.internal.spectral.multitaper import dpss_tapers
 from nims.modlib.internal.spectral.sliding_fft import epoch_tapered_tfr
 from nims.modlib.internal.spectral.tfr_methods import METHODS, MULTITAPER, STFT, WAVELET
@@ -193,6 +193,7 @@ def epoch_tfr(p: EpochTfrParams, **inputs) -> EpochTfrData:
     ersp = np.empty((x.n_channels, len(freqs), len(keep)), np.float32)
     itc = np.empty_like(ersp)
     for c in range(x.n_channels):
+        progress(c, x.n_channels, "channels")
         if p.method == WAVELET:
             power, phase = tfr(x.data[rows, c, :], fs, freqs, cycles)  # every sample: baseline as before
             ersp[c] = apply_baseline(power, t, p.baseline, float(p.baseline_len))[:, keep]

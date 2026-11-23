@@ -89,7 +89,7 @@ class NodeItem(QGraphicsItem):
 
     def boundingRect(self):
         r = self.body.united(self.extra) if not self.extra.isNull() else QRectF(self.body)
-        return r.adjusted(-PORT_R - 4, -18, PORT_R + 24, 4)
+        return r.adjusted(-PORT_R - 4, -18, PORT_R + 24, 14)   # 14 below: room for the progress bar and its %
 
     # painting -------------------------------------------------------------
     def state_color(self) -> QColor:
@@ -106,6 +106,8 @@ class NodeItem(QGraphicsItem):
         p.setRenderHint(QPainter.Antialiasing)
         self.draw_body(p)
         badge = STATE_TEXT.get(self.node.state, "")
+        if self.node.state == M.RUNNING and getattr(self.node, "run_progress", None) is not None:
+            self.draw_progress_bar(p, self.node.run_progress)
         if badge:
             p.setFont(_font(7.5, italic=True))
             p.setPen(self.state_color())
@@ -116,6 +118,21 @@ class NodeItem(QGraphicsItem):
         if getattr(self.node, "memo", ""):
             self.draw_memo_badge(p)
         self.draw_view_controls(p)
+
+    def draw_progress_bar(self, p: QPainter, frac: float):
+        """Thin bar just below the block and its settings, with the percentage at its end: how far its run is
+        (the block reports it with progress())."""
+        under = self.body.united(self.extra) if not self.extra.isNull() else self.body
+        r = QRectF(under.left(), under.bottom() + 5, max(10.0, under.width() - 30), 4)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#cfd8dc"))
+        p.drawRoundedRect(r, 2, 2)
+        p.setBrush(self.state_color())
+        p.drawRoundedRect(QRectF(r.left(), r.top(), r.width() * max(0.0, min(1.0, frac)), r.height()), 2, 2)
+        p.setFont(_font(7.5))
+        p.setPen(self.state_color())
+        p.drawText(QRectF(r.right() + 2, r.center().y() - 6, 28, 12), Qt.AlignRight | Qt.AlignVCenter,
+                   f"{round(frac * 100)}%")
 
     def memo_badge_rect(self) -> QRectF:
         return QRectF(self.body.left() - 6, self.body.top() - 6, 12, 12)

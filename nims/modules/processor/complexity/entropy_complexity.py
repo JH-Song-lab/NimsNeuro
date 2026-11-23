@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from nims.api import (Pick, SignalData, TableData, attach_plot, channel_options, good_mask, good_segments, param,
-                      processor, split_list, to_dict, warn)
+                      processor, progress, split_list, to_dict, warn)
 from nims.modlib.internal.complexity import (hjorth, lempel_ziv, permutation_entropy, sample_entropy,
                                              spectral_entropy)
 
@@ -143,7 +143,8 @@ def entropy_complexity(p: EntropyParams, **inputs) -> TableData:
     if windowed:
         cols["window_start_s"], cols["window_end_s"] = [], []
     results = []
-    for r in rows:
+    for n_done, r in enumerate(rows):
+        progress(n_done, len(rows), "channels")
         for a in starts:
             if windowed:
                 vals = _measure(np.asarray(x.data[r, a:a + win], np.float64), fs, p)

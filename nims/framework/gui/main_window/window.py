@@ -50,6 +50,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         self.dirty = False
         self.busy = False
         self.runner: RunThread | None = None
+        self._run_ids: set[str] | None = set()   # blocks the running Run computes (None: all)
 
         self.bridge = GraphBridge()
         self.bridge.event.connect(self._on_graph_event)
@@ -61,6 +62,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         self.setCentralWidget(self.view)
 
         self.scene.nodeDoubleClicked.connect(self.on_double_click)
+        self.view.selectionMenuRequested.connect(self.on_selection_menu)
         self.scene.contextMenuRequested.connect(self.on_context_menu)
         self.scene.linkDroppedOnEmpty.connect(self.on_link_dropped_on_empty)
         self.scene.filesDropped.connect(self.on_files_dropped)

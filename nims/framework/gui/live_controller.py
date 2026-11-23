@@ -9,6 +9,11 @@
   whose inputs/parameters changed are recomputed.
 - `busy` / busyChanged: a recompute is running or queued (status bar indicator).
 - subBusy(subscription id, busy): one window's values are being computed (its header shows a moving bar).
+- subProgress(subscription id, block title, fraction): a block that window waits for reports its progress
+  (nims.api progress()): the bar fills up instead.
+- A computation that is no longer wanted is cancelled: its window asks again (a parameter changed while it ran) or
+  closes. Then the newer request starts sooner; blocks above that were finished stay in the cache.
+  stop(subs): Stop chosen windows' computations (they show Refresh).
 - RAM/Save blocks above a window are filled before its values are computed and the steps before
   them are released (nims/framework/graph/live.py, auto_fill); `message` reports it for the log. `can_fill`
   returns False while a Run is writing those blocks itself.
@@ -19,35 +24,53 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
 
+from nims.framework.core.run_control import Cancelled
+from nims.framework.graph import memory
 from nims.framework.graph.cache import OutputCache
 from nims.framework.graph.live import LiveSession, Subscription
 
+STOPPED = "Stopped — press Refresh to compute again."
 CHANGE_EVENTS = ("node_changed", "result_changed", "link_added", "link_removed", "node_removed")
 
 
 class _Worker(QThread):
     result = Signal(int, object)
     error = Signal(int, str)
+    cancelled = Signal(int)
 
     def __init__(self, session: LiveSession, subs: list[Subscription]):
         super().__init__()
         self.session = session
         self.subs = subs
+        self.current: int | None = None   # the subscription being computed now
 
     def run(self):
         for sub in self.subs:
             if sub.id not in self.session.subs:
                 continue
+            self.current = sub.id
             try:
                 self.result.emit(sub.id, self.session.compute(sub))
+            except Cancelled:
+                self.cancelled.emit(sub.id)
             except Exception as e:  # EvalError or anything unexpected
                 self.error.emit(sub.id, str(e))
+            finally:
+                self.current = None
+
+    def cancel(self, sub_ids) -> bool:
+        """Cancel the computation running now if it is one of `sub_ids`."""
+        if self.current is not None and self.current in sub_ids:
+            self.session.cancel()
+            return True
+        return False
 
 
 class LiveController(QObject):
     liveChanged = Signal(bool)
     busyChanged = Signal(bool)
     subBusy = Signal(int, bool)         # subscription id, computing
+    subProgress = Signal(int, str, float)   # subscription id, block title, fraction done
     message = Signal(str)               # a RAM/Save block was filled for a window (from the worker)
 
     DEBOUNCE_MS = 150
@@ -98,6 +121,7 @@ class LiveController(QObject):
         if self.session:
             self.session.unsubscribe(sub)
         self._pending.pop(sub.id, None)
+        self._cancel_running({sub.id})
         self.subBusy.emit(sub.id, False)
 
     def request(self, subs, now: bool = False):
@@ -107,6 +131,7 @@ class LiveController(QObject):
             self.subBusy.emit(s.id, True)
         if not self._pending:
             return
+        self._cancel_running(set(self._pending))   # computing an older value of one of them: not wanted now
         if now:
             self._start()
         else:
@@ -114,6 +139,9 @@ class LiveController(QObject):
 
     # graph events (GUI thread) --------------------------------------------------
     def on_graph_event(self, event: str, kw: dict):
+        if self.session is not None and event == "node_progress":
+            self._progress(kw["node"])
+            return
         if self.session is None or event not in CHANGE_EVENTS:
             return
         if event == "node_removed":
@@ -157,6 +185,7 @@ class LiveController(QObject):
         self._worker = _Worker(self.session, subs)
         self._worker.result.connect(self._deliver)
         self._worker.error.connect(self._fail)
+        self._worker.cancelled.connect(self._cancelled)
         self._worker.finished.connect(self._finished)
         self._set_busy(True)
         self._worker.start()
@@ -193,6 +222,49 @@ class LiveController(QObject):
         if sub is not None:
             self.subBusy.emit(sub_id, False)
             sub.on_error(message)
+
+    def _cancelled(self, sub_id: int):
+        self._running.discard(sub_id)
+        self._recheck.discard(sub_id)
+        sub = self.session.subs.get(sub_id) if self.session else None
+        if sub is not None and sub_id not in self._pending:   # stopped, not asked again: show Refresh
+            self.subBusy.emit(sub_id, False)
+            sub.on_error(STOPPED)
+
+    def _cancel_running(self, sub_ids: set[int]) -> bool:
+        w = self._worker
+        return bool(w is not None and w.isRunning() and w.cancel(sub_ids))
+
+    def _progress(self, node):
+        """A block reported its progress: tell the window being computed, if it waits for that block."""
+        w = self._worker
+        sub_id = w.current if w is not None else None
+        sub = self.session.subs.get(sub_id) if sub_id is not None else None
+        if sub is None or node.run_progress is None or sub.node.graph is None:
+            return
+        if node.id in memory.pulled_by([sub.node]):
+            self.subProgress.emit(sub_id, node.title, float(node.run_progress))
+
+    def computing(self) -> list[Subscription]:
+        """Subscriptions being computed or waiting to be."""
+        if self.session is None:
+            return []
+        ids = set(self._pending) | set(self._running)
+        return [s for s in self.session.subs.values() if s.id in ids]
+
+    def stop(self, subs) -> int:
+        """Stop computing these windows' values (running or waiting); they show Refresh. Returns how many."""
+        ids = {s.id for s in subs}
+        n = 0
+        for sid in list(self._pending):
+            if sid in ids:
+                sub = self._pending.pop(sid)
+                self.subBusy.emit(sid, False)
+                sub.on_error(STOPPED)
+                n += 1
+        if self._cancel_running(ids):
+            n += 1
+        return n
 
     def subscriptions(self) -> list:
         return list(self.session.subs.values()) if self.session else []

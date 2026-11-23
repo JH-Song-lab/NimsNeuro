@@ -274,6 +274,10 @@ class GraphScene(QGraphicsScene):
             self._refresh_ids([kw["link"].src, kw["link"].dst])
         elif event in ("node_state", "node_changed"):
             self._refresh_ids([kw["node"].id])
+        elif event == "node_progress":   # only the progress bar and its % change: repaint
+            item = self.node_items.get(kw["node"].id)
+            if item:
+                item.update()
         elif event == "note_added":
             if kw["note"].id not in self.note_items:
                 self._add_note_item(kw["note"])

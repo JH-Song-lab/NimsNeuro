@@ -21,6 +21,10 @@ Compute pool (POOL) — e.g. clustering every channel in Spike Clustering at onc
 
 Threads (thread_map) — for numpy work that releases the GIL (threshold crossings, medians): no start-up
 cost and no copying, so short per-channel steps use threads instead of processes.
+
+Progress and Stop (run_control.py): inside a block's run, map() and thread_map() report one step per finished
+item and check the stop between items. When stopped, items not started yet are dropped (an item already running
+in a worker process finishes first) and Cancelled is raised in the block.
 """
 from __future__ import annotations
 
@@ -31,6 +35,8 @@ import os
 import threading
 import time
 from multiprocessing.context import SpawnContext, SpawnProcess
+
+from . import run_control
 
 MAX_DEFAULT = 8
 IDLE_S = 300.0
@@ -156,14 +162,13 @@ class ComputePool:
         items = list(items)
         ex = self._executor() if len(items) > 1 else None
         if ex is None:
-            return [fn(i) for i in items]
+            return _serial(fn, items)
         self._enter()
         try:
-            futures = [ex.submit(fn, i) for i in items]
-            return [f.result() for f in futures]
+            return _gather([ex.submit(fn, i) for i in items])
         except cf.process.BrokenProcessPool:
             self.shutdown()
-            return [fn(i) for i in items]
+            return _serial(fn, items)
         finally:
             self._leave()
 
@@ -210,9 +215,45 @@ def thread_map(fn, items) -> list:
     global _threads
     items = list(items)
     if len(items) < 2 or in_worker() or max_workers() <= 1:
-        return [fn(i) for i in items]
+        return _serial(fn, items)
     with _threads_lock:
         if _threads is None:
             _threads = cf.ThreadPoolExecutor(max_workers=max(2, min(os.cpu_count() or 2, 16)),
                                              thread_name_prefix="nims-channel")
-    return list(_threads.map(fn, items))
+    return _gather([_threads.submit(fn, i) for i in items])
+
+
+def _serial(fn, items: list) -> list:
+    """[fn(item) ...] here, with a progress step and a stop check per item (inside a block's run)."""
+    out = []
+    for k, item in enumerate(items):
+        run_control.check_cancel()
+        out.append(fn(item))
+        if run_control.current() is not None:
+            run_control.progress(k + 1, len(items))
+    return out
+
+
+def _gather(futures: list) -> list:
+    """Results of `futures` in order; a progress step per finished one; on Stop the others not started are
+    cancelled (the running ones finish) and Cancelled is raised."""
+    if run_control.current() is None:
+        return [f.result() for f in futures]
+    pending, done = set(futures), 0
+    try:
+        while pending:
+            finished, pending = cf.wait(pending, timeout=0.2, return_when=cf.FIRST_COMPLETED)
+            done += len(finished)
+            for f in finished:
+                if f.exception() is not None:
+                    raise f.exception()
+            if finished:
+                run_control.progress(done, len(futures))
+            else:
+                run_control.check_cancel()
+    except BaseException:
+        for f in pending:
+            f.cancel()
+        cf.wait([f for f in pending if not f.cancelled()])
+        raise
+    return [f.result() for f in futures]

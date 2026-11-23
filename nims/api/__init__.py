@@ -22,8 +22,9 @@ from nims.framework.core.params import Pick, from_dict, param, parse_id_list, re
 from nims.framework.core.params import describe as describe_params
 from nims.framework.core.pickers import channel_options, channel_pick, label_options, labels_pick
 
-# --- warnings, results drawn in the block's window, caches, parallel work -----------------------------------
+# --- warnings, progress / Stop, results drawn in the block's window, caches, parallel work ------------------
 from nims.framework.core.warnings import warn
+from nims.framework.core.run_control import check_cancel, progress
 from nims.framework.core.warnings import collect as collect_warnings
 from nims.framework.core.block_plot import attach_plot, plot_of
 from nims.framework.core.caches import on_clear_cache
@@ -43,7 +44,7 @@ __all__ = [
     "processor", "reader", "view", "viewer", "view_block", "writer", "register_data_type", "DATA_TYPES",
     "Pick", "from_dict", "param", "parse_id_list", "result_dict", "split_list", "to_dict", "describe_params",
     "channel_options", "channel_pick", "label_options", "labels_pick",
-    "warn", "collect_warnings", "attach_plot", "plot_of", "on_clear_cache", "thread_map", "compute_pool",
+    "warn", "collect_warnings", "progress", "check_cancel", "attach_plot", "plot_of", "on_clear_cache", "thread_map", "compute_pool",
     "ChannelData", "ClusterData", "DataObject", "EpochedData", "EpochTfrData", "EventData", "SignalData",
     "SpectrogramData", "SpectrumData", "SpikeData", "TableData", "format_duration", "to_jsonable",
     "annotate", "good_mask", "good_rows", "good_segments", "in_bad_intervals", "merge_intervals",

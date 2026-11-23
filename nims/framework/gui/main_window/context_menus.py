@@ -2,6 +2,9 @@
 
 A block's menu ends with View ▸: the view blocks that can show its output, opened as temporary windows
 (nims/framework/gui/main_window/visualize_actions.py).
+
+Chosen blocks (one block, several, or a rectangle dragged with the right button) get Run / Stop / Clear from memory
+(nims/framework/gui/main_window/run_actions.py); Clear shows how much it frees.
 """
 from __future__ import annotations
 
@@ -10,7 +13,7 @@ from PySide6.QtWidgets import QMenu
 
 from nims.framework.datatype import DataObject
 from nims.framework.core.registry import types_compatible
-from nims.framework.graph import foreach, grouping
+from nims.framework.graph import foreach, grouping, memory
 from nims.framework.graph import model as M
 
 from .. import icons
@@ -63,6 +66,28 @@ class ContextMenus:
         if not menu.isEmpty():
             menu.exec(screen_pos)
 
+    def on_selection_menu(self, screen_pos):
+        """A rectangle dragged with the right button chose blocks: their menu at once."""
+        sel = self.scene.selected_nodes()
+        if not sel:
+            return
+        menu = QMenu(self)
+        if len(sel) > 1:
+            self._multi_menu(menu, sel)
+        else:
+            self._node_menu(menu, sel[0])
+        menu.exec(screen_pos)
+
+    def _compute_entries(self, menu: QMenu, nodes: list, run_text: str | None = "Run"):
+        """Run (when given) / Stop / Clear from memory (with the size it frees) for the chosen blocks."""
+        if run_text and self.runnable(nodes):
+            menu.addAction(icons.run_selected(), run_text, lambda: self.run_nodes(nodes)).setEnabled(not self.busy)
+        menu.addAction(icons.stop(), "Stop", lambda: self.stop_nodes(nodes)).setEnabled(self.can_stop(nodes))
+        size = memory.held_bytes(self.ws.graph, nodes, self.live.cache)
+        clear = menu.addAction(icons.clear_cache(), f"Clear from memory ({memory.format_bytes(size)})" if size
+                               else "Clear from memory (holds nothing)", lambda: self.clear_nodes_memory(nodes))
+        clear.setEnabled(bool(size) and not self.busy)
+
     def _empty_menu(self, menu: QMenu, pos: QPointF):
         menu.addAction(icons.load_data(), "Load data…", lambda: self.load_data_dialog(pos))
         self._block_menus(menu, lambda name: self.add_processor(name, pos))
@@ -92,8 +117,8 @@ class ContextMenus:
             menu.addAction(icons.group(), "Group", self.group_selected)
         if any(n.graph is self.graph and foreach.can_be_member(n) for n in sel):
             menu.addAction(icons.foreach(), "Wrap in For each file", self.wrap_selected_in_foreach)
-        if any(isinstance(n, (M.SinkNode, M.GroupNode, M.ForEachNode)) for n in sel):
-            menu.addAction(icons.run_selected(), "Run selected", self.run_selected)
+        menu.addSeparator()
+        self._compute_entries(menu, sel, "Run selected")
         menu.addSeparator()
         self._edit_entries(menu)
         arrange = menu.addMenu(icons.arrange(), "Arrange")
@@ -158,8 +183,7 @@ class ContextMenus:
             menu.addAction("Details…", lambda: self.show_data_details(node))
             if node.data is None:
                 menu.addAction("Load into memory", lambda: self.run_targets([node], "loading"))
-            else:
-                menu.addAction("Unload from memory", node.unload)
+            self._compute_entries(menu, [node], None)
             if not node.cached_summary and node.state != M.MISSING:
                 menu.addAction("Read metadata", node.probe)
             menu.addAction("Locate file…", lambda: self.relink(node))
@@ -178,21 +202,21 @@ class ContextMenus:
                 menu.addAction(icons.data_editor() if editor else icons.processor(),
                                "Open editor…" if editor else "Open window", lambda: self.open_viewer(node))
             menu.addAction("Parameters…", lambda: self.edit_params(node))
+            if not node.is_view:
+                self._compute_entries(menu, [node])
             menu.addSeparator()
             self._add_after_menu(menu, node)
             self._view_menu(menu, node)
         elif isinstance(node, M.SinkNode):
-            menu.addAction(icons.run_selected(), "Run this output", lambda: self.run_targets([node]))
+            self._compute_entries(menu, [node])
             menu.addAction("Details…", lambda: self.show_sink_details(node))
             menu.addAction("Output settings…", lambda: self.sink_settings(node))
-            if node.result is not None:
-                menu.addAction("Clear from memory", node.clear)
             menu.addSeparator()
             self._add_after_menu(menu, node)
             self._view_menu(menu, node)
         elif isinstance(node, M.GroupNode):
             menu.addAction("Open group", lambda: self.enter_group(node))
-            menu.addAction(icons.run_selected(), "Run group", lambda: self.run_targets([node]))
+            self._compute_entries(menu, [node])
             menu.addAction(icons.template_save(), "Save as pipeline template…", lambda: self._save_template(node))
             menu.addAction(icons.ungroup(), "Ungroup", lambda: (grouping.ungroup(node.graph, node),
                                                                  self.scene.sync_frames()))

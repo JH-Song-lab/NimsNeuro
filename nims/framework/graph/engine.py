@@ -28,6 +28,7 @@ import json
 import os
 
 from nims.framework.core import params as P
+from nims.framework.core.run_control import Cancelled, RunControl, control
 from nims.framework.core.warnings import collect
 
 from .cache import OutputCache
@@ -54,10 +55,6 @@ class EvalError(Exception):
     def __init__(self, node: Node, message: str):
         super().__init__(f"{node.title}: {message}")
         self.node = node
-
-
-class Cancelled(Exception):
-    pass
 
 
 def _hash(*parts) -> str:
@@ -174,9 +171,13 @@ class Engine:
         self.cache = cache
         self.commit = commit
         self._cancel = False
+        self.should_cancel = lambda: False   # an outside stop flag too (the Live session's), read with cancelled()
 
     def cancel(self):
         self._cancel = True
+
+    def cancelled(self) -> bool:
+        return self._cancel or bool(self.should_cancel())
 
     # public ---------------------------------------------------------------
     def run(self, graph: Graph, targets: list[Node] | None = None, commit: bool | None = None) -> list[EvalError]:
@@ -204,7 +205,7 @@ class Engine:
                 errors.append(e)
                 self.log(f"[error] {e}")
             except Cancelled:
-                self.log("[cancelled]")
+                self.log("[cancelled] run stopped")
                 break
         return errors
 
@@ -265,11 +266,17 @@ class Engine:
         """Outputs of `node`. target=True: the block is being run itself (not pulled by a block below).
         The types of the outputs are kept on the node (node.out_types: port -> type, not saved) so the canvas
         can colour a link by what actually flows through it (e.g. a Python block's "any data" output)."""
-        if self._cancel:
+        if self.cancelled():
             raise Cancelled()
         try:
             outs = self._dispatch(ctx, node, target)
-        except (EvalError, Cancelled):
+        except Cancelled:
+            if node.state == RUNNING:
+                at = f" at {round(node.run_progress * 100)}%" if node.run_progress is not None else ""
+                self.log(f"[cancelled] {node.title}{at}")
+                node.set_state(IDLE)
+            raise
+        except EvalError:
             if node.state == RUNNING:
                 node.set_state(IDLE)
             raise
@@ -393,7 +400,7 @@ class Engine:
             inputs[base] = [ctx.input(node, p) for p in node.variadic_ports(base)]
         node.set_state(RUNNING)
         self.log(f"running {node.title}")
-        with collect() as w:
+        with collect() as w, control(RunControl(self.cancelled, node.set_run_progress)):
             out = spec.run(node.params, inputs)
         node.warnings = list(w.messages)
         for msg in w.messages:
@@ -433,7 +440,7 @@ class Engine:
             return self._foreach_preview(ctx, node)
         from .foreach_run import run_loop
         node.set_state(RUNNING)
-        res = run_loop(node, log=self.log, should_cancel=lambda: self._cancel)
+        res = run_loop(node, log=self.log, should_cancel=self.cancelled)
         if res["cancelled"]:
             raise Cancelled()
         statuses = res["status"]

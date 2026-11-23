@@ -19,7 +19,7 @@ from typing import Callable
 
 from . import memory
 from .cache import OutputCache
-from .engine import Engine, EvalError
+from .engine import Cancelled, Engine, EvalError
 from .model import Graph, Node
 
 _ids = itertools.count(1)
@@ -70,10 +70,16 @@ class LiveSession:
         self.root = root
         self.cache = cache if cache is not None else OutputCache()
         self.engine = Engine(log=log, cache=self.cache, commit=False)
+        self.engine.should_cancel = lambda: self._cancelled
         self.auto_fill = auto_fill
         self.can_fill: Callable[[], bool] = lambda: True  # False while a Run is writing the same blocks
         self.on_message: Callable[[str], None] = lambda msg: None  # what auto_fill did, for the log
         self.subs: dict[int, Subscription] = {}
+        self._cancelled = False
+
+    def cancel(self):
+        """Stop the computation running now (from another thread): compute() raises Cancelled."""
+        self._cancelled = True
 
     def subscribe(self, sub: Subscription) -> Subscription:
         self.subs[sub.id] = sub
@@ -86,9 +92,13 @@ class LiveSession:
         return [s for s in self.subs.values() if s.node.graph is not None and affects(changed, s.node)]
 
     def compute(self, sub: Subscription) -> dict:
-        """Evaluate one subscription now (call from a worker thread). Raises EvalError."""
+        """Evaluate one subscription now (call from a worker thread). Raises EvalError, or Cancelled when
+        cancel() was called meanwhile."""
+        self._cancelled = False
         if self.auto_fill and self.can_fill():
             self.fill_checkpoints(sub.node)
+        if self._cancelled:
+            raise Cancelled()
         res = self.engine.evaluate(self.root, sub.node, inputs=sub.inputs, outputs=sub.outputs)
         sub.last_fp = res.get("fingerprint")
         return res
@@ -101,7 +111,11 @@ class LiveSession:
         if not targets:
             return []
         steps: list[str] = []
-        errors = Engine(log=steps.append, cache=self.cache, commit=True).run(self.root, targets)
+        fill = Engine(log=steps.append, cache=self.cache, commit=True)
+        fill.should_cancel = lambda: self._cancelled
+        errors = fill.run(self.root, targets)
+        if self._cancelled:
+            return []
         failed = {e.node.id for e in errors}
         filled = [t for t in targets if t.id not in failed and memory.is_checkpoint(t)]
         if not filled:

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QMouseEvent, QPainter
-from PySide6.QtWidgets import QGraphicsView
+from PySide6.QtCore import QPointF, QRect, QRectF, Qt, Signal
+from PySide6.QtGui import QMouseEvent, QPainter, QPainterPath
+from PySide6.QtWidgets import QApplication, QGraphicsView, QRubberBand
 
 from .items import NodeItem, NoteItem
 from .minimap import Minimap
@@ -11,7 +11,10 @@ from .minimap import Minimap
 class GraphView(QGraphicsView):
     """Zoom with the wheel. Pan: drag empty space with the left button, or the middle button anywhere (or
     Space + drag). Select several blocks: Shift / Ctrl + drag a rectangle on empty space (Ctrl adds to the
-    selection). A click on empty space clears the selection."""
+    selection), or drag a rectangle with the right button: the blocks in it are selected and their menu opens
+    (selectionMenuRequested). A click on empty space clears the selection."""
+
+    selectionMenuRequested = Signal(object)   # global position: the right-drag rectangle chose blocks
 
     def __init__(self, scene, parent=None):
         super().__init__(scene, parent)
@@ -25,6 +28,9 @@ class GraphView(QGraphicsView):
         self._pan_start: QPointF | None = None
         self._space = False
         self._left_pan = False   # the current pan started with the left button on empty space
+        self._right_start = None  # where the right button went down (a drag from there draws a rectangle)
+        self._right_band: QRubberBand | None = None
+        self._skip_menu = False   # the right-drag opened its own menu: no context menu for the same release
         self.minimap = Minimap(self)
 
     def set_minimap(self, on: bool):
@@ -48,6 +54,9 @@ class GraphView(QGraphicsView):
         self.setCursor(Qt.ClosedHandCursor)
 
     def mousePressEvent(self, e: QMouseEvent):
+        if e.button() == Qt.RightButton:
+            self._right_start = e.position().toPoint()
+            self._skip_menu = False
         if e.button() == Qt.MiddleButton or (e.button() == Qt.LeftButton and self._space):
             self._start_pan(e)
             e.accept()
@@ -63,6 +72,15 @@ class GraphView(QGraphicsView):
         super().mousePressEvent(e)
 
     def mouseMoveEvent(self, e: QMouseEvent):
+        if self._right_start is not None and e.buttons() & Qt.RightButton:
+            pos = e.position().toPoint()
+            if self._right_band is None and                     (pos - self._right_start).manhattanLength() >= QApplication.startDragDistance():
+                self._right_band = QRubberBand(QRubberBand.Rectangle, self.viewport())
+                self._right_band.show()
+            if self._right_band is not None:
+                self._right_band.setGeometry(QRect(self._right_start, pos).normalized())
+                e.accept()
+                return
         if self._pan_start is not None:
             d = e.position() - self._pan_start
             self._pan_start = e.position()
@@ -73,6 +91,21 @@ class GraphView(QGraphicsView):
         super().mouseMoveEvent(e)
 
     def mouseReleaseEvent(self, e: QMouseEvent):
+        if e.button() == Qt.RightButton and self._right_start is not None:
+            start, self._right_start = self._right_start, None
+            band, self._right_band = self._right_band, None
+            if band is not None:   # a rectangle was dragged: select what it touches, then its menu
+                band.hide()
+                band.deleteLater()
+                rect = QRect(start, e.position().toPoint()).normalized()
+                path = QPainterPath()
+                path.addPolygon(self.mapToScene(rect))
+                path.closeSubpath()
+                self.scene().setSelectionArea(path, Qt.ReplaceSelection, Qt.IntersectsItemShape)
+                self._skip_menu = True
+                self.selectionMenuRequested.emit(e.globalPosition().toPoint())
+                e.accept()
+                return
         if self._pan_start is not None:
             self._pan_start = None
             self.setCursor(Qt.ArrowCursor)
@@ -83,6 +116,13 @@ class GraphView(QGraphicsView):
             e.accept()
             return
         super().mouseReleaseEvent(e)
+
+    def contextMenuEvent(self, e):
+        if self._skip_menu:
+            self._skip_menu = False
+            e.accept()
+            return
+        super().contextMenuEvent(e)
 
     def keyPressEvent(self, e):
         if e.key() == Qt.Key_Space and not e.isAutoRepeat():

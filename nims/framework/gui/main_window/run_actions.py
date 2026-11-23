@@ -2,7 +2,11 @@
 
 After a run, the steps before finished RAM/Save blocks are released from memory (nims/framework/graph/memory.py):
 data blocks unload their samples and processors drop their cached results; both come back when needed.
-What an open window or view still pulls from is kept."""
+What an open window or view still pulls from is kept.
+
+Chosen blocks (right-click, or right-drag a rectangle): run_nodes computes them (processors too: their results go
+to the cache), stop_nodes stops whatever is computing them (the Run, or Live for open windows), clear_nodes_memory
+drops what they keep in memory."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
@@ -11,6 +15,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from nims.framework.graph import memory
 from nims.framework.graph import model as M
 from nims.framework.graph.engine import Engine
+from nims.framework.graph.nodes.foreach_node import inside_loop
 
 from .common import APP_NAME
 from .run_thread import RunThread
@@ -21,12 +26,51 @@ class RunActions:
         self.run_targets(None, "running")
 
     def run_selected(self):
-        targets = [n for n in self.scene.selected_nodes()
-                   if isinstance(n, (M.SinkNode, M.DataNode, M.GroupNode, M.ForEachNode))]
+        self.run_nodes(self.scene.selected_nodes())
+
+    @staticmethod
+    def runnable(nodes) -> list:
+        """The blocks among `nodes` that a Run can compute (not view blocks, not blocks inside a For-each frame:
+        the frame runs them for each file)."""
+        return [n for n in nodes
+                if isinstance(n, (M.SinkNode, M.DataNode, M.GroupNode, M.ForEachNode, M.ProcessorNode))
+                and not (isinstance(n, M.ProcessorNode) and n.is_view) and not isinstance(n, M.CurrentFileNode)
+                and inside_loop(n) is None]
+
+    def run_nodes(self, nodes):
+        targets = self.runnable(nodes)
         if not targets:
-            self.statusBar().showMessage("Select RAM/Save blocks (or groups / For-each frames) to run.", 4000)
+            self.statusBar().showMessage("Select blocks to run (view blocks only show their input).", 4000)
             return
         self.run_targets(targets, "running")
+
+    def _computing(self, nodes) -> tuple[bool, list]:
+        """(the Run computes one of `nodes`, the open windows whose computation pulls one of them)."""
+        ids = {n.id for n in memory.expand_groups(nodes)}
+        run = bool(self.busy and self.runner is not None
+                   and (self._run_ids is None or ids & self._run_ids or any(n.state == M.RUNNING for n in nodes)))
+        subs = [s for s in self.live.computing() if s.node.graph is not None and memory.pulled_by([s.node]) & ids]
+        return run, subs
+
+    def can_stop(self, nodes) -> bool:
+        run, subs = self._computing(nodes)
+        return run or bool(subs)
+
+    def stop_nodes(self, nodes):
+        run, subs = self._computing(nodes)
+        if run:
+            self.stop_run()
+        if subs:
+            self.live.stop(subs)
+            self.log(f"stopped computing {len(subs)} window(s)")
+
+    def clear_nodes_memory(self, nodes):
+        if not self._guard():
+            return
+        freed = memory.clear_held(self.ws.graph, nodes, self.live.cache)
+        self.log(f"freed {memory.format_bytes(freed['bytes'])} from {freed['blocks']} block(s)" if freed["blocks"]
+                 else "the chosen blocks keep nothing in memory")
+        self.scene.update()
 
     def step_run(self):
         pending = [n for n in self.ws.graph.output_blocks() if n.state != M.DONE]
@@ -56,6 +100,8 @@ class RunActions:
             return
         self._set_busy(True)
         self.log(f"{what}…")
+        # what this run computes (None: everything), for Stop on chosen blocks
+        self._run_ids = None if targets is None else memory.pulled_by(targets)
         self.runner = RunThread(self.ws.graph, targets, cache=self.live.cache)
         self.runner.log.connect(self.log)
         self.runner.done.connect(self._run_done)
@@ -68,6 +114,7 @@ class RunActions:
     def _run_done(self, errors):
         self._set_busy(False)
         self.runner = None
+        self._run_ids = set()
         self._mark_dirty()
         self.scene.sync_frames()  # blocks moved during the run settle into / out of frames now
         self.free_upstream_memory()

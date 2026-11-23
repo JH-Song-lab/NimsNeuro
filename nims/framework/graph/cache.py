@@ -76,6 +76,12 @@ class OutputCache:
             self._used -= item[1]
             return item[1]
 
+    def size_of(self, fp: str) -> int | None:
+        """Size of one cached result (None if it is not cached); it stays cached."""
+        with self._lock:
+            item = self._items.get(fp)
+            return None if item is None else item[1]
+
     def clear(self):
         with self._lock:
             self._items.clear()

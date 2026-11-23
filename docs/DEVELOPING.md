@@ -167,6 +167,23 @@ def my_block(p: MyParams, **inputs) -> SignalData:
 - `warn("…")`: 계산은 계속하고 블록에 노란 경고 표시를 붙입니다(예: "50% 구간이 바뀌었습니다").
 - `raise ValueError("…")`: 계산할 수 없을 때. 문장이 그대로 사용자에게 보이니 **무엇을 고치면 되는지** 적습니다.
 
+### 진행률과 Stop
+
+오래 걸리는 반복(채널마다, 채널 쌍마다)에는 `progress`를 한 줄 넣습니다.
+
+```python
+from nims.api import progress, check_cancel
+
+for i, ch in enumerate(rows):
+    progress(i, len(rows), "channels")   # 블록 아래 진행 막대와 42%, 창 머리 막대가 채워짐
+    ...
+```
+
+- `progress(done, total)`는 Stop이 눌렸으면 **그 자리에서 블록을 멈춥니다**. 따로 처리할 것은 없습니다. 진행률 없이 멈춤만 확인하려면 `check_cancel()`.
+- 멈춤은 `Cancelled` 예외(BaseException)로 전해지므로 블록의 `except Exception:`에 잡히지 않습니다. 잡지 마세요.
+- `thread_map`, `compute_pool.map`은 항목이 하나 끝날 때마다 진행률을 올리고 멈춤을 확인하므로 따로 넣지 않아도 됩니다.
+- 실행 밖(스크립트, 테스트)에서는 둘 다 아무 일도 하지 않습니다.
+
 ### 파라미터 (`param(...)`)
 
 사용자는 개발자가 아니므로 **문법을 입력하게 하지 않습니다**("1-8; 9-16" 같은 입력 금지). 숫자 칸, 드롭다운, 체크 박스, 목록에서 고르기로 만듭니다.

@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from nims.api import SignalData, TableData, attach_plot, good_segments, param, processor, to_dict, warn
+from nims.api import SignalData, TableData, attach_plot, good_segments, param, processor, progress, to_dict, warn
 from nims.modlib.internal.connectivity.pairs import PairFields, pairs_text, resolve_pairs
 from nims.modlib.internal.spectral.band_fields import BandFields, bands_text, chosen_bands
 from nims.modlib.internal.spectral.granger import fit_pair, order_by_bic, spectral, time_domain
@@ -91,7 +91,8 @@ def granger(p: GrangerParams, **inputs) -> TableData:
         data[r] = parts
     freqs = np.linspace(0, x.fs / 2, N_FREQS)
     ab, ba, times, ends = [], [], [], []
-    for i, j in pairs:
+    for n_done, (i, j) in enumerate(pairs):
+        progress(n_done, len(pairs), "channel pairs")
         ra, rb = rows[i], rows[j]
         segments = [np.vstack([u, v]) for u, v in zip(data[ra], data[rb])]
         order = p.order if p.order_mode == FIXED else order_by_bic(segments, p.max_order)
