@@ -18,7 +18,7 @@ import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QGraphicsItem, QGraphicsProxyWidget
+from PySide6.QtWidgets import QGraphicsItem, QGraphicsProxyWidget, QLabel
 
 from nims.framework.graph import model as M
 from nims.framework.graph.nodes.foreach_node import STATUS_PORT
@@ -43,6 +43,17 @@ class FrameHeaderProxy(QGraphicsProxyWidget):
     @property
     def panel(self) -> FrameHeader:
         return self.widget()
+
+    def mousePressEvent(self, e):
+        """A click on the header's text or empty space selects the frame (Delete, Copy, … then act on it); its
+        buttons and boxes work as usual."""
+        child = self.widget().childAt(e.pos().toPoint())
+        frame = self.parentItem()
+        if e.button() == Qt.LeftButton and (child is None or isinstance(child, QLabel)) and frame is not None:
+            if not e.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier) and self.scene() is not None:
+                self.scene().clearSelection()
+            frame.setSelected(True)
+        super().mousePressEvent(e)
 
 
 class ForEachItem(NodeItem):

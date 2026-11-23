@@ -416,3 +416,42 @@ def test_gui_membership_by_geometry_and_links_across():
             assert isinstance(got[-1], dict) and isinstance(got[-1]["outputs"]["out"], TableData)
         finally:
             _close(w)
+
+
+def test_gui_frame_header_click_selects_the_frame_and_delete_removes_it():
+    """A click on the header's title or empty space selects the frame and Delete removes it (the header widget
+    takes focus, but only a box being typed into keeps the keys); Backspace in the cores box edits the box."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from helpers.qt import close_window, main_window, pump
+
+    def click_delete(w, fr, where):
+        hdr = w.scene.node_items[fr.id]._header
+        panel = hdr.widget()
+        panel.layout().activate()
+        if where == "title":
+            local = panel.title.geometry().center()
+        elif where == "gap":
+            y = panel.title.geometry().center().y()
+            local = next(QPoint(x, y) for x in range(panel.width() - 1, 0, -1) if panel.childAt(QPoint(x, y)) is None
+                         and panel.childAt(QPoint(x - 4, y)) is not None)
+        else:
+            local = panel.cores.geometry().center()
+        vp = w.view.mapFromScene(hdr.mapToScene(QPointF(local)))
+        QTest.mouseClick(w.view.viewport(), Qt.LeftButton, Qt.NoModifier, vp)
+        pump(timeout=0.05)
+        QTest.keyClick(w.view.viewport(), Qt.Key_Backspace if where == "cores" else Qt.Key_Delete)
+        pump(timeout=0.05)
+        return fr.id not in w.ws.graph.nodes
+
+    with tempfile.TemporaryDirectory() as tmp:
+        write_recs(tmp, n=2)
+        for where, deleted in (("title", True), ("gap", True), ("cores", False)):
+            w = main_window()
+            try:
+                fr = F.new_frame(w.ws.graph, pos=(0, 0), pattern=os.path.join(tmp, "*.npz"))
+                w.view.fit_all()
+                pump(timeout=0.1)
+                assert click_delete(w, fr, where) is deleted, where
+            finally:
+                close_window(w)

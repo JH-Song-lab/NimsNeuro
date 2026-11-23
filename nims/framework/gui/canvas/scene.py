@@ -18,7 +18,8 @@ import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPen
-from PySide6.QtWidgets import QGraphicsProxyWidget, QGraphicsScene
+from PySide6.QtWidgets import (QAbstractSpinBox, QComboBox, QGraphicsProxyWidget, QGraphicsScene, QLineEdit,
+                               QPlainTextEdit, QTextEdit)
 
 from nims.framework.graph import foreach
 from nims.framework.graph import model as M
@@ -483,8 +484,21 @@ class GraphScene(QGraphicsScene):
         self.contextMenuRequested.emit(item, e.scenePos(), e.screenPos())
         e.accept()
 
+    def _typing(self) -> bool:
+        """Is a text field / number box on the canvas (an inline editor, a frame header box) or a note being typed
+        into? A widget on the canvas that merely has focus (e.g. a frame header after a click on its title) is not:
+        Delete, arrows, … then act on the selected blocks."""
+        item = self.focusItem()
+        if isinstance(item, NoteText):
+            return True
+        if not isinstance(item, QGraphicsProxyWidget) or item.widget() is None:
+            return False
+        w = item.widget().focusWidget() or item.widget()
+        return isinstance(w, (QLineEdit, QAbstractSpinBox, QTextEdit, QPlainTextEdit)) or \
+            (isinstance(w, QComboBox) and w.isEditable())
+
     def keyPressEvent(self, e):
-        if isinstance(self.focusItem(), (QGraphicsProxyWidget, NoteText)):  # typing into an inline editor / note
+        if self._typing():
             super().keyPressEvent(e)
             return
         if e.key() in (Qt.Key_Delete, Qt.Key_Backspace) and not self.busy:
