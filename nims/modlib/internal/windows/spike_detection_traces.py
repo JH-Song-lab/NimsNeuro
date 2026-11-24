@@ -9,7 +9,7 @@ Shows any set of channels (all of them, or the chosen ones). Every channel row h
 The left axis names each row (counts are in the window's Channels tab); a µV scale in every row (lines at
 ±a, ±2a with numbers on the right axis; nims/modlib/internal/widgets/stack_scale.py) can be switched off. With a single row the y range
 follows the trace and its thresholds and the axis is in µV. Wheel / keys page through time and rows
-(nims/modlib/internal/widgets/time_nav.py).
+(nims/modlib/internal/widgets/time_nav.py). Measure (C) / Ctrl+click reads sample values (nims/modlib/internal/widgets/measure.py).
 
 Speed: the view range is set before curves are added, and the curves are only replaced when the signal
 or the shown channels change (a new threshold only redraws lines and spike marks), so pyqtgraph does not
@@ -28,6 +28,7 @@ from nims.api.gui import link_time_axis, plot_theme
 from nims.modlib.internal.plots.plot_helpers import controls_row, fast_plot
 from nims.modlib.internal.widgets.auto_spacing import auto_spacing
 from nims.modlib.internal.widgets.lazy_curve import LazyCurve
+from nims.modlib.internal.widgets.measure import MeasureTool
 from nims.modlib.internal.widgets.scrollbars import bar_range, show_range
 from nims.modlib.internal.widgets.spacing_spin import SpacingSpinBox, next_spacing
 from nims.modlib.internal.widgets.spike_marks import SpikeMarks
@@ -106,10 +107,11 @@ class DetectionTraces(QWidget):
         self.plot.plotItem.sigXRangeChanged.connect(self._x_changed)
         self.nav = TimeNav(self.plot, y_step=lambda: self.spacing or 1.0)
         self.plot.installEventFilter(self)
+        self.measure = MeasureTool(self.plot, signal=lambda: self.x, row_at=self._row_at, offset_of=self._offset_of)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.controls = controls_row(self.spin_label, self.spin, self.scale_box)
+        self.controls = controls_row(self.spin_label, self.spin, self.scale_box, self.measure.button)
         lay.addLayout(self.controls)
         lay.addWidget(self.plot, 1)
         lay.addWidget(self.scroll_h)
@@ -294,6 +296,21 @@ class DetectionTraces(QWidget):
             self.spin.blockSignals(False)
         if not keep_view:
             self._reset_y()
+        self.measure.refresh()
+
+    # measuring (nims/modlib/internal/widgets/measure.py) ----------------------------------------
+    def _row_at(self, y: float):
+        """Channel id of the shown trace at plot height y."""
+        if not self.shown:
+            return None
+        if self.single():
+            return self.shown[0]
+        row = int(round(-y / (self.spacing or 1.0)))
+        return self.shown[row] if 0 <= row < len(self.shown) else None
+
+    def _offset_of(self, channel):
+        """Plot height of a shown channel's zero line (None when it is not shown)."""
+        return self.offset(self.shown.index(channel)) if channel in self.shown else None
 
     def _scale_toggled(self, on: bool):
         self.scale.set_on(on)

@@ -1,8 +1,12 @@
 """Window of the "Artifact rejection" block: scroll through the input and mark artifacts by hand and / or
 let the automatic detection mark them.
 
-Stacked multichannel traces (legacy "All Channels" view) of the block INPUT. Only the visible time
-window is drawn, peak-decimated (min/max per pixel), so long high-rate recordings stay fluid.
+Stacked multichannel traces (legacy "All Channels" view) of the block INPUT, drawn like the Signal view
+(nims/modlib/internal/widgets/lazy_curve.py): only the visible time window, peak-decimated (min/max per pixel),
+coarser while the view moves, and only the rows near the view, so long high-rate recordings stay fluid.
+Double-click a row: that channel alone, large, with a µV axis (↑/↓ previous / next channel, Shift+wheel
+amplitude zoom); double-click again: all channels. Measure (C) / Ctrl+click reads sample values
+(nims/modlib/internal/widgets/measure.py).
 
 Marking
   * Shift+drag (or drag in Mark mode, key M) on the traces  -> new bad interval (red)
@@ -28,8 +32,6 @@ jump_to, set_window, next_mark, prev_mark.
 """
 from __future__ import annotations
 
-import math
-
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt, QTimer
@@ -41,6 +43,8 @@ from nims.api import SignalData, describe_params, merge_intervals
 from nims.api.gui import (ViewerWindow, channel_color, editor_value_equals, link_time_axis, make_editor,
                           on_editor_change, plot_theme, read_editor, register_window, set_editor)
 from nims.modlib.internal.widgets.auto_spacing import auto_spacing
+from nims.modlib.internal.widgets.lazy_curve import LazyCurve
+from nims.modlib.internal.widgets.measure import MeasureTool
 from nims.modlib.internal.widgets.spacing_spin import SpacingSpinBox, next_spacing
 from nims.modlib.internal.widgets.time_nav import TimeNav
 from nims.modules.processor.preprocess.artifact_rejection import (AUTO_FIELDS, BLOCK_NAME, format_channels,
@@ -61,8 +65,12 @@ AUTO_LINE = (94, 53, 177, 220)
 AUTO_BAD_PEN = (126, 87, 194)
 AUTO_COLOR = "#5e35b1"
 DEFAULT_WINDOW = 10.0   # s
-MARGIN = 0.25           # draw this fraction of the window beyond each side (smooth small pans)
 MAX_REGION_ITEMS = 400  # region items kept around the view at once
+HINT_STACKED = ("Shift+drag = new bad interval · drag edges to adjust · right-click = delete · "
+                "click a channel label = bad channel · double-click = that channel alone · wheel / ←→ = time · "
+                "Shift+wheel / ↑↓ = channels · Ctrl+wheel = zoom · N/P next/prev mark · C / Ctrl+click = measure")
+HINT_SINGLE = ("one channel: double-click = back to all channels · ↑↓ = previous / next channel · "
+               "Shift+wheel = amplitude zoom · Shift+drag = new bad interval · C / Ctrl+click = measure")
 
 
 def _key(iv) -> tuple[float, float]:
@@ -185,7 +193,11 @@ class ArtifactRejectionWindow(ViewerWindow):
         self._own_items: dict[tuple, _Region] = {}
         self._up_items: dict[tuple, _Region] = {}
         self._auto_items: dict[tuple, _Region] = {}
-        self._curves: list[pg.PlotCurveItem] = []
+        self._curves: list[LazyCurve] = []
+        self._pen_keys: list = []               # pen of each curve (set again only when it changes)
+        self._t = np.zeros(0)
+        self.single_row: int | None = None      # one channel in detail (double-click)
+        self._stacked_y = None                  # y range to go back to after the single view
         self._drag_item: pg.LinearRegionItem | None = None
 
         self.vb = _MarkViewBox(self)
@@ -199,7 +211,9 @@ class ArtifactRejectionWindow(ViewerWindow):
         self.vb.sigYRangeChanged.connect(lambda *_: self._schedule_redraw())
         self.plot.installEventFilter(self)
         self.plot.viewport().installEventFilter(self)
+        self.plot.scene().sigMouseClicked.connect(self._scene_clicked)
         self.nav = TimeNav(self.plot, y_step=lambda: self.spacing, keys=False)   # wheel (keys: _handle_key)
+        self.measure = MeasureTool(self.plot, signal=lambda: self.sig, row_at=self._row_at, offset_of=self._offset_of)
 
         self.hscroll = pg.QtWidgets.QScrollBar(Qt.Horizontal)
         self.hscroll.valueChanged.connect(self._scrolled)
@@ -242,26 +256,25 @@ class ArtifactRejectionWindow(ViewerWindow):
         self.import_btn.setToolTip("Copy the amber marks of the input into this block (editable)")
         self.import_btn.clicked.connect(self.import_upstream)
 
+        self.spacing_label = QLabel("Spacing")
         top = QHBoxLayout()
         top.setContentsMargins(4, 2, 4, 2)
-        for w in (QLabel("Window"), self.win_spin, QLabel("Spacing"), self.spacing_spin, self.mark_btn,
-                  prev_btn, next_btn):
+        for w in (QLabel("Window"), self.win_spin, self.spacing_label, self.spacing_spin, self.mark_btn,
+                  prev_btn, next_btn, self.measure.button):
             top.addWidget(w)
         top.addStretch()
         top.addWidget(QLabel("Upstream:"))
         top.addWidget(self.mode_combo)
         top.addWidget(self.import_btn)
-        hint = QLabel("Shift+drag = new bad interval · drag edges to adjust · right-click = delete · "
-                      "click a channel label = bad channel · wheel / ←→ = time · Shift+wheel / ↑↓ = channels · "
-                      "Ctrl+wheel = zoom · N/P next/prev mark")
-        hint.setStyleSheet("color:#78909c;")
+        self.hint = QLabel(HINT_STACKED)
+        self.hint.setStyleSheet("color:#78909c;")
 
         left = QWidget()
         ll = QVBoxLayout(left)
         ll.setContentsMargins(0, 0, 0, 0)
         ll.setSpacing(2)
         ll.addLayout(top)
-        ll.addWidget(hint)
+        ll.addWidget(self.hint)
         ll.addWidget(self.plot, 1)
         ll.addWidget(self.hscroll)
 
@@ -411,12 +424,12 @@ class ArtifactRejectionWindow(ViewerWindow):
         if old is None or list(old.channels) != list(x.channels):
             for c in self._curves:
                 self.vb.removeItem(c)
-            self._curves = []
-            n = x.n_channels
-            for i in range(n):
-                c = pg.PlotCurveItem(pen=pg.mkPen(channel_color(i, n)), skipFiniteCheck=True)
-                self.vb.addItem(c)
-                self._curves.append(c)
+            self._curves = [LazyCurve() for _ in range(x.n_channels)]
+            self._pen_keys = [None] * x.n_channels
+            for c in self._curves:
+                self.vb.addItem(c, ignoreBounds=True)   # bounds of every sample are never needed
+            if self.single_row is not None and self.single_row >= x.n_channels:
+                self.single_row = None
             self._fill_channel_list()
         if old is None:
             self.spacing = auto_spacing(np.asarray(x.data[:, : int(min(x.n_samples, 60 * x.fs))]))
@@ -430,9 +443,13 @@ class ArtifactRejectionWindow(ViewerWindow):
         if old is None or b <= t0 or a >= t1:
             span = min(DEFAULT_WINDOW, t1 - t0) if t1 > t0 else 1.0
             self.vb.setXRange(t0, t0 + span, padding=0)
+        # the view first: the curves get the data afterwards and are downsampled for the visible window only
+        self._t = x.time()
+        for i, c in enumerate(self._curves):
+            c.setData(self._t, x.data[i])
         for item in list(self._own_items.values()):
             item.setBounds([t0, t1])
-        self._schedule_redraw()
+        self._redraw()
 
     def _extent(self) -> tuple[float, float]:
         x = self.sig
@@ -645,6 +662,9 @@ class ArtifactRejectionWindow(ViewerWindow):
     def on_channel(self, channel_id):
         if self.sig is None or channel_id not in list(self.sig.channels):
             return
+        if self.single_row is not None:
+            self.set_single(list(self.sig.channels).index(channel_id))
+            return
         y = -self.spacing * list(self.sig.channels).index(channel_id)
         lo, hi = self.vb.viewRange()[1]
         if not (lo <= y <= hi):
@@ -691,8 +711,8 @@ class ArtifactRejectionWindow(ViewerWindow):
         menu.exec(pos)
 
     def _click_channel_y(self, y: float) -> bool:
-        if self.sig is None or not self.sig.n_channels:
-            return False
+        if self.sig is None or not self.sig.n_channels or self.single_row is not None:
+            return False   # one channel: the axis is in µV (use the channel list)
         row = int(round(-y / self.spacing))
         if 0 <= row < self.sig.n_channels:
             cid = self.sig.channels[row]
@@ -731,10 +751,16 @@ class ArtifactRejectionWindow(ViewerWindow):
             self.scroll_by(-1e12)
         elif k == Qt.Key_End:
             self.scroll_by(1e12)
+        elif k in (Qt.Key_Up, Qt.Key_Down) and self.single_row is not None:
+            row = self.single_row + (-1 if k == Qt.Key_Up else 1)
+            if self.sig is not None and 0 <= row < self.sig.n_channels:
+                self.set_single(row)
         elif k in (Qt.Key_Up, Qt.Key_Down):
             d = self.spacing if k == Qt.Key_Up else -self.spacing
             lo, hi = self.vb.viewRange()[1]
             self.vb.setYRange(lo + d, hi + d, padding=0)
+        elif k in (Qt.Key_Plus, Qt.Key_Equal, Qt.Key_Minus) and self.single_row is not None:
+            pass   # no channel spacing with one channel (Shift+wheel zooms the amplitude)
         elif k in (Qt.Key_Plus, Qt.Key_Equal):
             self.spacing_spin.setValue(next_spacing(self.spacing, True))
         elif k == Qt.Key_Minus:
@@ -768,19 +794,35 @@ class ArtifactRejectionWindow(ViewerWindow):
             return
         n = self.sig.n_channels
         s = self.spacing
-        self.vb.setLimits(yMin=-(n + 2) * s, yMax=3 * s)
-        if reset_y:
-            self.vb.setYRange(-(n - 1) * s - s, s, padding=0)
+        single = self.single_row is not None
+        if single:
+            lo, hi = self._data_range(self.single_row)
+            pad = 2 * (hi - lo)
+            self.vb.setLimits(yMin=lo - pad, yMax=hi + pad)
+        else:
+            self.vb.setLimits(yMin=-(n + 2) * s, yMax=3 * s)
+            if reset_y:
+                self.vb.setYRange(-(n - 1) * s - s, s, padding=0)
         if self.spacing_spin.value() != s:
             self.spacing_spin.blockSignals(True)
             self.spacing_spin.setValue(s)
             self.spacing_spin.blockSignals(False)
+        for w in (self.spacing_label, self.spacing_spin):
+            w.setVisible(not single)
+        self.nav.y_step = None if single else (lambda: self.spacing)   # single: Shift+wheel zooms µV
+        self.hint.setText(HINT_SINGLE if single else HINT_STACKED)
         self._update_ticks()
-        self._schedule_redraw()
+        self._redraw()
+        self.measure.refresh()
 
     def _update_ticks(self):
         if self.sig is None:
             return
+        if self.single_row is not None:
+            self.axis.setTicks(None)
+            self.axis.setLabel(f"{self.sig.channel_label(self.single_row)} (µV)")
+            return
+        self.axis.setLabel("")
         ticks = []
         for i, c in enumerate(self.sig.channels):
             mark = "✕ " if self._is_own_bad(c) else ("(✕) " if self._is_up_bad(c) or self._is_auto_bad(c) else "")
@@ -813,41 +855,23 @@ class ArtifactRejectionWindow(ViewerWindow):
         self.vb.setXRange(a, a + span, padding=0)
 
     def _redraw(self):
-        """Draw only the visible window (+ margin), min/max decimated to about one pair per pixel."""
+        """Show the rows near the view (a hidden curve skips all work; nims/modlib/internal/widgets/lazy_curve.py
+        clips and downsamples the visible ones on every pan / zoom) and the interval items around it."""
         x = self.sig
         if x is None or not x.n_samples or not self._curves:
             return
-        (a, b), (ylo, yhi) = self.vb.viewRange()
-        span = b - a
-        i0 = max(0, int(math.floor((a - MARGIN * span - x.t0) * x.fs)))
-        i1 = min(x.n_samples, int(math.ceil((b + MARGIN * span - x.t0) * x.fs)) + 1)
-        n = x.n_channels
         s = self.spacing
-        rows = [r for r in range(n) if ylo - 2 * s <= -s * r <= yhi + 2 * s]
-        for r, c in enumerate(self._curves):
-            if r not in rows:
-                c.setData([], [])
-        if i1 - i0 < 2 or not rows:
-            self._refresh_regions()
-            return
-        bins = max(200, int(self.vb.width() or 1000)) * (1 + 2 * MARGIN)
-        step = int((i1 - i0) // bins)
-        r0, r1 = rows[0], rows[-1] + 1
-        block = x.data[r0:r1, i0:i1]
-        if step >= 2:
-            k = (i1 - i0) // step
-            seg = np.asarray(block[:, : k * step]).reshape(r1 - r0, k, step)
-            y = np.empty((r1 - r0, 2 * k), np.float32)
-            y[:, 0::2] = seg.min(axis=2)
-            y[:, 1::2] = seg.max(axis=2)
-            t = x.t0 + (i0 + np.repeat(np.arange(k) * step, 2) + np.tile([0, step - 1], k)) / x.fs
+        if self.single_row is not None:
+            rows = {self.single_row}
         else:
-            y = np.asarray(block, dtype=np.float32)
-            t = x.t0 + np.arange(i0, i1) / x.fs
-        for r in rows:
-            c = self._curves[r]
-            c.setData(t, y[r - r0])
-            c.setPos(0, -s * r)
+            ylo, yhi = self.vb.viewRange()[1]
+            rows = {r for r in range(x.n_channels) if ylo - 2 * s <= -s * r <= yhi + 2 * s}
+        for r, c in enumerate(self._curves):
+            if r in rows:
+                c.setPos(0, 0.0 if self.single_row is not None else -s * r)
+                c.show_curve()
+            else:
+                c.hide_curve()
         self._update_channel_pens()
         self._refresh_regions()
 
@@ -857,14 +881,80 @@ class ArtifactRejectionWindow(ViewerWindow):
         n = self.sig.n_channels
         for i, (cid, c) in enumerate(zip(self.sig.channels, self._curves)):
             if self._is_own_bad(cid):
-                pen = pg.mkPen(BAD_PEN, style=Qt.DotLine)
+                key = "own"
             elif self._is_auto_bad(cid):
-                pen = pg.mkPen(AUTO_BAD_PEN, style=Qt.DotLine)
+                key = "auto"
             elif self._is_up_bad(cid) and self.params.mode == "add":
-                pen = pg.mkPen(UP_BAD_PEN, style=Qt.DotLine)
+                key = "up"
             else:
-                pen = pg.mkPen(channel_color(i, n))
-            c.setPen(pen)
+                key = "ok"
+            if self._pen_keys[i] == key:
+                continue
+            self._pen_keys[i] = key
+            if key == "ok":
+                c.setPen(pg.mkPen(channel_color(i, n)))
+            else:
+                color = {"own": BAD_PEN, "auto": AUTO_BAD_PEN, "up": UP_BAD_PEN}[key]
+                c.setPen(pg.mkPen(color, style=Qt.DotLine))
+
+    # one channel in detail (as in the Signal view) -----------------------------------------------
+    def set_single(self, row: int | None):
+        """Show data row `row` alone, large, with a µV axis (None: all channels again)."""
+        if self.sig is None or row == self.single_row:
+            return
+        if row is not None and not 0 <= row < self.sig.n_channels:
+            return
+        if self.single_row is None:
+            self._stacked_y = self.vb.viewRange()[1]
+        self.single_row = row
+        self._apply_spacing(reset_y=False)
+        if row is None:
+            if self._stacked_y is not None:
+                self.vb.setYRange(*self._stacked_y, padding=0)
+            self._redraw()   # the rows of the restored range at once
+        else:
+            self.vb.setYRange(*self._data_range(row), padding=0)
+            self.select_channel(self.sig.channels[row])
+
+    def _data_range(self, row: int) -> tuple[float, float]:
+        y = self.sig.data[row]
+        step = max(1, len(y) // 200_000)
+        lo, hi = (float(v) for v in np.percentile(y[::step], [0.01, 99.99])) if len(y) else (-1.0, 1.0)
+        pad = 0.1 * (hi - lo or 1.0)
+        return lo - pad, hi + pad
+
+    def _scene_clicked(self, ev):
+        """Double-click: that channel alone / back to all channels."""
+        if not ev.double() or self.sig is None or ev.button() != Qt.MouseButton.LeftButton:
+            return
+        if self.single_row is not None:
+            self.set_single(None)
+            return
+        y = self.vb.mapSceneToView(ev.scenePos()).y()
+        row = int(round(-y / self.spacing))
+        if 0 <= row < self.sig.n_channels:
+            self.set_single(row)
+
+    # measuring (nims/modlib/internal/widgets/measure.py) ----------------------------------------
+    def _row_at(self, y: float):
+        """Channel id of the trace at plot height y."""
+        x = self.sig
+        if x is None or not x.n_channels:
+            return None
+        if self.single_row is not None:
+            return x.channels[self.single_row]
+        row = int(round(-y / self.spacing))
+        return x.channels[row] if 0 <= row < x.n_channels else None
+
+    def _offset_of(self, channel):
+        """Plot height of a channel's zero line (None when it is not drawn)."""
+        x = self.sig
+        if x is None or channel not in list(x.channels):
+            return None
+        row = x.row_of(channel)
+        if self.single_row is not None:
+            return 0.0 if row == self.single_row else None
+        return -self.spacing * row
 
     def _refresh_regions(self):
         """Keep region items for the intervals around the view (own: editable; upstream, automatic: read-only)."""

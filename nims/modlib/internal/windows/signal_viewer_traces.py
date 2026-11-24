@@ -9,7 +9,8 @@ Stacked (legacy nPlotWidget):
 One channel (double-click a row; double-click again to go back): that channel alone, large, with a µV axis;
 Shift+wheel zooms the amplitude and ↑ / ↓ show the previous / next channel.
 Both: spike marks over the spikes (coloured by cluster for ClusterData; nims/modlib/internal/widgets/spike_marks.py), bad
-intervals shaded, bad channels greyed; wheel / keys page through time (nims/modlib/internal/widgets/time_nav.py).
+intervals shaded, bad channels greyed; wheel / keys page through time (nims/modlib/internal/widgets/time_nav.py);
+Measure (C) / Ctrl+click reads sample values (nims/modlib/internal/widgets/measure.py).
 
 Speed: the view range is set before curves get their data, curves are only refilled when the signal changes,
 and a hidden channel keeps its data but skips all work (nims/modlib/internal/widgets/lazy_curve.py), so switching between
@@ -28,6 +29,7 @@ from nims.api.gui import link_time_axis, plot_theme
 from nims.modlib.internal.plots.plot_helpers import controls_row, fast_plot
 from nims.modlib.internal.widgets.auto_spacing import auto_spacing
 from nims.modlib.internal.widgets.lazy_curve import LazyCurve
+from nims.modlib.internal.widgets.measure import MeasureTool
 from nims.modlib.internal.widgets.scrollbars import bar_range, show_range
 from nims.modlib.internal.widgets.spacing_spin import SpacingSpinBox, next_spacing
 from nims.modlib.internal.widgets.spike_marks import SpikeMarks
@@ -112,6 +114,8 @@ class StackedTraces(QWidget):
         self.hint.setStyleSheet("color:#78909c;")
         self.info = QLabel()
         self.info.setStyleSheet("color:#607d8b;")
+        self.measure = MeasureTool(self.plot, signal=lambda: self.data, row_at=self._row_at,
+                                   offset_of=self._offset_of)
 
         self.scroll_h = QScrollBar(Qt.Horizontal)
         self.scroll_v = QScrollBar(Qt.Vertical)
@@ -123,7 +127,8 @@ class StackedTraces(QWidget):
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(2, 2, 2, 2)
-        lay.addLayout(controls_row(self.spin_label, self.spin, self.scale_box, self.hint, self.info))
+        lay.addLayout(controls_row(self.spin_label, self.spin, self.scale_box, self.measure.button, self.hint,
+                                   self.info))
         row = QHBoxLayout()
         row.addWidget(self.plot)
         row.addWidget(self.scroll_v)
@@ -204,6 +209,27 @@ class StackedTraces(QWidget):
             self._single_y()
         else:
             self.plot.setYRange(*view[1], padding=0)
+
+    # measuring (nims/modlib/internal/widgets/measure.py) ----------------------------------------
+    def _row_at(self, y: float):
+        """Channel id of the trace at plot height y."""
+        x = self.data
+        if x is None or not x.n_channels:
+            return None
+        if self.single_row is not None:
+            return x.channels[self.single_row]
+        row = int(round(-y / (self.spacing or 1.0)))
+        return x.channels[row] if 0 <= row < x.n_channels else None
+
+    def _offset_of(self, channel):
+        """Plot height of a channel's zero line (None when it is not drawn)."""
+        x = self.data
+        if x is None or channel not in list(x.channels):
+            return None
+        row = x.row_of(channel)
+        if self.single_row is not None:
+            return 0.0 if row == self.single_row else None
+        return -(self.spacing or 1.0) * row
 
     def _fill_curves(self):
         """Show the rows of the current mode (all, or the single row). Hidden rows keep their data and
@@ -298,6 +324,7 @@ class StackedTraces(QWidget):
             self.spin.blockSignals(True)
             self.spin.setValue(s)
             self.spin.blockSignals(False)
+        self.measure.refresh()
 
     def _scale_toggled(self, on: bool):
         self.scale.set_on(on)
