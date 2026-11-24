@@ -41,6 +41,9 @@ class ToolbarMixin:
         ws.add(self._act("Open", icons.open_ws(), self.open_workspace, "Ctrl+O", "Open workspace"))
         save_menu = QMenu(self)
         save_menu.addAction(self._act("Save as…", icons.save_ws(), self.save_workspace_as, "Ctrl+Shift+S"))
+        save_menu.addAction(self._act("Save as example…", icons.help_icon(), self.save_as_example, None,
+                                      "Save this workspace as a locked example (Help ▸ Examples, shipped with NIMS);"
+                                      " the files it uses are copied into it"))
         ws.add(self._act("Save", icons.save_ws(), self.save_workspace, "Ctrl+S", "Save workspace"), save_menu)
         ws.add(self._act("Pack", icons.pack(), self.pack_workspace, None,
                          "Package the workspace with all linked files (.nimspkg)"))
@@ -173,6 +176,12 @@ class ToolbarMixin:
         self.a_snap.setChecked(str(settings.value("canvas/snap", "true")).lower() == "true")
         self._set_snap(self.a_snap.isChecked())
         view.add(self.a_snap)
+        self._help_section = ToolSection("Help")
+        a_examples = QAction(icons.help_icon(), "Examples", self)
+        a_examples.setToolTip("Open an example workspace (opens as an untitled copy: the example stays as it is)")
+        self.examples_menu = QMenu(self)
+        self.examples_menu.aboutToShow.connect(lambda: self.fill_examples_menu(self.examples_menu))
+        self._help_section.add(a_examples, self.examples_menu, instant=True)
         self.a_map = QAction(icons.minimap(), "Map", self)
         self.a_map.setCheckable(True)
         self.a_map.setToolTip("Show a map of the whole canvas in the corner (click it to move there)")
@@ -187,6 +196,7 @@ class ToolbarMixin:
         self.addAction(log_act)
         view.add(log_act)
         sections.append(view)
+        sections.append(self._help_section)
 
         for i, s in enumerate(sections):
             if i:

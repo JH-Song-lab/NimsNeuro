@@ -8,3 +8,5 @@
 *.egg-info/
 __pycache__/
 dist/
+# example workspaces ship with their recordings
+!examples/**

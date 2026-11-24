@@ -328,6 +328,17 @@ def note():
     return _icon(d)
 
 
+def help_icon():
+    """A question mark in a circle (Help, examples)."""
+    def d(p):
+        p.setPen(_pen(ACCENT, 5)); p.setBrush(QColor("#e3f2fd"))
+        p.drawEllipse(QRectF(8, 8, 48, 48))
+        f = p.font(); f.setPixelSize(34); f.setBold(True); p.setFont(f)
+        p.setPen(ACCENT)
+        p.drawText(QRectF(8, 6, 48, 48), Qt.AlignCenter, "?")
+    return _icon(d)
+
+
 def export_figure():
     """Picture with an arrow out."""
     def d(p):

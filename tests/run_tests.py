@@ -40,6 +40,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("NIMS_AUTOSAVE_DIR", tempfile.mkdtemp(prefix="nims-autosave-"))
 os.environ.setdefault("NIMS_PROBE_DIR", tempfile.mkdtemp(prefix="nims-probes-"))
 os.environ.setdefault("NIMS_MODULE_DIR", tempfile.mkdtemp(prefix="nims-modules-"))
+os.environ.setdefault("NIMS_EXAMPLES_DIR", tempfile.mkdtemp(prefix="nims-examples-"))
 
 
 def test_files(filters: list[str]) -> list[str]:

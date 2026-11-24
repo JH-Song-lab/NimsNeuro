@@ -111,6 +111,8 @@ class ContextMenus:
         paste.setEnabled(self._clipboard_payload() is not None)
         menu.addAction(icons.arrange(), "Tidy up all blocks", self.tidy_up)
         menu.addAction(icons.fit(), "Fit view", self.view.fit_all)
+        menu.addSeparator()
+        self.fill_examples_menu(menu.addMenu(icons.help_icon(), "Examples"))   # the same as Help ▸ Examples
 
     def _multi_menu(self, menu: QMenu, sel: list[M.Node]):
         if sel:

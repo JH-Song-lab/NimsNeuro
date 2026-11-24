@@ -144,7 +144,9 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         self.view.fit_all()
 
     def _update_title(self):
-        name = os.path.basename(self.ws.path) if self.ws.path else "untitled"
+        example = getattr(self.ws, "example", None)
+        name = (os.path.basename(self.ws.path) if self.ws.path
+                else f"Example: {example} (locked — Save as… keeps a copy)" if example else "untitled")
         self.setWindowTitle(f"{name}{' *' if self.dirty else ''} — {APP_TITLE}")
         names = ["Workspace"] + [g.parent.title for g in self.stack[1:]]
         self.crumb.setText("  ▸  ".join(names))

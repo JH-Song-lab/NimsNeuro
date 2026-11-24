@@ -74,9 +74,10 @@ def absolutize(path: str, base_dir: str) -> str:
 
 
 class Workspace:
-    def __init__(self, graph: Graph | None = None, path: str | None = None):
+    def __init__(self, graph: Graph | None = None, path: str | None = None, locked: bool = False):
         self.graph = graph or Graph()
         self.path = path
+        self.locked = locked   # an example (graph/examples.py): opened as an untitled copy, never saved over
 
     @property
     def base_dir(self) -> str:
@@ -103,4 +104,4 @@ class Workspace:
             raise ValueError("Not a NIMS workspace file.")
         base = os.path.dirname(os.path.abspath(path))
         g = Graph.from_dict(map_paths(d.get("graph", {}), lambda p: absolutize(p, base)))
-        return cls(g, path)
+        return cls(g, path, locked=bool(d.get("locked")))

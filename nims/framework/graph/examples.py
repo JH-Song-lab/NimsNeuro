@@ -1,0 +1,171 @@
+"""Example workspaces made by the user: Help ▸ Examples lists them, Workspace ▸ Save ▾ ▸ Save as example… makes one.
+
+    <repository>/examples/            next to nims/ (or $NIMS_EXAMPLES_DIR); shipped with every copy of NIMS
+      Spike sorting/                  one example = one project folder
+        Spike sorting.nimsws          marked "locked"
+        data/                         the recordings it uses (copied here when it was saved as an example)
+        modules/                      the project's own modules, if it used some
+
+Saving as an example copies every file the workspace links (data blocks, a For-each frame's files, its Save
+blocks' files) that lies outside the example folder into it, so the example opens on any PC: paths are stored
+relative to the folder. Saving under the name of an existing example replaces it (the app asks first).
+
+Locked: a workspace whose file says "locked" never changes by itself. Opening it gives an untitled copy (Save as…
+keeps it as a project of one's own); the example changes only when it is saved as an example again.
+"""
+from __future__ import annotations
+
+import glob
+import json
+import os
+import shutil
+
+from .nodes.foreach_node import expand_pattern
+from .package import companions
+from .project import find_workspace, name_error
+from .serialize import WS_EXT, WS_FORMAT, WS_VERSION, Workspace, map_paths, relativize
+
+ENV = "NIMS_EXAMPLES_DIR"
+DATA, RESULTS, MODULES = "data", "results", "modules"
+
+
+def examples_dir() -> str:
+    d = os.environ.get(ENV)
+    if d:
+        return d
+    import nims
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(nims.__file__))), "examples")
+
+
+def list_examples(folder: str | None = None) -> list[tuple[str, str]]:
+    """[(name, workspace file)] of the example folders, by name."""
+    root = folder or examples_dir()
+    out = []
+    if os.path.isdir(root):
+        for name in sorted(os.listdir(root), key=str.lower):
+            path = os.path.join(root, name)
+            ws = find_workspace(path) if os.path.isdir(path) and not name.startswith((".", "_")) else None
+            if ws:
+                out.append((name, ws))
+    return out
+
+
+def example_path(name: str, folder: str | None = None) -> str:
+    """Workspace file an example of this name has (or will have)."""
+    return os.path.join(folder or examples_dir(), name, name + WS_EXT)
+
+
+def exists(name: str, folder: str | None = None) -> bool:
+    return os.path.isdir(os.path.join(folder or examples_dir(), name))
+
+
+def _inside(path: str, folder: str) -> bool:
+    try:
+        return os.path.commonpath([os.path.normcase(os.path.abspath(path)),
+                                   os.path.normcase(os.path.abspath(folder))]) == os.path.normcase(
+            os.path.abspath(folder))
+    except ValueError:   # another drive
+        return False
+
+
+class _Copier:
+    """Copies linked files into the example folder (once each, names kept unique)."""
+
+    def __init__(self, folder: str):
+        self.folder = folder
+        self.mapping: dict[str, str] = {}
+        self.files = 0
+        self.bytes = 0
+
+    def _free(self, sub: str, base: str) -> str:
+        stem, ext = os.path.splitext(base)
+        target, k = os.path.join(self.folder, sub, base), 1
+        while os.path.exists(target):
+            target, k = os.path.join(self.folder, sub, f"{stem}_{k}{ext}"), k + 1
+        return target
+
+    def copy(self, path: str, sub: str = DATA) -> str:
+        """Where `path` is in the example (copied there when it lies outside)."""
+        src = os.path.normpath(path)
+        if _inside(src, self.folder) or not os.path.exists(src):
+            return src
+        if src in self.mapping:
+            return self.mapping[src]
+        base = os.path.basename(src) or "data"
+        if os.path.isdir(src):
+            target = self._free(sub, base)
+            shutil.copytree(src, target)
+            for root, _, files in os.walk(target):
+                for fn in files:
+                    self._count(os.path.join(root, fn))
+        else:
+            comps = companions(src) + glob.glob(glob.escape(os.path.splitext(src)[0]) + ".events.csv")
+            if comps:   # its own folder, so the companions keep their names next to it
+                stem = os.path.splitext(base)[0]
+                own = self._free(sub, stem)
+                os.makedirs(own)
+                target = os.path.join(own, base)
+            else:
+                target = self._free(sub, base)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copy2(src, target)
+            self._count(target)
+            for comp in comps:
+                shutil.copy2(comp, os.path.join(os.path.dirname(target), os.path.basename(comp)))
+                self._count(os.path.join(os.path.dirname(target), os.path.basename(comp)))
+        self.mapping[src] = target
+        return target
+
+    def _count(self, path: str):
+        self.files += 1
+        self.bytes += os.path.getsize(path)
+
+
+def save_as_example(ws: Workspace, name: str, folder: str | None = None, modules_dir: str | None = None) -> dict:
+    """Write `ws` as the locked example `name` (replacing one of that name). Linked files outside the example
+    folder are copied into it; `modules_dir`: the project's own modules, copied along.
+    Returns {"path": workspace file, "files": files copied, "bytes": their size}."""
+    err = name_error(name)
+    if err:
+        raise ValueError(err)
+    target = os.path.join(folder or examples_dir(), name)
+    os.makedirs(target, exist_ok=True)
+    cp = _Copier(target)
+    graph = ws.graph.to_dict()            # absolute paths
+
+    def walk(g):
+        for n in g.get("nodes", []):
+            if n.get("type") == "data" and n.get("path"):
+                n["path"] = cp.copy(n["path"])
+            elif n.get("type") == "sink" and n.get("path") and "{" not in n["path"]:
+                n["path"] = cp.copy(n["path"], RESULTS) if os.path.exists(n["path"]) else os.path.join(
+                    target, RESULTS, os.path.basename(n["path"]))
+            elif n.get("type") == "foreach":
+                sub = os.path.join(DATA, n.get("title") or "For each file")
+                if n.get("mode") == "files":
+                    n["files"] = [cp.copy(f, sub) for f in n.get("files") or []]
+                elif n.get("pattern") and not _inside(n["pattern"], target):
+                    for f in expand_pattern(n["pattern"]):
+                        cp.copy(f, sub)   # files, or whole folders for folder recordings (e.g. TDT blocks)
+                    pattern = os.path.normpath(n["pattern"])
+                    tail = os.path.basename(pattern)
+                    folders = "*" in os.path.basename(os.path.dirname(pattern))   # …/*/*.tsq: one folder each
+                    n["pattern"] = os.path.join(target, sub, *(["*"] if folders else []), tail)
+                if n.get("preview"):
+                    n["preview"] = cp.mapping.get(os.path.normpath(n["preview"]), n["preview"])
+            if isinstance(n.get("inner"), dict):
+                walk(n["inner"])
+
+    walk(graph)
+    if modules_dir and os.path.isdir(modules_dir) and not _inside(modules_dir, target):
+        shutil.copytree(modules_dir, os.path.join(target, MODULES), dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    path = os.path.join(target, name + WS_EXT)
+    data = {"format": WS_FORMAT, "version": WS_VERSION, "locked": True,
+            "graph": map_paths(graph, lambda p: relativize(p, target))}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    return {"path": path, "files": cp.files, "bytes": cp.bytes}
+
+
+__all__ = ["ENV", "examples_dir", "example_path", "exists", "list_examples", "save_as_example"]

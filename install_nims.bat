@@ -108,6 +108,8 @@ robocopy "%~dp0nims" "%TARGET%\nims" /MIR /XD __pycache__ /NFL /NDL /NJH /NJS /N
 if errorlevel 8 goto :failed
 robocopy "%~dp0docs" "%TARGET%\docs" /MIR /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto :failed
+if exist "%~dp0examples" robocopy "%~dp0examples" "%TARGET%\examples" /MIR /NFL /NDL /NJH /NJS /NP >nul
+if errorlevel 8 goto :failed
 robocopy "%~dp0." "%TARGET%" /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto :failed
 echo Copied. Installing from %TARGET% ...

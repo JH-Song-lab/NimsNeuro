@@ -1,4 +1,7 @@
-"""Workspace section: new / open / save / save as / pack / unpack.
+"""Workspace section: new / open / save / save as / save as example / pack / unpack, and Help ▸ Examples.
+
+Examples (nims/framework/graph/examples.py) are locked workspaces: opening one gives an untitled copy, so the
+example itself only changes through Save as example… (which asks before replacing one).
 
 A workspace is saved as a project folder (nims/framework/graph/project.py): Save as creates the folder, Open takes
 the folder or the .nimsws inside it."""
@@ -8,11 +11,11 @@ import os
 import shutil
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
 
 from nims.framework.core import user_modules
+from nims.framework.graph import examples, memory, project
 from nims.framework.graph import model as M
-from nims.framework.graph import project
 from nims.framework.graph.package import PKG_EXT, pack, unpack
 from nims.framework.graph.serialize import WS_EXT, Workspace
 
@@ -40,12 +43,19 @@ class WorkspaceActions:
         path = found
         self._use_project_modules(path)   # before reading the workspace: its blocks must be known to keep settings
         try:
-            self._set_workspace(Workspace.load(path))
+            ws = Workspace.load(path)
+            if ws.locked:   # an example: work on an untitled copy, the example stays as it is
+                ws.example = os.path.basename(os.path.dirname(path))
+                ws.path, ws.locked = None, False
+            self._set_workspace(ws)
         except Exception as e:
             QMessageBox.critical(self, APP_NAME, f"Could not open workspace:\n{e}")
             self._use_project_modules(self.ws.path)   # the workspace still open keeps its project's modules
             return
         self.probe_data_blocks()
+        if getattr(self.ws, "example", None):
+            self.log(f"opened the example '{self.ws.example}' as an untitled copy (the example is locked); "
+                     "Save as… keeps your changes as a project of your own")
         missing = [n for n in self.ws.graph.iter_all() if n.state == M.MISSING]
         if missing:
             self.log(f"{len(missing)} linked file(s) missing: " + ", ".join(n.title for n in missing))
@@ -82,7 +92,8 @@ class WorkspaceActions:
 
     def save_workspace_as(self) -> bool:
         """Create a new project folder (numbered when the name is taken) and save the workspace in it."""
-        name = os.path.splitext(os.path.basename(self.ws.path))[0] if self.ws.path else "workspace"
+        name = (os.path.splitext(os.path.basename(self.ws.path))[0] if self.ws.path
+                else getattr(self.ws, "example", None) or "workspace")
         location = os.path.dirname(project.project_dir(self.ws.path)) if self.ws.path else None
         dlg = ProjectSaveDialog(self, name, location)
         if not dlg.exec():
@@ -112,6 +123,49 @@ class WorkspaceActions:
             return
         user_modules.relocate_project(dst)
         self.log(f"copied the project's modules folder to {dst}")
+
+    def save_as_example(self):
+        """Save the workspace as a locked example (the repository's examples folder, shipped with NIMS); the files
+        it links are copied into the example. A taken name replaces that example after asking."""
+        if not self._guard():
+            return
+        default = getattr(self.ws, "example", None) or (
+            os.path.splitext(os.path.basename(self.ws.path))[0] if self.ws.path else "")
+        while True:
+            name, ok = QInputDialog.getText(self, "Save as example",
+                                            "Example name (shown in Help ▸ Examples):", text=default)
+            if not ok:
+                return
+            name = name.strip()
+            err = project.name_error(name)
+            if not err:
+                break
+            QMessageBox.warning(self, APP_NAME, err)
+            default = name
+        if examples.exists(name):
+            r = QMessageBox.question(self, APP_NAME, f"The example '{name}' exists. Replace it with this workspace?",
+                                     QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel)
+            if r != QMessageBox.Yes:
+                return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            info = examples.save_as_example(self.ws, name, modules_dir=user_modules.project_dir())
+        except Exception as e:
+            QMessageBox.critical(self, APP_NAME, f"Could not save the example:\n{e}")
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        size = f"; copied {info['files']} linked file(s), {memory.format_bytes(info['bytes'])}" if info["files"] else ""
+        self.log(f"saved the example '{name}' (locked) to {info['path']}{size}")
+
+    def fill_examples_menu(self, menu):
+        """Help ▸ Examples: the examples folder's workspaces."""
+        menu.clear()
+        found = examples.list_examples()
+        for name, path in found:
+            menu.addAction(name, lambda _=False, p=path: self.open_workspace(p))
+        if not found:
+            menu.addAction("(no examples yet — Save ▾ ▸ Save as example… makes one)").setEnabled(False)
 
     def pack_workspace(self):
         if not self._guard():
