@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from nims.framework.core import user_modules
 from nims.framework.graph import model as M
-from nims.framework.graph import examples, project
+from nims.framework.graph import project
 from nims.framework.graph.package import PKG_EXT, pack, unpack
 from nims.framework.graph.serialize import WS_EXT, Workspace
 
@@ -25,20 +25,6 @@ class WorkspaceActions:
         if self._guard() and self._confirm_discard():
             self._use_project_modules(None)
             self._set_workspace(Workspace())
-
-    def open_example(self, key: str):
-        """Help ▸ Examples: a ready-wired workspace on a made-up recording, opened as a new untitled workspace."""
-        if not self._guard() or not self._confirm_discard():
-            return
-        try:
-            ws = examples.build(key)
-        except Exception as e:
-            QMessageBox.critical(self, APP_NAME, f"Could not open the example:\n{e}")
-            return
-        self._use_project_modules(None)
-        self._set_workspace(ws)
-        title = next(e.title for e in examples.EXAMPLES if e.key == key)
-        self.log(f"opened the example '{title}' — read its notes; Save as… keeps it")
 
     def open_workspace(self, path: str | None = None):
         if not self._guard() or not self._confirm_discard():

@@ -6,7 +6,6 @@ from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QLabel, QMenu, QSizePolicy, QToolBar, QWidget
 
 from nims.framework.graph import model as M
-from nims.framework.graph.examples import EXAMPLES
 
 from .. import icons
 from ..settings import app_settings
@@ -174,17 +173,6 @@ class ToolbarMixin:
         self.a_snap.setChecked(str(settings.value("canvas/snap", "true")).lower() == "true")
         self._set_snap(self.a_snap.isChecked())
         view.add(self.a_snap)
-        self._help_section = ToolSection("Help")
-        a_examples = QAction(icons.help_icon(), "Examples", self)
-        a_examples.setToolTip("Open an example: ready-wired blocks on a made-up recording (no files needed),\n"
-                              "with notes saying what to try. It opens as a new workspace.")
-        examples_menu = QMenu(self)
-        examples_menu.setToolTipsVisible(True)
-        for ex in EXAMPLES:
-            act = examples_menu.addAction(ex.title, lambda _=False, k=ex.key: self.open_example(k))
-            act.setToolTip(ex.description)
-        self._help_section.add(a_examples, examples_menu, instant=True)
-        self.examples_menu = examples_menu
         self.a_map = QAction(icons.minimap(), "Map", self)
         self.a_map.setCheckable(True)
         self.a_map.setToolTip("Show a map of the whole canvas in the corner (click it to move there)")
@@ -199,7 +187,6 @@ class ToolbarMixin:
         self.addAction(log_act)
         view.add(log_act)
         sections.append(view)
-        sections.append(self._help_section)
 
         for i, s in enumerate(sections):
             if i:
