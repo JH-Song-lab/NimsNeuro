@@ -12,6 +12,10 @@ keyword options and their defaults (the Save block uses the defaults; `convert()
 
     write(obj, "out/rec.nwb")             # format from the extension
     write(obj, "out/rec", format="NWB")   # extension added from the format
+
+A signal still in its file (LazyArray, large recordings) is read whole before the writer gets it (memory checked),
+unless the writer says it writes in pieces (streams=True): it then gets the LazyArray and reads part by part
+(x.data[rows, a:b], x.data.blocks()), and the file must be the same as written from the whole signal.
 """
 from __future__ import annotations
 
@@ -32,6 +36,7 @@ class WriterSpec:
     data_types: tuple = (DataObject,)
     description: str = ""
     options: dict = field(default_factory=dict)
+    streams: bool = False          # writes a LazyArray part by part (module docstring)
 
     def accepts(self, obj_or_type) -> bool:
         t = obj_or_type if isinstance(obj_or_type, type) else type(obj_or_type)
@@ -67,7 +72,8 @@ class WriterSpec:
             raise TypeError(f"{self.name}: unknown option(s) {sorted(unknown)}; valid: {sorted(self.options)}")
         path = self.with_extension(path)
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        obj = materialize(obj)     # samples still in a file are read first (memory checked): writers get arrays
+        if not self.streams:
+            obj = materialize(obj)     # samples still in a file are read first (memory checked): writers get arrays
         close_files(path)          # a file open for reading cannot be written over (Windows)
         self.func(obj, path, **{**self.options, **options})
         return path
@@ -78,11 +84,11 @@ user_modules.track("writer", WRITERS)   # module files outside nims/modules may 
 
 
 def writer(name: str, *, extension: str, data_types: tuple = (DataObject,), description: str = "",
-           options: dict | None = None):
+           options: dict | None = None, streams: bool = False):
     def deco(func):
         WRITERS[name] = WriterSpec(name=name, func=func, extension=extension.lower().lstrip("."),
                                    data_types=tuple(data_types), description=description,
-                                   options=dict(options or {}))
+                                   options=dict(options or {}), streams=streams)
         return func
     return deco
 

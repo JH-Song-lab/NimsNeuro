@@ -11,6 +11,9 @@ when the signal fits (|x| <= 6.39 mV), else peak/32767 so nothing clips. dtype "
 SpikeInterface: si.read_binary("rec.dat", sampling_frequency=fs, dtype="int16", num_channels=n,
 gain_to_uV=g, offset_to_uV=0). Kilosort: NchanTOT=num_channels, fs=sampling_frequency (a channel
 map / probe file is not written).
+
+A signal still in its file (LazyArray) is written part by part, never read whole: the "auto" gain's peak is found
+part by part first (the largest value is the same however the signal is cut), so the file is the same.
 """
 from __future__ import annotations
 
@@ -19,7 +22,7 @@ import os
 
 import numpy as np
 
-from nims.api import SignalData, to_jsonable, writer
+from nims.api import LazyArray, SignalData, to_jsonable, writer
 from nims.modlib.internal.io.writer_meta import recording_events
 
 INTAN_GAIN = 0.195  # µV per bit
@@ -29,8 +32,12 @@ def sidecar_path(path: str) -> str:
     return os.path.splitext(path)[0] + ".json"
 
 
-def choose_gain(data: np.ndarray) -> float:
-    peak = float(np.max(np.abs(data))) if data.size else 0.0
+def choose_gain(data) -> float:
+    if isinstance(data, LazyArray):   # part by part: the peak of the parts is the peak of the whole
+        peaks = [float(np.max(np.abs(data.read(None, a, b)))) for a, b in data.blocks()]
+        peak = max(peaks) if peaks else 0.0
+    else:
+        peak = float(np.max(np.abs(data))) if data.size else 0.0
     if not np.isfinite(peak):
         raise ValueError("Binary .dat: the signal contains NaN/inf.")
     return INTAN_GAIN if peak <= INTAN_GAIN * 32767 else peak / 32767
@@ -38,9 +45,9 @@ def choose_gain(data: np.ndarray) -> float:
 
 @writer("Binary .dat", extension="dat", data_types=(SignalData,),
         description="Raw binary int16 + JSON sidecar (.dat, Kilosort/SpikeInterface)",
-        options={"dtype": "int16", "gain_to_uV": "auto"})
+        options={"dtype": "int16", "gain_to_uV": "auto"}, streams=True)
 def write_dat(obj: SignalData, path: str, dtype: str = "int16", gain_to_uV="auto"):
-    data = np.asarray(obj.data)
+    data = obj.data if isinstance(obj.data, LazyArray) else np.asarray(obj.data)
     dtype = np.dtype(dtype).newbyteorder("<")
     if dtype.kind == "f":
         gain = 1.0

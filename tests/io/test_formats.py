@@ -466,3 +466,33 @@ def test_blackrock_nsx_scales_to_uv_and_keeps_start_time():
             assert x.data.shape == (3, 600) and x.fs == 30_000.0, rd.__name__
             assert np.allclose(x.data, want, atol=1e-3), rd.__name__
             assert abs(x.t0 - 1.6) < 1e-9 and x.channel_names == ["chan1", "chan2", "chan3"], rd.__name__
+
+
+# --- a signal still in its file (large recordings): NWB and .dat write it part by part ----------------------
+def test_streaming_writers_write_a_signal_in_its_file_part_by_part_with_the_same_result():
+    from nims.framework.core.registry import PROCESSORS
+    from nims.framework.datatype.lazy import LazyArray
+    from tests.helpers.in_file import in_file
+    spec = PROCESSORS["Re-reference"]
+    x = signal(n_ch=4, n=50_000)
+    whole = spec.run(spec.params_cls(), {"in": x})["out"]
+    with in_file(x, piece_bytes=4 * 4 * 3000) as y, tempfile.TemporaryDirectory() as tmp:
+        lazy = spec.run(spec.params_cls(), {"in": y})["out"]
+        assert isinstance(lazy.data, LazyArray)
+        never_whole = LazyArray.__array__
+        LazyArray.__array__ = lambda self, *a, **k: (_ for _ in ()).throw(AssertionError("read whole"))
+        try:
+            for fmt in ("Binary .dat", "NWB"):
+                a = write(lazy, os.path.join(tmp, f"parts_{fmt[:3]}"), format=fmt)
+                b = write(whole, os.path.join(tmp, f"whole_{fmt[:3]}"), format=fmt)
+                if fmt == "Binary .dat":
+                    assert open(a, "rb").read() == open(b, "rb").read()
+                else:
+                    from nims.framework.core.registry import READERS
+                    LazyArray.__array__ = never_whole
+                    np.testing.assert_array_equal(np.asarray(READERS["NWB"].func(a).data),
+                                                  np.asarray(READERS["NWB"].func(b).data))
+        finally:
+            LazyArray.__array__ = never_whole
+            from nims.framework.datatype.lazy import close_files
+            close_files()

@@ -15,6 +15,8 @@ Spikes / Clusters -> the standard units table (spike times, electrode, mean wave
                channel x cluster (Clusters, label -1 = unclustered is left out of the table).
 The exact NIMS object (per-spike waveforms, features, history, header) is kept in /scratch
 (nims_meta JSON + nims_<array>) so the NWB reader restores it losslessly.
+A signal still in its file (LazyArray) is written part by part (the data iterator reads each time range when
+HDF5 asks for it), never read whole.
 """
 from __future__ import annotations
 
@@ -25,7 +27,7 @@ from datetime import datetime
 
 import numpy as np
 
-from nims.api import ClusterData, SignalData, SpikeData, writer
+from nims.api import ClusterData, LazyArray, SignalData, SpikeData, writer
 from nims.modlib.internal.io.writer_meta import META_KEY, all_int_ids, meta_json, recording_events
 
 
@@ -70,7 +72,7 @@ def _signal_iterator(data: np.ndarray):
 def _add_signal(nwb, obj: SignalData, compression):
     from hdmf.backends.hdf5.h5_utils import H5DataIO
     from pynwb.ecephys import ElectricalSeries, FilteredEphys
-    data = np.asarray(obj.data)
+    data = obj.data if isinstance(obj.data, LazyArray) else np.asarray(obj.data)   # parts read when written
     if data.ndim != 2 or data.shape[1] == 0:
         raise ValueError("NWB: the signal is empty.")
     if not np.issubdtype(data.dtype, np.floating):
@@ -154,7 +156,7 @@ def _add_units(nwb, obj: SpikeData):
 
 @writer("NWB", extension="nwb", data_types=(SignalData, SpikeData),
         description="Neurodata Without Borders (.nwb)",
-        options={"compression": None, "session_description": "", "session_start_time": None})
+        options={"compression": None, "session_description": "", "session_start_time": None}, streams=True)
 def write_nwb(obj, path: str, compression=None, session_description: str = "", session_start_time=None):
     from pynwb import NWBHDF5IO, NWBFile
     start = session_start_time or datetime.now().astimezone()
