@@ -133,3 +133,17 @@ def test_rereference_exclude_from_a_check_list():
         assert pump(lambda: "Continuous" in win.result_text())
     finally:
         _close(w, *([win] if win else []))
+
+
+# --- a long signal still in its file (large recordings) -----------------------------------------------------
+def test_rereferencing_a_signal_in_its_file_equals_the_whole_computation_bit_for_bit():
+    from nims.framework.datatype.lazy import ComputedArray
+    from tests.helpers.in_file import in_file
+    x = annotate(noise(n_ch=6, seconds=5.0), channels=[3])
+    for method in ("CAR (mean)", "CMR (median)"):
+        whole = run("Re-reference", x, method=method, exclude="5")
+        with in_file(x, piece_bytes=6 * 4 * 700) as y:
+            pieces = run("Re-reference", y, method=method, exclude="5")
+            assert isinstance(pieces.data, ComputedArray)
+            np.testing.assert_array_equal(np.asarray(pieces.data), whole.data)
+            np.testing.assert_array_equal(pieces.data[[4, 1], 333:4444], whole.data[[4, 1], 333:4444])

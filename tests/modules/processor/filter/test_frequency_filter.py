@@ -211,3 +211,31 @@ def test_frequency_filter_types_and_nyquist():
             raise AssertionError(kw)
         except ValueError as e:
             assert fragment in str(e), (kw, str(e))
+
+
+# --- a long signal still in its file (large recordings) -----------------------------------------------------
+def test_filtering_a_signal_in_its_file_equals_filtering_it_whole_bit_for_bit():
+    from nims.framework.datatype.lazy import ComputedArray
+    from nims.modlib.internal import filter_stream
+    from tests.helpers.in_file import in_file
+    rng = np.random.default_rng(5)
+    x = SignalData(data=(rng.normal(size=(3, 30_000)) * 40).astype(np.float32), fs=20000.0, channels=[1, 2, 3])
+    step = filter_stream.STEP
+    filter_stream.STEP = 2048                       # many kept states on a short signal
+    try:
+        for params in [dict(), dict(zero_phase=False), dict(mode="High-pass", design=CHEBY1, low=200.0),
+                       dict(mode="Low-pass", design=ELLIP, high=1500.0, order=3), dict(design=BESSEL, order=2)]:
+            whole = sig("Frequency filter", x, **params)
+            with in_file(x, piece_bytes=3 * 4 * 5000) as y:
+                pieces = sig("Frequency filter", y, **params)
+                assert isinstance(pieces.data, ComputedArray)
+                np.testing.assert_array_equal(np.asarray(pieces.data), whole.data, err_msg=str(params))
+                for a, b in [(0, 37), (2040, 2060), (10_001, 17_777), (29_990, 30_000)]:   # parts across states
+                    np.testing.assert_array_equal(pieces.data[[2, 0], a:b], whole.data[[2, 0], a:b],
+                                                  err_msg=f"{params} {a}-{b}")
+            fir = dict(design=FIR, fir_taps=101)        # FIR: computed on the whole signal (read first)
+            with in_file(x) as y:
+                np.testing.assert_array_equal(sig("Frequency filter", y, **fir).data,
+                                              sig("Frequency filter", x, **fir).data)
+    finally:
+        filter_stream.STEP = step

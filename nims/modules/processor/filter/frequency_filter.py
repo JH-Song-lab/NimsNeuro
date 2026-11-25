@@ -30,6 +30,13 @@ effectively doubled). An FIR filter has a constant delay of (taps − 1) / 2 sam
 just shifts the output back by that delay (one pass: the response is not squared). Off = causal
 (sosfilt / one FIR pass), as the legacy app's Highpass / Lowpass (b/a + lfilter, 1st order): it
 delays the signal and changes the spike shape.
+
+A long signal still in its file (LazyArray, large recordings): an IIR design is not computed at once. The block
+goes over the signal (forwards, and backwards for zero phase) keeping only the filter's states, and returns the
+filtered signal as a ComputedArray: any part read later (by the next block, a Save, a view) is computed from those
+states with exactly the result of filtering the whole signal (nims/modlib/internal/filter_stream.py). FIR uses FFT
+convolution, whose rounding depends on the length filtered at once, so it is computed on the whole signal (read
+first, when it fits in memory).
 """
 from __future__ import annotations
 
@@ -38,7 +45,8 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import signal
 
-from nims.api import SignalData, param, processor, result_dict, warn
+from nims.api import ComputedArray, LazyArray, SignalData, param, processor, result_dict, warn
+from nims.modlib.internal import filter_stream
 from nims.modlib.internal.common import per_channel
 from nims.modlib.internal.filters import butter_sos, check_edges, filter_band
 
@@ -168,8 +176,22 @@ def fir_apply(h: np.ndarray, data: np.ndarray, zero_phase: bool) -> np.ndarray:
     return per_channel(data, centred if zero_phase else causal)
 
 
+def memory(p: FrequencyFilterParams, inputs) -> int:
+    """Bytes needed. In memory: 3 × the input (the float64 work of scipy). Still in its file: IIR keeps states and
+    one read of the input at a time; FIR reads the whole signal first."""
+    x = inputs.get("in")
+    size = x.n_channels * x.n_samples * 4
+    if not isinstance(x.data, LazyArray):
+        return 3 * size
+    if p.design == FIR:
+        return 4 * size
+    sections = 2 * p.order if p.mode == BAND else p.order
+    return (filter_stream.state_bytes(x.n_channels, x.n_samples, sections, p.zero_phase)
+            + 6 * filter_stream.READ_BYTES)
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData},
-           params=FrequencyFilterParams)
+           params=FrequencyFilterParams, stream="two_pass", memory=memory)
 def frequency_filter(p: FrequencyFilterParams, **inputs) -> SignalData:
     """Band-pass / high-pass / low-pass filter: Butterworth (default), Bessel, Chebyshev I / II, Elliptic
     or FIR (zero phase by default)."""
@@ -190,9 +212,13 @@ def frequency_filter(p: FrequencyFilterParams, **inputs) -> SignalData:
         if taps > x.n_samples:
             warn(f"The FIR filter ({taps} taps) is longer than the signal ({x.n_samples} samples): "
                  "the whole output is affected by the edges.")
-        y = fir_apply(h, x.data, p.zero_phase)
+        y = fir_apply(h, np.asarray(x.data), p.zero_phase)   # a signal still in its file is read whole first
         return x.derive(y, dict(step, taps_used=taps))
     sos = iir_sos(p.design, x.fs, low, high, p.order, p.ripple_db, p.stop_db)
+    if isinstance(x.data, LazyArray):   # long signal: keep states, compute parts when read
+        plan = filter_stream.fit(x.data, sos, p.zero_phase)
+        return x.derive(ComputedArray(x.data, filter_stream.part, x.data.shape, plan, chunk=filter_stream.STEP,
+                                      name=BLOCK_NAME), step)
     run = signal.sosfiltfilt if p.zero_phase else signal.sosfilt
     y = run(sos, x.data, axis=-1).astype(np.float32, copy=False)
     return x.derive(y, step)
