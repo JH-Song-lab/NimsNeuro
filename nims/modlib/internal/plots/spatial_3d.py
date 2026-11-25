@@ -41,7 +41,7 @@ class Spatial3DView(QWidget):
         self.surface = None
 
         self.picker = LayoutPicker()
-        self.picker.set_channels(list(data.channels))
+        self.picker.set_channels(list(data.channels), electrodes=data.electrodes)
         self.picker.changed.connect(self.build)
         self.scale = QDoubleSpinBox()
         self.scale.setRange(0.001, 1e6)
@@ -77,7 +77,7 @@ class Spatial3DView(QWidget):
         self.data = data
         self.t = data.time()
         if not same_channels:
-            self.picker.set_channels(list(data.channels))
+            self.picker.set_channels(list(data.channels), electrodes=data.electrodes)
         self.scroll.blockSignals(True)
         self.scroll.setRange(0, max(0, data.n_samples - 1))
         self.scroll.blockSignals(False)

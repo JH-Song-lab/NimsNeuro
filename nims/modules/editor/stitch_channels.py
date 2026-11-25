@@ -110,7 +110,7 @@ def stitch_channels(p: StitchChannelsParams, **inputs) -> SignalData:
     ids, renumbered = _new_ids(xs, p.ids)
 
     out = np.zeros((len(ids), n), np.float32)
-    names, mapping, intervals, bad_ch = [], [], [], []
+    names, mapping, intervals, bad_ch, electrodes = [], [], [], [], {}
     row = 0
     for k, x in enumerate(xs, start=1):
         m = min(n, x.n_samples)
@@ -123,6 +123,7 @@ def stitch_channels(p: StitchChannelsParams, **inputs) -> SignalData:
             names.append(nm or (f"in{k}:{cid}" if renumbered else ""))
         mapping.append({"source": input_label(x, k), "original_channels": list(x.channels), "channels": list(new)})
         bad_ch += [old_to_new[b] for b in x.bad_channels if b in old_to_new and old_to_new[b] not in bad_ch]
+        electrodes.update(x.renumber_electrodes(old_to_new))
         shift = t0 - float(x.t0)
         intervals += [[a + shift, b + shift] for a, b in x.bad_intervals]
         row += c
@@ -131,4 +132,5 @@ def stitch_channels(p: StitchChannelsParams, **inputs) -> SignalData:
     header["stitch_channels"] = mapping
     step = {"op": "Stitch (channels)", **to_dict(p), "sources": [m["source"] for m in mapping]}
     return first.derive(out, step, t0=t0, channels=ids, channel_names=names if any(names) else [],
-                        header=header, bad_intervals=merge_intervals(intervals), bad_channels=bad_ch)
+                        header=header, bad_intervals=merge_intervals(intervals), bad_channels=bad_ch,
+                        electrodes=electrodes)

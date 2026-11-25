@@ -9,7 +9,9 @@ Positions follow the grid (col × pitch_x, rows from the top × pitch_y) until t
 or imported. `grid[r, c]` is the 0-based channel number (channel id - 1) at a cell; -1 = empty.
 
 Layouts come from: the built-in list below, the user's library and the project's probes folder
-(nims/framework/io/probe_files.py, nims/framework/gui/probes). The NIMS 32-channel 8x4 layout is the legacy UItest.py one.
+(nims/framework/io/probe_files.py, nims/framework/gui/probes), and the recording itself when its file gives the
+electrodes' positions on the probe (from_recording: SignalData.electrodes, frame "probe"). The NIMS 32-channel 8x4
+layout is the legacy UItest.py one.
 """
 from __future__ import annotations
 
@@ -19,7 +21,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-BUILT_IN, LIBRARY, PROJECT, AUTO = "built-in", "library", "project", "auto"
+BUILT_IN, LIBRARY, PROJECT, AUTO, RECORDING = "built-in", "library", "project", "auto", "recording"
+FROM_RECORDING = "From the recording"
 
 
 @dataclass
@@ -168,6 +171,28 @@ NIMS_32_8x4 = ProbeLayout.from_grid("NIMS 32ch 8x4", np.array(
      [0, 1, 14, 15]]))
 
 LAYOUTS = [NIMS_32_8x4]
+
+
+def from_recording(channels: list, electrodes: dict | None, name: str = FROM_RECORDING) -> ProbeLayout | None:
+    """The layout the recording's file gives: its channels' probe positions (µm) as contacts, the grid made from
+    the positions. None when the file gives no probe positions for these channels (integer ids only)."""
+    contacts = []
+    for c in channels:
+        e = (electrodes or {}).get(str(c)) or {}
+        if e.get("frame") != "probe" or "x" not in e or "y" not in e:
+            continue
+        if not isinstance(c, (int, np.integer)) or isinstance(c, bool):
+            continue
+        contacts.append(Contact(int(c), 0, 0, float(e["x"]), float(e["y"])))
+    if not contacts:
+        return None
+    rows, cols = grid_from_positions(contacts)
+    xs = sorted({c.x for c in contacts})
+    ys = sorted({c.y for c in contacts})
+    def step(v):
+        d = [b - a for a, b in zip(v, v[1:]) if b - a > 1e-9]
+        return float(min(d)) if d else 50.0
+    return ProbeLayout(name, contacts, rows=rows, cols=cols, pitch_x=step(xs), pitch_y=step(ys), origin=RECORDING)
 
 
 def auto_layout(channels: list) -> ProbeLayout:

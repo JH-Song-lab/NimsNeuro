@@ -386,13 +386,15 @@ class ElectrodeMapView(QWidget):
         lay.addWidget(self.map, 1)
         lay.addWidget(self.info)
 
-    def set_values(self, channels: list, values, title: str = "", unit: str = ""):
-        """New values (one per channel, NaN = none); keeps every display choice."""
-        new = list(channels) != list(self.channels)
+    def set_values(self, channels: list, values, title: str = "", unit: str = "", electrodes: dict | None = None):
+        """New values (one per channel, NaN = none); keeps every display choice. `electrodes`: what the recording's
+        file says about the channels (offers its probe positions as a layout)."""
+        new = list(channels) != list(self.channels) or (electrodes or {}) != (getattr(self, "_electrodes", None) or {})
         self.channels, self.values = list(channels), np.asarray(values, dtype=float)
         self.title, self.unit = title, unit
+        self._electrodes = electrodes
         if new or not self.picker.layouts:
-            self.picker.set_channels(self.channels)
+            self.picker.set_channels(self.channels, electrodes=electrodes or {})
         self.redraw()
 
     def shown_values(self) -> np.ndarray:

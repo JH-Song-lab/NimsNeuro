@@ -3,7 +3,8 @@
 Continuous  -> ElectricalSeries (time x channels, float as stored, conversion=1e-6 so values
                stay µV on disk and read back in volts by any NWB tool). Raw data goes to
                /acquisition, processed data (non-empty history) to processing/ecephys/FilteredEphys.
-Channels    -> electrodes table (+ columns channel_id, channel_name, bad_channel).
+Channels    -> electrodes table (+ columns channel_id, channel_name, bad_channel); from SignalData.electrodes the
+               probe positions (rel_x / rel_y / rel_z, µm), location, group name and impedance (imp, ohms).
 Bad intervals -> the standard "invalid_times" intervals table.
 Recording events (SignalData.event_times / event_labels) -> an AnnotationSeries "events" in
                /acquisition (core NWB: timestamps = event times in s on the session clock, the same
@@ -40,10 +41,26 @@ def _add_electrodes(nwb, obj):
     nwb.add_electrode_column(name="bad_channel", description="channel marked bad in NIMS")
     int_ids = all_int_ids(obj.channels)
     bad = set(obj.bad_channels)
+    el = {str(k): v for k, v in (getattr(obj, "electrodes", None) or {}).items()}
+    probe = any(e.get("frame") == "probe" and "x" in e for e in el.values())
+    has_imp = any("impedance" in e for e in el.values())
+    extra_cols = [c for c in ("group_label",) if any("group" in e for e in el.values())]
+    for c in extra_cols:
+        nwb.add_electrode_column(name=c, description="electrode group (NIMS electrodes 'group')")
     for i, cid in enumerate(obj.channels):
         name = str(obj.channel_names[i]) if i < len(obj.channel_names) else ""
-        nwb.add_electrode(group=group, location="unknown", channel_id=int(cid) if int_ids else str(cid),
-                          channel_name=name, bad_channel=cid in bad)
+        e = el.get(str(cid), {})
+        kw = {}
+        if probe:
+            kw.update(rel_x=float(e.get("x", np.nan)) if e.get("frame") == "probe" else np.nan,
+                      rel_y=float(e.get("y", np.nan)) if e.get("frame") == "probe" else np.nan)
+        if has_imp:
+            kw["imp"] = float(e.get("impedance", np.nan))
+        if extra_cols:
+            kw["group_label"] = str(e.get("group", ""))
+        nwb.add_electrode(group=group, location=str(e.get("location") or "unknown"),
+                          channel_id=int(cid) if int_ids else str(cid), channel_name=name, bad_channel=cid in bad,
+                          **kw)
 
 
 def _signal_iterator(data: np.ndarray):

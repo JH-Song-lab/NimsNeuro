@@ -8,7 +8,7 @@ import os
 import numpy as np
 
 from nims.api import SignalData
-from nims.modlib.internal.io.reader_common import source_info
+from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
 
 UNIT_TO_UV = {"v": 1e6, "mv": 1e3, "uv": 1.0, "µv": 1.0, "μv": 1.0, "nv": 1e-3}
@@ -47,10 +47,28 @@ def _stream_layout(r, si: int) -> dict:
         t0=float(r.get_signal_t_start(block_index=0, seg_index=0, stream_index=si)),
         names=[str(c["name"]) for c in chans],
         units=[str(c["units"]) for c in chans],
+        annotations=_channel_annotations(r, si),
         header={"stream": str(streams[si]["name"]), "streams": [str(s["name"]) for s in streams],
                 "n_blocks": int(r.block_count()), "n_segments": int(r.segment_count(0)),
                 "units": sorted({str(c["units"]) for c in chans}), "rawio": type(r).__name__},
     )
+
+
+def _channel_annotations(r, si: int) -> dict:
+    """Per-channel annotations neo gives for a stream (e.g. Intan electrode_impedance_magnitude); {} when none."""
+    try:
+        sig = r.raw_annotations["blocks"][0]["segments"][0]["signals"][si]
+        return dict(sig.get("__array_annotations__") or {})
+    except Exception:
+        return {}
+
+
+def electrodes_of(lay: dict, ids: list) -> dict:
+    """SignalData.electrodes from a stream's units (µV once scaled) and neo's per-channel annotations."""
+    ann = lay.get("annotations") or {}
+    units = ["uV" if u.strip().lower() in UNIT_TO_UV else u for u in lay["units"]]
+    return electrodes_from(ids, unit=units, impedance=ann.get("electrode_impedance_magnitude"),
+                           impedance_phase=ann.get("electrode_impedance_phase"))
 
 
 def unit_scale(units: list[str]) -> np.ndarray:
@@ -76,5 +94,6 @@ def neo_read(r, path: str, fmt: str, stream_index: int | None = None, scale=None
         raw = r.get_analogsignal_chunk(block_index=0, seg_index=0, i_start=a, i_stop=b, stream_index=si)
         blk = r.rescale_signal_raw_to_float(raw, dtype="float32", stream_index=si)
         data[:, a:b] = blk.T * k[:, None]
-    return SignalData(data=data, fs=lay["fs"], t0=lay["t0"], channels=list(range(1, n_ch + 1)),
-                      channel_names=lay["names"], header=lay["header"], source=source_info(path, fmt))
+    ids = list(range(1, n_ch + 1))
+    return SignalData(data=data, fs=lay["fs"], t0=lay["t0"], channels=ids, channel_names=lay["names"],
+                      header=lay["header"], source=source_info(path, fmt), electrodes=electrodes_of(lay, ids))

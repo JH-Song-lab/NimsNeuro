@@ -1,7 +1,9 @@
 """Reader: NWB 2 (.nwb). Reads the HDF5 structure directly with h5py (no pynwb needed to read).
 
 Continuous data: the largest ElectricalSeries in /acquisition or /processing, scaled to µV with
-its conversion/offset/channel_conversion; channel ids/names/bad flags from the electrodes table;
+its conversion/offset/channel_conversion; channel ids/names/bad flags from the electrodes table, and per channel
+(SignalData.electrodes) its position on the probe (rel_x / rel_y / rel_z, µm by convention), location, group and
+impedance (imp, ohms) when the table has them; x / y / z (a place in the brain) go in as brain_x / brain_y / brain_z;
 bad intervals from the standard /intervals/invalid_times table.
 Recording events (SignalData.event_times / event_labels, used by the Events block's "From recording"
 source) are collected from:
@@ -26,7 +28,7 @@ import numpy as np
 
 from nims.api import ClusterData, DATA_TYPES, DataObject, FileArray, SignalData, open_file, reader
 from nims.modlib.internal.io.nwb_names import NIMS_EVENTS_DESCRIPTION
-from nims.modlib.internal.io.reader_common import source_info
+from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
 
 META = "scratch/nims_meta"
@@ -68,7 +70,7 @@ def _series_list(f) -> list[str]:
 
 
 def _electrodes(f, g, n_ch: int):
-    """(channel ids, names, bad channel ids) of an ElectricalSeries from the electrodes table."""
+    """(channel ids, names, bad channel ids, electrodes) of an ElectricalSeries from the electrodes table."""
     table = None
     if "electrodes" in g:
         ref = g["electrodes"].attrs.get("table")
@@ -82,7 +84,7 @@ def _electrodes(f, g, n_ch: int):
     if table is None and "general/extracellular_ephys/electrodes" in f:
         table = f["general/extracellular_ephys/electrodes"]
     if table is None or len(rows) != n_ch:
-        return list(range(1, n_ch + 1)), [], []
+        return list(range(1, n_ch + 1)), [], [], {}
     key = "channel_id" if "channel_id" in table else "id"
     ids = _values(table[key], rows)
     names = []
@@ -96,7 +98,26 @@ def _electrodes(f, g, n_ch: int):
             flags = np.asarray(table[col][()])[rows].astype(bool)
             bad = [c for c, b in zip(ids, flags) if b]
             break
-    return ids, names, bad
+    return ids, names, bad, _electrode_columns(table, rows, ids)
+
+
+def _electrode_columns(table, rows, ids) -> dict:
+    """SignalData.electrodes from the electrodes table's standard columns (never raises)."""
+    def col(name):
+        try:
+            if name not in table or not hasattr(table[name], "shape") or table[name].shape[:1] != (len(table["id"]),):
+                return None
+            return [_text(v) for v in np.asarray(table[name][()])[rows]]
+        except Exception:
+            return None
+    has_rel = col("rel_x") is not None and col("rel_y") is not None
+    try:
+        return electrodes_from(ids, x=col("rel_x"), y=col("rel_y"), z=col("rel_z"),
+                               frame="probe" if has_rel else None, location=col("location"),
+                               group=col("group_name"), impedance=col("imp"), brain_x=col("x"),
+                               brain_y=col("y"), brain_z=col("z"), filtering=col("filtering"))
+    except Exception:
+        return {}
 
 
 def _invalid_times(f) -> list[list[float]]:
@@ -213,9 +234,9 @@ def _series_info(f, path: str) -> dict:
     if "channel_conversion" in g:
         scale = scale * np.asarray(g["channel_conversion"][()], float)
     offset = float(d.attrs.get("offset", 0.0)) * 1e6
-    ids, names, bad = _electrodes(f, g, n_ch)
+    ids, names, bad, electrodes = _electrodes(f, g, n_ch)
     return dict(path=path, n=n, n_ch=n_ch, fs=fs, t0=t0, scale=scale, offset=offset, ids=ids, names=names,
-                bad=bad, dtype=str(d.dtype), unit=_text(d.attrs.get("unit", "volts")))
+                bad=bad, electrodes=electrodes, dtype=str(d.dtype), unit=_text(d.attrs.get("unit", "volts")))
 
 
 def _pick_series(f) -> dict | None:
@@ -283,6 +304,7 @@ def _read_signal(f, info: dict, meta: dict, path: str) -> SignalData:
         history=list(meta.get("history") or []) if ours else [],
         bad_intervals=_invalid_times(f), bad_channels=info["bad"],
         event_times=np.asarray(ev_times, np.float64), event_labels=ev_labels,
+        electrodes=dict(meta.get("electrodes") or {}) if ours and meta.get("electrodes") else info["electrodes"],
     )
 
 

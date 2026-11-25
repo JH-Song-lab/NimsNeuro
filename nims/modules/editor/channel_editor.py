@@ -239,6 +239,7 @@ def channel_editor(p: ChannelEditorParams, **inputs) -> dict:
     for port, (gi, cols) in zip(_port_names(p), enumerate(outputs, start=1)):
         data = made[gi]
         new_ids, names, bad_out, listed = [], [], [], []
+        moved = []   # (input channel id, its id in this output): electrode facts follow real channels only
         for k, col in enumerate(cols):
             if col[0] == "real":
                 r = col[1]
@@ -249,6 +250,7 @@ def channel_editor(p: ChannelEditorParams, **inputs) -> dict:
                     name = str(c)  # keep the original id visible after renumbering
                 is_bad = c in bad
                 listed.append(c)
+                moved.append((c, new_id))
             else:
                 item, rows = col[1], col[2]
                 if p.renumber:
@@ -264,6 +266,7 @@ def channel_editor(p: ChannelEditorParams, **inputs) -> dict:
                 bad_out.append(new_id)
         step = {"op": BLOCK_NAME, "output": port, "channels": listed, **to_dict(p)}
         out[port] = x.derive(data, step, channels=new_ids, channel_names=names if has_names else [],
+                             electrodes=x.renumber_electrodes(moved),
                              bad_channels=list(dict.fromkeys(bad_out)),
                              bad_intervals=[list(iv) for iv in x.bad_intervals])
     return out

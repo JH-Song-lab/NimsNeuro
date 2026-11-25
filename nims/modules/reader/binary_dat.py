@@ -4,7 +4,8 @@ Sidecar, first found: rec.json written by the NIMS "Binary .dat" writer (samplin
 num_channels, dtype, gain_to_uV, t_start, channel ids/names, bad marks, recording events
 event_times / event_labels), or a Kilosort/phy
 params.py in the same folder (n_channels_dat, sample_rate, dtype; gain 1). The probe only reads
-the sidecar and the file size. The samples are left in the file (FileArray, read_part below): NIMS reads them all
+the sidecar and the file size. Electrode positions (SignalData.electrodes): rec.json's "electrodes", or with a
+Kilosort / Phy folder its channel_positions.npy (µm) placed on the .dat channels by channel_map.npy. The samples are left in the file (FileArray, read_part below): NIMS reads them all
 at once when they fit easily in memory, else only the parts the blocks ask for (nims/framework/datatype/lazy.py).
 """
 from __future__ import annotations
@@ -17,7 +18,7 @@ from functools import partial
 import numpy as np
 
 from nims.api import FileArray, SignalData, open_file, reader
-from nims.modlib.internal.io.reader_common import source_info
+from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
 
 
@@ -88,6 +89,26 @@ def _events(d: dict) -> tuple[np.ndarray, list[str]]:
     return times, (labels + [""] * len(times))[:len(times)]
 
 
+def kilosort_positions(path: str, ids: list) -> dict:
+    """Electrode positions of a Kilosort / Phy folder: channel_positions.npy rows on the .dat channels given by
+    channel_map.npy (0-based); {} when the folder has none (or they do not fit the channels)."""
+    folder = os.path.dirname(os.path.abspath(path))
+    pos_file, map_file = os.path.join(folder, "channel_positions.npy"), os.path.join(folder, "channel_map.npy")
+    if not os.path.exists(pos_file):
+        return {}
+    try:
+        xy = np.asarray(np.load(pos_file, allow_pickle=False), float).reshape(-1, 2)
+        rows = np.asarray(np.load(map_file, allow_pickle=False)).ravel().astype(int) if os.path.exists(map_file) \
+            else np.arange(len(xy))
+    except (OSError, ValueError):
+        return {}
+    xs, ys = [None] * len(ids), [None] * len(ids)
+    for (x, y), r in zip(xy, rows):
+        if 0 <= r < len(ids):
+            xs[r], ys[r] = x, y
+    return electrodes_from(ids, x=xs, y=ys, frame="probe")
+
+
 def probe_dat(path: str) -> dict:
     d = sidecar(path)
     _, n_ch, n, _ = _shape(path, d)
@@ -119,8 +140,9 @@ def read_dat(path: str) -> SignalData:
     data = FileArray(path, read_part, shape=(n_ch, n),
                      args={"dtype": dtype.str, "n_ch": n_ch, "n": n, "offset": offset, "gain": gain, "off": off})
     ids, names = _channels(d, n_ch)
+    electrodes = dict(d.get("electrodes") or {}) or kilosort_positions(path, ids)
     ev_times, ev_labels = _events(d)
     return SignalData(event_times=ev_times, event_labels=ev_labels, data=data, fs=float(d["sampling_frequency"]), t0=float(d.get("t_start", 0.0)),
                       channels=ids, channel_names=names, header=_header(d), source=source_info(path, "dat"),
                       history=list(d.get("history") or []), bad_intervals=list(d.get("bad_intervals") or []),
-                      bad_channels=list(d.get("bad_channels") or []))
+                      bad_channels=list(d.get("bad_channels") or []), electrodes=electrodes)

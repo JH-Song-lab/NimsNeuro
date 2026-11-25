@@ -179,7 +179,7 @@ class MeansOverview(QWidget):
         self.stat = stat
         if list(channels) != self.channels:
             self.channels = list(channels)
-            self.picker.set_channels(self.channels)
+            self.picker.set_channels(self.channels, electrodes=getattr(data, "electrodes", None) or {})
             self._rebuild()
         else:
             self._draw()

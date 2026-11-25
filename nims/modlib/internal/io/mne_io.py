@@ -8,7 +8,7 @@ import re
 import numpy as np
 
 from nims.api import SignalData
-from nims.modlib.internal.io.reader_common import source_info
+from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
 
 NIMS_PREFIX = "NIMS:"
@@ -53,9 +53,28 @@ def _layout(raw) -> dict:
     if meta.get("source"):
         header["original_source"] = meta["source"]
     t0 = float(meta["t0"]) if ours and "t0" in meta else float(raw.first_time)
+    electrodes = dict(meta.get("electrodes") or {}) if ours and meta.get("electrodes") else _electrodes(raw, ids)
     return dict(n_ch=n_ch, n=int(raw.n_times), fs=float(info["sfreq"]), t0=t0, scale=scale, ids=ids, names=names,
+                electrodes=electrodes,
                 bad=bad, bad_iv=bad_iv, header=header, history=list(meta.get("history") or []) if ours else [],
                 event_times=[t for t, _ in events], event_labels=[s for _, s in events])
+
+
+def _electrodes(raw, ids: list) -> dict:
+    """SignalData.electrodes: channel type (eeg, eog, ecg, stim …), unit (µV once scaled) and, when a montage gives
+    them, the electrode positions on the head (mm, frame "head")."""
+    from mne.io.constants import FIFF
+    try:
+        types = raw.get_channel_types()
+        units = ["uV" if ch["unit"] == FIFF.FIFF_UNIT_V else str(ch["unit"]).replace("FIFF_UNIT_", "").lower()
+                 for ch in raw.info["chs"]]
+        locs = [np.asarray(ch["loc"][:3], float) for ch in raw.info["chs"]]
+        has = [bool(np.all(np.isfinite(p)) and np.any(p != 0)) for p in locs]
+        pos = [p * 1000 if h else [None, None, None] for p, h in zip(locs, has)]
+        return electrodes_from(ids, type=types, unit=units, x=[p[0] for p in pos], y=[p[1] for p in pos],
+                               z=[p[2] for p in pos], frame="head" if any(has) else None)
+    except Exception:
+        return {}
 
 
 def _unescape(text: str) -> str:
@@ -115,6 +134,7 @@ def mne_read(path: str, fmt: str | None = None) -> SignalData:
         b = min(n, a + step)
         data[:, a:b] = raw.get_data(start=a, stop=b) * lay["scale"][:, None]
     return SignalData(data=data, fs=lay["fs"], t0=lay["t0"], channels=lay["ids"], channel_names=lay["names"],
+                      electrodes=lay["electrodes"],
                       header=lay["header"], source=source_info(path, fmt or _fmt(path)), history=lay["history"],
                       bad_intervals=lay["bad_iv"], bad_channels=lay["bad"],
                       event_times=np.asarray(lay["event_times"], np.float64), event_labels=lay["event_labels"])

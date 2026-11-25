@@ -94,6 +94,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         project_context.set_source(lambda: self.ws.path, lambda: self.save_workspace_as() and self.ws.path)
         # RAM results kept on disk go to this workspace's project folder (cache), %TEMP% while unsaved
         disk_cache.set_workspace_source(lambda: self.ws.path if self.ws is not None else None)
+        project_context.set_recordings(self._recordings)   # probe editor ▸ From recording…
         disk_cache.root()            # files left by an app that did not close normally are deleted now
         self._ram_warned: set[str] = set()
 
@@ -179,6 +180,17 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         if event in ("node_added", "node_removed", "link_added", "link_removed", "node_changed",
                      "note_added", "note_removed", "note_changed"):
             self._mark_dirty()
+
+    def _recordings(self) -> list:
+        """[(title, load)] of the workspace's data blocks with a signal (load() reads it: channels, electrodes)."""
+        out = []
+        for n in self.ws.graph.iter_all():
+            if isinstance(n, M.DataNode) and not isinstance(n, M.CurrentFileNode) and n.kind in (None, "signal"):
+                def load(n=n):
+                    x = n.data if n.data is not None else n.load()
+                    return list(x.channels), dict(getattr(x, "electrodes", None) or {})
+                out.append((n.title, load))
+        return out
 
     # RAM results kept on disk (nims/framework/graph/disk_cache.py) --------------------------------------------
     @staticmethod

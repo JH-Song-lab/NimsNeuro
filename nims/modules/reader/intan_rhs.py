@@ -12,7 +12,8 @@ Events (SignalData.event_times / event_labels, absolute seconds on the SignalDat
   * stimulation: one event per pulse onset on each amplifier channel (non-zero current; phases or
     samples less than 1 ms apart are one pulse), label "stim ch<id>" (id = channel id, 1..n).
 Not loaded: DC amplifier, board ADC/DAC and digital-out data, compliance / charge-recovery /
-amp-settle flags.
+amp-settle flags. Each channel's electrode impedance (magnitude in ohms and phase in degrees, measured at the
+header's impedance test frequency) goes to SignalData.electrodes.
 
 header["intan"] keeps the raw header (settings, notes, every signal group and channel record, see
 CHANNEL_FIELDS) so the Intan RHS writer can reproduce it. Files written by NIMS carry "NIMS:{json}"
@@ -29,10 +30,10 @@ import struct
 import numpy as np
 
 from nims.api import SignalData, reader, warn
-from nims.modlib.internal.io.intan_format import (AMP, AMP_UV, BLOCK, DIN, NIMS_PREFIX, NOTCH_HZ, SETTINGS,
+from nims.modlib.internal.io.intan_format import (AMP, AMP_UV, BLOCK, CHANNEL_FIELDS, DIN, NIMS_PREFIX, NOTCH_HZ, SETTINGS,
                                                   block_dtype, din_label, enabled_channels, read_intan_header,
                                                   stim_merge_samples)
-from nims.modlib.internal.io.reader_common import source_info
+from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
 
 
@@ -202,8 +203,14 @@ def read_rhs(path: str) -> SignalData:
     header = _public_header(h, n_blocks)
     if meta.get("source"):
         header["original_source"] = meta["source"]
+    mag, ph = CHANNEL_FIELDS.index("electrode_impedance_magnitude"), CHANNEL_FIELDS.index("electrode_impedance_phase")
+    measured = [len(r) > mag and r[mag] and r[mag] > 0 for r in amp]   # 0: never measured
+    electrodes = electrodes_from(ids, impedance=[r[mag] if ok else None for r, ok in zip(amp, measured)],
+                                 impedance_phase=[r[ph] if ok else None for r, ok in zip(amp, measured)])
+    for k, v in (meta.get("electrodes") or {}).items():   # what NIMS wrote (positions …) on top
+        electrodes.setdefault(k, {}).update(v)
     return SignalData(
-        data=data, fs=fs, t0=t0, channels=ids, channel_names=names, header=header,
+        data=data, fs=fs, t0=t0, channels=ids, channel_names=names, header=header, electrodes=electrodes,
         source=source_info(path, "rhs"), history=list(meta.get("history") or []),
         bad_intervals=[[float(a), float(b)] for a, b in meta.get("bad_intervals") or []],
         bad_channels=list(meta.get("bad_channels") or []), event_times=times, event_labels=labels,

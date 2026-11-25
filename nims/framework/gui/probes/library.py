@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject, Signal
 
-from nims.framework.datatype.probe import BUILT_IN, LIBRARY, PROJECT, ProbeLayout, layouts_for
+from nims.framework.datatype.probe import BUILT_IN, LIBRARY, PROJECT, RECORDING, ProbeLayout, layouts_for
 from nims.framework.io import probe_library
 
 from .. import project_context
@@ -29,5 +29,7 @@ def layouts_for_channels(channels: list) -> list[ProbeLayout]:
 
 
 def label(layout: ProbeLayout) -> str:
+    if layout.origin == RECORDING:
+        return f"{layout.name}   (positions in the file)"
     where = ORIGIN_TEXT.get(layout.origin)
     return f"{layout.name}   ({where})" if where else layout.name

@@ -8,7 +8,19 @@ ws_path() is None while the workspace is unsaved; ensure() saves it first (None 
 """
 from __future__ import annotations
 
-_source = {"ws_path": lambda: None, "ensure": None}
+_source = {"ws_path": lambda: None, "ensure": None, "recordings": lambda: []}
+
+
+def set_recordings(fn):
+    """fn() -> [(title, load)] of the workspace's recordings; load() -> (channels, electrodes) (may read the file)."""
+    _source["recordings"] = fn
+
+
+def recordings() -> list:
+    try:
+        return list(_source["recordings"]())
+    except Exception:
+        return []
 
 
 def set_source(ws_path_fn, ensure_fn=None):

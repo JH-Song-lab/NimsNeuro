@@ -10,3 +10,6 @@ __pycache__/
 dist/
 # example workspaces ship with their recordings
 !examples/**
+
+# public example recordings for reader tests (downloaded, not committed)
+testdata/

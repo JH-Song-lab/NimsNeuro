@@ -226,6 +226,10 @@ class ProbeEditor(QWidget):
         imp = QPushButton("Import…")
         imp.setToolTip("probeinterface .json (SpikeInterface / Kilosort 4) or Kilosort channel map .mat")
         imp.clicked.connect(self.import_file)
+        from_rec = QPushButton("From recording…")
+        from_rec.setToolTip("Take the electrode positions a loaded recording's file gives (NWB, Kilosort / Phy "
+                            "folder …) as a new layout, to change and save")
+        from_rec.clicked.connect(lambda: self._from_recording_menu(from_rec))
         exp = QPushButton("Export…")
         exp.setToolTip("Write this layout as probeinterface .json or a Kilosort channel map .mat")
         exp.clicked.connect(self.export_file)
@@ -234,6 +238,7 @@ class ProbeEditor(QWidget):
         top.addWidget(self.open_box, 1)
         top.addWidget(new)
         top.addWidget(imp)
+        top.addWidget(from_rec)
         top.addWidget(exp)
 
         # left: properties and numbering
@@ -698,6 +703,41 @@ class ProbeEditor(QWidget):
             self.dirty = True
             more = f" (the file has {len(lays)} probes; the first is shown)" if len(lays) > 1 else ""
             self.status.setText(f"Imported {os.path.basename(path)}{more} — press Save to keep it.")
+
+    def _from_recording_menu(self, button):
+        from PySide6.QtWidgets import QMenu
+        from .. import project_context
+        found = project_context.recordings()
+        if not found:
+            self.status.setText("<span style='color:#c62828'>No recording in the workspace: load one first.</span>")
+            return
+        menu = QMenu(self)
+        for title, load in found:
+            menu.addAction(title, lambda load=load, title=title: self.from_recording(title, load))
+        menu.exec(button.mapToGlobal(button.rect().bottomLeft()))
+
+    def from_recording(self, title: str, load):
+        """A new layout from the probe positions a recording's file gives (press Save to keep it)."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+        from nims.framework.datatype.probe import from_recording
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            channels, electrodes = load()
+        except Exception as e:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, "From recording", f"Could not read {title}:\n{type(e).__name__}: {e}")
+            return
+        QApplication.restoreOverrideCursor()
+        lay = from_recording(channels, electrodes, name=f"{title} probe")
+        if lay is None:
+            self.status.setText(f"<span style='color:#c62828'>{title}: its file gives no electrode positions on "
+                                f"the probe.</span>")
+            return
+        lay.origin, lay.path = PROJECT, None
+        if self._replace(lay, follow=False):
+            self.dirty = True
+            self.status.setText(f"Positions of {len(lay.contacts)} channels from {title} — press Save to keep them.")
 
     def export_file(self):
         base = os.path.join(self._start_dir(), probe_library.project_safe(self.layout.name))

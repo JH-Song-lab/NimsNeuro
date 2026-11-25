@@ -1,9 +1,29 @@
-"""Common fields of every per-channel data type (channels, fs, header, source, history)."""
+"""Common fields of every per-channel data type (channels, fs, header, source, history, electrodes).
+
+electrodes: what the recording file says about each channel's electrode, by channel id (as text):
+    {"3": {"x": 0.0, "y": 40.0, "z": ..., "frame": "probe", "location": "CA1", "group": "shank0",
+           "impedance": 452000.0, "impedance_phase": -71.2, "type": "EEG", "unit": "uV"}}
+Every key is optional (only what the file has). x / y / z are positions: frame "probe" = µm on the probe (y up),
+frame "head" = mm in the head's coordinate frame (scalp EEG montages). impedance in ohms (phase in degrees) at the
+recorder's test frequency. The dict follows the data through every block; a block that gives channels new ids
+moves the entries to the new ids (renumber_electrodes) or drops them (e.g. ICA components are no electrodes).
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
 from .base import DataObject, to_jsonable
+
+
+def electrode_summary(electrodes: dict) -> str:
+    """ "32 channels: positions (probe), impedance, location" — what the electrodes dict holds."""
+    keys = {k for e in electrodes.values() for k in e}
+    frames = sorted({e.get("frame") for e in electrodes.values() if e.get("frame")})
+    what = []
+    if {"x", "y"} & keys:
+        what.append("positions" + (f" ({', '.join(frames)})" if frames else ""))
+    what += [k for k in ("impedance", "location", "group", "type", "unit") if k in keys]
+    return f"{len(electrodes)} channels: {', '.join(what) or 'no details'}"
 
 
 @dataclass
@@ -17,6 +37,7 @@ class ChannelData(DataObject):
     # artifact annotations (see nims/framework/datatype/annotations.py) — travel with the data, never cut it
     bad_intervals: list = field(default_factory=list)  # [[t_start, t_end], ...] absolute seconds
     bad_channels: list = field(default_factory=list)   # channel ids excluded from analysis
+    electrodes: dict = field(default_factory=dict)     # per channel id (text): electrode facts from the file
 
     @property
     def n_channels(self) -> int:
@@ -41,7 +62,18 @@ class ChannelData(DataObject):
         """Fields a derived data object of another type should carry over."""
         return dict(fs=self.fs, channels=list(self.channels), channel_names=list(self.channel_names),
                     header=self.header, source=self.source, history=list(self.history),
-                    bad_intervals=[list(iv) for iv in self.bad_intervals], bad_channels=list(self.bad_channels))
+                    bad_intervals=[list(iv) for iv in self.bad_intervals], bad_channels=list(self.bad_channels),
+                    electrodes=dict(self.electrodes))
+
+    def electrode(self, channel_id) -> dict:
+        """What the file says about this channel's electrode ({} when nothing)."""
+        return self.electrodes.get(str(channel_id), {})
+
+    def renumber_electrodes(self, old_to_new) -> dict:
+        """The electrodes dict for channels given new ids: old_to_new is {old id: new id} or [(old id, new id)]
+        (a channel copied twice gets both new ids); channels not in it are dropped."""
+        pairs = old_to_new.items() if isinstance(old_to_new, dict) else old_to_new
+        return {str(new): dict(self.electrodes[str(old)]) for old, new in pairs if str(old) in self.electrodes}
 
     def annotation_summary(self) -> dict:
         """Brief artifact info for block faces (empty when there are no annotations)."""
@@ -54,15 +86,21 @@ class ChannelData(DataObject):
         return out
 
     def _common_meta(self) -> dict:
-        return dict(fs=self.fs, channels=list(self.channels), channel_names=list(self.channel_names),
-                    header=self.header, source=self.source, history=self.history,
-                    bad_intervals=self.bad_intervals, bad_channels=self.bad_channels)
+        out = dict(fs=self.fs, channels=list(self.channels), channel_names=list(self.channel_names),
+                   header=self.header, source=self.source, history=self.history,
+                   bad_intervals=self.bad_intervals, bad_channels=self.bad_channels)
+        if self.electrodes:
+            out["electrodes"] = self.electrodes
+        return out
 
     def _common_details(self) -> dict:
         d = {"name": self.source.get("name", "-"), "path": self.source.get("path", "-"), **self.summary(),
              "channel ids": list(self.channels)}
         if self.channel_names:
             d["channel names"] = list(self.channel_names)
+        if self.electrodes:
+            d["electrodes"] = electrode_summary(self.electrodes)
+            d["electrode per channel"] = {k: v for k, v in self.electrodes.items()}
         return d
 
     def _tail_details(self, d: dict) -> dict:

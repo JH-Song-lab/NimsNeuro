@@ -12,7 +12,7 @@ are cut to the time they all cover (a warning says so).
 import numpy as np
 
 from nims.api import SignalData, reader, warn
-from nims.modlib.internal.io.reader_common import source_info
+from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
 
 CHUNK = 2_000_000
@@ -79,8 +79,9 @@ def _signal(r, path: str, fs: float, chans: list[int]) -> SignalData:
         for a in range(0, n, CHUNK):
             b = min(a + CHUNK, n)
             data[row, a:b] = r.get_analogsignal_chunk(0, 0, k + a, k + b, stream_index=c).ravel() * gain
+    ids = [c + 1 for c in chans]
     return SignalData(
-        data=data, fs=fs, t0=t0, channels=[c + 1 for c in chans],
+        data=data, fs=fs, t0=t0, channels=ids, electrodes=electrodes_from(ids, unit=[str(sig[c]["units"]) for c in chans]),
         channel_names=[str(sig[c]["name"]) for c in chans],
         header={"signal_channels": [dict(zip(sig.dtype.names, map(str, sig[c]))) for c in chans]},
         source=source_info(path, "smr"),
