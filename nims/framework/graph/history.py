@@ -140,9 +140,13 @@ def _update_processor(node: ProcessorNode, d: dict) -> bool:
     if node.spec is None:
         node._raw_params = copy.deepcopy(d.get("params") or {})
         return False
+    disk = set(d.get("disk_inputs") or [])
+    disk_changed = disk != node.disk_inputs
+    for port in (node.disk_inputs | disk) if disk_changed else ():   # |▶ disk input marks
+        node.set_disk_input(port, port in disk)
     target = P.from_dict(node.spec.params_cls, copy.deepcopy(d.get("params") or {}))
     if P.to_dict(target) == P.to_dict(node.params):
-        return False
+        return disk_changed
     node.set_params(target)  # emits node_changed; invalidates downstream when results change
     return True
 

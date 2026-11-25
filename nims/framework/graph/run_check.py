@@ -208,6 +208,9 @@ def check_run(root, targets=None, cache=None) -> list[str]:
                 continue
         if not ins and n.spec.fixed_inputs():
             continue          # its inputs could not be estimated
+        for port, e in ins:   # |▶ disk input: the input is copied to the cache folder first
+            if port in n.disk_inputs and e.lazy:
+                disk_need[disk_cache.root()] = disk_need.get(disk_cache.root(), 0) + e.bytes
         need, est = block_estimate(n, ins)
         for port in n.outputs():
             out[f"{n.id}:{port}"] = est

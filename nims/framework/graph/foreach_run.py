@@ -142,7 +142,7 @@ def process_file(job: dict) -> dict:
             ctx.memo.clear()
             ctx.sub.clear()
             for n in g.iter_all():
-                if getattr(n, "disk_dir", None):
+                if getattr(n, "disk_dir", None) or getattr(n, "_disk_copies", None):
                     n.deleted()
     out["seconds"] = round(time.perf_counter() - t0, 3)
     return out
@@ -184,15 +184,17 @@ def job_memory(frame: ForEachNode, files: list[str] | None = None) -> int | None
 
 
 def keeps_on_disk(frame: ForEachNode) -> bool:
-    from .model import SinkNode
-    return any(isinstance(n, SinkNode) and n.mode == SinkNode.RAM and n.disk for n in frame.inner.iter_all())
+    """A RAM block keeping its result on disk, or a block reading an input from a copy on disk, is in the frame."""
+    from .model import ProcessorNode, SinkNode
+    return any((isinstance(n, SinkNode) and n.mode == SinkNode.RAM and n.disk)
+               or (isinstance(n, ProcessorNode) and n.disk_inputs) for n in frame.inner.iter_all())
 
 
 def files_at_once(frame: ForEachNode, n_jobs: int, workers: int | None = None) -> tuple[int, str]:
     """(files processed at the same time, why fewer than the cores — "" when not limited)."""
     want = max(1, min(int(workers or frame.n_workers), n_jobs))
     if want > 1 and keeps_on_disk(frame):
-        return 1, "one file at a time: a RAM block in the frame keeps its result on disk"
+        return 1, "one file at a time: a block in the frame keeps data on disk (RAM Keep on disk / disk input)"
     if want == 1 or workers:   # chosen in the call (tests, scripts): as given
         return want, ""
     need, room = job_memory(frame), memory_guard.usable()

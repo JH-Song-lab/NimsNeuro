@@ -32,7 +32,7 @@ from nims.framework.core import params as P
 from nims.framework.core.memory_guard import format_bytes
 from nims.framework.core.run_control import Cancelled, RunControl, control
 from nims.framework.core.warnings import collect
-from nims.framework.datatype.lazy import has_lazy, lazy_bytes, materialize
+from nims.framework.datatype.lazy import ComputedArray, files_exist, has_lazy, lazy_bytes, materialize
 
 from .cache import OutputCache, estimate_bytes
 from .model import (DONE, ERROR, IDLE, RUNNING, CurrentFileNode, DataNode, ForEachNode, Graph, GroupInputNode,
@@ -418,6 +418,9 @@ class Engine:
         fp = ctx.fp(node) if self.cache is not None else None
         if fp is not None:
             hit = self.cache.get(fp)
+            if hit is not None and not files_exist(hit[0]):   # its input copy on disk was deleted since
+                self.cache.discard(fp)
+                hit = None
             if hit is not None:
                 out, warnings = hit
                 node.warnings = list(warnings)
@@ -430,6 +433,13 @@ class Engine:
                   for port in spec.fixed_inputs()}
         for base in spec.variadic():
             inputs[base] = [ctx.input(node, p) for p in node.variadic_ports(base)]
+        for port in sorted(node.disk_inputs & set(inputs)):   # |▶ disk input: computed once, read from a copy
+            value = inputs[port]
+            if value is not None and isinstance(getattr(value, "data", None), ComputedArray):
+                node.set_state(RUNNING)
+                self.log(f"{node.title}: copying input '{port}' to disk")
+                with control(RunControl(self.cancelled, node.set_run_progress)):
+                    inputs[port] = node.disk_copy(port, ctx.input_fp(node, port), value)
         memory_guard.require(self._need(spec, node.params, inputs), node.title)
         if not spec.lazy:   # the block takes numpy arrays: read what is still in files first
             inputs = self._read_inputs(ctx, node, inputs)

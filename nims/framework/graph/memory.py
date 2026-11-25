@@ -171,8 +171,11 @@ def held(root: Graph, nodes, cache: OutputCache | None = None) -> list[tuple[Nod
         elif isinstance(n, (SinkNode, ForEachNode)):
             if n.result is not None:
                 size = estimate_bytes(n.result)
-        elif isinstance(n, ProcessorNode) and cache is not None:
-            size = sum(cache.size_of(fp) or 0 for fp in _fingerprints(root, n))
+        elif isinstance(n, ProcessorNode):
+            size = sum(cache.size_of(fp) or 0 for fp in _fingerprints(root, n)) if cache is not None else 0
+            n._held_kind = "cache"
+            if not size and n.disk_bytes:   # only its input copies on disk
+                size, n._held_kind = n.disk_bytes, "disk"
         if size:
             out.append((n, size))
     return out
@@ -192,7 +195,9 @@ def clear_held(root: Graph, nodes, cache: OutputCache | None = None) -> dict:
             n.unload()
         elif isinstance(n, ProcessorNode):
             for fp in _fingerprints(root, n):
-                cache.discard(fp)
+                if cache is not None:
+                    cache.discard(fp)
+            n.drop_disk_copies()
         else:
             n.clear()
         freed["blocks"] += 1
@@ -201,14 +206,14 @@ def clear_held(root: Graph, nodes, cache: OutputCache | None = None) -> dict:
 
 
 KIND_LABEL = {"data": "loaded data", "cache": "cached result", "result": "RAM / Save result",
-              "loop": "For-each results", "disk": "RAM result kept on disk"}
+              "loop": "For-each results", "disk": "kept on disk (RAM result / input copy)"}
 
 
 def kind_of(node: Node) -> str:
     if isinstance(node, DataNode):
         return "data"
     if isinstance(node, ProcessorNode):
-        return "cache"
+        return getattr(node, "_held_kind", "cache")   # set by held(): its cached results, or its input copies
     if isinstance(node, SinkNode) and node.disk_dir:
         return "disk"
     return "loop" if isinstance(node, ForEachNode) else "result"
@@ -227,6 +232,8 @@ def summary(root: Graph, cache: OutputCache | None = None) -> dict:
     seen = set().union(*(_value_ids(out) for _fp, out, _size in entries)) if entries else set()
     out = {"cache": sum(size for _fp, _out, size in entries), "results": 0, "data": 0, "disk": 0}
     for n in root.iter_all():
+        if isinstance(n, ProcessorNode) and n.disk_bytes:
+            out["disk"] += n.disk_bytes
         if isinstance(n, DataNode) and not isinstance(n, CurrentFileNode):
             value, key = n.held(), "data"
         elif isinstance(n, (SinkNode, ForEachNode)):

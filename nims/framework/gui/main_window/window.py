@@ -183,11 +183,12 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
     # RAM results kept on disk (nims/framework/graph/disk_cache.py) --------------------------------------------
     @staticmethod
     def _drop_disk_results(where):
-        """Delete the files of the RAM results kept on disk in a graph or a (deleted) block, groups included."""
+        """Delete the files on disk (RAM results kept on disk, disk input copies) of a graph or a (deleted) block,
+        groups included."""
         nodes = list(where.iter_all()) if isinstance(where, M.Graph) else \
             [where] + (list(where.inner.iter_all()) if getattr(where, "inner", None) is not None else [])
         for n in nodes:
-            if isinstance(n, M.SinkNode):
+            if isinstance(n, (M.SinkNode, M.ProcessorNode)):
                 n.deleted()
 
     def _ram_too_big(self, node):

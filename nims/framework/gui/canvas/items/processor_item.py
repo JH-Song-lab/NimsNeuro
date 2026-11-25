@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QFontMetricsF, QPainterPath, QPolygonF
 from nims.framework.graph import model as M
 
 from .block_marks import EDITOR, PLOT, block_shows_plot, draw_mark, mark_size
+from .disk_input import place_toggles
 from .style import SUBTEXT, TEXT, _font
 from .node_base import NodeItem, _summary_lines
 from .param_panel import ParamPanel, ParamProxy
@@ -144,6 +145,7 @@ class ProcessorItem(NodeItem):
             next(iter(self.out_ports.values())).setPos(w, h / 2)
         else:
             self._place_ports_vertical(self.out_ports, w, 0, h)
+        place_toggles(self)   # |▶ disk input marks (large recordings)
 
     def _param_lines(self, everything: bool = False):
         s = self.node.summary()

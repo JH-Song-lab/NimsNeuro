@@ -373,6 +373,15 @@ def _parts(value):
                 yield value, f.name, v
 
 
+def files_exist(value) -> bool:
+    """Whether every file the samples still in files come from is there (a copy on disk may have been deleted)."""
+    for _h, _f, a in _parts(value):
+        paths = a.files() if isinstance(a, ComputedArray) else [a.path] if isinstance(a, FileArray) else []
+        if any(isinstance(p, str) and p and not os.path.exists(p) for p in paths):
+            return False
+    return True
+
+
 def has_lazy(value) -> bool:
     """Whether a value (data object, list or dict of them) holds samples that are still in a file."""
     return next(_parts(value), None) is not None

@@ -10,6 +10,9 @@ that did not close normally (its process is gone) are deleted the next time a ca
 On Windows a file that is still open (a memory map something still uses) cannot be deleted: it is left for the
 next sweep.
 
+Disk input of a block (write_input): a signal computed when read (ComputedArray) is copied to <folder>/data.npy
+in time pieces and handed on as a FileArray reading that copy (part by part, never whole).
+
 A recording still in its file (FileArray) is copied in time pieces, never read whole. Before writing, the free
 disk space is checked (NotEnoughDisk). location_warning() says when the cache folder is on a network drive or in a
 synced folder (OneDrive, Dropbox, …), where writing gigabytes is slow and fills the sync.
@@ -29,7 +32,7 @@ import numpy as np
 
 from nims.framework.core.memory_guard import format_bytes
 from nims.framework.datatype.base import DATA_TYPES, to_jsonable
-from nims.framework.datatype.lazy import LazyArray
+from nims.framework.datatype.lazy import FileArray, LazyArray, close_files, open_file
 
 DIR_NAME = "cache"
 DISK_MARGIN = 1024 ** 3        # keep this much of the disk free
@@ -110,6 +113,41 @@ def write(obj, folder: str):
     with open(os.path.join(folder, "meta.json"), "w", encoding="utf-8") as fh:
         json.dump({"meta": to_jsonable(meta, max_items=100000), "arrays": names}, fh)
     return read(folder)
+
+
+def _open_npy(path: str):
+    return np.load(path, mmap_mode="r")
+
+
+def read_npy(path: str, rows, start: int, stop: int) -> np.ndarray:
+    """Part of a (channels, samples) .npy copy — FileArray's read function."""
+    part = open_file(path, _open_npy)[:, start:stop]
+    return np.array(part if rows is None else part[rows], np.float32)
+
+
+def write_input(value, folder: str):
+    """`value` (a data object whose `data` is a LazyArray) with its samples copied to `folder`/data.npy, part by
+    part; returned with `data` reading that copy."""
+    data = value.data
+    os.makedirs(folder, exist_ok=True)
+    check_space(int(data.nbytes), folder)
+    path = os.path.join(folder, "data.npy")
+    out = np.lib.format.open_memmap(path, mode="w+", dtype=np.float32, shape=data.shape)
+    for s, e in data.blocks():
+        out[:, s:e] = data.read(None, s, e)
+    out.flush()
+    del out
+    import dataclasses
+    return dataclasses.replace(value, data=FileArray(path, read_npy, data.shape))
+
+
+def copy_exists(folder: str) -> bool:
+    return os.path.exists(os.path.join(folder, "data.npy"))
+
+
+def remove_input(folder: str) -> bool:
+    close_files(os.path.join(folder, "data.npy"))
+    return remove(folder)
 
 
 def read(folder: str):
