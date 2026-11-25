@@ -12,7 +12,8 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from nims.framework.graph import memory
+from nims.framework.core import memory_guard
+from nims.framework.graph import memory, run_check
 from nims.framework.graph import model as M
 from nims.framework.graph.engine import Engine
 from nims.framework.graph.nodes.foreach_node import inside_loop
@@ -98,6 +99,8 @@ class RunActions:
     def run_targets(self, targets, what="running"):
         if not self._guard():
             return
+        if not self._fits(targets):
+            return
         self._set_busy(True)
         self.log(f"{what}…")
         # what this run computes (None: everything), for Stop on chosen blocks
@@ -106,6 +109,22 @@ class RunActions:
         self.runner.log.connect(self.log)
         self.runner.done.connect(self._run_done)
         self.runner.start()
+
+    def _fits(self, targets) -> bool:
+        """Memory and disk checked before the Run starts (nims/framework/graph/run_check.py); False: not started."""
+        try:
+            problems = run_check.check_run(self.ws.graph, targets, self.live.cache)
+        except Exception as e:   # the check must never stop a Run by itself failing
+            self.log(f"[warning] memory check before the run failed: {type(e).__name__}: {e}")
+            return True
+        if not problems:
+            return True
+        self.log("run not started: " + "; ".join(problems))
+        more = f"\n… and {len(problems) - 12} more" if len(problems) > 12 else ""
+        QMessageBox.warning(self, APP_NAME, "This Run was not started: it would not fit.\n\n"
+                            + "\n".join(f"• {p}" for p in problems[:12]) + more + "\n\n" + memory_guard.FIXES
+                            + " Results too large for memory can be kept on disk (RAM block ▸ Keep on disk).")
+        return False
 
     def stop_run(self):
         if self.runner:

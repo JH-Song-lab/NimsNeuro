@@ -44,11 +44,13 @@ def register_cache(cache):
 
 
 @contextmanager
-def pretend(free: int, total: int | None = None):
-    """Act as if the computer had `free` bytes free (and `total` in all) — for tests."""
+def pretend(free: int, total: int | None = None, cached: int | None = None):
+    """Act as if the computer had `free` bytes free (and `total` in all), and, when given, as if the result caches
+    held `cached` bytes — for tests."""
     global _pretend
     before = _pretend
-    _pretend = {"free": int(free), "total": int(total if total is not None else max(free, 8 * GB))}
+    _pretend = {"free": int(free), "total": int(total if total is not None else max(free, 8 * GB)),
+                "cached": None if cached is None else int(cached)}
     try:
         yield
     finally:
@@ -69,6 +71,8 @@ def reserve() -> int:
 
 
 def cached_bytes() -> int:
+    if _pretend is not None and _pretend.get("cached") is not None:
+        return _pretend["cached"]
     return sum(int(getattr(c, "used_bytes", 0) or 0) for c in list(_caches))
 
 

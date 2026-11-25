@@ -41,8 +41,6 @@ import os
 import time
 import traceback
 
-import numpy as np
-
 from nims.framework.core import memory_guard, user_modules
 from nims.framework.core.memory_guard import format_bytes
 from nims.framework.core.workers import NimsWorker, install_prep_hook, spawn_context
@@ -151,85 +149,37 @@ def process_file(job: dict) -> dict:
 
 
 # memory -------------------------------------------------------------------------------------------------
-def _signal_shape(path: str) -> tuple[int, int, float] | None:
-    """(channels, samples, fs) of a recording from its reader's probe (None when the probe does not tell)."""
-    from nims.framework.core.registry import find_reader
-    spec = find_reader(path)
-    if spec is None or spec.probe is None:
-        return None
-    try:
-        info = spec.probe(path) or {}
-    except Exception:
-        return None
-    summary, header = info.get("summary") or {}, info.get("header") or {}
-    n_ch, n = summary.get("channels"), header.get("samples")
-    if info.get("kind") != "signal" or not n_ch or not n:
-        return None
-    try:
-        fs = float(str(summary.get("fs", "")).split()[0])
-    except (ValueError, IndexError):
-        fs = 1.0
-    return int(n_ch), int(n), fs
-
-
-def _stand_in(n_ch: int, n: int, fs: float, in_file: bool):
-    """A signal of this shape that holds no samples (memory estimates only)."""
-    from nims.framework.datatype import SignalData
-    from nims.framework.datatype.lazy import FileArray
-    data = FileArray("", None, (n_ch, n)) if in_file else np.broadcast_to(np.float32(0), (n_ch, n))
-    return SignalData(data=data, fs=fs, channels=list(range(1, n_ch + 1)))
-
-
 def job_memory(frame: ForEachNode, files: list[str] | None = None) -> int | None:
     """Bytes one file of the frame is expected to need (module docstring); None when it cannot be told."""
-    from .engine import Engine
     from .model import GroupNode, ProcessorNode
+    from .run_check import Est, block_estimate, file_est, signal_shape
     files = frame.resolved_files() if files is None else files
-    shapes = [s for s in (_signal_shape(f) for f in files) if s is not None]
+    cur = frame.current_node()
+    shapes = [s for s in (signal_shape(f, cur.reader if cur is not None else None) for f in files) if s is not None]
     if not shapes:
         return None
-    n_ch, n, fs = max(shapes, key=lambda s: s[0] * s[1])
-    size = n_ch * n * 4
-    room = memory_guard.usable()
-    in_file = room is not None and size > room / 2   # how the worker will hold it (lazy.settle)
+    recording = file_est(max(shapes, key=lambda s: s[0] * s[1]))
     g = frame.inner
-    out: dict[str, tuple[int, bool]] = {}           # block id -> (bytes of its output, still in the file)
+    out: dict[str, Est] = {}
     held = peak = 0
     for node in g.topo_order():
-        links = [l for l in g.links.values() if l.dst == node.id and l.src in out]
-        in_bytes = sum(out[l.src][0] for l in links)
+        ins = [(l.dst_port, out[l.src]) for l in g.links.values() if l.dst == node.id and l.src in out]
         if isinstance(node, CurrentFileNode):
-            out[node.id] = (size, in_file)
-            held += 0 if in_file else size
+            out[node.id] = recording
+            held += 0 if recording.lazy else recording.bytes
             continue
-        spec = node.spec if isinstance(node, ProcessorNode) else None
-        if spec is None and not isinstance(node, GroupNode):   # RAM / Save / Loop output: the same value
-            out[node.id] = (in_bytes, bool(links) and all(out[l.src][1] for l in links))
+        if isinstance(node, ProcessorNode) and node.spec is not None:
+            need, est = block_estimate(node, ins)
+        elif isinstance(node, GroupNode):
+            in_bytes = sum(e.bytes for _p, e in ins)
+            need, est = 3 * in_bytes, Est(in_bytes)
+        else:   # RAM / Save / Loop output: the same value
+            if ins:
+                out[node.id] = ins[0][1]
             continue
-        need = 3 * in_bytes
-        if spec is not None:
-            try:
-                inputs = {}
-                for l in links:
-                    b, lazy = out[l.src]
-                    x = _stand_in(n_ch, max(1, b // max(1, n_ch * 4)), fs, lazy)
-                    base = l.dst_port.rstrip("0123456789") if l.dst_port not in spec.fixed_inputs() else None
-                    if base and base in spec.variadic():
-                        inputs.setdefault(base, []).append(x)
-                    else:
-                        inputs[l.dst_port] = x
-                for port in spec.optional_inputs():
-                    inputs.setdefault(port, None)
-                need = Engine._need(spec, node.params, inputs)
-                if not spec.lazy:   # the engine reads what is still in the file first
-                    need = max(need, sum(out[l.src][0] for l in links if out[l.src][1]))
-            except Exception:
-                pass
         peak = max(peak, held + need)
-        added = in_bytes if need == 0 else min(in_bytes, need)
-        lazy_out = need == 0 and bool(links) and all(out[l.src][1] for l in links) and spec is not None and spec.lazy
-        out[node.id] = (in_bytes if need == 0 else added, lazy_out)
-        held += 0 if need == 0 else added
+        out[node.id] = est
+        held += 0 if (est.lazy or need == 0) else est.bytes
     return max(peak, held)
 
 
