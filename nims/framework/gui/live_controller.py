@@ -110,9 +110,10 @@ class LiveController(QObject):
             self.request(stale)
 
     # subscriptions ------------------------------------------------------------
-    def subscribe(self, node, on_result, on_error=None, on_stale=None, inputs=True, outputs=True) -> Subscription:
+    def subscribe(self, node, on_result, on_error=None, on_stale=None, inputs=True, outputs=True,
+                  keep_lazy=False) -> Subscription:
         sub = Subscription(node=node, on_result=on_result, on_error=on_error or (lambda m: None),
-                           on_stale=on_stale or (lambda: None), inputs=inputs, outputs=outputs)
+                           on_stale=on_stale or (lambda: None), inputs=inputs, outputs=outputs, keep_lazy=keep_lazy)
         self.session.subscribe(sub)
         self.request([sub], now=True)
         return sub

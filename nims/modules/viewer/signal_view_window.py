@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QLabel, QTabWidget, QVBoxLayout, QWidget
 
+from nims.api import has_lazy
 from nims.api.gui import ViewerWindow, register_window
 from nims.modlib.internal.windows.signal_viewer_traces import StackedTraces
 from nims.modules.viewer.signal_view import BLOCK_NAME
@@ -31,6 +32,7 @@ class SignalViewerWindow(ViewerWindow):
     wants_outputs = False   # the output is the input itself
     temporary_ok = True     # View ▸ Signal view on any signal output
     view_order = 10         # first in the View ▸ menu of a signal
+    accepts_lazy = True     # a recording still in its file: the traces read only around the view
 
     def build(self, body: QWidget):
         self.data = None
@@ -73,6 +75,9 @@ class SignalViewerWindow(ViewerWindow):
         old = self.spatial
         frame = getattr(getattr(old, "scroll", None), "value", lambda: 0)()
         try:
+            if has_lazy(self.data):   # it would read the whole recording
+                raise ValueError("the recording is still in its file (too large to read whole). Make it smaller "
+                                 "first: fewer channels (Channel editor), a shorter part (Time editor) or Downsample.")
             w = open_spatial_3d(self.data, self.spatial_host)
         except Exception as e:  # e.g. no OpenGL context
             w = QLabel(f"3D view unavailable: {type(e).__name__}: {e}")

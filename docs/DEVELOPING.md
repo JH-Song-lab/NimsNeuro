@@ -246,6 +246,8 @@ Live 모드에서는 파라미터나 입력이 바뀐 블록과 그 아래만 �
 | `self.status("…")` | 창 위 상태 글 |
 
 창은 계산하지 않습니다. 값은 백그라운드 작업자가 계산해서 `on_data`로 보내줍니다.
+파일에 남은 큰 신호(`FileArray`)는 창에 오기 전에 다 읽힙니다(메모리가 모자라면 창에 이유가 뜸). 보이는 부분만 직접 읽는 창은
+`accepts_lazy = True`를 두고 그대로 받습니다(Signal view, `nims/modlib/internal/widgets/file_traces.py`).
 목록을 다시 채울 때는 **사용자가 고른 것을 유지**합니다(템플릿의 `blockSignals` 부분). 고칠 때마다 선택이 풀리면 안 됩니다.
 
 ## 5. View 블록 만들기

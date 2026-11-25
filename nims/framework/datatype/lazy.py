@@ -83,8 +83,10 @@ def close_files(path: str | None = None):
 
 
 def _close(handle):
-    if isinstance(handle, np.memmap):   # a memory map has no close(): close its map, else the file stays locked
-        handle = getattr(handle, "_mmap", None)
+    if isinstance(handle, np.memmap):
+        # never close a memory map by force: a part of it still being read (another thread) would crash Python.
+        # Letting go of it closes it as soon as nothing uses it any more.
+        return
     close = getattr(handle, "close", None)
     if callable(close):
         try:

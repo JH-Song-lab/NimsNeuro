@@ -6,6 +6,8 @@ Subclass contract
     class SpikeViewerWindow(ViewerWindow):
         wants_inputs = True                   # receive the block's input values
         wants_outputs = True                  # receive the block's output values
+        accepts_lazy = False                  # True: also signals still in their file (FileArray), read by
+                                              # the window itself as it shows them; else they are read first
         def build(self, body: QWidget): ...   # create widgets inside `body` (called once)
         def on_data(self, result: dict): ...  # {"inputs": {port: value}, "outputs": {port: value}}
         def on_channel(self, channel_id): ... # optional: another linked window selected a channel
@@ -52,6 +54,7 @@ class ViewerWindow(QWidget):
     temporary_ok = False      # True: can be opened as a temporary View on another block's output
     view_order = 100          # place in the View ▸ menu (view blocks without a registered widget)
     shows_plot = False        # True: the window draws the data (the block gets a small chart mark on the canvas)
+    accepts_lazy = False      # True: gets signals still in their file as they are (it reads only what it shows)
 
     def __init__(self, node, controller, parent=None, source: tuple | None = None):
         super().__init__(parent, Qt.Window)
@@ -128,10 +131,11 @@ class ViewerWindow(QWidget):
     def _subscribe(self):
         if self.view_source is not None:   # temporary View: the source block's outputs become our input
             self._sub = self.controller.subscribe(self.view_source[0], self._got_source, self._err, self._stale,
-                                                  inputs=False, outputs=True)
+                                                  inputs=False, outputs=True, keep_lazy=self.accepts_lazy)
         else:
             self._sub = self.controller.subscribe(self.node, self._got, self._err, self._stale,
-                                                  inputs=self.wants_inputs, outputs=self.wants_outputs)
+                                                  inputs=self.wants_inputs, outputs=self.wants_outputs,
+                                                  keep_lazy=self.accepts_lazy)
         if self._last is None:
             self.busy_bar.setVisible(True)   # the first computation was requested while subscribing
 
