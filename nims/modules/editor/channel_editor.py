@@ -39,7 +39,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.api import FileArray, SignalData, param, processor, progress, to_dict, warn
+from nims.api import LazyArray, SignalData, param, processor, progress, to_dict, warn
 from nims.modlib.internal.channels.channel_expr import (Lookup, evaluate, id_range_text, item_rows, parse_item,
                                                         parse_items, split_top)
 
@@ -176,7 +176,7 @@ def memory(p: ChannelEditorParams, inputs) -> int:
         outputs = plan(p, ids, names)
     except Exception:
         return 0
-    in_file = isinstance(x.data, FileArray)
+    in_file = isinstance(x.data, LazyArray)
     made = [cols for cols in outputs if _computed(cols, in_file)]
     total = sum(len(cols) for cols in made) * x.n_samples * 8
     if in_file and made and x.n_samples:
@@ -216,7 +216,7 @@ def channel_editor(p: ChannelEditorParams, **inputs) -> dict:
     next_id = (int(max(ints)) if ints else len(ids)) + 1
     lookup = Lookup(ids, names_in)
     float_dtype = x.data.dtype if x.data.dtype.kind == "f" else np.dtype(np.float32)
-    in_file = isinstance(x.data, FileArray)
+    in_file = isinstance(x.data, LazyArray)
     pieces = x.data.blocks() if in_file and any(_computed(cols, True) for cols in outputs) else []
     made = {}
     for gi, cols in enumerate(outputs, start=1):

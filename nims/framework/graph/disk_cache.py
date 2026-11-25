@@ -29,7 +29,7 @@ import numpy as np
 
 from nims.framework.core.memory_guard import format_bytes
 from nims.framework.datatype.base import DATA_TYPES, to_jsonable
-from nims.framework.datatype.lazy import FileArray
+from nims.framework.datatype.lazy import LazyArray
 
 DIR_NAME = "cache"
 DISK_MARGIN = 1024 ** 3        # keep this much of the disk free
@@ -93,7 +93,7 @@ def write(obj, folder: str):
     for i, (key, a) in enumerate(arrays.items()):
         name = f"a{i}.npy"
         path = os.path.join(folder, name)
-        if isinstance(a, FileArray):   # a recording still in its file: copied piece by piece
+        if isinstance(a, LazyArray):   # a recording still in its file: copied piece by piece
             out = np.lib.format.open_memmap(path, mode="w+", dtype=np.float32, shape=a.shape)
             for s, e in a.blocks():
                 out[:, s:e] = a.read(None, s, e)

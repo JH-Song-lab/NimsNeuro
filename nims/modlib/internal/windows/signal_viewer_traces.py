@@ -28,7 +28,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QScrollBar, QVBoxLayout, QWidget
 
-from nims.api import ClusterData, FileArray, SignalData, SpikeData
+from nims.api import ClusterData, LazyArray, SignalData, SpikeData
 from nims.api.gui import link_time_axis, plot_theme
 from nims.modlib.internal.plots.plot_helpers import controls_row, fast_plot
 from nims.modlib.internal.widgets.auto_spacing import auto_spacing
@@ -156,7 +156,7 @@ class StackedTraces(QWidget):
         self.data = x
         if new_signal:
             self._stop_feeder()
-            if isinstance(x.data, FileArray):   # never x.time(): it alone may be hundreds of MB
+            if isinstance(x.data, LazyArray):   # never x.time(): it alone may be hundreds of MB
                 self.t = np.array([x.t0, x.t0 + max(0, x.n_samples - 1) / x.fs]) if x.n_samples else np.zeros(0)
                 self.feeder = FileTraceFeeder(x, self._deliver, on_progress=self._file_progress)
                 stop = self.feeder.stop_event
@@ -332,7 +332,7 @@ class StackedTraces(QWidget):
 
     def _data_range(self, row: int) -> tuple[float, float]:
         d = self.data.data
-        if isinstance(d, FileArray):   # short parts spread over the recording, not all of it
+        if isinstance(d, LazyArray):   # short parts spread over the recording, not all of it
             y = d.sample(total=200_000, rows=[row])[0]
         else:
             y = d[row]

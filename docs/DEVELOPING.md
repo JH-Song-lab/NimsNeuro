@@ -217,6 +217,10 @@ Live 모드에서는 파라미터나 입력이 바뀐 블록과 그 아래만 �
 - `lazy=True`: 파일에 남은 신호를 그대로 받아 필요한 부분만 읽는 블록(Channel/Time editor처럼).
   `x.data[rows, a:b]`는 그 부분만 읽고, `x.data.view(rows=, start=, stop=)`는 읽지 않고 "이 채널, 이 구간"만 덧붙이며,
   `x.data.blocks()`는 파일의 덩어리 경계에 맞춘 시간 구간을 줍니다. 입력이 일반 배열일 수도 있으니 둘 다 받게 만듭니다(`has_lazy`).
+- `stream="chunk"` / `"two_pass"` / `"reduce"`: 긴 신호를 구간 단위로 처리하는 블록(`lazy=True`가 함께 켜짐). 입력이 `LazyArray`이면
+  계산하지 않고 `ComputedArray(x.data, compute, shape, params, chunk=...)`를 돌려줍니다. `compute(source, rows, a, b, **params)`는
+  모듈 수준 함수로, 그 구간을 계산해 돌려줍니다(앞뒤 여유분은 스스로 읽음). 다음 블록·Save·뷰가 필요한 구간만 그때 계산합니다.
+  **결과는 메모리에서 전체를 계산한 것과 비트까지 같아야 합니다.** 그렇게 못 하면 `stream`을 주지 않습니다(전체 필요).
 
 ## 4. 창이 있는 연산 블록 만들기
 

@@ -41,7 +41,7 @@ from nims.framework.datatype.probe import LAYOUTS, ProbeLayout, auto_layout, row
 from nims.framework.datatype.probe import AUTO as PROBE_AUTO
 
 # --- large recordings: samples left in the file (nims/framework/datatype/lazy.py) ---------------------------
-from nims.framework.datatype.lazy import FileArray, has_lazy, materialize, open_file
+from nims.framework.datatype.lazy import ComputedArray, FileArray, LazyArray, has_lazy, materialize, open_file
 from nims.framework.core.memory_guard import NotEnoughMemory, require as require_memory
 
 __all__ = [
@@ -53,5 +53,6 @@ __all__ = [
     "SpectrogramData", "SpectrumData", "SpikeData", "TableData", "format_duration", "to_jsonable",
     "annotate", "good_mask", "good_rows", "good_segments", "in_bad_intervals", "merge_intervals",
     "LAYOUTS", "ProbeLayout", "auto_layout", "row_grid", "PROBE_AUTO",
-    "FileArray", "has_lazy", "materialize", "open_file", "NotEnoughMemory", "require_memory",
+    "FileArray", "LazyArray", "ComputedArray", "has_lazy", "materialize", "open_file", "NotEnoughMemory",
+    "require_memory",
 ]

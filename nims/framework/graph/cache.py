@@ -16,7 +16,7 @@ from collections import OrderedDict
 import numpy as np
 
 from nims.framework.core import memory_guard
-from nims.framework.datatype.lazy import FileArray
+from nims.framework.datatype.lazy import LazyArray
 
 DEFAULT_BUDGET = 2 * 1024 ** 3  # bytes
 
@@ -24,7 +24,7 @@ DEFAULT_BUDGET = 2 * 1024 ** 3  # bytes
 def estimate_bytes(obj, _depth=0) -> int:
     """Rough size of a DataObject in memory (sum of its numpy arrays; samples still in their file and results kept
     on disk count 0)."""
-    if isinstance(obj, (FileArray, np.memmap)):   # still in its file / kept on disk: not in memory
+    if isinstance(obj, (LazyArray, np.memmap)):   # still in its file / kept on disk: not in memory
         return 0
     if isinstance(obj, np.ndarray):
         return int(obj.nbytes)

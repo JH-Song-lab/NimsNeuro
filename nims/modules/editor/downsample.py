@@ -29,7 +29,7 @@ from fractions import Fraction
 import numpy as np
 from scipy import signal
 
-from nims.api import FileArray, SignalData, param, processor, progress, to_dict, warn
+from nims.api import LazyArray, SignalData, param, processor, progress, to_dict, warn
 from nims.modlib.internal.common import per_channel
 
 POLYPHASE = "Polyphase (resample_poly)"
@@ -108,7 +108,7 @@ def memory(p: DownsampleParams, inputs) -> int:
     except Exception:
         return 0
     out = x.n_channels * (-(-x.n_samples * up // down)) * 4
-    if not isinstance(x.data, FileArray):
+    if not isinstance(x.data, LazyArray):
         return 2 * out
     if method == DECIMATE or up == down:
         return x.data.nbytes + 2 * out
@@ -116,7 +116,7 @@ def memory(p: DownsampleParams, inputs) -> int:
     return 2 * out + 3 * x.n_channels * (b - a) * 8   # a piece read and worked on in float64
 
 
-def _polyphase_pieces(data: FileArray, up: int, down: int) -> np.ndarray:
+def _polyphase_pieces(data: LazyArray, up: int, down: int) -> np.ndarray:
     """resample_poly of a recording still in its file, piece by piece (module docstring): equal to doing it whole."""
     n_ch, n = data.shape
     n_out = -(-n * up // down)
@@ -147,7 +147,7 @@ def downsample(p: DownsampleParams, **inputs) -> SignalData:
         warn(f"Requested {requested:g} Hz, achieved {fs_out:.6g} Hz (ratio {up}/{down}).")
 
     data = x.data
-    in_file = isinstance(data, FileArray)
+    in_file = isinstance(data, LazyArray)
     if in_file and (method == DECIMATE or up == down):
         data = np.asarray(data)   # Decimate filters the whole signal: read it whole (memory was checked)
         in_file = False

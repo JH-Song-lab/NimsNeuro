@@ -166,3 +166,48 @@ def test_saving_a_recording_left_in_its_file():
         assert has_lazy(lazy)
         out = write(lazy, os.path.join(tmp, "copy.npz"))
         np.testing.assert_array_equal(SignalData.load(out).data, full.data)
+
+
+# --- blocks that work piece by piece (stream="chunk"): ComputedArray ---------------------------------------
+CALLS = []
+
+
+def _times(source, rows, a, b, k):
+    """Test compute function: k × the source (records the pieces it is asked for)."""
+    CALLS.append((a, b))
+    return source.read(rows, a, b) * np.float32(k)
+
+
+@processor("_TimesK", inputs={"in": SignalData}, outputs={"out": SignalData}, category="_test", stream="chunk",
+           memory=lambda p, ins: 0)
+def _times_k(p, **inputs):
+    from nims.framework.datatype.lazy import ComputedArray, LazyArray
+    x = inputs["in"]
+    if isinstance(x.data, LazyArray):
+        return x.derive(ComputedArray(x.data, _times, x.data.shape, {"k": 3.0}, chunk=1000, name="_TimesK"))
+    return x.derive(np.asarray(x.data) * np.float32(3.0))
+
+
+def test_a_chunk_block_computes_only_the_parts_that_are_read():
+    from nims.framework.datatype.lazy import ComputedArray
+    assert PROCESSORS["_TimesK"].lazy and PROCESSORS["_TimesK"].stream == "chunk"
+    with files() as paths, tempfile.TemporaryDirectory() as tmp:
+        full = READERS["NWB"].func(paths["NWB"]).data * np.float32(3.0)
+        g, (blk,) = graph(paths["NWB"], "_TimesK")
+        ram = next(n for n in g.nodes.values() if isinstance(n, SinkNode))
+        with left_in_file():
+            assert not Engine(log=lambda *_: None).run(g)
+        y = ram.result.data
+        assert isinstance(y, ComputedArray)
+        from nims.framework.datatype import lazy
+        before, lazy.BLOCK_BYTES = lazy.BLOCK_BYTES, 5 * 4 * 2500   # pieces of ~2500 samples ...
+        try:
+            CALLS.clear()
+            np.testing.assert_array_equal(y[2, 1500:4600], full[2, 1500:4600])
+            assert CALLS == [(1500, 2000), (2000, 4000), (4000, 4600)]   # ... cut on multiples of the step (1000)
+        finally:
+            lazy.BLOCK_BYTES = before
+        np.testing.assert_array_equal(np.asarray(y.view(rows=[4, 0], start=100)), full[[4, 0], 100:])
+        np.testing.assert_array_equal(pickle.loads(pickle.dumps(y))[1, -5:], full[1, -5:])
+        out = write(ram.result, os.path.join(tmp, "out.npz"))           # Save: read (computed) first
+        np.testing.assert_array_equal(SignalData.load(out).data, full)

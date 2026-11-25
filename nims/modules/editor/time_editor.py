@@ -29,7 +29,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.api import FileArray, SignalData, param, processor, to_dict, warn
+from nims.api import LazyArray, SignalData, param, processor, to_dict, warn
 
 BLOCK_NAME = "Time editor"
 MODES = ["Ranges", "Equal parts", "Fixed length"]
@@ -183,7 +183,7 @@ def time_editor(p: TimeEditorParams, **inputs) -> dict:
         port = f"out{i + 1}"
         t_a, t_b = x.t0 + a / x.fs, x.t0 + b / x.fs
         step = {"op": BLOCK_NAME, "output": port, "t_start": a / x.fs, "t_end": b / x.fs, **to_dict(p)}
-        part = x.data.view(start=a, stop=b) if isinstance(x.data, FileArray) else x.data[:, a:b]
+        part = x.data.view(start=a, stop=b) if isinstance(x.data, LazyArray) else x.data[:, a:b]
         out[port] = x.derive(part, step, t0=t_a,
                              bad_intervals=_clip_intervals(x.bad_intervals, t_a, t_b))
     return out
