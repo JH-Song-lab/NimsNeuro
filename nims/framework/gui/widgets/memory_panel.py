@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushBu
                                QWidget)
 
 from nims.framework.core.system_memory import app_ram, total_ram
-from nims.framework.graph import memory
+from nims.framework.graph import disk_cache, memory
 from nims.framework.graph import model as M
 
 MAX_ROWS = 15
@@ -136,6 +136,9 @@ class MemoryPanel(QFrame):
         if "cache" in s:
             text += (f"<br>cached results {fmt(s['cache'])} of the {fmt(cache.budget)} cache · "
                      f"RAM / Save results {fmt(s['results'])} · loaded data {fmt(s['data'])}")
+        if s.get("disk"):
+            text += (f"<br>on disk: RAM results kept on disk {fmt(s['disk'])} in {disk_cache.root()} "
+                     "(deleted when the app closes)")
         self.header.setText(text)
         self._fill_computing(self.computing_rows())
         self._fill_held(ov)
@@ -162,7 +165,9 @@ class MemoryPanel(QFrame):
         fmt = memory.format_bytes
         blocks = ov["blocks"][:MAX_ROWS]
         key = [(n.id, kind, size) for n, kind, size in blocks] + [("earlier", ov["earlier"])]
-        self.held_title.setText(f"Held in memory ({fmt(ov['summary']['held'])})")
+        disk = ov["summary"].get("disk", 0)
+        self.held_title.setText(f"Held in memory ({fmt(ov['summary']['held'])})"
+                                + (f" and on disk ({fmt(disk)})" if disk else ""))
         if key == self._shown["held"]:
             return
         self._shown["held"] = key

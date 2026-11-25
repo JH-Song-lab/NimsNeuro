@@ -157,7 +157,7 @@ def test_summary_counts_each_object_once_and_earlier_results_can_be_dropped():
         cached = [entry[0]["out"] for _fp, entry, _size in cache.entries()]   # (outputs, warnings)
         shared = any(v is ram.result for v in cached)            # the RAM block keeps the processor's own result
         total = memory.summary(g, cache)
-        assert total == {"cache": one, "results": 0 if shared else one, "data": one,
+        assert total == {"disk": 0, "cache": one, "results": 0 if shared else one, "data": one,
                          "held": one * (2 if shared else 3)}
         ov = memory.overview(g, cache)
         assert [(n, kind) for n, kind, _size in ov["blocks"]] and ov["earlier"] == 0

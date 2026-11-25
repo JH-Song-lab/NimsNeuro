@@ -412,6 +412,8 @@ class BlockActions:
             return
         old_format = getattr(node, "format", None)
         mode, path, title = dlg.values()
+        if hasattr(dlg, "disk"):
+            node.set_disk(dlg.disk())
         fmt = dlg.format() if hasattr(dlg, "format") else old_format
         changed = (mode, path, fmt) != (node.mode, node.path, old_format)
         node.mode, node.path = mode, path

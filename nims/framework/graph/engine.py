@@ -391,12 +391,25 @@ class Engine:
         node.store(value, fp_in)
         if node.mode == SinkNode.SAVE:
             self.log(f"saved {node.path}")
+        elif node.disk:
+            value = node.result   # the blocks below use the copy on disk: the one in memory can go
+            self.log(f"kept {node.title} on disk ({format_bytes(node.disk_bytes)})")
+        elif node.graph is not None and self._crowds_memory(value):
+            node.graph.emit("ram_too_big", node=node)
         ctx.fps[node.id] = fp_in
         if before != fp_in and node.graph is not None:
             # the blocks below started from the old result: they are out of date now
             node.graph.invalidate_from(node, include_self=False)
             node.graph.emit("result_changed", node=node)
         return value
+
+    @staticmethod
+    def _crowds_memory(value) -> bool:
+        """A large result held in memory while the computer's free memory is below the part kept free."""
+        if estimate_bytes(value) < memory_guard.SMALL:
+            return False
+        free = memory_guard.free_ram()
+        return free is not None and free < memory_guard.reserve()
 
     def _processor(self, ctx: _Ctx, node: ProcessorNode):
         spec = node.spec

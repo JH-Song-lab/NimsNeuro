@@ -18,6 +18,9 @@ held() / clear_held(): what chosen blocks keep in memory (right-click ▸ Clear 
 results, a RAM/Save block's or For-each frame's result, a data block's loaded samples (when its file can load
 them again); a group counts what the blocks inside it keep.
 
+RAM blocks with Keep on disk hold their result in the cache folder, not in memory: they are listed as "disk" with
+the size of their files, and Clear deletes the files (nims/framework/graph/disk_cache.py).
+
 summary() / overview(): the whole workspace, for the status bar and its memory panel. An object held twice (a RAM
 block keeps the very result a processor has in the cache) is counted once in the totals. "Earlier results" are
 cached results of settings no block uses now (e.g. thresholds tried before); clear_earlier() drops them.
@@ -163,6 +166,8 @@ def held(root: Graph, nodes, cache: OutputCache | None = None) -> list[tuple[Nod
         if isinstance(n, DataNode) and not isinstance(n, CurrentFileNode):
             if n.data is not None and n.path and os.path.exists(n.path):
                 size = estimate_bytes(n.held())
+        elif isinstance(n, SinkNode) and n.disk_dir:
+            size = n.disk_bytes
         elif isinstance(n, (SinkNode, ForEachNode)):
             if n.result is not None:
                 size = estimate_bytes(n.result)
@@ -174,7 +179,8 @@ def held(root: Graph, nodes, cache: OutputCache | None = None) -> list[tuple[Nod
 
 
 def held_bytes(root: Graph, nodes, cache: OutputCache | None = None) -> int:
-    return sum(size for _n, size in held(root, nodes, cache))
+    """Bytes the chosen blocks hold in memory (results kept on disk not counted)."""
+    return sum(size for n, size in held(root, nodes, cache) if kind_of(n) != "disk")
 
 
 def clear_held(root: Graph, nodes, cache: OutputCache | None = None) -> dict:
@@ -195,7 +201,7 @@ def clear_held(root: Graph, nodes, cache: OutputCache | None = None) -> dict:
 
 
 KIND_LABEL = {"data": "loaded data", "cache": "cached result", "result": "RAM / Save result",
-              "loop": "For-each results"}
+              "loop": "For-each results", "disk": "RAM result kept on disk"}
 
 
 def kind_of(node: Node) -> str:
@@ -203,6 +209,8 @@ def kind_of(node: Node) -> str:
         return "data"
     if isinstance(node, ProcessorNode):
         return "cache"
+    if isinstance(node, SinkNode) and node.disk_dir:
+        return "disk"
     return "loop" if isinstance(node, ForEachNode) else "result"
 
 
@@ -213,15 +221,18 @@ def _value_ids(entry) -> set[int]:
 
 
 def summary(root: Graph, cache: OutputCache | None = None) -> dict:
-    """Bytes held now: {"cache", "results", "data", "held"} (cheap: no fingerprints; each object counted once)."""
+    """Bytes held now: {"cache", "results", "data", "held"} in memory (cheap: no fingerprints; each object counted
+    once), and "disk": the files of RAM results kept on disk."""
     entries = cache.entries() if cache is not None else []
     seen = set().union(*(_value_ids(out) for _fp, out, _size in entries)) if entries else set()
-    out = {"cache": sum(size for _fp, _out, size in entries), "results": 0, "data": 0}
+    out = {"cache": sum(size for _fp, _out, size in entries), "results": 0, "data": 0, "disk": 0}
     for n in root.iter_all():
         if isinstance(n, DataNode) and not isinstance(n, CurrentFileNode):
             value, key = n.held(), "data"
         elif isinstance(n, (SinkNode, ForEachNode)):
             value, key = n.result, "results"
+            if isinstance(n, SinkNode) and n.disk_dir:
+                out["disk"] += n.disk_bytes
         else:
             continue
         if value is not None and id(value) not in seen:

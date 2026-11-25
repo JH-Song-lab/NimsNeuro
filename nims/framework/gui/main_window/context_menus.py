@@ -84,9 +84,12 @@ class ContextMenus:
             menu.addAction(icons.run_selected(), run_text, lambda: self.run_nodes(nodes)).setEnabled(not self.busy)
         menu.addAction(icons.stop(), "Stop", lambda: self.stop_nodes(nodes)).setEnabled(self.can_stop(nodes))
         size = memory.held_bytes(self.ws.graph, nodes, self.live.cache)
-        clear = menu.addAction(icons.clear_cache(), f"Clear from memory ({memory.format_bytes(size)})" if size
+        disk = sum(n.disk_bytes for n in memory.expand_groups(nodes) if isinstance(n, M.SinkNode) and n.disk_dir)
+        parts = ([memory.format_bytes(size)] if size else []) + ([f"{memory.format_bytes(disk)} on disk"] if disk
+                                                                 else [])
+        clear = menu.addAction(icons.clear_cache(), f"Clear from memory ({' + '.join(parts)})" if parts
                                else "Clear from memory (holds nothing)", lambda: self.clear_nodes_memory(nodes))
-        clear.setEnabled(bool(size) and not self.busy)
+        clear.setEnabled(bool(parts) and not self.busy)
 
     def _empty_menu(self, menu: QMenu, pos: QPointF):
         menu.addAction(icons.load_data(), "Load data…", lambda: self.load_data_dialog(pos))

@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import QDockWidget, QMainWindow, QMessageBox, QPlainTextEdit
+from PySide6.QtWidgets import QApplication, QCheckBox, QDockWidget, QMainWindow, QMessageBox, QPlainTextEdit
 
-from nims.framework.core import user_modules
+from nims.framework.core import memory_guard, user_modules
+from nims.framework.graph import disk_cache, memory
 from nims.framework.graph import model as M
 from nims.framework.graph import project
 from nims.framework.graph.serialize import Workspace
@@ -15,6 +16,8 @@ from nims.framework.graph.serialize import Workspace
 from ..canvas.scene import GraphScene
 from ..canvas.view import GraphView
 from .. import project_context
+from ..dialogs.sink_dialog import disk_mode_notice
+from ..settings import app_settings
 from ..live_controller import LiveController
 from ..widgets.live_status import LiveStatus
 
@@ -89,6 +92,10 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         self._set_workspace(Workspace())
         # figures / probe layouts from block windows and views go to this workspace's project folder
         project_context.set_source(lambda: self.ws.path, lambda: self.save_workspace_as() and self.ws.path)
+        # RAM results kept on disk go to this workspace's project folder (cache), %TEMP% while unsaved
+        disk_cache.set_workspace_source(lambda: self.ws.path if self.ws is not None else None)
+        disk_cache.root()            # files left by an app that did not close normally are deleted now
+        self._ram_warned: set[str] = set()
 
     def _act(self, text, icon, slot, shortcut=None, tip=None):
         a = QAction(icon, text, self)
@@ -130,6 +137,8 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         return self.stack[-1]
 
     def _set_workspace(self, ws: Workspace):
+        if self.ws:
+            self._drop_disk_results(self.ws.graph)
         if self.ws and self.bridge in self.ws.graph.listeners:
             self.ws.graph.listeners.remove(self.bridge)
         self.ws = ws
@@ -163,9 +172,65 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         self._history_event(event, kw)
         if event == "node_removed" and not getattr(self.history, "restoring", False):
             self.check_sweeps_soon()
+        if event == "node_removed":   # deleted for good (not moved into a group): its files on disk go
+            QTimer.singleShot(0, lambda n=kw["node"]: n.graph is None and self._drop_disk_results(n))
+        if event == "ram_too_big":
+            self._ram_too_big(kw["node"])
         if event in ("node_added", "node_removed", "link_added", "link_removed", "node_changed",
                      "note_added", "note_removed", "note_changed"):
             self._mark_dirty()
+
+    # RAM results kept on disk (nims/framework/graph/disk_cache.py) --------------------------------------------
+    @staticmethod
+    def _drop_disk_results(where):
+        """Delete the files of the RAM results kept on disk in a graph or a (deleted) block, groups included."""
+        nodes = list(where.iter_all()) if isinstance(where, M.Graph) else \
+            [where] + (list(where.inner.iter_all()) if getattr(where, "inner", None) is not None else [])
+        for n in nodes:
+            if isinstance(n, M.SinkNode):
+                n.deleted()
+
+    def _ram_too_big(self, node):
+        """A RAM block (Keep on disk off) holds a large result while memory runs short: offer Keep on disk (once
+        per block; "Don't show this again" for every block)."""
+        if node.id in self._ram_warned or node.graph is None or node.disk \
+                or app_settings().value("cache/no_ram_warning", False, type=bool):
+            return
+        self._ram_warned.add(node.id)
+        free = memory_guard.free_ram()
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle(APP_NAME)
+        box.setText(f"“{node.title}” holds {memory.format_bytes(memory.estimate_bytes(node.result))} in memory, and "
+                    f"this computer is running short of memory"
+                    + (f" ({memory.format_bytes(free)} free)." if free is not None else "."))
+        box.setInformativeText("Keep on disk writes this RAM block's result to the project's cache folder, where it "
+                               "takes almost no memory. It is written again whenever something above the block "
+                               "changes, which wears an SSD when done very often; the files are deleted when the "
+                               "app closes.")
+        keep = box.addButton("Keep on disk", QMessageBox.AcceptRole)
+        box.addButton("Not now", QMessageBox.RejectRole)
+        never = QCheckBox("Don't show this again")
+        box.setCheckBox(never)
+        box.exec()
+        if never.isChecked():
+            app_settings().setValue("cache/no_ram_warning", True)
+        if box.clickedButton() is keep:
+            disk_mode_notice(self)
+            if self.busy:   # the run may still use the result: the next run keeps it on disk
+                node.disk = True
+                self.log(f"{node.title}: Keep on disk is on; the next run writes its result to disk")
+            else:
+                QApplication.setOverrideCursor(Qt.WaitCursor)
+                try:
+                    node.set_disk(True)
+                    self.log(f"{node.title}: result moved to disk ({memory.format_bytes(node.disk_bytes)})")
+                except Exception as ex:
+                    node.disk = False
+                    QMessageBox.warning(self, APP_NAME, f"Could not keep {node.title} on disk: {ex}")
+                finally:
+                    QApplication.restoreOverrideCursor()
+            node.graph.emit("node_changed", node=node)
 
     def _confirm_discard(self) -> bool:
         if not self.dirty:
@@ -190,6 +255,8 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         if self._confirm_discard():
             self.live.wait(5000)
             self._stop_autosave()
+            self._drop_disk_results(self.ws.graph)
+            disk_cache.remove_own()
             e.accept()
         else:
             e.ignore()

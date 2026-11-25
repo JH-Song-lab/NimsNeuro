@@ -9,6 +9,10 @@ through the reader registry, so a saved block can feed the next pipeline in any 
 
 A block that holds a result is a checkpoint: the blocks below start from it and nothing above it
 runs (nims/framework/graph/engine.py). A Save block whose input is removed keeps passing on its file.
+
+RAM with "Keep on disk" (`disk`, chosen by the user): the result is written to the cache folder and held as
+memory maps of those files, so it takes almost no memory (nims/framework/graph/disk_cache.py). Its files are
+deleted when the result is replaced or cleared and when the block is deleted (deleted()).
 """
 from __future__ import annotations
 
@@ -17,6 +21,7 @@ import os
 from nims.framework.datatype import DataObject
 from nims.framework.datatype.base import DATA_TYPES
 
+from .. import disk_cache
 from .base import DONE, ERROR, IDLE, MISSING, STALE, Node
 from .foreach_node import has_placeholder
 
@@ -36,6 +41,8 @@ class SinkNode(Node):
         self.result: DataObject | None = None
         self.cached_summary: dict = {}
         self.kind = ""  # data kind of the last result (output type while nothing is connected)
+        self.disk = False                  # RAM: keep the result on disk (cache folder) instead of in memory
+        self.disk_dir: str | None = None   # folder of the result kept on disk now
         if not self.title:
             self.title = "RAM" if mode == self.RAM else (os.path.basename(path) or "Save")
 
@@ -87,7 +94,20 @@ class SinkNode(Node):
                 written = spec.write(result, path)
             else:
                 self.path = written = spec.write(result, self.path)
+        old_dir = self.disk_dir
+        if self.mode == self.RAM and self.disk:
+            folder = disk_cache.new_folder(self.id)
+            try:
+                result = disk_cache.write(result, folder)
+            except Exception:
+                disk_cache.remove(folder)
+                raise
+            self.disk_dir = folder
+        else:
+            self.disk_dir = None
         self.result = result
+        if old_dir:
+            disk_cache.remove(old_dir)   # the result it held is replaced
         self.result_fp = fp
         self.cached_summary = result.summary()
         self.kind = result.kind
@@ -110,12 +130,47 @@ class SinkNode(Node):
 
     def clear(self):
         self.result = None
+        self._drop_disk()
         self.set_state(STALE if self.has_file else IDLE)
+
+    def _drop_disk(self):
+        if self.disk_dir:
+            folder, self.disk_dir = self.disk_dir, None
+            disk_cache.remove(folder)
+
+    def set_disk(self, on: bool):
+        """Turn Keep on disk on / off. On: a result held in memory now moves to disk at once. Off: a result kept on
+        disk is dropped (the next run keeps it in memory)."""
+        on = bool(on)
+        if on == self.disk:
+            return
+        self.disk = on
+        if on and self.result is not None and self.mode == self.RAM:
+            folder = disk_cache.new_folder(self.id)
+            try:
+                self.result = disk_cache.write(self.result, folder)
+            except Exception:
+                disk_cache.remove(folder)
+                raise
+            self.disk_dir = folder
+        elif not on and self.disk_dir:
+            self.clear()
+
+    def deleted(self):
+        """The block was deleted: its files on disk go (its result too, so undo brings it back empty)."""
+        if self.disk_dir:
+            self.clear()
+
+    @property
+    def disk_bytes(self) -> int:
+        return disk_cache.folder_bytes(self.disk_dir)
 
     def summary(self):
         s = self.result.summary() if self.result is not None else dict(self.cached_summary)
         if self.result is None and s:
             s["held"] = "on disk" if self.has_file else "not in memory"
+        elif self.disk_dir:
+            s["held"] = "on disk (cache, deleted when the app closes)"
         return s
 
     def details(self):
@@ -126,7 +181,7 @@ class SinkNode(Node):
     def to_dict(self):
         return dict(super().to_dict(), mode=self.mode, path=self.path, format=self.format,
                     summary=self.cached_summary, kind=self.kind, saved=self.mode == self.SAVE and self.state == DONE,
-                    result_fp=self.result_fp if self.mode == self.SAVE else None)
+                    result_fp=self.result_fp if self.mode == self.SAVE else None, disk=self.disk)
 
     @classmethod
     def from_dict(cls, d):
@@ -135,6 +190,7 @@ class SinkNode(Node):
         n.cached_summary = d.get("summary", {})
         n.kind = d.get("kind", "")
         n.result_fp = d.get("result_fp")
+        n.disk = bool(d.get("disk", False))
         if n.mode == cls.SAVE and n.path and not has_placeholder(n.path):  # templates: one file per loop file
             if not os.path.exists(n.path):
                 n.state, n.error = MISSING, "Output file missing; run again to regenerate."

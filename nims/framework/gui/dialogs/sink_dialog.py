@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QPushButton, QRadioButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
+                               QLabel, QLineEdit, QMessageBox, QPushButton, QRadioButton, QVBoxLayout, QWidget)
 
 from nims.framework.graph import model as M
 from nims.framework.graph import per_file_names as P
@@ -36,6 +36,28 @@ FIRST = [DEFAULT_FORMAT, "NWB"]  # listed first: native lossless, then the stand
 
 def _same(a: str, b: str) -> bool:
     return bool(a and b) and os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+
+
+def disk_mode_notice(parent) -> None:
+    """When Keep on disk is turned on: the first time a word on where the files go; whenever the cache folder is on
+    a network drive or in a synced folder, a warning naming it."""
+    from nims.framework.graph import disk_cache
+    from nims.framework.gui.settings import app_settings
+    where = disk_cache.root()
+    problem = disk_cache.location_warning(where)
+    first = not app_settings().value("cache/disk_notice_seen", False, type=bool)
+    if not (first or problem):
+        return
+    text = (f"Results kept on disk are written to:\n{where}\n\n"
+            "Use a local disk (SSD or hard disk), not a network drive (NAS) or a synced folder (OneDrive, Dropbox, "
+            "Google Drive): writing gigabytes there is slow and fills the sync.\n\n"
+            "The result is written again whenever a setting above this block changes, which wears an SSD when done "
+            "very often. The files are deleted when the app closes; keep results with a Save block.")
+    if problem:
+        text = f"⚠ {problem}\n\n" + text
+    QMessageBox.warning(parent, "Keep on disk", text) if problem else QMessageBox.information(parent, "Keep on disk",
+                                                                                              text)
+    app_settings().setValue("cache/disk_notice_seen", True)
 
 
 class SinkDialog(QDialog):
@@ -67,10 +89,17 @@ class SinkDialog(QDialog):
         form = QFormLayout()
         self.title_edit = QLineEdit(node.title)
         form.addRow("Block name", self.title_edit)
-        self.rb_ram = QRadioButton("RAM — keep in memory only")
+        self.rb_ram = QRadioButton("RAM — keep the result while the app runs (no file)")
         self.rb_save = QRadioButton("Save — also write to a file (any format below; also converts files)")
         (self.rb_save if node.mode == M.SinkNode.SAVE else self.rb_ram).setChecked(True)
         form.addRow("Mode", self.rb_ram)
+        self.disk_box = QCheckBox("Keep on disk — for results too large for memory")
+        self.disk_box.setChecked(bool(getattr(node, "disk", False)))
+        self.disk_box.setToolTip("The result is written to the project's cache folder and read from there, so it "
+                                 "takes almost no memory. It is written again whenever something above it "
+                                 "changes, and deleted when the app closes (keep results with Save).")
+        self.disk_box.toggled.connect(self._disk_toggled)
+        form.addRow("", self.disk_box)
         form.addRow("", self.rb_save)
         self.format_combo = QComboBox()
         for name in sorted(WRITERS, key=lambda k: (FIRST.index(k) if k in FIRST else len(FIRST), k)):
@@ -186,8 +215,17 @@ class SinkDialog(QDialog):
         except Exception:  # the hint is optional
             return None
 
+    def _disk_toggled(self, on: bool):
+        if on:
+            disk_mode_notice(self)
+
+    def disk(self) -> bool:
+        """Keep on disk (RAM mode only)."""
+        return self.rb_ram.isChecked() and self.disk_box.isChecked()
+
     def _update(self):
         save = self.rb_save.isChecked()
+        self.disk_box.setEnabled(not save)
         for w in (self.name_edit, self.format_combo, self.other) + ((self.per_file,) if self.per_file else ()):
             w.setEnabled(save)
         err = self._name_problem() if save else ""

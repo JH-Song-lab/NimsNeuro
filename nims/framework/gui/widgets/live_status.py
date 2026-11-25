@@ -1,4 +1,5 @@
-"""Status bar widget: Live mode state (on / off / computing…), memory ("Memory 3.2 GB · held 2.8 GB") + Clear cache.
+"""Status bar widget: Live mode state (on / off / computing…), memory ("Memory 3.2 GB · held 2.8 GB", and
+"· disk 12 GB" while RAM blocks keep results on disk) + Clear cache.
 
 Memory: what this app uses, and what its blocks hold (cached results, RAM / Save results, loaded data; each object
 counted once). Clicking it opens the memory panel (memory_panel.py): what is being computed now (with Stop), what
@@ -101,10 +102,11 @@ class LiveStatus(QWidget):
     def update_memory(self):
         session = getattr(self.controller, "session", None)
         cache = self.controller.cache
-        held = memory.summary(session.root, cache)["held"] if session is not None else cache.used_bytes
+        s = memory.summary(session.root, cache) if session is not None else {"held": cache.used_bytes, "disk": 0}
         app = app_ram()
         self.memory.setText((f"Memory {format_bytes(app)} · " if app is not None else "Memory: ")
-                            + f"held {format_bytes(held)}")
+                            + f"held {format_bytes(s['held'])}"
+                            + (f" · disk {format_bytes(s['disk'])}" if s.get("disk") else ""))
 
     def clear_cache(self):
         self.controller.clear_cache()
