@@ -45,6 +45,8 @@ def probe_nims(path: str) -> dict:
         summary["events"] = int(shapes["event_times"][0][0])
     header = {"meta": {k: v for k, v in meta.items() if k not in ("header",)},
               "arrays": {k: f"{s} {d}" for k, (s, d) in shapes.items() if k != "__meta__"}}
+    if kind == "signal" and data_shape and len(data_shape) == 2:
+        header["samples"] = int(data_shape[1])   # as signal_probe: the recording's length without reading it
     return {"kind": kind, "summary": summary, "header": header}
 
 

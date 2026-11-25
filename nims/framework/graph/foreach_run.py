@@ -22,6 +22,17 @@ How it works
     are left out of the stacked result. Cancelling drops the waiting files and stops the workers.
   * The child processes never re-run the launching script (nims/framework/core/workers.py strips the "main module"
     part of multiprocessing's start-up data for NIMS worker processes).
+
+Memory (large recordings)
+  * Files at once = min(cores, memory that may be used ÷ one file's estimate) (files_at_once). One file's
+    estimate (job_memory) goes through the frame's blocks in pipeline order: each block needs what it declares
+    (@processor(memory=…)), else 3 × its input; what a block adds to memory is counted as held until the file
+    is done (the worker keeps every block's value). The recording's size comes from the reader's probe of the
+    largest file (channels × samples); blocks are given stand-ins of that shape, so nothing is read. A block's
+    output is taken as big as its input (smaller when it says it needs less), so the estimate errs on the safe
+    side (fewer files at once).
+  * A RAM block with Keep on disk inside the frame: one file at a time, and each file's files on disk are
+    deleted as soon as that file is done (in the worker that made them).
 """
 from __future__ import annotations
 
@@ -30,8 +41,13 @@ import os
 import time
 import traceback
 
-from nims.framework.core import user_modules
+import numpy as np
+
+from nims.framework.core import memory_guard, user_modules
+from nims.framework.core.memory_guard import format_bytes
 from nims.framework.core.workers import NimsWorker, install_prep_hook, spawn_context
+
+from . import disk_cache
 
 from .nodes.foreach_node import (STATUS_PORT, CurrentFileNode, ForEachNode, LoopOutputNode, display_names,
                                  format_value, has_placeholder, inside_loop, loop_vars, stack_tables, status_table,
@@ -68,8 +84,11 @@ def process_file(job: dict) -> dict:
     t0 = time.perf_counter()
     out = {"index": job["index"], "path": job["path"], "file": job["name"], "status": "error", "error": "",
            "seconds": 0.0, "tables": {}, "saved": [], "log": []}
+    ctx = None
     try:
         load_plugins()
+        if job.get("cache_ws") and os.getpid() != job.get("parent_pid"):   # a worker: the app's cache folder
+            disk_cache.set_workspace_source(lambda ws=job["cache_ws"]: ws)
         g = Graph.from_dict(job["inner"])
         cur = next((n for n in g.nodes.values() if isinstance(n, CurrentFileNode)), None)
         if cur is None:
@@ -110,14 +129,129 @@ def process_file(job: dict) -> dict:
         out["saved"] = [m[len("saved "):] for m in log if m.startswith("saved ")]
         if errors:
             out["error"] = "; ".join(dict.fromkeys(errors))
+            if "NotEnoughMemory" in out["error"]:
+                out["error"] += (" (For each: every block's result for a file stays in memory until that file is "
+                                 "done. Keep large results with a Save block, or keep them on disk: RAM block ▸ "
+                                 "Keep on disk.)")
             out["tables"] = {}
         else:
             out["status"] = "done"
     except Exception as e:  # never raise out of a worker: report the file as failed
         out["error"] = f"{type(e).__name__}: {e}"
         out["traceback"] = traceback.format_exc()
+    finally:
+        if ctx is not None:   # this file's results kept on disk go now (nothing holds them any more)
+            ctx.memo.clear()
+            ctx.sub.clear()
+            for n in g.iter_all():
+                if getattr(n, "disk_dir", None):
+                    n.deleted()
     out["seconds"] = round(time.perf_counter() - t0, 3)
     return out
+
+
+# memory -------------------------------------------------------------------------------------------------
+def _signal_shape(path: str) -> tuple[int, int, float] | None:
+    """(channels, samples, fs) of a recording from its reader's probe (None when the probe does not tell)."""
+    from nims.framework.core.registry import find_reader
+    spec = find_reader(path)
+    if spec is None or spec.probe is None:
+        return None
+    try:
+        info = spec.probe(path) or {}
+    except Exception:
+        return None
+    summary, header = info.get("summary") or {}, info.get("header") or {}
+    n_ch, n = summary.get("channels"), header.get("samples")
+    if info.get("kind") != "signal" or not n_ch or not n:
+        return None
+    try:
+        fs = float(str(summary.get("fs", "")).split()[0])
+    except (ValueError, IndexError):
+        fs = 1.0
+    return int(n_ch), int(n), fs
+
+
+def _stand_in(n_ch: int, n: int, fs: float, in_file: bool):
+    """A signal of this shape that holds no samples (memory estimates only)."""
+    from nims.framework.datatype import SignalData
+    from nims.framework.datatype.lazy import FileArray
+    data = FileArray("", None, (n_ch, n)) if in_file else np.broadcast_to(np.float32(0), (n_ch, n))
+    return SignalData(data=data, fs=fs, channels=list(range(1, n_ch + 1)))
+
+
+def job_memory(frame: ForEachNode, files: list[str] | None = None) -> int | None:
+    """Bytes one file of the frame is expected to need (module docstring); None when it cannot be told."""
+    from .engine import Engine
+    from .model import GroupNode, ProcessorNode
+    files = frame.resolved_files() if files is None else files
+    shapes = [s for s in (_signal_shape(f) for f in files) if s is not None]
+    if not shapes:
+        return None
+    n_ch, n, fs = max(shapes, key=lambda s: s[0] * s[1])
+    size = n_ch * n * 4
+    room = memory_guard.usable()
+    in_file = room is not None and size > room / 2   # how the worker will hold it (lazy.settle)
+    g = frame.inner
+    out: dict[str, tuple[int, bool]] = {}           # block id -> (bytes of its output, still in the file)
+    held = peak = 0
+    for node in g.topo_order():
+        links = [l for l in g.links.values() if l.dst == node.id and l.src in out]
+        in_bytes = sum(out[l.src][0] for l in links)
+        if isinstance(node, CurrentFileNode):
+            out[node.id] = (size, in_file)
+            held += 0 if in_file else size
+            continue
+        spec = node.spec if isinstance(node, ProcessorNode) else None
+        if spec is None and not isinstance(node, GroupNode):   # RAM / Save / Loop output: the same value
+            out[node.id] = (in_bytes, bool(links) and all(out[l.src][1] for l in links))
+            continue
+        need = 3 * in_bytes
+        if spec is not None:
+            try:
+                inputs = {}
+                for l in links:
+                    b, lazy = out[l.src]
+                    x = _stand_in(n_ch, max(1, b // max(1, n_ch * 4)), fs, lazy)
+                    base = l.dst_port.rstrip("0123456789") if l.dst_port not in spec.fixed_inputs() else None
+                    if base and base in spec.variadic():
+                        inputs.setdefault(base, []).append(x)
+                    else:
+                        inputs[l.dst_port] = x
+                for port in spec.optional_inputs():
+                    inputs.setdefault(port, None)
+                need = Engine._need(spec, node.params, inputs)
+                if not spec.lazy:   # the engine reads what is still in the file first
+                    need = max(need, sum(out[l.src][0] for l in links if out[l.src][1]))
+            except Exception:
+                pass
+        peak = max(peak, held + need)
+        added = in_bytes if need == 0 else min(in_bytes, need)
+        lazy_out = need == 0 and bool(links) and all(out[l.src][1] for l in links) and spec is not None and spec.lazy
+        out[node.id] = (in_bytes if need == 0 else added, lazy_out)
+        held += 0 if need == 0 else added
+    return max(peak, held)
+
+
+def keeps_on_disk(frame: ForEachNode) -> bool:
+    from .model import SinkNode
+    return any(isinstance(n, SinkNode) and n.mode == SinkNode.RAM and n.disk for n in frame.inner.iter_all())
+
+
+def files_at_once(frame: ForEachNode, n_jobs: int, workers: int | None = None) -> tuple[int, str]:
+    """(files processed at the same time, why fewer than the cores — "" when not limited)."""
+    want = max(1, min(int(workers or frame.n_workers), n_jobs))
+    if want > 1 and keeps_on_disk(frame):
+        return 1, "one file at a time: a RAM block in the frame keeps its result on disk"
+    if want == 1 or workers:   # chosen in the call (tests, scripts): as given
+        return want, ""
+    need, room = job_memory(frame), memory_guard.usable()
+    if need and room is not None:
+        fit = max(1, int(room // need))
+        if fit < want:
+            return fit, (f"memory allows {fit} file(s) at a time (each needs about {format_bytes(need)}; "
+                         f"{format_bytes(max(0, room))} can be used now)")
+    return want, ""
 
 
 # checks ------------------------------------------------------------------------------------------------
@@ -174,11 +308,15 @@ def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_c
     values = frame.sweep_values() if frame.sweep else [None]
     runs = [(i, v) for i in range(len(files)) for v in values]          # files × values
     names = [file_names[i] + (f" · {column} = {format_value(v)}" if column else "") for i, v in runs]
+    cache_ws = disk_cache._ws_path() if keeps_on_disk(frame) else None
     jobs = [{"inner": inner, "path": files[i], "index": k + 1, "file_index": i + 1, "name": names[k],
-             "sweep": {"node": frame.sweep["node"], "param": frame.sweep["param"], "value": v} if column else None}
+             "sweep": {"node": frame.sweep["node"], "param": frame.sweep["param"], "value": v} if column else None,
+             "cache_ws": cache_ws, "parent_pid": os.getpid()}
             for k, (i, v) in enumerate(runs)]
     n = len(jobs)
-    n_workers = max(1, min(int(workers or frame.n_workers), n))
+    n_workers, why = files_at_once(frame, n, workers)
+    if why:
+        log(f"For each file: {why}")
     status = []
     for k, (i, v) in enumerate(runs):
         row = {"file": file_names[i], "status": "waiting", "error": "", "seconds": float("nan"), "saved": "",
