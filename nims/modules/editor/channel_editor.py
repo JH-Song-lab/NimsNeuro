@@ -27,6 +27,11 @@ their expression (or "Name=" prefix) and are marked bad when a channel they read
 Bad channel marks follow their channel; bad time intervals are kept as they are. The number of output
 ports only depends on the number of ";"-separated groups (+1 for rest), so the ports stay stable while
 a group is still being typed.
+
+A recording still in its file (FileArray, large recordings): an output of real channels only is the same file
+with those channels (nothing is read here); an output with virtual channels is computed in time pieces that
+follow the file's blocks, reading every channel of a piece once (virtual channels are sample-by-sample sums,
+differences and means, so the pieces give exactly the values of computing it whole).
 """
 from __future__ import annotations
 
@@ -34,7 +39,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.api import SignalData, param, processor, to_dict, warn
+from nims.api import FileArray, SignalData, param, processor, progress, to_dict, warn
 from nims.modlib.internal.channels.channel_expr import (Lookup, evaluate, id_range_text, item_rows, parse_item,
                                                         parse_items, split_top)
 
@@ -157,9 +162,38 @@ def ids_text(ids: list) -> str:
     return ", ".join(parts)
 
 
+def _computed(cols, in_file: bool) -> bool:
+    """Whether an output's samples are made here (copied / computed) rather than passed on as part of the file."""
+    return not in_file or any(c[0] == "virtual" for c in cols)
+
+
+def memory(p: ChannelEditorParams, inputs) -> int:
+    """Bytes needed: the outputs made here, plus one piece of the file while computing from it."""
+    x = inputs.get("in")
+    ids = list(x.channels)
+    names = [str(x.channel_names[i]) if i < len(x.channel_names) else "" for i in range(len(ids))]
+    try:
+        outputs = plan(p, ids, names)
+    except Exception:
+        return 0
+    in_file = isinstance(x.data, FileArray)
+    made = [cols for cols in outputs if _computed(cols, in_file)]
+    total = sum(len(cols) for cols in made) * x.n_samples * 8
+    if in_file and made and x.n_samples:
+        a, b = x.data.blocks()[0]
+        total += 2 * x.n_channels * (b - a) * 8
+    return total
+
+
+def _fill(out: np.ndarray, cols, src, lookup, where: str):
+    """out[k] = column k of an output, from `src` (rows = the input's channels, any time span)."""
+    for k, col in enumerate(cols):
+        out[k] = src[col[1]] if col[0] == "real" else evaluate(col[1], src, lookup, where)
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out1": SignalData},
            params=ChannelEditorParams, outputs_fn=_outputs, window=BLOCK_NAME,
-           describe=describe)
+           describe=describe, lazy=True, memory=memory)
 def channel_editor(p: ChannelEditorParams, **inputs) -> dict:
     """Split channels into outputs: choose each output's channels, their order and names; add virtual
     channels (A - B, A + B, mean). Open the block (Edit…) to edit."""
@@ -182,17 +216,33 @@ def channel_editor(p: ChannelEditorParams, **inputs) -> dict:
     next_id = (int(max(ints)) if ints else len(ids)) + 1
     lookup = Lookup(ids, names_in)
     float_dtype = x.data.dtype if x.data.dtype.kind == "f" else np.dtype(np.float32)
+    in_file = isinstance(x.data, FileArray)
+    pieces = x.data.blocks() if in_file and any(_computed(cols, True) for cols in outputs) else []
+    made = {}
+    for gi, cols in enumerate(outputs, start=1):
+        virtual = any(c[0] == "virtual" for c in cols)
+        if not _computed(cols, in_file):
+            made[gi] = x.data.view(rows=[c[1] for c in cols])
+            continue
+        data = np.empty((len(cols), x.n_samples), dtype=float_dtype if virtual else x.data.dtype)
+        if not in_file:
+            _fill(data, cols, x.data, lookup, f"Channel editor, output {gi}")
+        made[gi] = data
+    for i, (a, b) in enumerate(pieces):   # outputs computed from a recording still in its file
+        chunk = x.data[:, a:b]
+        for gi, cols in enumerate(outputs, start=1):
+            if isinstance(made[gi], np.ndarray):
+                _fill(made[gi][:, a:b], cols, chunk, lookup, f"Channel editor, output {gi}")
+        progress(i + 1, len(pieces))
 
     out = {}
     for port, (gi, cols) in zip(_port_names(p), enumerate(outputs, start=1)):
-        virtual = any(c[0] == "virtual" for c in cols)
-        data = np.empty((len(cols), x.n_samples), dtype=float_dtype if virtual else x.data.dtype)
+        data = made[gi]
         new_ids, names, bad_out, listed = [], [], [], []
         for k, col in enumerate(cols):
             if col[0] == "real":
                 r = col[1]
                 c = ids[r]
-                data[k] = x.data[r]
                 new_id = k + 1 if p.renumber else c
                 name = col[2] or rename.get(str(c), names_in[r])
                 if not name and p.renumber:
@@ -201,7 +251,6 @@ def channel_editor(p: ChannelEditorParams, **inputs) -> dict:
                 listed.append(c)
             else:
                 item, rows = col[1], col[2]
-                data[k] = evaluate(item, x.data, lookup, f"Channel editor, output {gi}")
                 if p.renumber:
                     new_id = k + 1
                 else:

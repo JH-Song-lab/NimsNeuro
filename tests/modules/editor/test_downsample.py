@@ -94,3 +94,16 @@ def test_downsample_target_rate_exact_rational_and_errors():
 
 # --- Artifact rejection: automatic detection ---------------------------------------------------------------
 FS = 2000.0
+
+
+# --- a recording still in its file (large recordings) -------------------------------------------------------
+def test_downsample_of_a_recording_in_its_file_equals_downsampling_it_in_memory():
+    from tests.helpers.in_file import in_file
+    x = noise(n_ch=3, seconds=3.0, fs=20000.0, seed=3)
+    for params in [dict(mode="Factor", factor=7, method=POLYPHASE), dict(mode="Target rate", target_fs=441.0),
+                   dict(mode="Factor", factor=5, method=PICK), dict(mode="Factor", factor=10, method=DECIMATE)]:
+        whole = run("Downsample", x, **params)
+        with in_file(x, piece_bytes=3 * 4 * 5000) as y:      # 5000-sample pieces: 12 of them
+            pieces = run("Downsample", y, **params)
+        assert isinstance(pieces.data, np.ndarray) and pieces.fs == whole.fs
+        np.testing.assert_array_equal(pieces.data, whole.data, err_msg=str(params))

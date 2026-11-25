@@ -17,6 +17,8 @@ What a FileArray answers at once: shape, ndim, dtype (float32), size, nbytes (it
     arr[rows, cols]       reads that part only (numpy indexing: ints, slices with steps, lists / masks of rows)
     arr.view(rows=, start=, stop=)
                           the same file, fewer channels / a shorter part; nothing is read
+    arr.blocks()          [(start, stop)] time pieces following the file's own blocks, for reading it all in pieces
+    arr.sample()          a few dozen short parts spread over the recording, for rough estimates (spacing, range)
     np.asarray(arr), arithmetic, any other ndarray attribute (arr.T, arr.mean(), …)
                           read everything (memory is checked first, nims/framework/core/memory_guard.py)
 Pickled, it carries the file location and the reading settings only.
@@ -144,9 +146,10 @@ class FileArray(NDArrayOperatorsMixin):
         return FileArray(self.path, self.read_part, self.file_shape, self.args, self.chunk, file_rows,
                          self.start + a, self.start + max(a, b))
 
-    def blocks(self, max_bytes: int = BLOCK_BYTES) -> list[tuple[int, int]]:
-        """[(start, stop)] samples of this array covering it in reads of about max_bytes of the file, the borders
-        on the file's own chunk borders when it has chunks."""
+    def blocks(self, max_bytes: int | None = None) -> list[tuple[int, int]]:
+        """[(start, stop)] samples of this array covering it in reads of about max_bytes (default BLOCK_BYTES) of
+        the file, the borders on the file's own chunk borders when it has chunks."""
+        max_bytes = BLOCK_BYTES if max_bytes is None else max_bytes
         step = max(1, int(max_bytes) // max(1, self.file_shape[0] * self.itemsize))
         if self.chunk:
             step = max(self.chunk, step // self.chunk * self.chunk)
@@ -156,6 +159,16 @@ class FileArray(NDArrayOperatorsMixin):
             out.append((a - self.start, b - self.start))
             a = b
         return out
+
+    def sample(self, total: int = 20_000, pieces: int = 32, rows=None) -> np.ndarray:
+        """A rough picture of the whole recording for spacing / range estimates: `pieces` short parts spread evenly
+        over it, side by side (about `total` samples per channel). Only those parts are read."""
+        n = self.shape[1]
+        if n <= total:
+            return self.read(rows)
+        length = max(1, total // pieces)
+        starts = np.linspace(0, n - length, pieces).astype(np.int64)
+        return np.concatenate([self.read(rows, int(a), int(a) + length) for a in starts], axis=1)
 
     # reading ---------------------------------------------------------------------------------------------
     def _file_rows(self, rows):

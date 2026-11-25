@@ -353,3 +353,20 @@ def test_channel_divider_window():
             assert node.params.groups == "3" and "at least one output" in win.message.text()
         finally:
             _close(w, win)
+
+
+# --- a recording still in its file (large recordings) -------------------------------------------------------
+def test_channel_editor_on_a_recording_in_its_file():
+    from nims.framework.datatype.lazy import FileArray
+    from tests.helpers.in_file import in_file
+    x = sig(n_ch=10, n=6000)
+    x = dataclasses.replace(x, data=x.data.astype(np.float32))
+    params = dict(groups="8, 2-4; 1, ch3-ch5, mean(ch1:ch10); 6", rest=True)
+    whole = run_block("Channel editor", x, **params)
+    with in_file(x, piece_bytes=10 * 4 * 1000) as y:
+        pieces = run_block("Channel editor", y, **params)
+        assert isinstance(pieces["out1"].data, FileArray)          # real channels only: nothing read
+        assert isinstance(pieces["out2"].data, np.ndarray)         # virtual channels: computed
+        for port in whole:
+            np.testing.assert_array_equal(np.asarray(pieces[port].data), whole[port].data, err_msg=port)
+            assert pieces[port].channels == whole[port].channels

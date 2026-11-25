@@ -273,3 +273,20 @@ def test_time_editor_window():
             assert "3 equal parts" in panel.summary.text()
         finally:
             _close(w, win)
+
+
+# --- a recording still in its file (large recordings) -------------------------------------------------------
+def test_time_editor_passes_parts_of_a_recording_in_its_file_unread():
+    import dataclasses
+    from nims.framework.datatype.lazy import FileArray
+    from tests.helpers.in_file import in_file
+    x = sig(n_ch=4, n=8000, t0=2.0)
+    x = dataclasses.replace(x, data=x.data.astype(np.float32))
+    params = dict(ranges="0.5-2; 3-end")
+    whole = run_block("Time editor", x, **params)
+    with in_file(x) as y:
+        parts = run_block("Time editor", y, **params)
+        for port in whole:
+            assert isinstance(parts[port].data, FileArray)
+            np.testing.assert_array_equal(np.asarray(parts[port].data), whole[port].data)
+            assert parts[port].t0 == whole[port].t0

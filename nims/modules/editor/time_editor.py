@@ -18,6 +18,9 @@ Modes
 Outputs nobody connects to are simply dropped, so an unconnected segment is removed from the pipeline.
 Each output's t0 is its absolute start time. Bad intervals are absolute seconds, so they stay valid;
 intervals outside a segment are dropped and the rest are clipped to the segment.
+
+Nothing is copied: a segment of an array is a view of it, and a segment of a recording still in its file
+(FileArray, large recordings) is the same file with a shorter part, read only by the blocks below.
 """
 from __future__ import annotations
 
@@ -26,7 +29,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.api import SignalData, param, processor, to_dict, warn
+from nims.api import FileArray, SignalData, param, processor, to_dict, warn
 
 BLOCK_NAME = "Time editor"
 MODES = ["Ranges", "Equal parts", "Fixed length"]
@@ -170,7 +173,7 @@ def _clip_intervals(intervals, t_a: float, t_b: float) -> list[list[float]]:
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out1": SignalData},
            params=TimeEditorParams, outputs_fn=_outputs, window=BLOCK_NAME,
-           describe=describe)
+           describe=describe, lazy=True, memory=lambda p, inputs: 0)
 def time_editor(p: TimeEditorParams, **inputs) -> dict:
     """Cut the recording into time segments, one output each. Open the block (Edit…) to set each
     output's start and end time, or split into equal / fixed-length parts."""
@@ -180,7 +183,8 @@ def time_editor(p: TimeEditorParams, **inputs) -> dict:
         port = f"out{i + 1}"
         t_a, t_b = x.t0 + a / x.fs, x.t0 + b / x.fs
         step = {"op": BLOCK_NAME, "output": port, "t_start": a / x.fs, "t_end": b / x.fs, **to_dict(p)}
-        out[port] = x.derive(x.data[:, a:b], step, t0=t_a,
+        part = x.data.view(start=a, stop=b) if isinstance(x.data, FileArray) else x.data[:, a:b]
+        out[port] = x.derive(part, step, t0=t_a,
                              bad_intervals=_clip_intervals(x.bad_intervals, t_a, t_b))
     return out
 
