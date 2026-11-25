@@ -1,8 +1,10 @@
-"""Block: ICA artifact removal — split the channels into independent components and remove some of them.
+"""Block: FastICA artifact removal — split the channels into independent components and remove some of them.
 
 FastICA (scikit-learn) is fitted on the good channels and on clean samples only (bad channels and
-bad intervals are left out; long recordings are thinned to at most 200 000 samples). The fit is
-deterministic (fixed random seed). Components are numbered by size: IC1 explains the most variance.
+bad intervals are left out). It learns from a sample of the recording, not from every sample: at most
+200 000 clean samples spread evenly over it (MAX_FIT_SAMPLES); the components found are then applied to the
+whole recording. The fit is deterministic (fixed random seed). Components are numbered by size: IC1 explains
+the most variance.
 
 Outputs
   * out: the signal with the removed components subtracted from the good channels (bad channels are
@@ -26,6 +28,11 @@ Which components are removed
         Neural, Line noise, Heart, Muscle, Channel noise, Other.
       - ICLabel (_iclabel.py, packages mne-icalabel + onnxruntime): the EEGLAB network, scalp EEG only
         (channels named Fp1, Cz, ...). Removes a component only with at least the minimum probability.
+
+A long signal still in its file (LazyArray, large recordings): only the fitting samples are read (the same ones),
+and "out" and "sources" are ComputedArrays computed when read, CHUNK samples at a time exactly as the whole
+computation does (the same result bit for bit). Classifying looks at every component over the whole recording,
+so with Classify components on the whole signal is computed in memory (when it fits).
 """
 from __future__ import annotations
 
@@ -34,11 +41,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.api import Pick, SignalData, TableData, channel_options, good_rows, param, processor, to_dict, warn
+from nims.api import (ComputedArray, LazyArray, Pick, SignalData, TableData, channel_options, good_rows, param,
+                      processor, to_dict, warn)
 from nims.modlib.internal.preprocess import ic_rules as _ic_rules, iclabel as _iclabel
 from nims.modlib.internal.preprocess.shared import clean_samples, find_channel, parse_numbers
 
-BLOCK_NAME = "ICA artifact removal"
+BLOCK_NAME = "FastICA artifact removal"
 OFF, ELECTRODE, ICLABEL = "Off", "Electrode array (no positions)", "ICLabel (scalp EEG)"
 MAX_FIT_SAMPLES = 200_000
 SEED = 0
@@ -66,7 +74,7 @@ def component_correlations(x: SignalData, sources: SignalData, ref_channel: str)
     """Correlation of each component with the reference channel, on the same clean samples as the
     block's automatic removal (raises ValueError for an unknown or flat channel)."""
     idx = clean_samples(x, MAX_FIT_SAMPLES)
-    ref = np.asarray(x.data[find_channel(x, ref_channel)][idx], np.float64)
+    ref = np.asarray(x.data[find_channel(x, ref_channel), idx], np.float64)
     if ref.std() == 0:
         raise ValueError(f'Reference channel "{ref_channel}" is flat.')
     S = np.asarray(sources.data[:, idx], np.float64)
@@ -158,8 +166,51 @@ def fit_ica(X: np.ndarray, k: int, max_iter: int):
     return W * sign[:, None], A * sign[None, :], mean
 
 
+def _chunks(x, a: int, b: int):
+    """(c0, c1, samples c0..c1 of x) of the whole CHUNKs covering a..b, as the whole computation cuts them."""
+    for c0 in range(a // CHUNK * CHUNK, b, CHUNK):
+        c1 = min(x.shape[1], c0 + CHUNK)
+        yield c0, c1, x.read(None, c0, c1)
+
+
+def _joined(parts, out_rows):
+    y = parts[0] if len(parts) == 1 else np.concatenate(parts, axis=1)
+    return y if out_rows is None else y[np.asarray(out_rows, np.int64)]
+
+
+def sources_part(x, out_rows, a: int, b: int, rows, W, mean) -> np.ndarray:
+    """Samples a..b of the components — ComputedArray's compute function."""
+    parts = []
+    for c0, c1, y in _chunks(x, a, b):
+        S = (W @ (np.asarray(y[rows, :], np.float64) - mean[:, None])).astype(np.float32)
+        parts.append(S[:, max(a, c0) - c0:min(b, c1) - c0])
+    return _joined(parts, out_rows)
+
+
+def cleaned_part(x, out_rows, a: int, b: int, rows, W, mean, A, sel) -> np.ndarray:
+    """Samples a..b of the signal with the chosen components removed — ComputedArray's compute function."""
+    parts = []
+    for c0, c1, y in _chunks(x, a, b):
+        S = (W @ (np.asarray(y[rows, :], np.float64) - mean[:, None])).astype(np.float32)
+        y[rows, :] -= (A[:, sel] @ S[sel, :]).astype(np.float32)
+        parts.append(y[:, max(a, c0) - c0:min(b, c1) - c0])
+    return _joined(parts, out_rows)
+
+
+def memory(p: IcaParams, inputs) -> int:
+    x = inputs.get("in")
+    size = x.n_channels * x.n_samples * 4
+    if not isinstance(x.data, LazyArray):
+        return 3 * size
+    fit = x.n_channels * min(x.n_samples, MAX_FIT_SAMPLES) * 8 * 4
+    if p.classify != OFF:   # every component over the whole recording, and the output, in memory
+        k = int(p.n_components) or x.n_channels
+        return fit + 2 * size + k * x.n_samples * 4
+    return fit + 4 * x.n_channels * CHUNK * 8
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData, "sources": SignalData},
-           params=IcaParams, window=BLOCK_NAME, outputs_fn=_outputs)
+           params=IcaParams, window=BLOCK_NAME, outputs_fn=_outputs, stream="two_pass", memory=memory)
 def ica(p: IcaParams, **inputs) -> dict:
     """FastICA: remove chosen, reference-correlated or classified components; also outputs the components
     (and their classes)."""
@@ -181,9 +232,14 @@ def ica(p: IcaParams, **inputs) -> dict:
     W, A, mean = fit_ica(X, k, p.max_iter)
 
     n = x.n_samples
-    S = np.empty((k, n), np.float32)
-    for a in range(0, n, CHUNK):
-        S[:, a:a + CHUNK] = W @ (np.asarray(x.data[rows, a:a + CHUNK], np.float64) - mean[:, None])
+    in_file = isinstance(x.data, LazyArray) and p.classify == OFF   # long signal: parts computed when read
+    if in_file:
+        S = ComputedArray(x.data, sources_part, (k, n), {"rows": list(rows), "W": W, "mean": mean}, chunk=CHUNK,
+                          name=f"{BLOCK_NAME} sources")
+    else:
+        S = np.empty((k, n), np.float32)
+        for a in range(0, n, CHUNK):
+            S[:, a:a + CHUNK] = W @ (np.asarray(x.data[rows, a:a + CHUNK], np.float64) - mean[:, None])
 
     remove = parse_numbers(p.remove, "Remove components")
     out_of_range = [c for c in remove if not 1 <= c <= k]
@@ -191,7 +247,7 @@ def ica(p: IcaParams, **inputs) -> dict:
         raise ValueError(f"Remove components: {', '.join(map(str, out_of_range))} not in 1..{k}.")
     corr = {}
     if p.ref_channel.strip():
-        ref = np.asarray(x.data[find_channel(x, p.ref_channel)][idx], np.float64)
+        ref = np.asarray(x.data[find_channel(x, p.ref_channel), idx], np.float64)
         if ref.std() == 0:
             raise ValueError(f'Reference channel "{p.ref_channel}" is flat.')
         Sfit = W @ (X.T - mean[:, None])
@@ -229,12 +285,18 @@ def ica(p: IcaParams, **inputs) -> dict:
     elif p.classify != OFF:
         raise ValueError(f"Classify components: unknown method {p.classify!r}.")
 
-    y = np.array(x.data, dtype=np.float32, copy=True)
-    if remove:
+    if in_file:
+        y = x.data if not remove else ComputedArray(
+            x.data, cleaned_part, x.data.shape,
+            {"rows": list(rows), "W": W, "mean": mean, "A": A, "sel": np.array(remove) - 1}, chunk=CHUNK,
+            name=BLOCK_NAME)
+    else:
+        y = np.array(x.data, dtype=np.float32, copy=True)
+    if remove and not in_file:
         sel = np.array(remove) - 1
         for a in range(0, n, CHUNK):
             y[rows, a:a + CHUNK] -= (A[:, sel] @ S[sel, a:a + CHUNK]).astype(np.float32)
-    elif not p.ref_channel.strip() and p.classify == OFF:
+    elif not remove and not p.ref_channel.strip() and p.classify == OFF:
         warn("No component selected for removal: 'out' equals the input (look at 'sources' to choose).")
 
     step = {"op": BLOCK_NAME, **to_dict(p), "components": k, "removed": [f"IC{c}" for c in sorted(remove)],

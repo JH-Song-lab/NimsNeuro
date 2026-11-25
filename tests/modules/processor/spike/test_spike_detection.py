@@ -241,3 +241,28 @@ def test_spike_detect_block_waveforms():
         row = x.channels.index(int(s.spike_channel[i]))
         assert s.waveforms[i, s.pre] == x.data[row, s.peak_index[i]]
     assert set(s.counts()) == {1, 2, 3, 4}
+
+
+# --- a long signal still in its file (large recordings) -----------------------------------------------------
+def test_detection_on_a_signal_in_its_file_equals_the_whole_signal_in_memory():
+    import dataclasses
+    from nims.modlib.internal.spike import spike_compute
+    from tests.helpers.in_file import in_file
+    x = annotate(spiky_signal(n_ch=6, seconds=3.0), intervals=[[1.0, 1.2]], channels=[4])
+    x = dataclasses.replace(x, data=np.asarray(x.data, np.float32))
+    row = x.n_samples * 4
+    usable = spike_compute.usable_memory
+    # room for two channels at a time (+ the threads' work): three passes over the file
+    spike_compute.usable_memory = lambda: (2 + 2 * spike_compute.WORK_ROWS) * row
+    try:
+        for params in [dict(), dict(mode="Both", align="Negative peak"), dict(method="µV", low=-40.0)]:
+            whole = run(x, **params)
+            with in_file(x) as y:
+                groups = spike_compute.channel_groups(y, [c for c in y.channels if c not in y.bad_channels])
+                assert [len(g) for g in groups] == [2, 2, 1]
+                parts = run(y, **params)
+            for name in ("spike_channel", "peak_index", "waveforms"):
+                np.testing.assert_array_equal(getattr(parts, name), getattr(whole, name), err_msg=f"{params} {name}")
+            assert parts.detection == whole.detection
+    finally:
+        spike_compute.usable_memory = usable

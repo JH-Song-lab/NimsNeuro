@@ -1,4 +1,4 @@
-"""Editor window of the "ICA artifact removal" block (double-click the block, or click a ▾ value on it).
+"""Editor window of the "FastICA artifact removal" block (double-click the block, or click a ▾ value on it).
 
 The settings of the block (number of components, reference channel, threshold) and a table of the
 components IC1..ICn: tick the ones to remove. Each row shows a small preview of the component's time

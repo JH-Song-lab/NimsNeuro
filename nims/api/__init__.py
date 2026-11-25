@@ -43,6 +43,7 @@ from nims.framework.datatype.probe import AUTO as PROBE_AUTO
 # --- large recordings: samples left in the file (nims/framework/datatype/lazy.py) ---------------------------
 from nims.framework.datatype.lazy import ComputedArray, FileArray, LazyArray, has_lazy, materialize, open_file
 from nims.framework.core.memory_guard import NotEnoughMemory, require as require_memory
+from nims.framework.core.memory_guard import FIXES as MEMORY_FIXES, format_bytes, usable as usable_memory
 
 __all__ = [
     "processor", "reader", "view", "viewer", "view_block", "writer", "register_data_type", "DATA_TYPES",
@@ -54,5 +55,5 @@ __all__ = [
     "annotate", "good_mask", "good_rows", "good_segments", "in_bad_intervals", "merge_intervals",
     "LAYOUTS", "ProbeLayout", "auto_layout", "row_grid", "PROBE_AUTO",
     "FileArray", "LazyArray", "ComputedArray", "has_lazy", "materialize", "open_file", "NotEnoughMemory",
-    "require_memory",
+    "require_memory", "MEMORY_FIXES", "format_bytes", "usable_memory",
 ]

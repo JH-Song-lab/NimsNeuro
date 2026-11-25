@@ -233,8 +233,13 @@ class LazyArray(NDArrayOperatorsMixin):
             raise IndexError(f"too many indices for a 2-D {type(self).__name__}: {len(key)}")
         rk, ck = (tuple(key) + (slice(None), slice(None)))[:2]
         n_rows, n = self.shape
+        if isinstance(rk, np.ndarray) and rk.ndim == 2 and isinstance(ck, np.ndarray) and ck.ndim == 2 \
+                and rk.shape[1] == 1 and ck.shape[0] == 1:   # x[np.ix_(rows, cols)]
+            return self.take(np.arange(n_rows)[rk.ravel()], np.arange(n)[ck.ravel()])
         squeeze_row = isinstance(rk, (int, np.integer))
         rows = np.atleast_1d(np.arange(n_rows)[rk])
+        if rows.ndim != 1:
+            return np.asarray(self)[key]     # other fancy indexing: read everything (memory checked)
         if isinstance(ck, (int, np.integer)):
             c = int(ck) + (n if ck < 0 else 0)
             if not 0 <= c < n:
@@ -250,12 +255,30 @@ class LazyArray(NDArrayOperatorsMixin):
                     np.empty((len(rows), 0), np.float32)
         else:
             cols = np.arange(n)[ck]
-            if cols.size == 0:
-                out = np.empty((len(rows),) + cols.shape, np.float32)
-            else:
-                lo, hi = int(cols.min()), int(cols.max()) + 1
-                out = self.read(rows, lo, hi)[:, cols - lo]
+            if cols.ndim != 1:
+                return np.asarray(self)[key]
+            out = self.take(rows, cols)
         return out[0] if squeeze_row else out
+
+    def take(self, rows, cols) -> np.ndarray:
+        """Samples at `cols` (any order, may be spread over the whole recording) of `rows` (None = all), float32:
+        read piece by piece, so only the pieces holding them pass through memory, one at a time."""
+        cols = np.asarray(cols, np.int64).ravel()
+        n_rows = self.shape[0] if rows is None else len(np.atleast_1d(rows))
+        out = np.empty((n_rows, len(cols)), np.float32)
+        if not len(cols):
+            return out
+        memory_guard.require(out.nbytes, f"Reading {self.name}")
+        order = np.argsort(cols, kind="stable")
+        sorted_cols = cols[order]
+        for a, b in self.blocks():
+            i, j = np.searchsorted(sorted_cols, [a, b])
+            if j <= i:
+                continue
+            lo, hi = int(sorted_cols[i]), int(sorted_cols[j - 1]) + 1
+            part = self.read(rows, lo, hi)
+            out[:, order[i:j]] = part[:, sorted_cols[i:j] - lo]
+        return out
 
     def __array__(self, dtype=None, copy=None):
         a = self.read()

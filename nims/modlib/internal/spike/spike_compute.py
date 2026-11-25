@@ -12,18 +12,25 @@ Channels whose entry is "Saved" take their spikes / clusters from the connected 
 That needs the sorting's snippet window (pre / post), merge window and start time to match; when one
 of them changed, every channel is detected again from the signal with the settings the file used.
 
+A signal still in its file (LazyArray, large recordings): its channels are read in groups that fit in memory
+(channel_groups: one pass over the file per group) and each group is detected exactly as above, so the spikes
+are the same as from the whole signal in memory.
+
 Speed: channels are detected on threads (numpy releases the GIL) and clustered in worker processes
 (nims/framework/core/workers.py) when there is enough work. The silhouette — by far the costliest metric — is
 not computed here unless p.silhouette_all: the window computes it for the channel being looked at.
 """
 from __future__ import annotations
 
+import dataclasses
 import json
+import os
 import zlib
 
 import numpy as np
 
-from nims.api import ClusterData, compute_pool as POOL, in_bad_intervals, result_dict, thread_map
+from nims.api import ClusterData, LazyArray, compute_pool as POOL, in_bad_intervals, result_dict, thread_map
+from nims.api import MEMORY_FIXES, NotEnoughMemory, format_bytes, usable_memory
 from nims.modlib.internal.spike.cluster import cluster_channel
 from nims.modlib.internal.spike.detect import (AS_DETECTED, align_peaks, assemble_spikes, channel_peaks, snippets,
                                                window_samples)
@@ -133,8 +140,8 @@ def _detect(p, x, s):
     bad = set(ref.bad_channels)
     align = getattr(p, "align", AS_DETECTED)
 
-    def detect(ch):
-        """(peaks, waveforms, detection info) of one channel."""
+    def detect(ch, x=x):
+        """(peaks, waveforms, detection info) of one channel (`x`: the signal, or the group holding it)."""
         d = channel_detection(p, ch)
         if d["method"] == SAVED and saved is not None and saved.ok and ch in s.channels:
             _, pk, waves = saved.channel(ch)
@@ -154,8 +161,15 @@ def _detect(p, x, s):
         return pk, snippets(x.data[row], pk, pre, post), dict(e, sigma=sigma, high_uv=hi, low_uv=lo)
 
     chans = [ch for ch in ref.channels if ch not in bad]
+    if x is not None and isinstance(x.data, LazyArray):   # still in its file: channel groups that fit
+        results = []
+        for group in channel_groups(x, chans):
+            xg = rows_in_memory(x, group)
+            results += thread_map(lambda ch, xg=xg: detect(ch, xg), group)
+    else:
+        results = thread_map(detect, chans)
     parts, per_channel = [], {}
-    for ch, (pk, waves, info) in zip(chans, thread_map(detect, chans)):  # numpy frees the GIL
+    for ch, (pk, waves, info) in zip(chans, results):  # numpy frees the GIL
         parts.append((ch, pk, waves))
         per_channel[str(ch)] = info
 
@@ -174,6 +188,52 @@ def _detect(p, x, s):
     spikes = assemble_spikes(x if x is not None else s, parts, pre, post, t0, detection,
                              list(ref.history) + [step])
     return spikes
+
+
+WORK_ROWS = 4   # a detecting thread's work arrays, in channel lengths
+MAX_THREADS = 16   # the shared thread pool's size (nims/framework/core/workers.py thread_map)
+
+
+def group_size(n_samples: int, n_chans: int, room) -> int:
+    """Channels per group: the group's samples + the work of the threads detecting it (at most one thread per channel
+    of the group, MAX_THREADS in all) fit in `room` bytes (None: every channel at once). 0: not even one fits."""
+    row = max(1, n_samples * 4)
+    if room is None:
+        return max(1, n_chans)
+    best = 0
+    for g in range(1, n_chans + 1):
+        if (g + min(g, MAX_THREADS) * WORK_ROWS) * row > room:
+            break
+        best = g
+    return best
+
+
+def channel_groups(x, chans: list) -> list[list]:
+    """`chans` cut into groups that fit in the memory that may be used now (group_size)."""
+    size = group_size(x.n_samples, len(chans), usable_memory())
+    if size < 1:
+        row = x.n_samples * 4
+        raise NotEnoughMemory(f"Spike Detection: one channel ({format_bytes(row)}) and its work "
+                              f"({format_bytes((1 + WORK_ROWS) * row)}) do not fit in the memory that may be used now "
+                              f"({format_bytes(max(0, usable_memory() or 0))}). " + MEMORY_FIXES)
+    return [list(chans[i:i + size]) for i in range(0, len(chans), size)]
+
+
+def rows_in_memory(x, chans: list):
+    """The signal with only these channels, their samples read from the file in one pass."""
+    rows = [x.row_of(ch) for ch in chans]
+    names = [x.channel_names[r] if r < len(x.channel_names) else "" for r in rows] if x.channel_names else []
+    return dataclasses.replace(x, data=x.data.read(rows), channels=list(chans), channel_names=names)
+
+
+def detection_memory(x) -> int:
+    """Bytes Spike Detection needs for signal `x` (a group of channels at a time when it is still in its file)."""
+    if x is None:
+        return 0
+    row = x.n_samples * 4
+    if not isinstance(x.data, LazyArray):
+        return 3 * x.n_channels * row
+    return (1 + WORK_ROWS) * row     # at least one channel at a time (more when they fit: channel_groups)
 
 
 def _cluster(p, spikes, s, from_file: dict, keys: dict) -> ClusterData:

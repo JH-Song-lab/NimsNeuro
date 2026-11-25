@@ -11,6 +11,10 @@ PCA, does not rotate the channels).
 noise-only directions from being amplified a lot (0 = exact whitening). The output is unitless
 (standard deviations); bad channels are passed through unchanged. Use high-pass filtered data
 (e.g. Frequency filter 300–6000 Hz for spikes).
+
+A long signal still in its file (LazyArray, large recordings): only the samples the covariance is estimated on
+are read (the same ones), and the output is a ComputedArray whose parts are whitened when read, CHUNK samples at a
+time exactly as the whole computation does, so the result is the same bit for bit.
 """
 from __future__ import annotations
 
@@ -18,7 +22,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.api import SignalData, good_rows, param, processor, to_dict, warn
+from nims.api import ComputedArray, LazyArray, SignalData, good_rows, param, processor, to_dict, warn
 from nims.modlib.internal.preprocess.shared import clean_samples
 
 BLOCK_NAME = "Whitening"
@@ -44,7 +48,30 @@ def zca_matrix(X: np.ndarray, epsilon: float) -> np.ndarray:
     return (E / np.sqrt(d + eps)) @ E.T
 
 
-@processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData}, params=WhiteningParams)
+def whiten_part(x, out_rows, a: int, b: int, rows, W, mean) -> np.ndarray:
+    """Samples a..b of the whitened signal (out_rows: None = all) — ComputedArray's compute function. Works on
+    whole CHUNKs, as the whole computation does."""
+    parts = []
+    for c0 in range(a // CHUNK * CHUNK, b, CHUNK):
+        c1 = min(x.shape[1], c0 + CHUNK)
+        y = x.read(None, c0, c1)
+        y[rows, :] = (W @ (np.asarray(y[rows, :], np.float64) - mean[:, None]))
+        parts.append(y[:, max(a, c0) - c0:min(b, c1) - c0])
+    y = parts[0] if len(parts) == 1 else np.concatenate(parts, axis=1)
+    return y if out_rows is None else y[np.asarray(out_rows, np.int64)]
+
+
+def memory(p: WhiteningParams, inputs) -> int:
+    x = inputs.get("in")
+    size = x.n_channels * x.n_samples * 4
+    if not isinstance(x.data, LazyArray):
+        return 3 * size
+    fit = x.n_channels * min(x.n_samples, MAX_FIT_SAMPLES) * 8
+    return 3 * fit + 3 * x.n_channels * CHUNK * 8
+
+
+@processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData}, params=WhiteningParams,
+           stream="two_pass", memory=memory)
 def whitening(p: WhiteningParams, **inputs) -> SignalData:
     """ZCA whitening across the good channels (unit variance, decorrelated), computed on clean data."""
     x: SignalData = inputs["in"]
@@ -65,8 +92,11 @@ def whitening(p: WhiteningParams, **inputs) -> SignalData:
     if cond > 1e4:
         warn(f"Channels are strongly dependent (condition number {cond:.3g}): noise may be amplified; "
              "raise Epsilon.")
+    step = {"op": BLOCK_NAME, **to_dict(p), "fit_samples": int(len(idx)), "channels_used": [x.channels[r] for r in rows]}
+    if isinstance(x.data, LazyArray):   # long signal: parts whitened when read
+        params = {"rows": list(rows), "W": W, "mean": mean}
+        return x.derive(ComputedArray(x.data, whiten_part, x.data.shape, params, chunk=CHUNK, name=BLOCK_NAME), step)
     y = np.array(x.data, dtype=np.float32, copy=True)
     for a in range(0, x.n_samples, CHUNK):
         y[rows, a:a + CHUNK] = (W @ (np.asarray(x.data[rows, a:a + CHUNK], np.float64) - mean[:, None]))
-    step = {"op": BLOCK_NAME, **to_dict(p), "fit_samples": int(len(idx)), "channels_used": [x.channels[r] for r in rows]}
     return x.derive(y, step)

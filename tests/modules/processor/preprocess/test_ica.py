@@ -1,4 +1,4 @@
-"""ICA artifact removal: automatic (reference channel, ICLabel, electrode rules) and manual removal, and its
+"""FastICA artifact removal: automatic (reference channel, ICLabel, electrode rules) and manual removal, and its
 window (components, ICLabel column)."""
 import numpy as np
 
@@ -50,7 +50,7 @@ def _ica_mixture():
 
 def test_ica_auto_removal_with_reference_channel():
     x, brain, blink = _ica_mixture()
-    out, _ = run("ICA artifact removal", {"in": x}, ref_channel="eog", threshold=0.7)
+    out, _ = run("FastICA artifact removal", {"in": x}, ref_channel="eog", threshold=0.7)
     y = out["out"].data
     assert len(out["out"].history[-1]["removed"]) == 1
     for i in range(4):
@@ -61,21 +61,21 @@ def test_ica_auto_removal_with_reference_channel():
     src = out["sources"]
     assert src.channels == [1, 2, 3, 4] and src.channel_names == ["IC1", "IC2", "IC3", "IC4"]
     assert np.allclose(src.data.std(axis=1), 1.0, atol=0.05)
-    again, _ = run("ICA artifact removal", {"in": x}, ref_channel="5", threshold=0.7)
+    again, _ = run("FastICA artifact removal", {"in": x}, ref_channel="5", threshold=0.7)
     assert np.array_equal(again["out"].data, y)                           # deterministic
 
 
 def test_ica_manual_removal_and_errors():
     x, brain, blink = _ica_mixture()
-    out, warns = run("ICA artifact removal", {"in": x})
+    out, warns = run("FastICA artifact removal", {"in": x})
     assert np.allclose(out["out"].data, x.data, atol=1e-5) and any("No component" in w for w in warns)
     r = [abs(np.corrcoef(out["sources"].data[j], blink)[0, 1]) for j in range(4)]
     k = int(np.argmax(r)) + 1
-    manual, _ = run("ICA artifact removal", {"in": x}, remove=str(k))
+    manual, _ = run("FastICA artifact removal", {"in": x}, remove=str(k))
     assert abs(np.corrcoef(manual["out"].data[0], blink)[0, 1]) < 0.05
-    expect_error(lambda: run("ICA artifact removal", {"in": x}, remove="9"), "not in 1..4")
-    expect_error(lambda: run("ICA artifact removal", {"in": x}, remove="1, x"), '"x"')
-    expect_error(lambda: run("ICA artifact removal", {"in": x}, ref_channel="ECG"), '"ECG" not found')
+    expect_error(lambda: run("FastICA artifact removal", {"in": x}, remove="9"), "not in 1..4")
+    expect_error(lambda: run("FastICA artifact removal", {"in": x}, remove="1, x"), '"x"')
+    expect_error(lambda: run("FastICA artifact removal", {"in": x}, ref_channel="ECG"), '"ECG" not found')
 
 
 def _eeg_with_blinks():
@@ -114,11 +114,11 @@ def test_ica_iclabel_removes_eye_components():
     except ImportError:
         print("    skipped: mne-icalabel not installed")
         return
-    spec = PROCESSORS["ICA artifact removal"]
+    spec = PROCESSORS["FastICA artifact removal"]
     assert "labels" not in spec.outputs_for(spec.params_cls()) and "labels" in spec.outputs_for(
         spec.params_cls(classify="ICLabel (scalp EEG)"))
     x, blink = _eeg_with_blinks()
-    out, _ = run("ICA artifact removal", {"in": x}, n_components=19, classify="ICLabel (scalp EEG)", iclabel_remove="Eye")
+    out, _ = run("FastICA artifact removal", {"in": x}, n_components=19, classify="ICLabel (scalp EEG)", iclabel_remove="Eye")
     df = out["labels"].df
     assert list(df.columns[:3]) == ["component", "label", "probability"] and len(df) == 19
     eye = df[df.label == "Eye"]
@@ -126,10 +126,10 @@ def test_ica_iclabel_removes_eye_components():
     assert (df.label == "Brain").any() and df.removed.sum() == 1
     assert out["out"].history[-1]["removed"] == [eye.component.iloc[0]]
     assert abs(np.corrcoef(out["out"].data[0], blink)[0, 1]) < 0.1 < abs(np.corrcoef(x.data[0], blink)[0, 1])
-    only, _ = run("ICA artifact removal", {"in": x}, n_components=19, classify="ICLabel (scalp EEG)", iclabel_remove="")
+    only, _ = run("FastICA artifact removal", {"in": x}, n_components=19, classify="ICLabel (scalp EEG)", iclabel_remove="")
     assert not only["labels"].df.removed.any() and np.allclose(only["out"].data, x.data, atol=1e-3)
     numbered = SignalData(data=x.data, fs=x.fs, channels=list(range(1, 21)))
-    expect_error(lambda: run("ICA artifact removal", {"in": numbered}, classify="ICLabel (scalp EEG)"), "10-20 system", "1, 2, 3")
+    expect_error(lambda: run("FastICA artifact removal", {"in": numbered}, classify="ICLabel (scalp EEG)"), "10-20 system", "1, 2, 3")
 
 
 def _stn_mesh(fs=10000.0, dur=20.0, seed=0):
@@ -185,7 +185,7 @@ def _stn_mesh(fs=10000.0, dur=20.0, seed=0):
 
 def test_ica_electrode_rules_on_a_rat_stn_mesh():
     x, srcs = _stn_mesh()
-    out, _ = run("ICA artifact removal", {"in": x}, classify="Electrode array (no positions)", max_iter=300)
+    out, _ = run("FastICA artifact removal", {"in": x}, classify="Electrode array (no positions)", max_iter=300)
     df = out["labels"].df
     S = out["sources"].data
 
@@ -288,7 +288,7 @@ def test_ica_window_components():
     win = None
     try:
         d = _data(w, recording())
-        ica = w.add_processor("ICA artifact removal", QPointF(250, 0))
+        ica = w.add_processor("FastICA artifact removal", QPointF(250, 0))
         w.graph.connect(d, "out", ica, "in")
         panel = w.scene.node_items[ica.id].param_panel
         assert panel.editors["remove"].full_text().startswith("none")
@@ -338,7 +338,7 @@ def test_ica_window_iclabel_column():
     try:
         x, _ = _eeg_with_blinks()
         d = _data(w, x)
-        ica = w.add_processor("ICA artifact removal", QPointF(250, 0))
+        ica = w.add_processor("FastICA artifact removal", QPointF(250, 0))
         w.graph.connect(d, "out", ica, "in")
         w.on_double_click(ica)
         win = w._viewer_windows[ica.id]
@@ -356,3 +356,31 @@ def test_ica_window_iclabel_column():
         assert "removed" in texts(4)[r] and sum("removed" in t for t in texts(4)) == 1
     finally:
         _close(w, *([win] if win else []))
+
+
+# --- a long signal still in its file (large recordings) -----------------------------------------------------
+def test_fastica_on_a_signal_in_its_file_equals_the_whole_computation_bit_for_bit():
+    import dataclasses
+    from nims.framework.datatype.lazy import ComputedArray
+    from nims.modules.processor.preprocess import ica as ica_module
+    from tests.helpers.in_file import in_file
+    x, _brain, _blink = _ica_mixture()
+    x = dataclasses.replace(x, data=x.data.astype(np.float32))
+    chunk = ica_module.CHUNK
+    ica_module.CHUNK = 3000                       # several of the block's own steps
+    try:
+        for params in [dict(ref_channel="5", threshold=0.7), dict(remove="2"), dict(),
+                       dict(classify=ica_module.ELECTRODE)]:
+            whole, _ = run("FastICA artifact removal", {"in": x}, **params)
+            with in_file(x, piece_bytes=5 * 4 * 2500) as y:
+                parts, _ = run("FastICA artifact removal", {"in": y}, **params)
+                if "classify" not in params:
+                    assert isinstance(parts["sources"].data, ComputedArray)
+                for port in ("out", "sources"):
+                    np.testing.assert_array_equal(np.asarray(parts[port].data), whole[port].data,
+                                                  err_msg=f"{params} {port}")
+                np.testing.assert_array_equal(parts["out"].data[[0, 3], 4321:12345],
+                                              whole["out"].data[[0, 3], 4321:12345])
+                assert parts["out"].history[-1]["removed"] == whole["out"].history[-1]["removed"]
+    finally:
+        ica_module.CHUNK = chunk

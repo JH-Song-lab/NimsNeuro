@@ -50,3 +50,26 @@ def test_whitening_identity_covariance_on_clean_data():
     expect_error(lambda: run("Whitening", {"in": dep}, epsilon=0.0), "linearly dependent")
     out, _ = run("Whitening", {"in": dep}, epsilon=1e-3)
     assert np.isfinite(out["out"].data).all()
+
+
+# --- a long signal still in its file (large recordings) -----------------------------------------------------
+def test_whitening_a_signal_in_its_file_equals_the_whole_computation_bit_for_bit():
+    from nims.framework.datatype.lazy import ComputedArray
+    from nims.modules.processor.preprocess import whitening as w_module
+    from tests.helpers.in_file import in_file
+    rng = np.random.default_rng(2)
+    mix = rng.normal(size=(5, 5))
+    data = (mix @ rng.normal(size=(5, 23_000)) * 30).astype(np.float32)
+    x = SignalData(data=data, fs=1000.0, channels=[1, 2, 3, 4, 5], bad_channels=[4],
+                   bad_intervals=[[3.0, 4.5]])
+    chunk = w_module.CHUNK
+    w_module.CHUNK = 4000
+    try:
+        whole, _ = run("Whitening", {"in": x})
+        with in_file(x, piece_bytes=5 * 4 * 1500) as y:
+            parts, _ = run("Whitening", {"in": y})
+            assert isinstance(parts["out"].data, ComputedArray)
+            np.testing.assert_array_equal(np.asarray(parts["out"].data), whole["out"].data)
+            np.testing.assert_array_equal(parts["out"].data[[3, 1], 3999:8001], whole["out"].data[[3, 1], 3999:8001])
+    finally:
+        w_module.CHUNK = chunk
