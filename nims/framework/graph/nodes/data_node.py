@@ -1,7 +1,8 @@
 """Data block: a raw recording (or saved NIMS file) on disk.
 
 Only metadata is read when the block is placed (reader probe). The samples are loaded the
-first time a downstream block or viewer actually needs them.
+first time a downstream block or viewer actually needs them. A large recording stays in its file even then
+(SignalData.data is a FileArray, nims/framework/datatype/lazy.py): blocks read the parts they need.
 
 Several outputs: a reader may return {port: data} instead of one data object (e.g. a Spike2 file whose channels
 have different sampling rates: one signal per rate, ports "5000 Hz", "1000 Hz"). Its probe then names them
@@ -16,6 +17,7 @@ import threading
 
 from nims.framework.core.registry import READERS, find_reader
 from nims.framework.datatype import DATA_TYPES, DataObject, to_jsonable
+from nims.framework.datatype.lazy import close_files, has_lazy
 
 from .base import DONE, IDLE, MISSING, Node
 
@@ -131,7 +133,7 @@ class DataNode(Node):
                     self.data = value
                     summary = self.data.summary()
                 self.kind = self.data.kind
-                self.cached_summary = dict(summary, size=_size_text(self.path), held="in memory")
+                self.cached_summary = dict(summary, size=_size_text(self.path), held=self._held_text())
                 self.set_state(DONE)
         return self.data
 
@@ -145,6 +147,8 @@ class DataNode(Node):
             self.reader = name
             self.data = None
             self.port_data = {}
+        if self.path:
+            close_files(self.path)
         self.cached_summary, self.probe_header, self.kind, self.port_kinds = {}, {}, None, {}
         if os.path.exists(self.path):
             self.set_state(IDLE)
@@ -167,6 +171,8 @@ class DataNode(Node):
         with self._lock:
             self.data = None
             self.port_data = {}
+        if self.path:
+            close_files(self.path)   # a recording left in its file kept it open
         self.cached_summary["held"] = "on disk (loads when needed)"
         self.set_state(IDLE)
 
@@ -174,8 +180,11 @@ class DataNode(Node):
         if self.port_data:
             return dict(self.cached_summary)
         if self.data is not None:
-            return dict(self.data.summary(), held="in memory")
+            return dict(self.data.summary(), held=self._held_text())
         return dict(self.cached_summary)
+
+    def _held_text(self) -> str:
+        return "in the file (parts read when needed)" if has_lazy(self.held()) else "in memory"
 
     def details(self):
         if self.port_data:

@@ -4,17 +4,19 @@ Sidecar, first found: rec.json written by the NIMS "Binary .dat" writer (samplin
 num_channels, dtype, gain_to_uV, t_start, channel ids/names, bad marks, recording events
 event_times / event_labels), or a Kilosort/phy
 params.py in the same folder (n_channels_dat, sample_rate, dtype; gain 1). The probe only reads
-the sidecar and the file size.
+the sidecar and the file size. The samples are left in the file (FileArray, read_part below): NIMS reads them all
+at once when they fit easily in memory, else only the parts the blocks ask for (nims/framework/datatype/lazy.py).
 """
 from __future__ import annotations
 
 import ast
 import json
 import os
+from functools import partial
 
 import numpy as np
 
-from nims.api import SignalData, reader
+from nims.api import FileArray, SignalData, open_file, reader
 from nims.modlib.internal.io.reader_common import source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
 
@@ -95,19 +97,27 @@ def probe_dat(path: str) -> dict:
                         **({"events": n_ev} if n_ev else {}))
 
 
+def _open_memmap(path: str, dtype: str, n_ch: int, n: int, offset: int):
+    """The file's samples as a memory map (time × channels)."""
+    return np.memmap(path, dtype=np.dtype(dtype), mode="r", offset=offset, shape=(n, n_ch))
+
+
+def read_part(path: str, rows, start: int, stop: int, dtype: str, n_ch: int, n: int, offset: int,
+              gain: float, off: float) -> np.ndarray:
+    """Samples start..stop in µV, (channels, samples) float32 (rows: None = all)."""
+    raw = open_file(path, partial(_open_memmap, dtype=dtype, n_ch=n_ch, n=n, offset=offset))[start:stop]
+    blk = (raw if rows is None else raw[:, rows]).T.astype(np.float32)
+    return blk if (gain == 1.0 and off == 0.0) else blk * np.float32(gain) + np.float32(off)
+
+
 @reader("Binary .dat", extensions=["dat"], description="Raw binary + JSON sidecar or params.py (.dat)",
         probe=probe_dat)
 def read_dat(path: str) -> SignalData:
     d = sidecar(path)
     dtype, n_ch, n, offset = _shape(path, d)
-    raw = np.memmap(path, dtype=dtype, mode="r", offset=offset, shape=(n, n_ch))
     gain, off = float(d.get("gain_to_uV", 1.0)), float(d.get("offset_to_uV", 0.0))
-    data = np.empty((n_ch, n), np.float32)
-    step = max(1, 2 ** 22 // max(1, n_ch))
-    for a in range(0, n, step):
-        blk = raw[a:a + step].T.astype(np.float32)
-        data[:, a:a + step] = blk if (gain == 1.0 and off == 0.0) else blk * np.float32(gain) + np.float32(off)
-    del raw
+    data = FileArray(path, read_part, shape=(n_ch, n),
+                     args={"dtype": dtype.str, "n_ch": n_ch, "n": n, "offset": offset, "gain": gain, "off": off})
     ids, names = _channels(d, n_ch)
     ev_times, ev_labels = _events(d)
     return SignalData(event_times=ev_times, event_labels=ev_labels, data=data, fs=float(d["sampling_frequency"]), t0=float(d.get("t_start", 0.0)),

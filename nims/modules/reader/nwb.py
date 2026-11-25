@@ -15,18 +15,22 @@ source) are collected from:
 Anything unreadable is skipped: events never stop the signal from loading.
 Spikes: files written by NIMS restore the exact Spikes/Clusters object from /scratch; other
 files with only a units table give Clusters (one cluster per unit, no waveforms).
-The probe reads shapes and attributes only; samples are read (in time chunks) when needed.
+The probe reads shapes and attributes only. The signal's samples are left in the file (FileArray, read_part
+below): NIMS reads them all at once when they fit easily in memory, else only the parts the blocks ask for
+(nims/framework/datatype/lazy.py). The file stays open with an HDF5 chunk cache of CHUNK_CACHE bytes, so parts
+read again soon are not decompressed again.
 """
 from __future__ import annotations
 
 import numpy as np
 
-from nims.api import ClusterData, DATA_TYPES, DataObject, SignalData, reader
+from nims.api import ClusterData, DATA_TYPES, DataObject, FileArray, SignalData, open_file, reader
 from nims.modlib.internal.io.nwb_names import NIMS_EVENTS_DESCRIPTION
 from nims.modlib.internal.io.reader_common import source_info
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
 
 META = "scratch/nims_meta"
+CHUNK_CACHE = 64 * 1024 ** 2   # bytes of decompressed HDF5 chunks kept per open file
 
 
 def _text(v):
@@ -247,16 +251,27 @@ def probe_nwb(path: str) -> dict:
                             bad_intervals=_invalid_times(f), bad_channels=info["bad"], **extra)
 
 
+def _open_h5(path: str):
+    import h5py
+    return h5py.File(path, "r", rdcc_nbytes=CHUNK_CACHE, rdcc_nslots=10007)
+
+
+def read_part(path: str, rows, start: int, stop: int, series: str, n_ch: int, scale, offset: float) -> np.ndarray:
+    """Samples start..stop of the ElectricalSeries `series` in µV, (channels, samples) float32 (rows: None = all)."""
+    d = open_file(path, _open_h5)[series]["data"]
+    blk = np.asarray(d[start:stop], dtype=np.float32).reshape(-1, n_ch).T
+    scale, offset = np.asarray(scale, np.float32), np.float32(offset)
+    if rows is not None:
+        blk, scale = blk[rows], scale[rows]
+    return blk if np.allclose(scale, 1.0) and offset == 0 else blk * scale[:, None] + offset
+
+
 def _read_signal(f, info: dict, meta: dict, path: str) -> SignalData:
     d = f[info["path"]]["data"]
     n, n_ch = info["n"], info["n_ch"]
-    out = np.empty((n_ch, n), np.float32)
-    scale, offset = info["scale"].astype(np.float32), np.float32(info["offset"])
-    plain = np.allclose(scale, 1.0) and offset == 0
-    step = max(1, 2 ** 24 // max(1, n_ch))  # ~16 M values per chunk
-    for a in range(0, n, step):
-        blk = np.asarray(d[a:a + step], dtype=np.float32).reshape(-1, n_ch).T
-        out[:, a:a + step] = blk if plain else blk * scale[:, None] + offset
+    out = FileArray(path, read_part, shape=(n_ch, n), chunk=d.chunks[0] if d.chunks else None,
+                    args={"series": info["path"] + "", "n_ch": n_ch,
+                          "scale": np.asarray(info["scale"], np.float32), "offset": float(info["offset"])})
     names = info["names"]
     ours = meta.get("kind") == "signal" and len(meta.get("channels") or []) == n_ch
     ev_times, ev_labels = _events(f)

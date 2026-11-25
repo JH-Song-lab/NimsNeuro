@@ -27,11 +27,14 @@ import hashlib
 import json
 import os
 
+from nims.framework.core import memory_guard
 from nims.framework.core import params as P
+from nims.framework.core.memory_guard import format_bytes
 from nims.framework.core.run_control import Cancelled, RunControl, control
 from nims.framework.core.warnings import collect
+from nims.framework.datatype.lazy import has_lazy, lazy_bytes, materialize
 
-from .cache import OutputCache
+from .cache import OutputCache, estimate_bytes
 from .model import (DONE, ERROR, IDLE, RUNNING, CurrentFileNode, DataNode, ForEachNode, Graph, GroupInputNode,
                     GroupNode, GroupOutputNode, LoopOutputNode, Node, ProcessorNode, SinkNode)
 from .nodes.foreach_node import STATUS_PORT, display_names, loop_vars, resolve_template, stack_tables, status_table
@@ -172,6 +175,7 @@ class Engine:
         self.commit = commit
         self._cancel = False
         self.should_cancel = lambda: False   # an outside stop flag too (the Live session's), read with cancelled()
+        self._reads: dict[str, object] = {}  # samples read from files during this run / evaluation, shared
 
     def cancel(self):
         self._cancel = True
@@ -186,6 +190,7 @@ class Engine:
         Returns the list of errors; one failing branch does not stop the others.
         """
         self._cancel = False
+        self._reads = {}
         if commit is not None:
             self.commit = commit
         ctx = _Ctx(self, graph)
@@ -209,23 +214,36 @@ class Engine:
                 break
         return errors
 
-    def evaluate(self, graph: Graph, node: Node, inputs: bool = True, outputs: bool = True) -> dict:
+    def evaluate(self, graph: Graph, node: Node, inputs: bool = True, outputs: bool = True,
+                 keep_lazy: bool = False) -> dict:
         """Values around one block: {"inputs": {port: value}, "outputs": {port: value}}.
 
-        Used by live windows. Raises EvalError if something upstream fails.
+        Used by live windows. Samples still in files are read first (memory checked) unless keep_lazy (a window
+        that reads only what it shows). Raises EvalError if something upstream fails.
         """
         self._cancel = False
+        self._reads = {}
         ctx = self._ctx_for(_Ctx(self, graph), node)
         res = {"inputs": {}, "outputs": {}, "fingerprint": ctx.fp(node)}
         if inputs:
             for port in node.inputs():
                 if ctx.graph.input_link(node, port) is not None:
-                    res["inputs"][port] = ctx.input(node, port)
+                    value = ctx.input(node, port)
+                    res["inputs"][port] = value if keep_lazy else self._read_for(node, ctx.input_fp(node, port), value)
         if outputs and node.outputs():
             if node.id not in ctx.memo:
                 ctx.memo[node.id] = self._compute(ctx, node)
             res["outputs"] = dict(ctx.memo[node.id])
+            if not keep_lazy:
+                fp = ctx.fp(node)
+                res["outputs"] = {p: self._read_for(node, _hash(fp, p), v) for p, v in res["outputs"].items()}
         return res
+
+    def _read_for(self, node: Node, fp: str, value):
+        try:
+            return self._read_shared(fp, value)
+        except memory_guard.NotEnoughMemory as e:
+            raise EvalError(node, str(e)) from e
 
     def fingerprint(self, graph: Graph, node: Node) -> str:
         return self._ctx_for(_Ctx(self, graph), node).fp(node)
@@ -399,6 +417,9 @@ class Engine:
                   for port in spec.fixed_inputs()}
         for base in spec.variadic():
             inputs[base] = [ctx.input(node, p) for p in node.variadic_ports(base)]
+        memory_guard.require(self._need(spec, node.params, inputs), node.title)
+        if not spec.lazy:   # the block takes numpy arrays: read what is still in files first
+            inputs = self._read_inputs(ctx, node, inputs)
         node.set_state(RUNNING)
         self.log(f"running {node.title}")
         with collect() as w, control(RunControl(self.cancelled, node.set_run_progress)):
@@ -409,10 +430,49 @@ class Engine:
         missing = set(node.outputs()) - set(out)
         if missing:
             raise ValueError(f"processor did not return outputs {sorted(missing)}")
-        if fp is not None:
-            self.cache.put(fp, (out, list(node.warnings)))
+        if fp is not None and not self.cache.put(fp, (out, list(node.warnings))):
+            msg = (f"This result ({format_bytes(estimate_bytes(out))}) is bigger than the result cache "
+                   f"({format_bytes(self.cache.budget)}), so it is not kept and is computed again whenever a block "
+                   f"below needs it. Put a RAM block right after this block to keep it.")
+            node.warnings.append(msg)
+            self.log(f"[warning] {node.title}: {msg}")
         node.set_state(DONE)
         return out
+
+    # samples still in files (nims/framework/datatype/lazy.py) -----------------------------------------------
+    @staticmethod
+    def _need(spec, params, inputs: dict) -> int:
+        """Bytes the block needs: its own estimate (memory=), else 3 × its inputs + the part still in files."""
+        if spec.memory is not None:
+            return int(spec.memory(params, inputs) or 0)
+        held, in_files = estimate_bytes(inputs), lazy_bytes(inputs)
+        return 3 * (held + in_files) + in_files
+
+    def _read_inputs(self, ctx: _Ctx, node: Node, inputs: dict) -> dict:
+        out = {}
+        for port, value in inputs.items():
+            if isinstance(value, list):   # variadic: one value per port
+                out[port] = [self._read_shared(ctx.input_fp(node, p), v)
+                             for p, v in zip(node.variadic_ports(port), value)]
+            else:
+                out[port] = self._read_shared(ctx.input_fp(node, port), value) if value is not None else None
+        return out
+
+    def _read_shared(self, fp: str, value):
+        """`value` with its samples read from the file; read once for every block that gets the same value
+        (during this run, and later too while it stays in the result cache)."""
+        if not has_lazy(value):
+            return value
+        key = _hash(fp, "read")
+        hit = self._reads.get(key)
+        if hit is None and self.cache is not None:
+            hit = self.cache.get(key)
+        if hit is None:
+            hit = materialize(value)
+            if self.cache is not None:
+                self.cache.put(key, hit)
+        self._reads[key] = hit
+        return hit
 
     def _group(self, ctx: _Ctx, node: GroupNode):
         sub = ctx.group_ctx(node)

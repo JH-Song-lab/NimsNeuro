@@ -21,6 +21,7 @@ from typing import Callable
 
 from nims.framework.core import user_modules
 from nims.framework.datatype import DataObject
+from nims.framework.datatype.lazy import close_files, materialize
 
 
 @dataclass
@@ -66,6 +67,8 @@ class WriterSpec:
             raise TypeError(f"{self.name}: unknown option(s) {sorted(unknown)}; valid: {sorted(self.options)}")
         path = self.with_extension(path)
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        obj = materialize(obj)     # samples still in a file are read first (memory checked): writers get arrays
+        close_files(path)          # a file open for reading cannot be written over (Windows)
         self.func(obj, path, **{**self.options, **options})
         return path
 

@@ -13,19 +13,40 @@ def total_ram() -> int | None:
     except Exception:
         pass
     try:
-        class _Status(ctypes.Structure):
-            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
-                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
-                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
-                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
-                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
-        st = _Status()
-        st.dwLength = ctypes.sizeof(_Status)
-        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+        st = _status()
+        if st is not None:
             return int(st.ullTotalPhys)
     except Exception:
         pass
     return None
+
+
+def available_ram() -> int | None:
+    """Memory that can be taken now without pushing other programs out (psutil's "available")."""
+    try:
+        import psutil
+        return int(psutil.virtual_memory().available)
+    except Exception:
+        pass
+    try:
+        st = _status()
+        if st is not None:
+            return int(st.ullAvailPhys)
+    except Exception:
+        pass
+    return None
+
+
+def _status():
+    class _Status(ctypes.Structure):
+        _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+    st = _Status()
+    st.dwLength = ctypes.sizeof(_Status)
+    return st if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)) else None
 
 
 def app_ram() -> int | None:

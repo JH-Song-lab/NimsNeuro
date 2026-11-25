@@ -3,6 +3,10 @@
 A block's fingerprint = its kind + parameters + the fingerprints of everything upstream
 (files: path + size + modification time). Same fingerprint => same result, so changing one
 parameter only recomputes that block and what is downstream of it.
+
+A result bigger than the whole budget is not kept (put() returns False; the engine then tells the user on the
+block). Every cache registers with the memory check (nims/framework/core/memory_guard.py), which may drop the
+oldest results (drop_oldest) to make room for a step that would not fit otherwise.
 """
 from __future__ import annotations
 
@@ -11,11 +15,16 @@ from collections import OrderedDict
 
 import numpy as np
 
+from nims.framework.core import memory_guard
+from nims.framework.datatype.lazy import FileArray
+
 DEFAULT_BUDGET = 2 * 1024 ** 3  # bytes
 
 
 def estimate_bytes(obj, _depth=0) -> int:
-    """Rough size of a DataObject (sum of its numpy arrays)."""
+    """Rough size of a DataObject (sum of its numpy arrays; samples still in their file count 0)."""
+    if isinstance(obj, FileArray):
+        return 0
     if isinstance(obj, np.ndarray):
         return int(obj.nbytes)
     if _depth > 3:
@@ -35,6 +44,7 @@ class OutputCache:
         self._used = 0
         self._lock = threading.Lock()
         self.hits = self.misses = 0
+        memory_guard.register_cache(self)
 
     def get(self, fp: str):
         with self._lock:
@@ -46,10 +56,11 @@ class OutputCache:
             self.hits += 1
             return item[0]
 
-    def put(self, fp: str, outputs: dict):
+    def put(self, fp: str, outputs) -> bool:
+        """Keep a result. False when it is bigger than the whole budget (then it is not kept)."""
         size = estimate_bytes(outputs)
         if size > self.budget:
-            return  # too big to keep
+            return False
         with self._lock:
             if fp in self._items:
                 self._used -= self._items.pop(fp)[1]
@@ -58,6 +69,17 @@ class OutputCache:
             while self._used > self.budget and self._items:
                 _, (_, s) = self._items.popitem(last=False)
                 self._used -= s
+        return True
+
+    def drop_oldest(self, nbytes: int) -> int:
+        """Drop the least recently used results until about `nbytes` are freed. Returns the bytes dropped."""
+        freed = 0
+        with self._lock:
+            while freed < nbytes and self._items:
+                _, (_, s) = self._items.popitem(last=False)
+                self._used -= s
+                freed += s
+        return freed
 
     def set_budget(self, budget_bytes: int):
         """Change the memory budget; a smaller one drops the least recently used results at once."""

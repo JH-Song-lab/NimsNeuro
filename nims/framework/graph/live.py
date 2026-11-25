@@ -33,6 +33,7 @@ class Subscription:
     on_stale: Callable[[], None] = lambda: None   # upstream changed but not recomputed (Live off)
     inputs: bool = True
     outputs: bool = True
+    keep_lazy: bool = False                # the window reads only what it shows from files (no full read first)
     id: int = field(default_factory=lambda: next(_ids))
     last_fp: str | None = None
 
@@ -99,7 +100,8 @@ class LiveSession:
             self.fill_checkpoints(sub.node)
         if self._cancelled:
             raise Cancelled()
-        res = self.engine.evaluate(self.root, sub.node, inputs=sub.inputs, outputs=sub.outputs)
+        res = self.engine.evaluate(self.root, sub.node, inputs=sub.inputs, outputs=sub.outputs,
+                                   keep_lazy=sub.keep_lazy)
         sub.last_fp = res.get("fingerprint")
         return res
 

@@ -49,8 +49,9 @@ class SignalData(ChannelData):
 
     def details(self) -> dict:
         d = self._common_details()
+        size = f"{self.data.nbytes / 1e6:.1f} MB"
         d.update(samples=self.n_samples, t0=self.t0, dtype=str(self.data.dtype),
-                 memory=f"{self.data.nbytes / 1e6:.1f} MB")
+                 memory=size if isinstance(self.data, np.ndarray) else f"in the file ({size} when read)")
         return self._tail_details(d)
 
     def _arrays(self):

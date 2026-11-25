@@ -207,6 +207,17 @@ for i, ch in enumerate(rows):
 Live 모드에서는 파라미터나 입력이 바뀐 블록과 그 아래만 다시 계산합니다. 판단 기준은 블록 이름, 파라미터 값(`view=True` 제외), 입력입니다.
 그래서 **블록 함수는 파라미터와 입력 외의 것(전역 변수, 현재 시간, 파일 수정 시간)에 따라 결과가 달라지면 안 됩니다.** 난수는 시드를 파라미터로 둡니다.
 
+### 메모리보다 큰 녹음 (선택)
+
+큰 녹음은 신호가 파일에 남아 있을 수 있습니다(`sig.data`가 numpy 배열 대신 `FileArray`, `nims/framework/datatype/lazy.py`).
+**블록은 아무것도 하지 않아도 됩니다**: 엔진이 블록을 돌리기 전에 메모리가 충분한지 확인하고 다 읽어서 numpy 배열로 넘깁니다.
+모자라면 블록을 돌리지 않고 이유와 해결 방법을 블록에 표시합니다.
+
+- `memory=lambda p, inputs: 바이트 수`: 블록이 실제로 필요한 메모리. 없으면 입력 크기 × 3(+ 파일에서 읽는 양)으로 봅니다.
+- `lazy=True`: 파일에 남은 신호를 그대로 받아 필요한 부분만 읽는 블록(Channel/Time editor처럼).
+  `x.data[rows, a:b]`는 그 부분만 읽고, `x.data.view(rows=, start=, stop=)`는 읽지 않고 "이 채널, 이 구간"만 덧붙이며,
+  `x.data.blocks()`는 파일의 덩어리 경계에 맞춘 시간 구간을 줍니다. 입력이 일반 배열일 수도 있으니 둘 다 받게 만듭니다(`has_lazy`).
+
 ## 4. 창이 있는 연산 블록 만들기
 
 결과를 계산해 내보내면서 파라미터를 정하려고 창을 띄우는 블록입니다(Spectral analysis, Spike Detection 등).
@@ -276,6 +287,10 @@ def open_isi(data, title, parent) -> QWidget:
 `source=source_info(path, "이름")`(`nims/modlib/internal/io/reader_common.py`)을 넣고, 녹음 안의 이벤트는 `event_times` / `event_labels`로 넘깁니다.
 큰 파일이면 `@reader_probe("이름")`으로 데이터를 읽지 않고 요약만 주는 함수를 더하면, 블록을 놓을 때 바로 정보가 보이고 데이터는 필요할 때 읽습니다
 (`nims/modlib/internal/io/reader_probe.py`의 `signal_probe` 참고). 폴더 형식이면 `folder=True`.
+부분 읽기를 지원하면 신호 전체 대신 `FileArray(path, read_part, shape=(채널 수, 샘플 수), args={...})`를 `data`로 넣습니다.
+`read_part(path, rows, start, stop, **args)`는 모듈 수준 함수로, 그 부분을 µV float32 `(채널, 샘플)`로 돌려줍니다(rows가 None이면 모든 채널).
+파일은 `open_file(path, 여는_함수)`로 열면 NIMS가 열어 둔 채 관리합니다. 작은 파일은 NIMS가 그 자리에서 다 읽어서 지금과 똑같이 동작합니다
+(`nims/modules/reader/nwb.py`, `binary_dat.py` 참고). 부분 읽기를 지원하지 않는 리더는 지금처럼 배열을 넣으면 됩니다.
 
 **Writer** (`nims/modules/writer/`): `@writer("이름", extension="txt", data_types=(SignalData,), options={...})`인 함수 `(obj, path, **options)`.
 경로에는 확장자가 이미 붙어 있고 폴더도 만들어져 있습니다. 저장할 수 없는 정보가 있으면 docstring에 적고, 너무 크면 `ValueError`로 다른 형식을 권합니다.

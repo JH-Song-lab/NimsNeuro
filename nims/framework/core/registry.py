@@ -32,9 +32,18 @@ A processor may also name an editor window (window="Channel editor"): double-cli
 then opens that window instead of the parameter dialog; the block keeps its processor shape.
 describe=fn(params) -> [(key, text), ...] gives the short lines shown on the block face instead of
 the raw parameter values (e.g. "out1: 0–10 s"); the block then shows them with an "Edit…" button.
+
+Large recordings (nims/framework/datatype/lazy.py)
+  * lazy=True: the block also takes signals whose samples are still in the file (SignalData.data is a
+    FileArray) and reads only what it needs. Without it (every block by default) the engine reads such inputs
+    first, so the block gets numpy arrays as always. View blocks are lazy (they only pass their input on).
+  * memory=fn(params, inputs) -> bytes: how much memory the block needs for these inputs. The engine checks it
+    fits before the block runs (nims/framework/core/memory_guard.py); without it the estimate is 3 × the inputs
+    (+ 1 × the part still in files, which is read first).
 """
 from __future__ import annotations
 
+import functools
 import importlib
 import os
 import pkgutil
@@ -61,6 +70,8 @@ class ProcessorSpec:
     outputs_fn: Callable | None = None       # params -> {port: type}; overrides `outputs`
     describe_fn: Callable | None = None      # params -> [(key, text)]: block face summary
     icon: str = ""                           # view blocks: what the monitor on the canvas shows ("traces", …)
+    lazy: bool = False                       # takes signals still in their file (module docstring)
+    memory: Callable | None = None           # (params, inputs) -> bytes the block needs
 
     def describe(self, params) -> list[tuple[str, str]]:
         """Block face lines from describe_fn (never raises: params may be half-typed)."""
@@ -153,20 +164,21 @@ def category_of(module_name: str, given: str | None = None) -> str:
 def processor(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | None = None,
               params: type = NoParams, category: str | None = None, shape: str = "triangle",
               outputs_fn: Callable | None = None, window: str | None = None,
-              describe: Callable | None = None):
+              describe: Callable | None = None, lazy: bool = False, memory: Callable | None = None):
     def deco(func):
         PROCESSORS[name] = ProcessorSpec(name=name, func=func, params_cls=params, inputs=dict(inputs),
                                          outputs=dict(outputs or {}),
                                          category=category_of(func.__module__, category),
                                          doc=(func.__doc__ or "").strip(), shape=shape, outputs_fn=outputs_fn,
-                                         window=window, describe_fn=describe)
+                                         window=window, describe_fn=describe, lazy=lazy, memory=memory)
         return func
     return deco
 
 
 def viewer(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | None = None,
            params: type = NoParams, category: str | None = None, window: str | None = None,
-           outputs_fn: Callable | None = None, doc: str = ""):
+           outputs_fn: Callable | None = None, doc: str = "", lazy: bool = False,
+           memory: Callable | None = None):
     """A computing block with its own window (window = the block name unless given): the same as
     @processor(..., window=name). Drawn like every computing block; display-only blocks use view()."""
     def deco(func):
@@ -174,7 +186,7 @@ def viewer(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | Non
                                          outputs=dict(outputs or {}),
                                          category=category_of(func.__module__, category),
                                          doc=doc or ((func.__doc__ or "").strip() if func else ""),
-                                         window=window or name, outputs_fn=outputs_fn)
+                                         window=window or name, outputs_fn=outputs_fn, lazy=lazy, memory=memory)
         return func
     return deco
 
@@ -188,18 +200,31 @@ def view(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | None 
         PROCESSORS[name] = ProcessorSpec(name=name, func=func, params_cls=params, inputs=dict(inputs),
                                          outputs=dict(outputs or {}), category="Viewer",
                                          doc=doc or ((func.__doc__ or "").strip() if func else ""),
-                                         shape="view", kind="view", window=name, icon=icon)
+                                         shape="view", kind="view", window=name, icon=icon, lazy=True,
+                                         memory=_nothing)
         return func
     return deco
 
 
+def _nothing(_params, _inputs) -> int:
+    return 0
+
+
 def reader(name: str, *, extensions: list[str] = (), folder: bool = False, description: str = "",
            matcher: Callable | None = None, probe: Callable | None = None, auto: bool = True):
-    """auto=False: the reader is only used when chosen on the data block (Read as), never picked by itself."""
+    """auto=False: the reader is only used when chosen on the data block (Read as), never picked by itself.
+
+    A reader may leave the samples in the file (SignalData(data=FileArray(...)), nims/framework/datatype/lazy.py);
+    what it returns goes through settle() here, the one place that decides whether the file is read at once
+    (small enough: read now, as before) or stays in the file. The decorated name is that settled function."""
     def deco(func):
-        READERS[name] = ReaderSpec(name=name, func=func, extensions=[e.lower() for e in extensions],
+        @functools.wraps(func)
+        def read(path, *args, **kwargs):
+            from nims.framework.datatype.lazy import settle
+            return settle(func(path, *args, **kwargs))
+        READERS[name] = ReaderSpec(name=name, func=read, extensions=[e.lower() for e in extensions],
                                    folder=folder, description=description, matcher=matcher, probe=probe, auto=auto)
-        return func
+        return read
     return deco
 
 
