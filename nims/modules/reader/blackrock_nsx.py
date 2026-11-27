@@ -4,8 +4,9 @@ The probe reads the header through MNE (preload=False), without the samples.
 
 Events: the .nev file of the same name next to it (Blackrock writes one per recording) gives the recording's
 events through neo: digital / serial input port words (label = the value read), analog input threshold events,
-comments; kind = the port / channel name. The spikes in the .nev are not read here. A missing or unreadable
-.nev only means no events.
+comments; kind = the port / channel name. Its spikes are a second output "units" (Clusters: one unit per
+electrode and unit number, with the waveforms; unit 255 is marked noise). A missing or unreadable .nev only
+means no events and no units.
 """
 import importlib.util
 import os
@@ -16,6 +17,9 @@ import numpy as np
 from nims.api import EventData, SignalData, reader
 from nims.modlib.internal.io.mne_io import mne_probe, mne_read
 from nims.modlib.internal.io.neo_io import neo_event_count, neo_events
+from nims.modlib.internal.io.sorted_units import neo_unit_count, neo_units, probe_with_units, with_units
+
+NOISE_UNIT = 255  # Blackrock's unit number for noise
 from nims.modlib.internal.io.reader_common import source_info
 
 
@@ -37,9 +41,6 @@ def _nev(path: str):
         return None
 
 
-def nev_events(path: str) -> EventData:
-    r = _nev(path)
-    return EventData() if r is None else neo_events(r, segments=range(r.segment_count(0)))
 
 
 def probe_nsx(path: str) -> dict:
@@ -48,14 +49,20 @@ def probe_nsx(path: str) -> dict:
     n_ev = neo_event_count(r, segments=range(r.segment_count(0))) if r is not None else 0
     if n_ev:
         info["summary"]["events"] = info["summary"].get("events", 0) + n_ev
-    return info
+    return probe_with_units(info, neo_unit_count(r, segments=range(r.segment_count(0))) if r is not None else 0)
 
 
-def _with_nev(x: SignalData, path: str) -> SignalData:
-    ev = nev_events(path)
-    if not ev.n_events:
+def _with_nev(x: SignalData, path: str):
+    """The signal with the .nev's events, and the .nev's units as a second output."""
+    r = _nev(path)
+    if r is None:
         return x
-    return x.derive(x.data, events=EventData.combine([x.events, ev], source=x.events.source))
+    segments = range(r.segment_count(0))
+    ev = neo_events(r, segments=segments)
+    if ev.n_events:
+        x = x.derive(x.data, events=EventData.combine([x.events, ev], source=x.events.source))
+    units = neo_units(r, "Blackrock .nev", x.fs, segments=segments, noise_units=(NOISE_UNIT,), source=dict(x.source))
+    return with_units(x, units)
 
 
 def _read_brpylib(path: str) -> SignalData:
@@ -97,7 +104,7 @@ def _read_brpylib(path: str) -> SignalData:
 
 @reader("Blackrock NSx", description="Blackrock (.ns1-.ns9)",
         matcher=lambda ext: re.fullmatch(r"ns\d", ext) is not None, probe=probe_nsx)
-def read_nsx(path: str) -> SignalData:
+def read_nsx(path: str):
     try:
         x = mne_read(path, _fmt(path))
     except Exception:

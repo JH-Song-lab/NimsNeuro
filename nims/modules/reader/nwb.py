@@ -20,7 +20,8 @@ source) are collected from:
   "events" gives its labels exactly.
 Anything unreadable is skipped: events never stop the signal from loading.
 Spikes: files written by NIMS restore the exact Spikes/Clusters object from /scratch; other
-files with only a units table give Clusters (one cluster per unit, no waveforms).
+files with only a units table give Clusters (one cluster per unit, no waveforms). A units table next to an
+ElectricalSeries is the data block's second output "units" (Clusters, the signal's rate).
 The probe reads shapes and attributes only. The signal's samples are left in the file (FileArray, read_part
 below): NIMS reads them all at once when they fit easily in memory, else only the parts the blocks ask for
 (nims/framework/datatype/lazy.py). The file stays open with an HDF5 chunk cache of CHUNK_CACHE bytes, so parts
@@ -32,6 +33,7 @@ import numpy as np
 
 from nims.api import ClusterData, DATA_TYPES, DataObject, EventData, FileArray, SignalData, open_file, reader
 from nims.modlib.internal.io.nwb_names import NIMS_EVENTS_DESCRIPTION, NIMS_EVENTS_TABLE_DESCRIPTION
+from nims.modlib.internal.io.sorted_units import probe_with_units, with_units
 from nims.modlib.internal.io.writer_meta import channel_from_text
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
@@ -298,8 +300,10 @@ def probe_nwb(path: str) -> dict:
             return {"kind": cls.kind, "summary": summary, "header": _header(f, info, meta)}
         n_ev = _events(f).n_events
         extra = {"events": n_ev} if n_ev else {}
-        return signal_probe("nwb", info["n_ch"], info["n"], info["fs"], _header(f, info, meta),
-                            bad_intervals=_invalid_times(f), bad_channels=info["bad"], **extra)
+        n_spikes = f["units/spike_times"].shape[0] if "units/spike_times" in f else 0
+        return probe_with_units(signal_probe("nwb", info["n_ch"], info["n"], info["fs"], _header(f, info, meta),
+                                             bad_intervals=_invalid_times(f), bad_channels=info["bad"], **extra),
+                                n_spikes)
 
 
 def _open_h5(path: str):
@@ -397,7 +401,9 @@ def read_nwb(path: str) -> DataObject:
             return _read_nims_spikes(f, meta, path)
         info = _pick_series(f)
         if info is not None:
-            return _read_signal(f, info, meta, path)
+            x = _read_signal(f, info, meta, path)
+            has_units = "units" in f and "units/spike_times" in f and f["units/spike_times"].shape[0]
+            return with_units(x, _read_units(f, info, path)) if has_units else x
         if "units" in f and "units/spike_times" in f:
             return _read_units(f, None, path)
         raise ValueError("NWB file has no ElectricalSeries and no units table.")

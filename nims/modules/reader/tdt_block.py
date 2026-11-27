@@ -6,6 +6,8 @@ the block and become µV. The probe parses the block index with neo (no samples 
 Events (with tdt): every epoc store gives the recording's events: kind = the store name (e.g. "PtC1", "Tick"),
 label = the value it holds (16, 2064 …), duration = offset - onset (0 when the offset is not known, e.g. the
 last one). A block with epocs but no stream gives the events alone (the data block's output is Events).
+Sorted units (with tdt): snip stores give a second output "units" (Clusters: one unit per channel and sort
+code, with the snippets as waveforms; nims/modlib/internal/io/sorted_units.py).
 """
 import os
 
@@ -15,6 +17,7 @@ from nims.api import EventData, SignalData, reader
 from nims.modlib.internal.io.neo_io import neo_events, neo_probe, neo_read
 from nims.modlib.internal.io.reader_common import source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
+from nims.modlib.internal.io.sorted_units import Unit, clusters_from_units, probe_with_units, with_units
 
 
 def _folder(path: str) -> str:
@@ -68,6 +71,30 @@ def epoc_events(blk) -> EventData:
     return EventData(np.concatenate(times), labels=labels, durations=np.concatenate(durations), kinds=kinds)
 
 
+def snip_units(blk, fs: float | None, source=None):
+    """The snips of a tdt block as Clusters (one unit per channel and sort code), or None."""
+    units = []
+    for name in getattr(blk, "snips", {}).keys():
+        s = blk.snips[name]
+        ts = np.atleast_1d(np.asarray(s.ts, np.float64))
+        chan = np.atleast_1d(np.asarray(s.chan)).astype(np.int64)
+        code = np.atleast_1d(np.asarray(getattr(s, "sortcode", np.zeros(len(ts))))).astype(np.int64)
+        data = np.asarray(s.data, np.float32)
+        wf = data * np.float32(1e6) if data.ndim == 2 and len(data) == len(ts) else None  # V -> µV
+        for c, k in sorted({(int(c), int(k)) for c, k in zip(chan, code)}):
+            m = (chan == c) & (code == k)
+            units.append(Unit(channel=c, unit=k, times=ts[m], waveforms=None if wf is None else wf[m],
+                              wf_fs=float(s.fs), metrics={"name": str(name)}))
+    return clusters_from_units(units, fs, "TDT snips", source=source)
+
+
+def _snip_count(folder: str) -> int:
+    from tdt import read_block
+    h = read_block(folder, headers=1)
+    return sum(len(np.atleast_1d(_field(h.stores[k], "ts", []))) for k in h.stores.keys()
+               if _field(h.stores[k], "type_str") == "snips")
+
+
 def _epocs_only(folder: str) -> EventData:
     from tdt import read_block
     return epoc_events(read_block(folder, evtype=["epocs"]))
@@ -100,8 +127,10 @@ def _probe_headers(folder: str) -> dict:
         return n_ch, len(chans) // n_ch * per_chunk
     name = "rawa" if "rawa" in streams else max(streams, key=lambda k: np.prod(samples(streams[k])))
     n_ch, n = samples(streams[name])
-    return signal_probe("tdt", n_ch, n, float(streams[name]["fs"]), {"stream": name, "streams": list(streams)},
-                        **({"events": n_ev} if n_ev else {}))
+    n_snips = sum(len(np.atleast_1d(_field(v, "ts", []))) for v in stores.values() if _field(v, "type_str") == "snips")
+    return probe_with_units(signal_probe("tdt", n_ch, n, float(streams[name]["fs"]),
+                                         {"stream": name, "streams": list(streams)},
+                                         **({"events": n_ev} if n_ev else {})), n_snips)
 
 
 def probe_tdt(path: str) -> dict:
@@ -122,7 +151,10 @@ def probe_tdt(path: str) -> dict:
         info["summary"]["events"] = n_ev
     else:
         info["summary"].pop("events", None)
-    return info
+    try:
+        return probe_with_units(info, _snip_count(folder))
+    except Exception:
+        return info
 
 
 @reader("TDT block", extensions=["tsq", "tev", "tbk"], folder=True,
@@ -150,9 +182,10 @@ def read_tdt(path: str) -> SignalData:
         name = max(streams.keys(), key=lambda k: np.asarray(streams[k].data).size)
     st = streams[name]
     data = np.atleast_2d(np.asarray(st.data, dtype=np.float32)) * 1e6  # V -> µV
-    return SignalData(
+    x = SignalData(
         data=data, fs=float(st.fs), t0=float(getattr(st, "start_time", 0.0) or 0.0), events=events,
         channels=list(range(1, data.shape[0] + 1)),
         header={"stream": name, "streams": list(streams.keys()), "info": dict(getattr(blk, "info", {}))},
         source=source_info(folder, "tdt"),
     )
+    return with_units(x, snip_units(blk, x.fs, source=x.source))

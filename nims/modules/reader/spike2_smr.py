@@ -9,6 +9,9 @@ together: Resample, then Stitch (channels)). Channel numbers stay the ones of th
 so they never repeat between outputs. Within a rate, channels that are shorter or start later than the others
 are cut to the time they all cover (a warning says so).
 
+Sorted units: WaveMark channels give a second output "units" (Clusters: one unit per WaveMark code on its channel,
+with the stored waveforms; nims/modlib/internal/io/sorted_units.py).
+
 Events: every event / marker channel (Keyboard, TextMark, DigMark, Marker, event channels) gives the recording's
 events: kind = the channel's name, label = the marker's text or code (a key press as its character), the
 channel's name for plain events. Every output gets the same events.
@@ -17,6 +20,7 @@ import numpy as np
 
 from nims.api import SignalData, reader, warn
 from nims.modlib.internal.io.neo_io import neo_event_count, neo_events
+from nims.modlib.internal.io.sorted_units import neo_unit_count, neo_units, probe_with_units, with_units
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
 
@@ -61,7 +65,8 @@ def probe_smr(path: str) -> dict:
         fs, chans = groups[0] if groups else (None, [])
         n = _span(r, chans, fs)[2] if chans else 0
         n_ev = neo_event_count(r)
-        return signal_probe("smr", len(sig), n, fs, header, **({"events": n_ev} if n_ev else {}))
+        return probe_with_units(signal_probe("smr", len(sig), n, fs, header, **({"events": n_ev} if n_ev else {})),
+                                neo_unit_count(r))
     outputs = {}
     for fs, chans in groups:
         outputs[port_name(fs)] = {"kind": "signal", "channels": len(chans),
@@ -71,8 +76,9 @@ def probe_smr(path: str) -> dict:
     n_ev = neo_event_count(r)
     if n_ev:
         summary["events"] = n_ev
-    return {"kind": "signal", "summary": summary, "header": dict(header, rates_hz=[fs for fs, _ in groups]),
-            "outputs": outputs}
+    return probe_with_units({"kind": "signal", "summary": summary,
+                             "header": dict(header, rates_hz=[fs for fs, _ in groups]), "outputs": outputs},
+                            neo_unit_count(r))
 
 
 def _signal(r, path: str, fs: float, chans: list[int], events) -> SignalData:
@@ -106,5 +112,8 @@ def read_smr(path: str):
         raise ValueError("This Spike2 file has no waveform channels.")
     events = neo_events(r)
     if len(groups) == 1:
-        return _signal(r, path, *groups[0], events)
-    return {port_name(fs): _signal(r, path, fs, chans, events) for fs, chans in groups}
+        value = _signal(r, path, *groups[0], events)
+    else:
+        value = {port_name(fs): _signal(r, path, fs, chans, events) for fs, chans in groups}
+    units = neo_units(r, "Spike2 WaveMark", groups[0][0], source=source_info(path, "smr"))
+    return with_units(value, units)

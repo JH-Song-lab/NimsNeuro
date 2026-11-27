@@ -6,6 +6,8 @@ the channel units; the other streams / segments are listed in the header. The pr
 parse_header() (no samples are read, though some formats scan their file index to build it).
 The file's event / epoch channels (Open Ephys TTL / messages, Neuralynx Events.nev, Plexon events, …) become the
 recording's events: kind = the channel's name, label = the event's text (the channel's name when it has none).
+Sorted units (Plexon, Neuralynx tetrodes, …) are a second output "units" (Clusters; see
+nims/modlib/internal/io/sorted_units.py).
 Intan RHD keeps its board digital inputs as 0/1 samples, not as events: each rising edge becomes an event
 "DIN<n>" (n = 1..16, DIN-00 = DIN1, as the Intan RHS reader names them; a renamed line keeps its name).
 Extensions already handled by a dedicated reader (.rhs, .ns*, .smr, TDT, .dat, .edf ...) are not
@@ -19,6 +21,7 @@ import re
 
 from nims.api import EventData, SignalData, reader
 from nims.modlib.internal.io.neo_io import digital_edges, neo_probe, neo_read, open_rawio
+from nims.modlib.internal.io.sorted_units import neo_unit_count, neo_units, probe_with_units, with_units
 
 # (reader name, rawio class, extensions, folder, description)
 FORMATS = [
@@ -56,13 +59,16 @@ def _register(name: str, cls_name: str, exts: list[str], folder: bool, descripti
     fmt = exts[0]
 
     def probe(path: str) -> dict:
-        return neo_probe(open_rawio(cls_name, path, folder), fmt)
+        r = open_rawio(cls_name, path, folder)
+        return probe_with_units(neo_probe(r, fmt), neo_unit_count(r))
 
-    def read(path: str) -> SignalData:
+    def read(path: str):
         target = path if not folder or os.path.isdir(path) else os.path.dirname(path)
         r = open_rawio(cls_name, path, folder)
         x = neo_read(r, target, fmt)
-        return _intan_din(x, r) if cls_name == "IntanRawIO" else x
+        if cls_name == "IntanRawIO":
+            x = _intan_din(x, r)
+        return with_units(x, neo_units(r, name, x.fs, source=x.source, header={"rawio": cls_name}))
 
     reader(name, extensions=exts, folder=folder, description=description, probe=probe)(read)
 
