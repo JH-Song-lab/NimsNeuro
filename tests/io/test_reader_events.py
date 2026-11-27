@@ -126,3 +126,39 @@ def test_public_example_files():
         p = os.path.join(tdt, "ECTest-220207-135355_ECTest_B1.tsq")
         spec = find_reader(p)
         assert spec.probe(p)["summary"] == spec.func(p).summary()
+
+
+class FakeDigital:
+    """A neo rawio with an Intan-style "USB board digital input channel" stream of 0/1 samples (1 kHz, t0 = 2 s)."""
+
+    def __init__(self, lines):
+        self.lines = np.asarray(lines, np.uint16).T  # samples x lines
+        n_lines = self.lines.shape[1]
+        self.header = {
+            "signal_streams": np.array([("RHD2000 amplifier channel", "0"), ("USB board digital input channel", "4")],
+                                       dtype=[("name", "U40"), ("id", "U4")]),
+            "signal_channels": np.array([(f"DIN-{i:02d}", "4") for i in range(n_lines)],
+                                        dtype=[("name", "U16"), ("stream_id", "U4")]),
+        }
+
+    def get_signal_size(self, block_index, seg_index, stream_index):
+        return len(self.lines)
+
+    def get_signal_sampling_rate(self, stream_index):
+        return 1000.0
+
+    def get_signal_t_start(self, block_index, seg_index, stream_index):
+        return 2.0
+
+    def get_analogsignal_chunk(self, block_index, seg_index, i_start, i_stop, stream_index):
+        return self.lines[i_start:i_stop]
+
+
+def test_intan_digital_input_lines_give_rising_edges():
+    from nims.modlib.internal.io.neo_io import digital_edges
+    from nims.modules.reader.neo_generic import _din_label
+    line0 = [1, 1, 0, 0, 1, 1, 1, 0, 1, 0]  # high at the start: counts
+    line1 = [0, 0, 0, 1, 1, 0, 0, 0, 0, 0]
+    ev = digital_edges(FakeDigital([line0, line1]), "digital input", _din_label)
+    assert np.allclose(ev.times, [2.0, 2.003, 2.004, 2.008]) and ev.labels == ["DIN1", "DIN2", "DIN1", "DIN1"]
+    assert _din_label("camera") == "camera"  # a renamed line keeps its name

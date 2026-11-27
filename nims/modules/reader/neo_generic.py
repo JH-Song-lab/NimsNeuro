@@ -6,6 +6,8 @@ the channel units; the other streams / segments are listed in the header. The pr
 parse_header() (no samples are read, though some formats scan their file index to build it).
 The file's event / epoch channels (Open Ephys TTL / messages, Neuralynx Events.nev, Plexon events, …) become the
 recording's events: kind = the channel's name, label = the event's text (the channel's name when it has none).
+Intan RHD keeps its board digital inputs as 0/1 samples, not as events: each rising edge becomes an event
+"DIN<n>" (n = 1..16, DIN-00 = DIN1, as the Intan RHS reader names them; a renamed line keeps its name).
 Extensions already handled by a dedicated reader (.rhs, .ns*, .smr, TDT, .dat, .edf ...) are not
 claimed here.
 """
@@ -13,8 +15,10 @@ from __future__ import annotations
 
 import os
 
-from nims.api import SignalData, reader
-from nims.modlib.internal.io.neo_io import neo_probe, neo_read, open_rawio
+import re
+
+from nims.api import EventData, SignalData, reader
+from nims.modlib.internal.io.neo_io import digital_edges, neo_probe, neo_read, open_rawio
 
 # (reader name, rawio class, extensions, folder, description)
 FORMATS = [
@@ -35,6 +39,19 @@ FORMATS = [
 ]
 
 
+def _din_label(name: str) -> str:
+    m = re.fullmatch(r"DIN-?(\d+)", name.strip())
+    return f"DIN{int(m.group(1)) + 1}" if m else name
+
+
+def _intan_din(x: SignalData, r) -> SignalData:
+    """Intan RHD: the rising edges of the board digital inputs as events."""
+    din = digital_edges(r, "digital input", _din_label)
+    if not din.n_events:
+        return x
+    return x.derive(x.data, events=EventData.combine([x.events, din], source=x.events.source))
+
+
 def _register(name: str, cls_name: str, exts: list[str], folder: bool, description: str):
     fmt = exts[0]
 
@@ -43,7 +60,9 @@ def _register(name: str, cls_name: str, exts: list[str], folder: bool, descripti
 
     def read(path: str) -> SignalData:
         target = path if not folder or os.path.isdir(path) else os.path.dirname(path)
-        return neo_read(open_rawio(cls_name, path, folder), target, fmt)
+        r = open_rawio(cls_name, path, folder)
+        x = neo_read(r, target, fmt)
+        return _intan_din(x, r) if cls_name == "IntanRawIO" else x
 
     reader(name, extensions=exts, folder=folder, description=description, probe=probe)(read)
 

@@ -139,6 +139,43 @@ def neo_events(r, segments=(0,)) -> EventData:
                      durations=np.concatenate(durations)[:MAX_EVENTS], kinds=kind_of[:MAX_EVENTS])
 
 
+def digital_edges(r, stream_word: str, label_of) -> EventData:
+    """Rising edges (0 -> non-zero) of the channels of the signal stream whose name contains `stream_word` (e.g.
+    Intan's "digital input" lines, stored as 0/1 samples, not as events): one event per edge (a line already
+    high at the first sample counts), label = label_of(channel name). Read in parts; never raises."""
+    try:
+        streams = r.header["signal_streams"]
+        si = next(i for i, s in enumerate(streams) if stream_word in str(s["name"]).lower())
+        sig = r.header["signal_channels"]
+        names = [str(c["name"]) for c in sig[sig["stream_id"] == streams[si]["id"]]]
+        n = int(r.get_signal_size(block_index=0, seg_index=0, stream_index=si))
+        fs = float(r.get_signal_sampling_rate(stream_index=si))
+        t0 = float(r.get_signal_t_start(block_index=0, seg_index=0, stream_index=si))
+    except (StopIteration, Exception):
+        return EventData()
+    times, labels = [], []
+    prev = np.zeros(len(names), bool)
+    step = max(1, 2 ** 22 // max(1, len(names)))
+    try:
+        for a in range(0, n, step):
+            high = np.asarray(r.get_analogsignal_chunk(block_index=0, seg_index=0, i_start=a, i_stop=min(n, a + step),
+                                                       stream_index=si)) != 0
+            if high.ndim == 1:
+                high = high[:, None]
+            rise = high & ~np.vstack([prev[None, :], high[:-1]])
+            for c in range(high.shape[1]):
+                k = np.flatnonzero(rise[:, c])
+                if len(k):
+                    times.append(t0 + (a + k) / fs)
+                    labels += [label_of(names[c])] * len(k)
+            prev = high[-1]
+    except Exception:
+        return EventData()
+    if not times:
+        return EventData()
+    return EventData(np.concatenate(times), labels=labels)
+
+
 def neo_probe(r, fmt: str, stream_index: int | None = None) -> dict:
     si = pick_stream(r) if stream_index is None else stream_index
     lay = _stream_layout(r, si)
