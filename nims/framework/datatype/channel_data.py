@@ -7,6 +7,15 @@ Every key is optional (only what the file has). x / y / z are positions: frame "
 frame "head" = mm in the head's coordinate frame (scalp EEG montages). impedance in ohms (phase in degrees) at the
 recorder's test frequency. The dict follows the data through every block; a block that gives channels new ids
 moves the entries to the new ids (renumber_electrodes) or drops them (e.g. ICA components are no electrodes).
+
+recording: what the file says about the recording as a whole (only what it has), shown in Details:
+    {"start": "2022-10-12T12:16:56+02:00",            when it started (wall clock, ISO 8601)
+     "subject": {"id", "species", "sex", "age", "birthday", "weight", "genotype", "description", …},
+     "filters": {"highpass_hz", "lowpass_hz", "notch_hz", "dsp_cutoff_hz", "description"},  the recorder's filters
+     "device": {"name", "manufacturer", "description"},
+     "session": {"description", "id", "experimenter", "institution", "lab", "experiment"}}
+It follows the data through every block (derive, inherit) and is saved with it. Personal names of a patient
+(EDF / MNE subject_info first / last name) are not read.
 """
 from __future__ import annotations
 
@@ -38,6 +47,7 @@ class ChannelData(DataObject):
     bad_intervals: list = field(default_factory=list)  # [[t_start, t_end], ...] absolute seconds
     bad_channels: list = field(default_factory=list)   # channel ids excluded from analysis
     electrodes: dict = field(default_factory=dict)     # per channel id (text): electrode facts from the file
+    recording: dict = field(default_factory=dict)      # start, subject, filters, device, session (module docstring)
 
     @property
     def n_channels(self) -> int:
@@ -63,7 +73,7 @@ class ChannelData(DataObject):
         return dict(fs=self.fs, channels=list(self.channels), channel_names=list(self.channel_names),
                     header=self.header, source=self.source, history=list(self.history),
                     bad_intervals=[list(iv) for iv in self.bad_intervals], bad_channels=list(self.bad_channels),
-                    electrodes=dict(self.electrodes))
+                    electrodes=dict(self.electrodes), recording=dict(self.recording))
 
     def electrode(self, channel_id) -> dict:
         """What the file says about this channel's electrode ({} when nothing)."""
@@ -91,6 +101,8 @@ class ChannelData(DataObject):
                    bad_intervals=self.bad_intervals, bad_channels=self.bad_channels)
         if self.electrodes:
             out["electrodes"] = self.electrodes
+        if self.recording:
+            out["recording"] = self.recording
         return out
 
     def _common_details(self) -> dict:
@@ -98,6 +110,8 @@ class ChannelData(DataObject):
              "channel ids": list(self.channels)}
         if self.channel_names:
             d["channel names"] = list(self.channel_names)
+        if self.recording:
+            d["recording"] = dict(self.recording)
         if self.electrodes:
             d["electrodes"] = electrode_summary(self.electrodes)
             d["electrode per channel"] = {k: v for k, v in self.electrodes.items()}

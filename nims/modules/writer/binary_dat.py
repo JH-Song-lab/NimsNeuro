@@ -73,6 +73,8 @@ def write_dat(obj: SignalData, path: str, dtype: str = "int16", gain_to_uV="auto
     }
     if obj.electrodes:
         side["electrodes"] = obj.electrodes
+    if obj.recording:
+        side["recording"] = obj.recording
     ev = recording_events(obj, "Binary .dat")
     side = to_jsonable(side, max_items=100000)
     if ev.n_events:  # plain lists: never shortened by to_jsonable

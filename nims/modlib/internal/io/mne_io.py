@@ -9,6 +9,7 @@ import numpy as np
 
 from nims.api import EventData, FileArray, SignalData, open_file
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
+from nims.modlib.internal.io.recording_info import from_mne
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
 
 NIMS_PREFIX = "NIMS:"
@@ -65,7 +66,9 @@ def _layout(raw, stim: bool = False) -> dict:
     electrodes = dict(meta.get("electrodes") or {}) if ours and meta.get("electrodes") else _electrodes(raw, ids)
     if stim and not ours:
         events = sorted(events + stim_events(raw, ids), key=lambda e: (e[0], e[1]))
+    recording = dict(from_mne(info), **(meta.get("recording") or {} if ours else {}))  # NIMS's own copy is exact
     return dict(n_ch=n_ch, n=int(raw.n_times), fs=float(info["sfreq"]), t0=t0, scale=scale, ids=ids, names=names,
+                recording=recording,
                 electrodes=electrodes,
                 bad=bad, bad_iv=bad_iv, header=header, history=list(meta.get("history") or []) if ours else [],
                 events=EventData([e[0] for e in events], labels=[e[1] for e in events],
@@ -183,7 +186,7 @@ def mne_read(path: str, fmt: str | None = None) -> SignalData:
     return SignalData(data=data, fs=lay["fs"], t0=lay["t0"], channels=lay["ids"], channel_names=lay["names"],
                       electrodes=lay["electrodes"],
                       header=lay["header"], source=source_info(path, fmt or _fmt(path)), history=lay["history"],
-                      bad_intervals=lay["bad_iv"], bad_channels=lay["bad"],
+                      bad_intervals=lay["bad_iv"], bad_channels=lay["bad"], recording=lay["recording"],
                       events=lay["events"])
 
 
@@ -204,7 +207,7 @@ def mne_lazy(path: str, fmt: str | None = None, events=None) -> SignalData:
     return SignalData(data=data, fs=lay["fs"], t0=lay["t0"], channels=lay["ids"], channel_names=lay["names"],
                       electrodes=lay["electrodes"], header=lay["header"], source=source_info(path, fmt or _fmt(path)),
                       history=lay["history"], bad_intervals=lay["bad_iv"], bad_channels=lay["bad"],
-                      events=lay["events"] if events is None else events)
+                      recording=lay["recording"], events=lay["events"] if events is None else events)
 
 
 def _fmt(path: str) -> str:

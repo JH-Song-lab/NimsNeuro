@@ -300,6 +300,8 @@ def open_isi(data, title, parent) -> QWidget:
 만들어 `with_units(신호, clusters)`로 돌려주고, probe는 `probe_with_units(info, 스파이크 수)`로 `units` 출력을 미리 알립니다.
 한 녹음의 다른 신호 묶음은 `{"out": 주 신호, "LFP": ..., ...}`처럼 출력을 더하고(probe의 `"outputs"`에도 같은 이름), 데이터는
 `FileArray`로 파일에 남깁니다. 이벤트는 주 신호의 공용 이벤트(`x.events.without_channels()[0]`)를 붙입니다.
+녹음 전체의 정보(시작 시각, 피험자, 필터, 장치, 세션)는 `recording={...}`으로 넘깁니다(`nims/modlib/internal/io/recording_info.py`의
+`from_mne` / `from_nwb` / `from_intan` …, 키는 `nims/framework/datatype/channel_data.py` 설명 참고).
 큰 파일이면 `@reader_probe("이름")`으로 데이터를 읽지 않고 요약만 주는 함수를 더하면, 블록을 놓을 때 바로 정보가 보이고 데이터는 필요할 때 읽습니다
 (`nims/modlib/internal/io/reader_probe.py`의 `signal_probe` 참고). 폴더 형식이면 `folder=True`.
 부분 읽기를 지원하면 신호 전체 대신 `FileArray(path, read_part, shape=(채널 수, 샘플 수), args={...})`를 `data`로 넣습니다.
@@ -341,6 +343,10 @@ python tests/run_tests.py --slow          # 끝에 느린 파일 목록
 | `modules/<nims/modules와 같은 폴더>/` | 모듈이 **무엇을 계산하는지**: 답을 아는 입력과 그 답(정답 테스트). 창이 있으면 창에서 한 조작이 블록 설정·결과에 반영되는지 하나 | 모듈을 만들거나 고칠 때 |
 | `io/` | 파일 형식의 세부(단위, 이벤트, 헤더) | reader / writer를 만들거나 고칠 때 |
 | `framework/` | 그래프·엔진·캐시·For each·프로젝트·자동 저장 | 프레임워크를 고칠 때 |
+
+**공개 예제 파일** (`testdata\`, git 제외): NeuralEnsemble/ephy_testing_data(GIN)에서 형식마다 하나씩 받은 파일(78개, 72.9 MB)입니다.
+`io/`의 `test_public_example_files` 테스트들이 이 폴더가 있으면 실제 파일로 전극·이벤트·유닛·신호 묶음·기록 정보를 확인하고,
+없으면 아무것도 확인하지 않습니다.
 | `gui/` | 캔버스 편집, Live, 실행 취소, 팔레트, 그림 내보내기 | 메인 창을 고칠 때 |
 | `helpers/` | 견본 데이터(`samples.py`), 화면 없는 Qt(`qt.py`), 비교(`compare.py`) | 새 데이터 타입이 `example()`을 못 줄 때 |
 

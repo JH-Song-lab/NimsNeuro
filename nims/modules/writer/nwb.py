@@ -6,6 +6,9 @@ Continuous  -> ElectricalSeries (time x channels, float as stored, conversion=1e
 Channels    -> electrodes table (+ columns channel_id, channel_name, bad_channel); from SignalData.electrodes the
                probe positions (rel_x / rel_y / rel_z, µm), location, group name and impedance (imp, ohms).
 Bad intervals -> the standard "invalid_times" intervals table.
+Recording info (SignalData.recording) -> session_start_time (when no other start is given), the subject
+               (/general/subject; sex as M / F / U / O), session id / experimenter / institution / lab / experiment,
+               the device, and the recorder's filters at the head of the ElectricalSeries' "filtering" text.
 Recording events (SignalData.events) -> an EventsTable "events" in /events (core NWB 2.9+: timestamp =
                event time in s on the session clock, the same clock as the ElectricalSeries starting_time =
                t0; columns label (UTF-8), and when they say something duration (s), kind and channel (channel
@@ -34,8 +37,49 @@ from nims.modlib.internal.io.writer_meta import (EVENT_META, META_KEY, all_int_i
                                                  recording_events)
 
 
+NWB_SEX = {"male": "M", "female": "F", "unknown": "U", "m": "M", "f": "F", "u": "U", "o": "O", "other": "O"}
+
+
+def _when(text):
+    """A recording time (ISO 8601 text) as a timezone-aware datetime, or None."""
+    if not text:
+        return None
+    try:
+        t = datetime.fromisoformat(str(text))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.astimezone()
+
+
+def _session(rec: dict) -> dict:
+    """NWBFile keyword arguments from SignalData.recording's session part."""
+    s = rec.get("session") or {}
+    kw = {"session_id": s.get("id"), "institution": s.get("institution"), "lab": s.get("lab"),
+          "experiment_description": s.get("experiment"),
+          "experimenter": [s["experimenter"]] if s.get("experimenter") else None}
+    return {k: str(v) if isinstance(v, (int, float)) else v for k, v in kw.items() if v}
+
+
+def _subject(rec: dict):
+    """pynwb Subject from SignalData.recording's subject (None when there is none)."""
+    s = rec.get("subject") or {}
+    if not s:
+        return None
+    from pynwb.file import Subject
+    kw = {"subject_id": s.get("id"), "species": s.get("species"), "age": s.get("age"),
+          "genotype": s.get("genotype"), "strain": s.get("strain"), "description": s.get("description"),
+          "weight": None if s.get("weight") is None else str(s["weight"]),
+          "sex": NWB_SEX.get(str(s.get("sex", "")).strip().lower()) if s.get("sex") else None,
+          "date_of_birth": _when(s.get("birthday"))}
+    kw = {k: str(v) if k not in ("date_of_birth",) else v for k, v in kw.items() if v is not None and v != ""}
+    return Subject(**kw) if kw else None
+
+
 def _add_electrodes(nwb, obj):
-    device = nwb.create_device(name="NIMS", description="exported by NIMS")
+    dev = (getattr(obj, "recording", None) or {}).get("device") or {}
+    device = nwb.create_device(name=str(dev.get("name") or "NIMS"),
+                               description=str(dev.get("description") or "exported by NIMS"),
+                               **({"manufacturer": str(dev["manufacturer"])} if dev.get("manufacturer") else {}))
     group = nwb.create_electrode_group(name="electrodes", description="all channels", location="unknown",
                                        device=device)
     nwb.add_electrode_column(name="channel_id", description="NIMS channel id")
@@ -98,6 +142,10 @@ def _add_signal(nwb, obj: SignalData, compression):
         data = data.astype(np.float32)
     region = nwb.create_electrode_table_region(region=list(range(obj.n_channels)), description="all channels")
     steps = [str(h.get("op", h)) if isinstance(h, dict) else str(h) for h in obj.history]
+    f = (getattr(obj, "recording", None) or {}).get("filters") or {}
+    said = [f"{k[:-3]} {v:g} Hz" for k, v in f.items() if k.endswith("_hz") and isinstance(v, (int, float))]
+    if said or f.get("description"):
+        steps.insert(0, "recorder: " + (", ".join(said) or str(f["description"])))
     es = ElectricalSeries(name="ElectricalSeries", data=H5DataIO(_signal_iterator(data), compression=compression),
                           electrodes=region, starting_time=float(obj.t0), rate=float(obj.fs), conversion=1e-6,
                           filtering="; ".join(steps) or None,
@@ -189,11 +237,13 @@ def _add_units(nwb, obj: SpikeData):
         options={"compression": None, "session_description": "", "session_start_time": None}, streams=True)
 def write_nwb(obj, path: str, compression=None, session_description: str = "", session_start_time=None):
     from pynwb import NWBHDF5IO, NWBFile
-    start = session_start_time or datetime.now().astimezone()
+    rec = getattr(obj, "recording", None) or {}
+    start = session_start_time or _when(rec.get("start")) or datetime.now().astimezone()
     name = obj.source.get("name", "") or os.path.splitext(os.path.basename(path))[0]
-    nwb = NWBFile(session_description=session_description or f"NIMS export of {name}",
+    described = (rec.get("session") or {}).get("description")
+    nwb = NWBFile(session_description=session_description or described or f"NIMS export of {name}",
                   identifier=str(uuid.uuid4()), session_start_time=start,
-                  source_script="NIMS", source_script_file_name="nims")
+                  source_script="NIMS", source_script_file_name="nims", subject=_subject(rec), **_session(rec))
     _add_electrodes(nwb, obj)
     for a, b in obj.bad_intervals:
         nwb.add_invalid_time_interval(start_time=float(a), stop_time=float(b))

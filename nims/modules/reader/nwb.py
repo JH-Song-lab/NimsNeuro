@@ -35,6 +35,7 @@ import numpy as np
 
 from nims.api import ClusterData, DATA_TYPES, DataObject, EventData, FileArray, SignalData, open_file, reader
 from nims.modlib.internal.io.nwb_names import NIMS_EVENTS_DESCRIPTION, NIMS_EVENTS_TABLE_DESCRIPTION
+from nims.modlib.internal.io.recording_info import from_nwb, share_recording
 from nims.modlib.internal.io.sorted_units import probe_with_units, with_units
 from nims.modlib.internal.io.writer_meta import channel_from_text
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
@@ -364,6 +365,7 @@ def _read_signal(f, info: dict, meta: dict, path: str, events=None) -> SignalDat
         history=list(meta.get("history") or []) if ours else [],
         bad_intervals=_invalid_times(f), bad_channels=info["bad"],
         events=_events(f, ids) if events is None else events,
+        recording=dict(from_nwb(f, info["path"]), **(meta.get("recording") or {} if ours else {})),
         electrodes=dict(meta.get("electrodes") or {}) if ours and meta.get("electrodes") else info["electrodes"],
     )
 
@@ -432,7 +434,9 @@ def read_nwb(path: str) -> DataObject:
                       for p, i in _other_series(f, info).items()}
             value = {"out": x, **others} if others else x
             has_units = "units" in f and "units/spike_times" in f and f["units/spike_times"].shape[0]
-            return with_units(value, _read_units(f, info, path)) if has_units else value
+            return share_recording(with_units(value, _read_units(f, info, path)) if has_units else value)
         if "units" in f and "units/spike_times" in f:
-            return _read_units(f, None, path)
+            c = _read_units(f, None, path)
+            c.recording = from_nwb(f)
+            return c
         raise ValueError("NWB file has no ElectricalSeries and no units table.")

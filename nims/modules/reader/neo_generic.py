@@ -25,6 +25,7 @@ import re
 from nims.api import EventData, SignalData, reader
 from nims.modlib.internal.io.neo_io import (common_events, digital_edges, neo_probe, neo_read, open_rawio,
                                             stream_ports, stream_probe_ports, with_ports)
+from nims.modlib.internal.io.recording_info import from_intan, share_recording
 from nims.modlib.internal.io.sorted_units import neo_unit_count, neo_units, probe_with_units, with_units
 
 # (reader name, rawio class, extensions, folder, description)
@@ -72,8 +73,9 @@ def _register(name: str, cls_name: str, exts: list[str], folder: bool, descripti
         x = neo_read(r, target, fmt)
         if cls_name == "IntanRawIO":
             x = _intan_din(x, r)
+            x.recording = dict(x.recording, **from_intan(getattr(r, "_global_info", None) or {}, "Intan RHD"))
         value = with_ports(x, stream_ports(r, target, fmt, cls_name, folder, events=common_events(x)))
-        return with_units(value, neo_units(r, name, x.fs, source=x.source, header={"rawio": cls_name}))
+        return share_recording(with_units(value, neo_units(r, name, x.fs, source=x.source, header={"rawio": cls_name})))
 
     reader(name, extensions=exts, folder=folder, description=description, probe=probe)(read)
 

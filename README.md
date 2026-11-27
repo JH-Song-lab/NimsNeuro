@@ -378,6 +378,8 @@ Spike2 `.smr` 파일은 채널마다 샘플링 레이트가 다를 수 있습니
 
 파일에 든 이벤트는 형식마다 이렇게 읽힙니다(종류 = 파일 안에서 온 곳). Spike2: 이벤트·마커 채널(Keyboard는 누른 글자, TextMark는 글, DigMark·Marker는 코드), Blackrock: 같은 이름의 `.nev`에 든 디지털·시리얼 입력 값, TDT: epoc store마다 값과 onset~offset 지속시간(신호 없이 epocs만 든 블록은 데이터 블록이 Events를 바로 냄), Intan RHD: 보드 디지털 입력의 상승 에지(`DIN1` …, RHS와 같음), Open Ephys·Neuralynx·Plexon 등(neo): 이벤트 채널의 글·TTL, EDF·BDF·FIF·EEGLAB·BrainVision(MNE): 주석과 그 지속시간·채널(BrainVision은 `Stimulus/S 21`을 종류 `Stimulus`·라벨 `S 21`로), stim(트리거) 채널이 바뀐 값, NWB: trials 등 TimeIntervals 표(시작~끝)와 EventsTable·AnnotationSeries·TTL.
 
+파일에 적힌 녹음 전체의 정보는 신호의 Details(더블클릭)에 `recording`으로 나옵니다: 녹음 시작 시각, 피험자(id, 종, 성별, 나이 …; 환자 이름은 읽지 않음), 장비 필터(고역·저역 통과, notch, DSP), 장치, 세션(실험자, 기관, 연구실 …). NWB·MNE 형식(EDF, BDF, FIF, BrainVision …)·Intan·TDT·Blackrock·neo가 주는 만큼 읽고, 블록을 거쳐도 따라가며 NIMS .npz·MATLAB·NWB·FIF·.dat·Intan으로 저장하면 남습니다(NWB에는 session_start_time, subject, 세션 정보, 필터 문구로).
+
 한 녹음에 신호 묶음이 여럿이면 데이터 블록 출력이 묶음마다 하나씩 생깁니다(첫 번째 `out`은 가장 큰 묶음). NWB의 다른 ElectricalSeries(`LFP` 등), Intan RHS의 `DC`·`ADC`·`DAC`, Intan RHD·SpikeGLX·Open Ephys 등의 다른 스트림(보조 입력, 전원 전압, nidq …), Blackrock의 같은 이름 다른 `.nsX`(`ns2` …), TDT의 다른 store. 추가 출력은 쓸 때까지 파일에 남아 있다가 블록이 필요한 부분만 읽고(작으면 바로 읽음), 녹음의 공용 이벤트를 함께 가집니다(채널 이벤트는 채널 번호가 달라 빠짐). 0/1 디지털 줄은 출력 대신 이벤트가 됩니다.
 
 녹음 장비에서 이미 정렬(sorting)한 유닛이 파일에 있으면 데이터 블록에 두 번째 출력 `units`(Clusters)가 생깁니다: Blackrock `.nev` 스파이크(유닛 255는 noise로 표시), Spike2 WaveMark, TDT snips, Plexon·Neuralynx 유닛(neo), 신호와 함께 든 NWB units 표. 유닛은 채널 안에서 0, 1 …로 번호가 매겨지고 장비의 유닛 번호는 지표(metrics)의 `unit`에 남으며, 파일에 파형이 있으면 함께 읽습니다(테트로드는 파형이 가장 큰 선 하나). 신호 출력은 그대로 `out`이라 기존 연결은 유지됩니다.

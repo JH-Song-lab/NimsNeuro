@@ -156,4 +156,5 @@ def read_dat(path: str) -> SignalData:
     return SignalData(events=_events(d), data=data, fs=float(d["sampling_frequency"]), t0=float(d.get("t_start", 0.0)),
                       channels=ids, channel_names=names, header=_header(d), source=source_info(path, "dat"),
                       history=list(d.get("history") or []), bad_intervals=list(d.get("bad_intervals") or []),
-                      bad_channels=list(d.get("bad_channels") or []), electrodes=electrodes)
+                      bad_channels=list(d.get("bad_channels") or []), electrodes=electrodes,
+                      recording=dict(d.get("recording") or {}) if isinstance(d.get("recording"), dict) else {})

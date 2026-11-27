@@ -20,6 +20,7 @@ import numpy as np
 
 from nims.api import SignalData, reader, warn
 from nims.modlib.internal.io.neo_io import neo_event_count, neo_events
+from nims.modlib.internal.io.recording_info import from_neo, share_recording
 from nims.modlib.internal.io.sorted_units import neo_unit_count, neo_units, probe_with_units, with_units
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
@@ -99,7 +100,7 @@ def _signal(r, path: str, fs: float, chans: list[int], events) -> SignalData:
         data=data, fs=fs, t0=t0, channels=ids, electrodes=electrodes_from(ids, unit=[str(sig[c]["units"]) for c in chans]),
         channel_names=[str(sig[c]["name"]) for c in chans],
         header={"signal_channels": [dict(zip(sig.dtype.names, map(str, sig[c]))) for c in chans]},
-        source=source_info(path, "smr"), events=events,
+        source=source_info(path, "smr"), events=events, recording=from_neo(r),
     )
 
 
@@ -116,4 +117,4 @@ def read_smr(path: str):
     else:
         value = {port_name(fs): _signal(r, path, fs, chans, events) for fs, chans in groups}
     units = neo_units(r, "Spike2 WaveMark", groups[0][0], source=source_info(path, "smr"))
-    return with_units(value, units)
+    return share_recording(with_units(value, units))

@@ -3,7 +3,7 @@ channel type / unit, scalp positions — kept through blocks that renumber chann
 offered as the "From the recording" probe layout.
 
 The last test also reads the public example files in testdata/ (NeuralEnsemble/ephy_testing_data, not in git:
-see TODO); without that folder it checks nothing."""
+see docs/DEVELOPING.md, 테스트); without that folder it checks nothing."""
 import os
 import tempfile
 

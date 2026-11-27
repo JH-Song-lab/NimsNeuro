@@ -13,6 +13,7 @@ import numpy as np
 
 from nims.api import EventData, FileArray, SignalData, open_file
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
+from nims.modlib.internal.io.recording_info import from_neo
 from nims.modlib.internal.io.reader_probe import signal_probe
 
 UNIT_TO_UV = {"v": 1e6, "mv": 1e3, "uv": 1.0, "µv": 1.0, "μv": 1.0, "nv": 1e-3}
@@ -296,4 +297,4 @@ def neo_read(r, path: str, fmt: str, stream_index: int | None = None, scale=None
     ids = list(range(1, n_ch + 1))
     return SignalData(data=data, fs=lay["fs"], t0=lay["t0"], channels=ids, channel_names=lay["names"],
                       header=lay["header"], source=source_info(path, fmt), electrodes=electrodes_of(lay, ids),
-                      events=neo_events(r))
+                      events=neo_events(r), recording=from_neo(r))

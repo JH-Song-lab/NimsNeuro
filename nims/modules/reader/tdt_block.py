@@ -19,6 +19,7 @@ from nims.api import EventData, SignalData, reader
 from nims.modlib.internal.io.neo_io import neo_events, neo_probe, neo_read
 from nims.modlib.internal.io.reader_common import source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
+from nims.modlib.internal.io.recording_info import from_tdt, share_recording
 from nims.modlib.internal.io.sorted_units import Unit, clusters_from_units, probe_with_units, with_units
 
 
@@ -192,6 +193,7 @@ def read_tdt(path: str) -> SignalData:
     data = np.atleast_2d(np.asarray(st.data, dtype=np.float32)) * 1e6  # V -> µV
     x = SignalData(
         data=data, fs=float(st.fs), t0=float(getattr(st, "start_time", 0.0) or 0.0), events=events,
+        recording=from_tdt(getattr(blk, "info", {})),
         channels=list(range(1, data.shape[0] + 1)),
         header={"stream": name, "streams": list(streams.keys()), "info": dict(getattr(blk, "info", {}))},
         source=source_info(folder, "tdt"),
@@ -206,4 +208,4 @@ def read_tdt(path: str) -> SignalData:
         others[str(k)] = SignalData(data=d, fs=float(s.fs), t0=float(getattr(s, "start_time", 0.0) or 0.0),
                                     channels=list(range(1, d.shape[0] + 1)), events=common,
                                     header={"stream": str(k)}, source=source_info(folder, "tdt"))
-    return with_units({"out": x, **others} if others else x, snip_units(blk, x.fs, source=x.source))
+    return share_recording(with_units({"out": x, **others} if others else x, snip_units(blk, x.fs, source=x.source)))

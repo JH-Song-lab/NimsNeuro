@@ -20,6 +20,7 @@ import numpy as np
 from nims.api import EventData, SignalData, reader
 from nims.modlib.internal.io.mne_io import mne_lazy, mne_probe, mne_read
 from nims.modlib.internal.io.neo_io import neo_event_count, neo_events
+from nims.modlib.internal.io.recording_info import share_recording
 from nims.modlib.internal.io.sorted_units import neo_unit_count, neo_units, probe_with_units, with_units
 
 NOISE_UNIT = 255  # Blackrock's unit number for noise
@@ -132,10 +133,10 @@ def read_nsx(path: str):
         except Exception:  # a sibling MNE cannot read is left out
             continue
     if not others:
-        return value
+        return share_recording(value)
     ports = dict(value) if isinstance(value, dict) else {"out": value}
     units = ports.pop("units", None)
     ports.update(others)
     if units is not None:
         ports["units"] = units
-    return ports
+    return share_recording(ports)

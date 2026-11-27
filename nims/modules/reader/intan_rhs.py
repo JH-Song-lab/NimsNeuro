@@ -37,6 +37,7 @@ from nims.modlib.internal.io.intan_format import (ADC, AMP, AMP_UV, DAC, BLOCK, 
                                                   block_dtype, din_label, enabled_channels, read_intan_header,
                                                   STIM_LABEL, stim_merge_samples)
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
+from nims.modlib.internal.io.recording_info import from_intan, share_recording
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
 
 
@@ -271,6 +272,7 @@ def read_rhs(path: str) -> SignalData:
         source=source_info(path, "rhs"), history=list(meta.get("history") or []),
         bad_intervals=[[float(a), float(b)] for a, b in meta.get("bad_intervals") or []],
         bad_channels=list(meta.get("bad_channels") or []), events=events,
+        recording=dict(from_intan(h, "Intan RHS"), **(meta.get("recording") or {})),
     )
     groups = _group_ports(path, h, dt, n_blocks, n, fs, t0, x.events.without_channels()[0])
-    return {"out": x, **groups} if groups else x
+    return share_recording({"out": x, **groups}) if groups else x
