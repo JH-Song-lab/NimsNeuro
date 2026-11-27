@@ -1,6 +1,11 @@
 """Reader: Blackrock NSx (.ns1 – .ns9). Uses MNE (mne.io.read_raw_nsx), else brpylib when MNE cannot read the file.
 
 The probe reads the header through MNE (preload=False), without the samples.
+
+Events: the .nev file of the same name next to it (Blackrock writes one per recording) gives the recording's
+events through neo: digital / serial input port words (label = the value read), analog input threshold events,
+comments; kind = the port / channel name. The spikes in the .nev are not read here. A missing or unreadable
+.nev only means no events.
 """
 import importlib.util
 import os
@@ -8,8 +13,9 @@ import re
 
 import numpy as np
 
-from nims.api import SignalData, reader
+from nims.api import EventData, SignalData, reader
 from nims.modlib.internal.io.mne_io import mne_probe, mne_read
+from nims.modlib.internal.io.neo_io import neo_event_count, neo_events
 from nims.modlib.internal.io.reader_common import source_info
 
 
@@ -17,8 +23,39 @@ def _fmt(path: str) -> str:
     return os.path.splitext(path)[1].lstrip(".").lower()
 
 
+def _nev(path: str):
+    """neo's reader of the .nev next to `path` (no NSx loaded), or None."""
+    nev = os.path.splitext(path)[0] + ".nev"
+    if not os.path.isfile(nev):
+        return None
+    try:
+        from neo.rawio import BlackrockRawIO
+        r = BlackrockRawIO(filename=nev, nsx_to_load=[])
+        r.parse_header()
+        return r
+    except Exception:
+        return None
+
+
+def nev_events(path: str) -> EventData:
+    r = _nev(path)
+    return EventData() if r is None else neo_events(r, segments=range(r.segment_count(0)))
+
+
 def probe_nsx(path: str) -> dict:
-    return mne_probe(path, _fmt(path))
+    info = mne_probe(path, _fmt(path))
+    r = _nev(path)
+    n_ev = neo_event_count(r, segments=range(r.segment_count(0))) if r is not None else 0
+    if n_ev:
+        info["summary"]["events"] = info["summary"].get("events", 0) + n_ev
+    return info
+
+
+def _with_nev(x: SignalData, path: str) -> SignalData:
+    ev = nev_events(path)
+    if not ev.n_events:
+        return x
+    return x.derive(x.data, events=EventData.combine([x.events, ev], source=x.events.source))
 
 
 def _read_brpylib(path: str) -> SignalData:
@@ -62,8 +99,9 @@ def _read_brpylib(path: str) -> SignalData:
         matcher=lambda ext: re.fullmatch(r"ns\d", ext) is not None, probe=probe_nsx)
 def read_nsx(path: str) -> SignalData:
     try:
-        return mne_read(path, _fmt(path))
+        x = mne_read(path, _fmt(path))
     except Exception:
         if importlib.util.find_spec("brpylib") is None:
             raise
-        return _read_brpylib(path)
+        x = _read_brpylib(path)
+    return _with_nev(x, path)

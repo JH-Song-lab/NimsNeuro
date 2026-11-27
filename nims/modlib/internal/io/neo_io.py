@@ -1,13 +1,14 @@
-"""Reading through neo.rawio: shared by the neo reader module (Open Ephys, Neuralynx, Plexon, ...) and the TDT
-reader. The signal stream with the most channels x rate is read (block 0, segment 0), scaled to µV from the
-channel units; the other streams / segments are listed in the header."""
+"""Reading through neo.rawio: shared by the neo reader module (Open Ephys, Neuralynx, Plexon, ...), the Spike2,
+Blackrock and TDT readers. The signal stream with the most channels x rate is read (block 0, segment 0), scaled to
+µV from the channel units; the other streams / segments are listed in the header. The file's event / epoch
+channels become the recording's events (neo_events: kind = channel name, label = the event's text)."""
 from __future__ import annotations
 
 import os
 
 import numpy as np
 
-from nims.api import SignalData
+from nims.api import EventData, SignalData
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
 
@@ -75,10 +76,75 @@ def unit_scale(units: list[str]) -> np.ndarray:
     return np.array([UNIT_TO_UV.get(u.strip().lower(), 1.0) for u in units], np.float32)
 
 
+MAX_EVENTS = 1_000_000
+KEYBOARD = "keyboard"  # Spike2's keyboard channel: labels are character codes
+
+
+def _event_kinds(r) -> list[str]:
+    """One kind per neo event channel: its name, with its id when two channels share a name."""
+    ev = r.header["event_channels"]
+    names = [str(e["name"]).strip() or f"events {e['id']}" for e in ev]
+    return [f"{n} ({e['id']})" if names.count(n) > 1 and str(e["id"]) else n for n, e in zip(names, ev)]
+
+
+def _label_text(v, kind: str) -> str:
+    s = (v.decode("utf-8", "replace") if isinstance(v, bytes) else str(v)).strip().rstrip("\x00")
+    if kind.lower() == KEYBOARD and s.isdigit() and 32 <= int(s) < 127:
+        return chr(int(s))  # Spike2 stores a key press as its character code
+    return s
+
+
+def neo_event_count(r, segments=(0,)) -> int:
+    """How many events the file's event channels hold (cheap: no event is read)."""
+    try:
+        n_ch = len(r.header["event_channels"])
+        return int(sum(r.event_count(block_index=0, seg_index=s, event_channel_index=i)
+                       for s in segments for i in range(n_ch)))
+    except Exception:
+        return 0
+
+
+def neo_events(r, segments=(0,)) -> EventData:
+    """The events of neo's event / epoch channels (block 0, `segments`): kind = the channel's name, label = the
+    event's text (the channel's name when it has none), epochs keep their duration. Common events (neo does not
+    tie events to channels). Never raises: unreadable channels are skipped."""
+    try:
+        kinds = _event_kinds(r)
+    except Exception:
+        return EventData()
+    times, durations, labels, kind_of = [], [], [], []
+    total = 0
+    for s in segments:
+        for i, kind in enumerate(kinds):
+            try:
+                if not r.event_count(block_index=0, seg_index=s, event_channel_index=i):
+                    continue
+                ts, dur, lab = r.get_event_timestamps(block_index=0, seg_index=s, event_channel_index=i)
+                t = np.asarray(r.rescale_event_timestamp(ts, dtype="float64", event_channel_index=i), np.float64)
+                d = (np.zeros(len(t)) if dur is None else
+                     np.asarray(r.rescale_epoch_duration(dur, dtype="float64", event_channel_index=i), np.float64))
+            except Exception:
+                continue
+            texts = [_label_text(v, kind) for v in (lab if lab is not None else [""] * len(t))]
+            times.append(t)
+            durations.append(d if len(d) == len(t) else np.zeros(len(t)))
+            labels += [x or kind for x in texts]
+            kind_of += [kind] * len(t)
+            total += len(t)
+            if total >= MAX_EVENTS:
+                break
+    if not times:
+        return EventData()
+    return EventData(np.concatenate(times)[:MAX_EVENTS], labels=labels[:MAX_EVENTS],
+                     durations=np.concatenate(durations)[:MAX_EVENTS], kinds=kind_of[:MAX_EVENTS])
+
+
 def neo_probe(r, fmt: str, stream_index: int | None = None) -> dict:
     si = pick_stream(r) if stream_index is None else stream_index
     lay = _stream_layout(r, si)
-    return signal_probe(fmt, len(lay["names"]), lay["n"], lay["fs"], lay["header"])
+    n_ev = neo_event_count(r)
+    return signal_probe(fmt, len(lay["names"]), lay["n"], lay["fs"], lay["header"],
+                        **({"events": n_ev} if n_ev else {}))
 
 
 def neo_read(r, path: str, fmt: str, stream_index: int | None = None, scale=None) -> SignalData:
@@ -96,4 +162,5 @@ def neo_read(r, path: str, fmt: str, stream_index: int | None = None, scale=None
         data[:, a:b] = blk.T * k[:, None]
     ids = list(range(1, n_ch + 1))
     return SignalData(data=data, fs=lay["fs"], t0=lay["t0"], channels=ids, channel_names=lay["names"],
-                      header=lay["header"], source=source_info(path, fmt), electrodes=electrodes_of(lay, ids))
+                      header=lay["header"], source=source_info(path, fmt), electrodes=electrodes_of(lay, ids),
+                      events=neo_events(r))

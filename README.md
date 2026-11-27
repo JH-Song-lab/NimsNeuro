@@ -376,6 +376,8 @@ Spike2 `.smr` 파일은 채널마다 샘플링 레이트가 다를 수 있습니
 
 녹음 안의 이벤트는 신호와 함께 다닙니다. 이벤트마다 시각, 지속시간, 종류(파일 안에서 온 곳), 라벨, 채널(특정 채널의 이벤트면 그 채널, 아니면 모든 채널의 공용 이벤트)이 있습니다. 시간을 바꾸는 블록(Time editor, Stitch, Set start time)은 이벤트를 bad 구간처럼 옮기고 잘라 맞추고, 채널을 바꾸는 블록(Channel editor, Stitch (channels))은 채널 이벤트를 bad 채널처럼 새 번호로 옮깁니다. 이벤트를 따로 쓰려면 Events 블록의 "From recording"으로 꺼냅니다.
 
+파일에 든 이벤트는 형식마다 이렇게 읽힙니다(종류 = 파일 안에서 온 곳). Spike2: 이벤트·마커 채널(Keyboard는 누른 글자, TextMark는 글, DigMark·Marker는 코드), Blackrock: 같은 이름의 `.nev`에 든 디지털·시리얼 입력 값, TDT: epoc store마다 값과 onset~offset 지속시간(신호 없이 epocs만 든 블록은 데이터 블록이 Events를 바로 냄), Open Ephys·Neuralynx·Plexon 등(neo): 이벤트 채널의 글·TTL, EDF·BDF·FIF·EEGLAB·BrainVision(MNE): 주석과 그 지속시간·채널(BrainVision은 `Stimulus/S 21`을 종류 `Stimulus`·라벨 `S 21`로), stim(트리거) 채널이 바뀐 값, NWB: trials 등 TimeIntervals 표(시작~끝)와 EventsTable·AnnotationSeries·TTL.
+
 Intan RHS 파일의 디지털 입력 상승 에지(`DIN1` …)와 채널별 자극 펄스 시작(라벨 `stim`, 그 채널)은 이벤트로 읽히고, RHS로 저장하면 원본 헤더(필터 설정, 노트, 채널 이름·임피던스)와 이 이벤트들이 다시 기록됩니다. NWB / FIF / MATLAB / Binary .dat / CSV / NIMS .npz로 저장해도 이벤트의 다섯 가지가 모두 저장되어(NWB EventsTable, FIF 주석의 지속시간·채널 등), 다시 불러오면 그대로 복원됩니다. EDF+에는 종류와 채널을 담을 자리가 없어 시각·지속시간·라벨만 저장되고(알림), t0가 없어 이벤트 시각이 파일 시작 기준으로 바뀌며, 빈 라벨은 "event"로 저장됩니다. CSV는 이벤트를 `<이름>.events.csv` 파일에 따로 저장합니다.
 
 NWB로 저장하면 다음이 표준 형식 그대로 들어갑니다. 전극 정보, 나쁜 구간(`invalid_times`), 나쁜 채널, 스파이크/클러스터(units table).

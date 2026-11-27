@@ -60,13 +60,14 @@ def read_edf_header(path: str) -> dict:
         data_idx = [i for i in range(ns) if i not in ann]
         tals = []
         if ann and 0 < n_rec <= MAX_RECORDS_FOR_ANNOTATIONS:
-            a = ann[0]
-            offset = sum(spr[:a]) * bps
-            size = spr[a] * bps
+            parts = [(sum(spr[:a]) * bps, spr[a] * bps) for a in ann]  # every annotation signal (there may be several)
             for r in range(n_rec):
-                fh.seek(header_bytes + r * rec_bytes + offset)
-                tals += _parse_tals(fh.read(size))
+                for offset, size in parts:
+                    fh.seek(header_bytes + r * rec_bytes + offset)
+                    tals += _parse_tals(fh.read(size))
     max_spr = max((spr[i] for i in data_idx), default=0)
+    end = n_rec * dur  # MNE leaves out annotations past the end of the recording; so does the count here
+    tals = [tal for tal in tals if tal[0] <= end]
     return {"n_channels": len(data_idx), "n_samples": n_rec * max_spr, "fs": max_spr / dur if dur else None,
             "labels": [labels[i] for i in data_idx], "n_records": n_rec, "record_s": dur,
             "edf_plus": h[192:197].decode("latin-1") if not bdf else h[192:236].decode("latin-1").strip(),

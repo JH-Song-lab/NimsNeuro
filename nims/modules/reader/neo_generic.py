@@ -4,6 +4,8 @@ Intan RHD, SpikeGLX, Micromed, NeuroExplorer, CED .smrx, Biocam, WinEDR/WinWCP).
 The signal stream with the most channels x rate is read (block 0, segment 0), scaled to µV from
 the channel units; the other streams / segments are listed in the header. The probe only calls
 parse_header() (no samples are read, though some formats scan their file index to build it).
+The file's event / epoch channels (Open Ephys TTL / messages, Neuralynx Events.nev, Plexon events, …) become the
+recording's events: kind = the channel's name, label = the event's text (the channel's name when it has none).
 Extensions already handled by a dedicated reader (.rhs, .ns*, .smr, TDT, .dat, .edf ...) are not
 claimed here.
 """

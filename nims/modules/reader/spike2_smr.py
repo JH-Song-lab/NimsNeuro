@@ -8,10 +8,15 @@ per rate, and the data block shows one output per rate ("5000 Hz", "1000 Hz"), e
 together: Resample, then Stitch (channels)). Channel numbers stay the ones of the file (1, 2, … in file order),
 so they never repeat between outputs. Within a rate, channels that are shorter or start later than the others
 are cut to the time they all cover (a warning says so).
+
+Events: every event / marker channel (Keyboard, TextMark, DigMark, Marker, event channels) gives the recording's
+events: kind = the channel's name, label = the marker's text or code (a key press as its character), the
+channel's name for plain events. Every output gets the same events.
 """
 import numpy as np
 
 from nims.api import SignalData, reader, warn
+from nims.modlib.internal.io.neo_io import neo_event_count, neo_events
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
 
@@ -55,18 +60,22 @@ def probe_smr(path: str) -> dict:
     if len(groups) <= 1:
         fs, chans = groups[0] if groups else (None, [])
         n = _span(r, chans, fs)[2] if chans else 0
-        return signal_probe("smr", len(sig), n, fs, header)
+        n_ev = neo_event_count(r)
+        return signal_probe("smr", len(sig), n, fs, header, **({"events": n_ev} if n_ev else {}))
     outputs = {}
     for fs, chans in groups:
         outputs[port_name(fs)] = {"kind": "signal", "channels": len(chans),
                                   "samples": _span(r, chans, fs)[2]}
     summary = {"format": "smr", "channels": len(sig),
                "outputs": " · ".join(f"{p}: {o['channels']} ch" for p, o in outputs.items())}
+    n_ev = neo_event_count(r)
+    if n_ev:
+        summary["events"] = n_ev
     return {"kind": "signal", "summary": summary, "header": dict(header, rates_hz=[fs for fs, _ in groups]),
             "outputs": outputs}
 
 
-def _signal(r, path: str, fs: float, chans: list[int]) -> SignalData:
+def _signal(r, path: str, fs: float, chans: list[int], events) -> SignalData:
     sig = r.header["signal_channels"]
     t0, skip, n = _span(r, chans, fs)
     sizes = [int(r.get_signal_size(0, 0, stream_index=c)) for c in chans]
@@ -84,7 +93,7 @@ def _signal(r, path: str, fs: float, chans: list[int]) -> SignalData:
         data=data, fs=fs, t0=t0, channels=ids, electrodes=electrodes_from(ids, unit=[str(sig[c]["units"]) for c in chans]),
         channel_names=[str(sig[c]["name"]) for c in chans],
         header={"signal_channels": [dict(zip(sig.dtype.names, map(str, sig[c]))) for c in chans]},
-        source=source_info(path, "smr"),
+        source=source_info(path, "smr"), events=events,
     )
 
 
@@ -95,6 +104,7 @@ def read_smr(path: str):
     groups = rate_groups(r)
     if not groups:
         raise ValueError("This Spike2 file has no waveform channels.")
+    events = neo_events(r)
     if len(groups) == 1:
-        return _signal(r, path, *groups[0])
-    return {port_name(fs): _signal(r, path, fs, chans) for fs, chans in groups}
+        return _signal(r, path, *groups[0], events)
+    return {port_name(fs): _signal(r, path, fs, chans, events) for fs, chans in groups}

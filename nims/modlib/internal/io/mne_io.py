@@ -22,8 +22,9 @@ def open_raw(path: str):
         return mne.io.read_raw(path, preload=False, verbose="error")
 
 
-def _layout(raw) -> dict:
-    """Everything but the samples: channels, scaling, time base, marks (no data read)."""
+def _layout(raw, stim: bool = False) -> dict:
+    """Everything but the samples: channels, scaling, time base, marks (no data read; with `stim`, the stim
+    channels are read for their events)."""
     from mne.io.constants import FIFF
     info = raw.info
     meta = parse_meta(info.get("description", "")[len(NIMS_PREFIX):]) \
@@ -44,9 +45,12 @@ def _layout(raw) -> dict:
              zip(ann.onset, ann.duration, ann.description, ann_ch) if not str(s).lower().startswith("bad")]
     if type(raw).__name__ == "Raw":  # FIF: MNE wrote non-Latin-1 text as XML character references
         other = [[o, d, _unescape(s), c] for o, d, s, c in other]
+    if type(raw).__name__ == "RawBrainVision":  # a marker of 1 point: MNE gives it 1 sample of duration
+        other = [[o, 0.0 if d <= 1.0 / float(info["sfreq"]) + 1e-12 else d, s, c] for o, d, s, c in other]
     # one event per annotation, or one per channel for an annotation of some channels (MNE ch_names)
-    events = sorted(((o, s, d, "", row_id.get(ch, ch)) for o, d, s, chs in other for ch in (chs or (None,))),
-                    key=lambda e: (e[0], e[1]))
+    events = sorted(((o, *_kind_label(raw, s), d, row_id.get(ch, ch)) for o, d, s, chs in other
+                     for ch in (chs or (None,))), key=lambda e: (e[0], e[1]))
+    events = [(o, label, d, kind, ch) for o, kind, label, d, ch in events]
     if ours and meta.get("events"):
         events = _nims_events(meta["events"], events, raw) or events
     header = dict(meta.get("header") or {})
@@ -59,12 +63,45 @@ def _layout(raw) -> dict:
         header["original_source"] = meta["source"]
     t0 = float(meta["t0"]) if ours and "t0" in meta else float(raw.first_time)
     electrodes = dict(meta.get("electrodes") or {}) if ours and meta.get("electrodes") else _electrodes(raw, ids)
+    if stim and not ours:
+        events = sorted(events + stim_events(raw, ids), key=lambda e: (e[0], e[1]))
     return dict(n_ch=n_ch, n=int(raw.n_times), fs=float(info["sfreq"]), t0=t0, scale=scale, ids=ids, names=names,
                 electrodes=electrodes,
                 bad=bad, bad_iv=bad_iv, header=header, history=list(meta.get("history") or []) if ours else [],
                 events=EventData([e[0] for e in events], labels=[e[1] for e in events],
                                  durations=[e[2] for e in events], kinds=[e[3] for e in events],
                                  channels=[e[4] for e in events]))
+
+
+def _kind_label(raw, text: str) -> tuple[str, str]:
+    """(kind, label) of an annotation: BrainVision writes "<marker type>/<description>" ("Stimulus/S 21",
+    "New Segment/"); other formats have the label only."""
+    if type(raw).__name__ == "RawBrainVision" and "/" in text:
+        kind, label = text.split("/", 1)
+        return kind.strip(), label.strip() or kind.strip()
+    return "", text
+
+
+def stim_events(raw, ids: list) -> list[tuple]:
+    """(time, label, duration, kind, channel) of the steps on the file's stim (trigger) channels: one event each
+    time a stim channel changes to a non-zero value, label = that value, kind = the channel's name. Reads only
+    the stim channels; never raises."""
+    import mne
+    out = []
+    try:
+        types = raw.get_channel_types()
+    except Exception:
+        return out
+    fs = float(raw.info["sfreq"])
+    for name, t in zip(raw.ch_names, types):
+        if t != "stim":
+            continue
+        try:
+            found = mne.find_events(raw, stim_channel=name, shortest_event=1, consecutive=True, verbose="error")
+        except Exception:
+            continue
+        out += [(float(k) / fs, str(int(v)), 0.0, name, None) for k, _, v in found]
+    return out
 
 
 def _electrodes(raw, ids: list) -> dict:
@@ -136,7 +173,7 @@ def mne_probe(path: str, fmt: str | None = None) -> dict:
 
 def mne_read(path: str, fmt: str | None = None) -> SignalData:
     raw = open_raw(path)
-    lay = _layout(raw)
+    lay = _layout(raw, stim=True)
     n, n_ch = lay["n"], lay["n_ch"]
     data = np.empty((n_ch, n), np.float32)
     step = max(1, 2 ** 23 // max(1, n_ch))
