@@ -6,7 +6,7 @@ import numpy as np
 
 from nims.framework.core import load_plugins
 from nims.framework.core.registry import PROCESSORS
-from nims.framework.datatype import DataObject, SignalData
+from nims.framework.datatype import DataObject, EventData, SignalData
 from nims.framework.graph.engine import Engine
 from nims.framework.graph.model import DataNode, Graph, ProcessorNode, SinkNode
 
@@ -150,3 +150,47 @@ def test_stitch_channels_fs_and_t0_mismatch():
     y, proc, errors = run_block("Stitch (channels)", [sig(n_ch=1, t0=1.0), b])
     assert errors == [] and y.t0 == 1.0 and any("Start times differ" in w for w in proc.warnings)
     assert np.allclose(y.bad_intervals, [[1.1, 1.2]])  # moved onto in1's clock (sample-aligned)
+
+
+def test_stitch_time_moves_and_joins_the_events_of_every_input():
+    a = sig(n=1000, t0=5.0, events=EventData([5.5, 5.9], durations=[0.0, 0.5], kinds=["TTL", "trial"],
+                                             labels=["a", "t1"]))  # t1 runs past a's end (6 s)
+    b = sig(n=500, t0=100.0, events=EventData([99.0, 100.25], kinds=["TTL", "TTL"], labels=["before", "b"]))
+    c = sig(n=1000, t0=0.0)
+    y, proc, errors = run_block("Stitch (time)", [a, b, c], mark_joins=False)
+    assert errors == []
+    assert np.allclose(y.events.times, [5.5, 5.9, 6.25]) and y.events.labels == ["a", "t1", "b"]
+    assert np.allclose(y.events.durations, [0.0, 0.1, 0.0]) and y.events.kinds == ["TTL", "trial", "TTL"]
+    assert any("cut to it" in m and "in1: 1" in m for m in proc.warnings)
+    assert any("left out" in m and "in2: 1" in m for m in proc.warnings)
+
+
+def test_stitch_channels_joins_events_once_on_in1_clock():
+    """Two recordings of one session: the shared trigger is kept once, each file's own events are kept,
+    in2's events move onto in1's clock, and an event past the (truncated) end is dropped."""
+    a = sig(n=1000, t0=10.0, events=EventData([10.2, 10.5, 10.5], kinds=["TTL"] * 3, labels=["go", "x", "x"]))
+    b = sig(n=800, t0=10.0, channels=[4, 5, 6],
+            events=EventData([10.2 + 0.4 / FS, 10.3, 10.95], kinds=["TTL", "key", "TTL"], labels=["go", "a", "late"]))
+    c = sig(n=900, t0=20.0, channels=[7, 8, 9], events=EventData([20.6], durations=[0.5], kinds=["trial"],
+                                                                 labels=["t"]))
+    y, proc, errors = run_block("Stitch (channels)", [a, b, c])
+    assert errors == [] and y.n_samples == 800  # truncated to b's length: 10.0 .. 10.8 s
+    ev = y.events
+    assert np.allclose(ev.times, [10.2, 10.3, 10.5, 10.5, 10.6]) and ev.labels == ["go", "a", "x", "x", "t"]
+    assert ev.kinds == ["TTL", "key", "TTL", "TTL", "trial"]  # in1's own repeated "x" stays twice
+    assert np.allclose(ev.durations, [0, 0, 0, 0, 0.2])  # c's trial 10.6–11.1 on in1's clock, cut at 10.8
+    assert any("1 event(s) already in an earlier input" in m for m in proc.warnings)
+    assert any("1 event(s) running over" in m for m in proc.warnings)
+    assert any("1 event(s) outside the output" in m for m in proc.warnings)
+
+
+def test_stitch_channels_renumbers_channel_events():
+    a = sig(n=1000, events=EventData([0.1, 0.2], labels=["stim", "trig"], channels=[2, None]))
+    b = sig(n=1000, events=EventData([0.1, 0.2, 0.3], labels=["stim", "trig", "stim"], channels=[2, None, 9]))
+    y, proc, errors = run_block("Stitch (channels)", [a, b])  # ids 1-3 twice: renumbered 1..6
+    assert errors == [] and y.channels == [1, 2, 3, 4, 5, 6]
+    ev = y.events  # in2's channel 2 is channel 5 now, so its stim is no duplicate of in1's; the trigger is
+    assert np.allclose(ev.times, [0.1, 0.1, 0.2]) and ev.labels == ["stim", "stim", "trig"]
+    assert ev.event_channels == [2, 5, None]
+    assert any("1 event(s) already in an earlier input" in m for m in proc.warnings)
+    assert any("1 event(s) of channels not in their recording" in m for m in proc.warnings)  # channel 9

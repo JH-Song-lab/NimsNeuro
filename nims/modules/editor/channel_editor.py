@@ -24,7 +24,9 @@ dropped, so leaving an output unconnected removes those channels from the pipeli
 
 Virtual channels get new ids after the largest input id (or 1..n with renumbering), are named after
 their expression (or "Name=" prefix) and are marked bad when a channel they read is bad.
-Bad channel marks follow their channel; bad time intervals are kept as they are. The number of output
+Bad channel marks follow their channel; bad time intervals are kept as they are. Events of one channel
+(e.g. a stimulation on channel 5) follow their channel too (new id, copied with it); those of a channel in
+no output are dropped (warning). Common events (triggers, key presses) go to every output unchanged. The number of output
 ports only depends on the number of ";"-separated groups (+1 for rest), so the ports stay stable while
 a group is still being typed.
 
@@ -235,7 +237,7 @@ def channel_editor(p: ChannelEditorParams, **inputs) -> dict:
                 _fill(made[gi][:, a:b], cols, chunk, lookup, f"Channel editor, output {gi}")
         progress(i + 1, len(pieces))
 
-    out = {}
+    out, kept = {}, set()
     for port, (gi, cols) in zip(_port_names(p), enumerate(outputs, start=1)):
         data = made[gi]
         new_ids, names, bad_out, listed = [], [], [], []
@@ -265,10 +267,14 @@ def channel_editor(p: ChannelEditorParams, **inputs) -> dict:
             if is_bad:
                 bad_out.append(new_id)
         step = {"op": BLOCK_NAME, "output": port, "channels": listed, **to_dict(p)}
+        kept.update(old for old, _ in moved)
         out[port] = x.derive(data, step, channels=new_ids, channel_names=names if has_names else [],
-                             electrodes=x.renumber_electrodes(moved),
+                             electrodes=x.renumber_electrodes(moved), events=x.events.renumbered(moved)[0],
                              bad_channels=list(dict.fromkeys(bad_out)),
                              bad_intervals=[list(iv) for iv in x.bad_intervals])
+    lost = x.events.renumbered([(c, c) for c in kept])[1]
+    if lost:
+        warn(f"Channel editor: {lost} event(s) of channels in no output were left out")
     return out
 
 

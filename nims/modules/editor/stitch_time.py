@@ -5,8 +5,10 @@ joined in port-number order. All inputs must have the same sampling rate and the
 ids. If the ids are the same but in a different order, rows are reordered to in1's order.
 
 The output starts at in1's t0; input k continues right after input k-1 (its own t0 is ignored).
-Artifact marks (bad_intervals, absolute seconds) are shifted onto the new timeline, and
-bad_channels are united. header["stitch_segments"] lists where each input landed:
+Artifact marks (bad_intervals, absolute seconds) and the recording's events of every input are shifted
+onto the new timeline with their input, and bad_channels are united. Marks and events are cut to their own
+input's span: an event running over its input's start or end is cut to it (warning), one outside its input's
+recording is dropped (warning). header["stitch_segments"] lists where each input landed:
 [{"source": name, "start_s": ..., "end_s": ..., "samples": ...}, ...].
 
 Each join is a jump in the signal, and filters ring around it. With "Mark joins" on, a guard
@@ -19,7 +21,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.api import SignalData, merge_intervals, param, processor, to_dict, warn
+from nims.api import EventData, SignalData, merge_intervals, param, processor, to_dict, warn
 from nims.modlib.internal.editor.stitch import check_same_rate, input_label
 
 
@@ -78,7 +80,7 @@ def stitch_time(p: StitchTimeParams, **inputs) -> SignalData:
     total = sum(x.n_samples for x in xs)
     out = np.empty((len(ids), total), np.float32)
     t0 = float(first.t0)
-    segments, intervals, bad_ch = [], [], []
+    segments, intervals, bad_ch, events, cut, outside = [], [], [], [], [], []
     pos = 0
     for k, (x, r) in enumerate(zip(xs, rows), start=1):
         n = x.n_samples
@@ -90,6 +92,12 @@ def stitch_time(p: StitchTimeParams, **inputs) -> SignalData:
             a2, b2 = max(start, a + shift), min(end, b + shift)
             if b2 > a2:
                 intervals.append([a2, b2])
+        moved, n_cut = x.events.shifted(shift).within(start, end)
+        events.append(moved)
+        if n_cut:
+            cut.append(f"in{k}: {n_cut}")
+        if x.n_events - moved.n_events:
+            outside.append(f"in{k}: {x.n_events - moved.n_events}")
         bad_ch += [c for c in x.bad_channels if c not in bad_ch]
         pos += n
 
@@ -103,5 +111,12 @@ def stitch_time(p: StitchTimeParams, **inputs) -> SignalData:
     header = dict(first.header)
     header["stitch_segments"] = segments
     step = {"op": "Stitch (time)", **to_dict(p), "sources": [s["source"] for s in segments]}
+    if cut:
+        warn(f"Stitch (time): events running over the edge of their input were cut to it (their start or "
+             f"duration changed) — {', '.join(cut)}")
+    if outside:
+        warn(f"Stitch (time): events outside their input's recording were left out — {', '.join(outside)}")
     return first.derive(out, step, t0=t0, channels=ids, channel_names=list(first.channel_names),
-                        header=header, bad_intervals=merge_intervals(intervals), bad_channels=bad_ch)
+                        header=header, bad_intervals=merge_intervals(intervals), bad_channels=bad_ch,
+                        events=EventData.combine(events, source=first.events.source,
+                                                 history=first.events.history))

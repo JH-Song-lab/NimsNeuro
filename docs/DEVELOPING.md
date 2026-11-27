@@ -118,7 +118,7 @@ nims/
 |---|---|
 | `SignalData` | 연속 신호 `data (채널, 샘플)` µV, `fs`, `t0`, 녹음 안의 이벤트 |
 | `EpochedData` | 이벤트 기준으로 자른 구간 |
-| `EventData` | 이벤트 시간과 라벨 |
+| `EventData` | 이벤트마다 시각·지속시간·종류·라벨·채널(비어 있으면 공용 이벤트) |
 | `SpectrumData`, `SpectrogramData`, `EpochTfrData` | PSD, 스펙트로그램, 시간-주파수 |
 | `SpikeData`, `ClusterData` | 검출한 스파이크, 클러스터 |
 | `TableData` | 결과 표 (`df`: pandas DataFrame). Save 블록에서 CSV / Excel로 저장 |
@@ -149,6 +149,10 @@ def my_block(p: MyParams, **inputs) -> SignalData:
 
 - 같은 타입을 내보낼 때는 **`x.derive(새_data, 이력)`**을 씁니다. 채널, 이벤트, 나쁜 채널·구간 표시를 그대로 옮기고 `history`에 한 단계를 더합니다.
   이력은 저장 파일(NWB 등)에 남으니 `{"op": 블록 이름, **to_dict(p)}`를 꼭 넣습니다.
+- **시간이나 채널 번호를 바꾸는 블록**은 녹음 안의 이벤트(`x.events`)도 bad 구간·bad 채널처럼 함께 고칩니다.
+  `EventData`는 제자리에서 고치지 않고 새로 만듭니다: 시각 옮기기 `x.events.shifted(초)`, 구간에 맞춰 자르기
+  `x.events.within(시작, 끝)`(잘린 개수도 돌려줌), 채널 번호 바꾸기 `x.events.renumbered({옛 id: 새 id})`(빠진 개수도 돌려줌),
+  합치기 `EventData.combine([...])`. 잘리거나 빠진 이벤트가 있으면 `warn(...)`으로 알립니다(Time editor, Channel editor 참고).
 - 다른 타입을 내보낼 때는 **`SpectrumData(..., **x.inherit())`**처럼 `inherit()`으로 공통 정보를 옮깁니다.
 - 출력이 여러 개면 `outputs={"a": ..., "b": ...}`로 선언하고 `{"a": 값, "b": 값}`을 돌려줍니다.
 - 입력 데이터를 **제자리에서 고치지 않습니다**(`x.data *= 2` 금지). 같은 입력을 다른 블록과 캐시가 같이 씁니다. 바꿀 때는 `np.array(x.data)`로 복사합니다.
@@ -290,7 +294,8 @@ def open_isi(data, title, parent) -> QWidget:
 `"outputs": {"포트 이름": {"kind": "signal"}}`를 넣습니다. 데이터 블록이 포트마다 출력을 냅니다(`nims/modules/reader/spike2_smr.py`).
 같은 확장자를 다른 방식으로 읽는 리더(예: CSV를 표로)는 `auto=False`로 등록합니다. 파일을 열 때 저절로 골라지지 않고,
 데이터 블록의 **Read as**에서 고를 때만 쓰입니다.
-`source=source_info(path, "이름")`(`nims/modlib/internal/io/reader_common.py`)을 넣고, 녹음 안의 이벤트는 `event_times` / `event_labels`로 넘깁니다.
+`source=source_info(path, "이름")`(`nims/modlib/internal/io/reader_common.py`)을 넣고, 녹음 안의 이벤트는 `events=EventData(시각, labels=..., durations=..., kinds=..., channels=...)`로 넘깁니다
+(종류 = 파일 안에서 온 곳(마커 채널, TDT store 이름 …), 채널 = 그 채널의 id, 공용 이벤트는 None).
 큰 파일이면 `@reader_probe("이름")`으로 데이터를 읽지 않고 요약만 주는 함수를 더하면, 블록을 놓을 때 바로 정보가 보이고 데이터는 필요할 때 읽습니다
 (`nims/modlib/internal/io/reader_probe.py`의 `signal_probe` 참고). 폴더 형식이면 `folder=True`.
 부분 읽기를 지원하면 신호 전체 대신 `FileArray(path, read_part, shape=(채널 수, 샘플 수), args={...})`를 `data`로 넣습니다.

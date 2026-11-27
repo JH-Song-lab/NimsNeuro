@@ -289,3 +289,25 @@ def test_time_editor_passes_parts_of_a_recording_in_its_file_unread():
             assert isinstance(parts[port].data, FileArray)
             np.testing.assert_array_equal(np.asarray(parts[port].data), whole[port].data)
             assert parts[port].t0 == whole[port].t0
+
+
+def test_time_editor_events_go_to_their_segment_cut_to_its_edges():
+    """Events are cut to the signal like bad intervals: an event running over a segment edge starts / ends at the
+    edge (warning), point events belong to [start, end) of their segment, events outside the recording go."""
+    x = sig(n_ch=1, n=4000, t0=10.0)  # 10 .. 14 s
+    x.events = EventData([9.0, 10.0, 10.5, 10.9, 11.0, 12.5, 13.5],
+                         durations=[0.0, 0.0, 0.0, 0.3, 0.0, 1.0, 0.0],
+                         kinds=["", "TTL", "TTL", "trial", "TTL", "trial", "TTL"],
+                         labels=["early", "a", "b", "t1", "c", "t2", "d"])
+    with collect() as w:
+        out = run_block(TD, x, ranges="0-1; 1-3; 3-end")
+    one, two, three = out["out1"].events, out["out2"].events, out["out3"].events
+    assert list(one.times) == [10.0, 10.5, 10.9] and one.labels == ["a", "b", "t1"]
+    assert np.allclose(one.durations, [0.0, 0.0, 0.1])  # t1 10.9–11.2 cut at 11 s
+    assert np.allclose(two.times, [11.0, 11.0, 12.5]) and two.labels == ["t1", "c", "t2"]
+    assert np.allclose(two.durations, [0.2, 0.0, 0.5])  # t1 starts at the edge now; t2 cut at 13 s
+    assert two.kinds == ["trial", "TTL", "trial"]
+    assert np.allclose(three.times, [13.0, 13.5]) and three.labels == ["t2", "d"] and np.allclose(three.durations, [0.5, 0])
+    assert any("cut to the segment" in m and "out1: 1" in m and "out2: 2" in m and "out3: 1" in m for m in w.messages)
+    assert any("1 event(s) outside the recording" in m for m in w.messages)
+    assert x.events.n_events == 7 and x.events.times[3] == 10.9  # input untouched

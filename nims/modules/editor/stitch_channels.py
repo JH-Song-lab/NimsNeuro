@@ -20,6 +20,13 @@ header["stitch_channels"] maps every input to its new ids.
 
 Artifact marks: bad_channels are mapped to the new ids; bad_intervals (absolute seconds) are
 moved onto in1's clock and united.
+
+Events: the recording's events of every input are moved onto in1's clock (like bad_intervals) and joined
+(events of one channel get that channel's new id, like bad_channels),
+then cut to the output's span (an event running over its start or end is cut to it, one outside is
+dropped; warnings). Recordings of one session often hold the same triggers: an event of in2, in3, ... that
+an earlier input already has (same kind, label, and time and duration within half a sample) is kept once
+(warning with the count). Events repeated inside one input are all kept.
 """
 from __future__ import annotations
 
@@ -27,7 +34,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.api import SignalData, merge_intervals, param, processor, to_dict, warn
+from nims.api import EventData, SignalData, merge_intervals, param, processor, to_dict, warn
 from nims.modlib.internal.editor.stitch import check_same_rate, input_label
 
 LENGTH_MODES = ["Error", "Truncate to shortest", "Pad with zeros"]
@@ -111,6 +118,7 @@ def stitch_channels(p: StitchChannelsParams, **inputs) -> SignalData:
 
     out = np.zeros((len(ids), n), np.float32)
     names, mapping, intervals, bad_ch, electrodes = [], [], [], [], {}
+    events, n_same, n_stale = EventData(), 0, 0
     row = 0
     for k, x in enumerate(xs, start=1):
         m = min(n, x.n_samples)
@@ -126,11 +134,29 @@ def stitch_channels(p: StitchChannelsParams, **inputs) -> SignalData:
         electrodes.update(x.renumber_electrodes(old_to_new))
         shift = t0 - float(x.t0)
         intervals += [[a + shift, b + shift] for a, b in x.bad_intervals]
+        moved, stale = x.events.shifted(shift).renumbered(old_to_new)
+        n_stale += stale
+        same = moved.matching(events, 0.5 / fs)
+        n_same += int(same.sum())
+        events = EventData.combine([events, moved.take(~same)])
         row += c
 
+    total = events.n_events
+    events, n_cut = events.within(t0, t0 + n / fs)
+    if n_same:
+        warn(f"Stitch (channels): {n_same} event(s) already in an earlier input (same kind, label and time) "
+             f"were kept once")
+    if n_cut:
+        warn(f"Stitch (channels): {n_cut} event(s) running over the start or end of the output were cut to it "
+             f"(their start or duration changed)")
+    if n_stale:
+        warn(f"Stitch (channels): {n_stale} event(s) of channels not in their recording were left out")
+    if total - events.n_events:
+        warn(f"Stitch (channels): {total - events.n_events} event(s) outside the output were left out")
     header = dict(first.header)
     header["stitch_channels"] = mapping
     step = {"op": "Stitch (channels)", **to_dict(p), "sources": [m["source"] for m in mapping]}
     return first.derive(out, step, t0=t0, channels=ids, channel_names=names if any(names) else [],
                         header=header, bad_intervals=merge_intervals(intervals), bad_channels=bad_ch,
-                        electrodes=electrodes)
+                        electrodes=electrodes,
+                        events=EventData.combine([events], source=first.events.source, history=first.events.history))

@@ -16,8 +16,10 @@ Modes
                   running past the end is shortened (warning), one starting after the end is an error.
 
 Outputs nobody connects to are simply dropped, so an unconnected segment is removed from the pipeline.
-Each output's t0 is its absolute start time. Bad intervals are absolute seconds, so they stay valid;
-intervals outside a segment are dropped and the rest are clipped to the segment.
+Each output's t0 is its absolute start time. Bad intervals and the recording's events are absolute seconds,
+so they stay valid; those outside a segment are dropped and the rest are cut to the segment: an event that
+starts before the segment starts at the segment start, one that ends after it ends at the segment end
+(a warning tells how many). Events outside the whole recording are dropped (warning).
 
 Nothing is copied: a segment of an array is a view of it, and a segment of a recording still in its file
 (FileArray, large recordings) is the same file with a shorter part, read only by the blocks below.
@@ -178,14 +180,23 @@ def time_editor(p: TimeEditorParams, **inputs) -> dict:
     """Cut the recording into time segments, one output each. Open the block (Edit…) to set each
     output's start and end time, or split into equal / fixed-length parts."""
     x: SignalData = inputs["in"]
-    out = {}
+    out, cut = {}, []
+    outside = x.n_events - x.events.within(x.t0, x.t0 + x.duration)[0].n_events
     for i, (a, b) in enumerate(segments(p, x.n_samples, x.fs)):
         port = f"out{i + 1}"
         t_a, t_b = x.t0 + a / x.fs, x.t0 + b / x.fs
         step = {"op": BLOCK_NAME, "output": port, "t_start": a / x.fs, "t_end": b / x.fs, **to_dict(p)}
         part = x.data.view(start=a, stop=b) if isinstance(x.data, LazyArray) else x.data[:, a:b]
-        out[port] = x.derive(part, step, t0=t_a,
+        events, n_cut = x.events.within(t_a, t_b)
+        if n_cut:
+            cut.append(f"{port}: {n_cut}")
+        out[port] = x.derive(part, step, t0=t_a, events=events,
                              bad_intervals=_clip_intervals(x.bad_intervals, t_a, t_b))
+    if cut:
+        warn(f"{BLOCK_NAME}: events running over a segment edge were cut to the segment (their start or "
+             f"duration changed) — {', '.join(cut)}")
+    if outside:
+        warn(f"{BLOCK_NAME}: {outside} event(s) outside the recording were left out")
     return out
 
 

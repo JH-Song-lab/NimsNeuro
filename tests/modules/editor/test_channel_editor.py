@@ -8,7 +8,7 @@ import numpy as np
 from nims.framework.core import load_plugins
 from nims.framework.core.registry import PROCESSORS
 from nims.framework.core.warnings import collect
-from nims.framework.datatype import SignalData
+from nims.framework.datatype import EventData, SignalData
 from nims.framework.graph.engine import Engine
 from nims.framework.graph.model import DataNode, Graph, ProcessorNode, SinkNode
 from nims.framework.graph.serialize import Workspace
@@ -168,7 +168,7 @@ from nims.framework.core import load_plugins
 from nims.modlib.internal.channels.channel_expr import parse_items, split_top
 from nims.framework.core.registry import PROCESSORS
 from nims.framework.core.warnings import collect
-from nims.framework.datatype import SignalData
+from nims.framework.datatype import EventData, SignalData
 from nims.framework.graph import model as M
 from nims.framework.graph.engine import Engine
 
@@ -370,3 +370,19 @@ def test_channel_editor_on_a_recording_in_its_file():
         for port in whole:
             np.testing.assert_array_equal(np.asarray(pieces[port].data), whole[port].data, err_msg=port)
             assert pieces[port].channels == whole[port].channels
+
+
+def test_channel_events_follow_their_channel_and_common_events_go_everywhere():
+    x = sig(n_ch=6)
+    x.events = EventData([0.5, 1.0, 1.5, 2.0, 2.5], labels=["trig", "stim", "stim", "stim", "key"],
+                         channels=[None, 2, 5, 6, None])
+    with collect() as w:
+        out = run_block(CD, x, groups="5,2,2; 1", renumber=True)  # channel 2 twice, channel 6 in no output
+    a, b = out["out1"].events, out["out2"].events
+    assert out["out1"].channels == [1, 2, 3]
+    assert list(a.times) == [0.5, 1.0, 1.0, 1.5, 2.5] and a.labels == ["trig", "stim", "stim", "stim", "key"]
+    assert a.event_channels == [None, 2, 3, 1, None]  # 2 → 2 and 3 (copied), 5 → 1
+    assert list(b.times) == [0.5, 2.5] and b.event_channels == [None, None]  # channel 1 has no own events
+    assert any("1 event(s) of channels in no output" in m for m in w.messages)
+    keep = run_block(CD, x, groups="2,5,6")["out1"].events  # ids kept
+    assert keep.event_channels == [None, 2, 5, 6, None]
