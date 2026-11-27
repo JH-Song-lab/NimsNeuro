@@ -298,6 +298,8 @@ def open_isi(data, title, parent) -> QWidget:
 (종류 = 파일 안에서 온 곳(마커 채널, TDT store 이름 …), 채널 = 그 채널의 id, 공용 이벤트는 None).
 파일에 정렬된 유닛이 있으면 `nims/modlib/internal/io/sorted_units.py`의 `clusters_from_units`(neo면 `neo_units`)로 Clusters를
 만들어 `with_units(신호, clusters)`로 돌려주고, probe는 `probe_with_units(info, 스파이크 수)`로 `units` 출력을 미리 알립니다.
+한 녹음의 다른 신호 묶음은 `{"out": 주 신호, "LFP": ..., ...}`처럼 출력을 더하고(probe의 `"outputs"`에도 같은 이름), 데이터는
+`FileArray`로 파일에 남깁니다. 이벤트는 주 신호의 공용 이벤트(`x.events.without_channels()[0]`)를 붙입니다.
 큰 파일이면 `@reader_probe("이름")`으로 데이터를 읽지 않고 요약만 주는 함수를 더하면, 블록을 놓을 때 바로 정보가 보이고 데이터는 필요할 때 읽습니다
 (`nims/modlib/internal/io/reader_probe.py`의 `signal_probe` 참고). 폴더 형식이면 `folder=True`.
 부분 읽기를 지원하면 신호 전체 대신 `FileArray(path, read_part, shape=(채널 수, 샘플 수), args={...})`를 `data`로 넣습니다.

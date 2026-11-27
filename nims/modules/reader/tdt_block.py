@@ -6,6 +6,8 @@ the block and become µV. The probe parses the block index with neo (no samples 
 Events (with tdt): every epoc store gives the recording's events: kind = the store name (e.g. "PtC1", "Tick"),
 label = the value it holds (16, 2064 …), duration = offset - onset (0 when the offset is not known, e.g. the
 last one). A block with epocs but no stream gives the events alone (the data block's output is Events).
+The block's other stream stores (with tdt; e.g. "LFP1", "ANIN") are more outputs named after the store, in µV,
+with the common events.
 Sorted units (with tdt): snip stores give a second output "units" (Clusters: one unit per channel and sort
 code, with the snippets as waveforms; nims/modlib/internal/io/sorted_units.py).
 """
@@ -128,9 +130,11 @@ def _probe_headers(folder: str) -> dict:
     name = "rawa" if "rawa" in streams else max(streams, key=lambda k: np.prod(samples(streams[k])))
     n_ch, n = samples(streams[name])
     n_snips = sum(len(np.atleast_1d(_field(v, "ts", []))) for v in stores.values() if _field(v, "type_str") == "snips")
-    return probe_with_units(signal_probe("tdt", n_ch, n, float(streams[name]["fs"]),
-                                         {"stream": name, "streams": list(streams)},
-                                         **({"events": n_ev} if n_ev else {})), n_snips)
+    info = signal_probe("tdt", n_ch, n, float(streams[name]["fs"]), {"stream": name, "streams": list(streams)},
+                        **({"events": n_ev} if n_ev else {}))
+    if len(streams) > 1:
+        info["outputs"] = {"out": {"kind": "signal"}, **{k: {"kind": "signal"} for k in streams if k != name}}
+    return probe_with_units(info, n_snips)
 
 
 def probe_tdt(path: str) -> dict:
@@ -151,6 +155,10 @@ def probe_tdt(path: str) -> dict:
         info["summary"]["events"] = n_ev
     else:
         info["summary"].pop("events", None)
+    names = [str(s["name"]) for s in r.header["signal_streams"]]
+    main = names[_neo_stream(r)]
+    if len(names) > 1:
+        info["outputs"] = {"out": {"kind": "signal"}, **{k: {"kind": "signal"} for k in names if k != main}}
     try:
         return probe_with_units(info, _snip_count(folder))
     except Exception:
@@ -188,4 +196,14 @@ def read_tdt(path: str) -> SignalData:
         header={"stream": name, "streams": list(streams.keys()), "info": dict(getattr(blk, "info", {}))},
         source=source_info(folder, "tdt"),
     )
-    return with_units(x, snip_units(blk, x.fs, source=x.source))
+    common = events.without_channels()[0]
+    others = {}
+    for k in streams.keys():
+        if k == name or k in ("out", "units"):
+            continue
+        s = streams[k]
+        d = np.atleast_2d(np.asarray(s.data, dtype=np.float32)) * 1e6
+        others[str(k)] = SignalData(data=d, fs=float(s.fs), t0=float(getattr(s, "start_time", 0.0) or 0.0),
+                                    channels=list(range(1, d.shape[0] + 1)), events=common,
+                                    header={"stream": str(k)}, source=source_info(folder, "tdt"))
+    return with_units({"out": x, **others} if others else x, snip_units(blk, x.fs, source=x.source))

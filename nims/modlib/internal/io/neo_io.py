@@ -1,14 +1,17 @@
 """Reading through neo.rawio: shared by the neo reader module (Open Ephys, Neuralynx, Plexon, ...), the Spike2,
 Blackrock and TDT readers. The signal stream with the most channels x rate is read (block 0, segment 0), scaled to
 µV from the channel units; the other streams / segments are listed in the header. The file's event / epoch
-channels become the recording's events (neo_events: kind = channel name, label = the event's text)."""
+channels become the recording's events (neo_events: kind = channel name, label = the event's text). The other
+signal streams (stream_ports) are more outputs of the data block, their samples left in the file until used."""
 from __future__ import annotations
 
 import os
+import re
+from functools import partial
 
 import numpy as np
 
-from nims.api import EventData, SignalData
+from nims.api import EventData, FileArray, SignalData, open_file
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
 
@@ -174,6 +177,99 @@ def digital_edges(r, stream_word: str, label_of) -> EventData:
     if not times:
         return EventData()
     return EventData(np.concatenate(times), labels=labels)
+
+
+# --- the other signal streams (left in the file) ------------------------------------------------------------
+SKIP_STREAM_WORDS = ("digital",)  # 0/1 lines (Intan digital in / out): their edges are events, not a signal
+
+
+def _open_for(cls_name: str, folder: bool, path: str):
+    return open_rawio(cls_name, path, folder)
+
+
+def stream_read_part(path: str, rows, start: int, stop: int, cls_name: str, folder: bool, stream_index: int,
+                     scale) -> np.ndarray:
+    """Samples start..stop of one neo stream (block 0, segment 0) in µV, (channels, samples) float32."""
+    r = open_file(path, partial(_open_for, cls_name, folder))
+    idx = None if rows is None else np.asarray(rows, int)
+    raw = r.get_analogsignal_chunk(block_index=0, seg_index=0, i_start=start, i_stop=stop, stream_index=stream_index,
+                                   channel_indexes=idx)
+    blk = r.rescale_signal_raw_to_float(raw, dtype="float32", stream_index=stream_index, channel_indexes=idx)
+    k = np.asarray(scale, np.float32) if idx is None else np.asarray(scale, np.float32)[idx]
+    return np.ascontiguousarray(blk.T * k[:, None], dtype=np.float32)
+
+
+def port_name(stream: str, taken) -> str:
+    """A short port name for a stream ("USB board ADC input channel" -> "USB board ADC input"), not yet taken."""
+    base = re.sub(r"\s+channels?$", "", str(stream).strip()) or "stream"
+    name, k = base, 2
+    while name in taken:
+        name, k = f"{base} {k}", k + 1
+    return name
+
+
+def other_streams(r) -> list[int]:
+    """Indices of the signal streams besides the main one (pick_stream), without 0/1 digital lines."""
+    try:
+        main = pick_stream(r)
+        streams = r.header["signal_streams"]
+    except Exception:
+        return []
+    return [i for i in range(len(streams)) if i != main
+            and not any(w in str(streams[i]["name"]).lower() for w in SKIP_STREAM_WORDS)]
+
+
+def common_events(x) -> EventData:
+    """The events another signal group of the same recording gets: the common ones (its channel numbers are not
+    the main signal's, so events of one channel would point at the wrong channel)."""
+    return x.events.without_channels()[0]
+
+
+def stream_ports(r, path: str, fmt: str, cls_name: str, folder: bool, taken=("out", "units"), events=None) -> dict:
+    """{port: SignalData} of the other streams, their samples left in the file (FileArray, read when used).
+    `events`: what they carry (the main signal's common events)."""
+    out, names = {}, set(taken)
+    for si in other_streams(r):
+        try:
+            lay = _stream_layout(r, si)
+        except Exception:
+            continue
+        n_ch = len(lay["names"])
+        if not n_ch or not lay["n"]:
+            continue
+        port = port_name(r.header["signal_streams"][si]["name"], names)
+        names.add(port)
+        data = FileArray(path, stream_read_part, shape=(n_ch, lay["n"]),
+                         args={"cls_name": cls_name, "folder": folder, "stream_index": si,
+                               "scale": unit_scale(lay["units"])})
+        ids = list(range(1, n_ch + 1))
+        out[port] = SignalData(data=data, fs=lay["fs"], t0=lay["t0"], channels=ids, channel_names=lay["names"],
+                               header=dict(lay["header"], stream=port), source=source_info(path, fmt),
+                               electrodes=electrodes_of(lay, ids), events=events if events is not None else EventData())
+    return out
+
+
+def stream_probe_ports(r) -> dict:
+    """The probe's {port: {"kind": "signal"}} of the other streams (header only)."""
+    names, out = {"out", "units"}, {}
+    for si in other_streams(r):
+        port = port_name(r.header["signal_streams"][si]["name"], names)
+        names.add(port)
+        out[port] = {"kind": "signal"}
+    return out
+
+
+def with_ports(info_or_value, extra: dict, probe: bool = False):
+    """A reader's result (or probe) with more outputs after "out" (unchanged when `extra` is empty)."""
+    if not extra:
+        return info_or_value
+    if probe:
+        outs = dict(info_or_value.get("outputs") or {"out": {"kind": info_or_value.get("kind", "signal")}})
+        outs.update(extra)
+        return dict(info_or_value, outputs=outs)
+    ports = dict(info_or_value) if isinstance(info_or_value, dict) else {"out": info_or_value}
+    ports.update(extra)
+    return ports
 
 
 def neo_probe(r, fmt: str, stream_index: int | None = None) -> dict:

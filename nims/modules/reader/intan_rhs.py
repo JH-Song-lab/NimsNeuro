@@ -11,8 +11,11 @@ Events (SignalData.events, absolute seconds on the SignalData.time() clock):
     name when the channel was renamed in RHX;
   * stimulation: one event per pulse onset on each amplifier channel (non-zero current; phases or
     samples less than 1 ms apart are one pulse), label "stim", channel = that channel's id (1..n).
-Not loaded: DC amplifier, board ADC/DAC and digital-out data, compliance / charge-recovery /
-amp-settle flags. Each channel's electrode impedance (magnitude in ohms and phase in degrees, measured at the
+More outputs of the data block (samples left in the file, read in parts when a block uses them), in µV like the
+amplifier data: "DC" (DC amplifier data, -19.23 mV/bit around 512, when saved), "ADC" (board analog inputs,
+312.5 µV/bit around 32768) and "DAC" (board analog outputs, same scale). They carry the common events (digital
+inputs), not the stimulation events of amplifier channels.
+Not loaded: digital-out data, compliance / charge-recovery / amp-settle flags. Each channel's electrode impedance (magnitude in ohms and phase in degrees, measured at the
 header's impedance test frequency) goes to SignalData.electrodes.
 
 header["intan"] keeps the raw header (settings, notes, every signal group and channel record, see
@@ -29,8 +32,8 @@ import struct
 
 import numpy as np
 
-from nims.api import EventData, SignalData, reader, warn
-from nims.modlib.internal.io.intan_format import (AMP, AMP_UV, BLOCK, CHANNEL_FIELDS, DIN, NIMS_PREFIX, NOTCH_HZ, SETTINGS,
+from nims.api import EventData, FileArray, SignalData, reader, warn
+from nims.modlib.internal.io.intan_format import (ADC, AMP, AMP_UV, DAC, BLOCK, CHANNEL_FIELDS, DIN, NIMS_PREFIX, NOTCH_HZ, SETTINGS,
                                                   block_dtype, din_label, enabled_channels, read_intan_header,
                                                   STIM_LABEL, stim_merge_samples)
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
@@ -106,8 +109,54 @@ def probe_rhs(path: str) -> dict:
     info.update(t0=t0, channel_names=names, file_size=os.path.getsize(path))
     if not n_blocks:
         info["warning"] = "header-only file (no data blocks)"
-    return signal_probe("rhs", len(amp), n, fs, info, bad_intervals=meta.get("bad_intervals") or (),
+    info = signal_probe("rhs", len(amp), n, fs, info, bad_intervals=meta.get("bad_intervals") or (),
                         bad_channels=meta.get("bad_channels") or ())
+    groups = _groups(h, block_dtype(h)) if n_blocks else {}
+    if groups:
+        info["outputs"] = {"out": {"kind": "signal"}, **{p: {"kind": "signal"} for p in groups}}
+    return info
+
+
+# other signal groups: field of the data block, channel type, µV per bit, zero
+GROUPS = {"DC": ("dc", AMP, -19230.0, 512), "ADC": ("adc", ADC, 312.5, 32768), "DAC": ("dac", DAC, 312.5, 32768)}
+
+
+def group_read_part(path: str, rows, start: int, stop: int, descr, header_bytes: int, n_blocks: int, field: str,
+                    uv: float, zero: int) -> np.ndarray:
+    """Samples start..stop of one signal group (field of the 128-sample blocks) in µV, (channels, samples)."""
+    blocks = np.memmap(path, dtype=np.dtype([tuple(d) for d in descr]), mode="r", offset=header_bytes,
+                       shape=(n_blocks,))
+    b0, b1 = start // BLOCK, -(-stop // BLOCK)
+    part = np.asarray(blocks[field][b0:b1])                    # (blocks, channels, 128)
+    raw = part.transpose(1, 0, 2).reshape(part.shape[1], -1)[:, start - b0 * BLOCK: stop - b0 * BLOCK]
+    if rows is not None:
+        raw = raw[np.asarray(rows, int)]
+    return (np.float32(uv) * (raw.astype(np.float32) - np.float32(zero))).astype(np.float32)
+
+
+def _groups(h: dict, dt) -> dict:
+    """{port: (field, channel records)} of the groups the file holds."""
+    out = {}
+    for port, (field, kind, _, _) in GROUPS.items():
+        recs = enabled_channels(h, AMP if port == "DC" else kind)
+        if field in dt.names and recs:
+            out[port] = (field, recs)
+    return out
+
+
+def _group_ports(path: str, h: dict, dt, n_blocks: int, n: int, fs: float, t0: float, events) -> dict:
+    out = {}
+    for port, (field, recs) in _groups(h, dt).items():
+        _, _, uv, zero = GROUPS[port]
+        data = FileArray(path, group_read_part, shape=(len(recs), n),
+                         args={"descr": dt.descr, "header_bytes": h["header_bytes"], "n_blocks": n_blocks,
+                               "field": field, "uv": uv, "zero": zero})
+        ids = list(range(1, len(recs) + 1))
+        names = [f"{r[1] or r[0]}{' DC' if port == 'DC' else ''}" for r in recs]
+        out[port] = SignalData(data=data, fs=fs, t0=t0, channels=ids, channel_names=names,
+                               header={"group": port}, source=source_info(path, "rhs"), events=events,
+                               electrodes=electrodes_from(ids, unit=["uV"] * len(ids)))
+    return out
 
 
 def _notch(data: np.ndarray, fs: float, f_notch: float, bandwidth: float = 10.0):
@@ -217,9 +266,11 @@ def read_rhs(path: str) -> SignalData:
                                  impedance_phase=[r[ph] if ok else None for r, ok in zip(amp, measured)])
     for k, v in (meta.get("electrodes") or {}).items():   # what NIMS wrote (positions …) on top
         electrodes.setdefault(k, {}).update(v)
-    return SignalData(
+    x = SignalData(
         data=data, fs=fs, t0=t0, channels=ids, channel_names=names, header=header, electrodes=electrodes,
         source=source_info(path, "rhs"), history=list(meta.get("history") or []),
         bad_intervals=[[float(a), float(b)] for a, b in meta.get("bad_intervals") or []],
         bad_channels=list(meta.get("bad_channels") or []), events=events,
     )
+    groups = _group_ports(path, h, dt, n_blocks, n, fs, t0, x.events.without_channels()[0])
+    return {"out": x, **groups} if groups else x

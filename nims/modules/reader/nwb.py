@@ -1,6 +1,8 @@
 """Reader: NWB 2 (.nwb). Reads the HDF5 structure directly with h5py (no pynwb needed to read).
 
-Continuous data: the largest ElectricalSeries in /acquisition or /processing, scaled to µV with
+Continuous data: the largest ElectricalSeries in /acquisition or /processing (port "out"); every other
+ElectricalSeries (LFP, filtered data, a second probe …) is one more output of the data block, named after the
+series or its container ("LFP"), with the common events; all scaled to µV with
 its conversion/offset/channel_conversion; channel ids/names/bad flags from the electrodes table, and per channel
 (SignalData.electrodes) its position on the probe (rel_x / rel_y / rel_z, µm by convention), location, group and
 impedance (imp, ohms) when the table has them; x / y / z (a place in the brain) go in as brain_x / brain_y / brain_z;
@@ -276,6 +278,25 @@ def _pick_series(f) -> dict | None:
     return max(infos, key=lambda i: i["n"] * i["n_ch"]) if infos else None
 
 
+def _other_series(f, main: dict) -> dict:
+    """{port: series info} of the ElectricalSeries besides the main one: the port is the series' name, or its
+    container's ("LFP", "FilteredEphys") when the series has the generic name "ElectricalSeries"."""
+    out = {}
+    for p in _series_list(f):
+        if p == main["path"]:
+            continue
+        parts = p.split("/")
+        name = parts[-1] if parts[-1] != "ElectricalSeries" or len(parts) < 3 else parts[-2]
+        port, k = name, 2
+        while port in out or port in ("out", "units"):
+            port, k = f"{name} {k}", k + 1
+        try:
+            out[port] = _series_info(f, p)
+        except Exception:
+            continue
+    return out
+
+
 def _header(f, info: dict | None, meta: dict) -> dict:
     h = dict(meta.get("header") or {})
     h["nwb"] = {"series": info["path"] if info else None, "all_series": _series_list(f),
@@ -301,9 +322,12 @@ def probe_nwb(path: str) -> dict:
         n_ev = _events(f).n_events
         extra = {"events": n_ev} if n_ev else {}
         n_spikes = f["units/spike_times"].shape[0] if "units/spike_times" in f else 0
-        return probe_with_units(signal_probe("nwb", info["n_ch"], info["n"], info["fs"], _header(f, info, meta),
-                                             bad_intervals=_invalid_times(f), bad_channels=info["bad"], **extra),
-                                n_spikes)
+        probe = signal_probe("nwb", info["n_ch"], info["n"], info["fs"], _header(f, info, meta),
+                             bad_intervals=_invalid_times(f), bad_channels=info["bad"], **extra)
+        others = _other_series(f, info)
+        if others:
+            probe["outputs"] = {"out": {"kind": "signal"}, **{p: {"kind": "signal"} for p in others}}
+        return probe_with_units(probe, n_spikes)
 
 
 def _open_h5(path: str):
@@ -321,7 +345,9 @@ def read_part(path: str, rows, start: int, stop: int, series: str, n_ch: int, sc
     return blk if np.allclose(scale, 1.0) and offset == 0 else blk * scale[:, None] + offset
 
 
-def _read_signal(f, info: dict, meta: dict, path: str) -> SignalData:
+def _read_signal(f, info: dict, meta: dict, path: str, events=None) -> SignalData:
+    """The ElectricalSeries of `info`, samples left in the file. `events`: given for the other series (the
+    main one reads the file's events)."""
     d = f[info["path"]]["data"]
     n, n_ch = info["n"], info["n_ch"]
     out = FileArray(path, read_part, shape=(n_ch, n), chunk=d.chunks[0] if d.chunks else None,
@@ -337,7 +363,7 @@ def _read_signal(f, info: dict, meta: dict, path: str) -> SignalData:
         header=_header(f, info, meta), source=source_info(path, "nwb"),
         history=list(meta.get("history") or []) if ours else [],
         bad_intervals=_invalid_times(f), bad_channels=info["bad"],
-        events=_events(f, ids),
+        events=_events(f, ids) if events is None else events,
         electrodes=dict(meta.get("electrodes") or {}) if ours and meta.get("electrodes") else info["electrodes"],
     )
 
@@ -402,8 +428,11 @@ def read_nwb(path: str) -> DataObject:
         info = _pick_series(f)
         if info is not None:
             x = _read_signal(f, info, meta, path)
+            others = {p: _read_signal(f, i, {}, path, events=x.events.without_channels()[0])
+                      for p, i in _other_series(f, info).items()}
+            value = {"out": x, **others} if others else x
             has_units = "units" in f and "units/spike_times" in f and f["units/spike_times"].shape[0]
-            return with_units(x, _read_units(f, info, path)) if has_units else x
+            return with_units(value, _read_units(f, info, path)) if has_units else value
         if "units" in f and "units/spike_times" in f:
             return _read_units(f, None, path)
         raise ValueError("NWB file has no ElectricalSeries and no units table.")

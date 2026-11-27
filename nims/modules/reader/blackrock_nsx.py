@@ -7,6 +7,9 @@ events through neo: digital / serial input port words (label = the value read), 
 comments; kind = the port / channel name. Its spikes are a second output "units" (Clusters: one unit per
 electrode and unit number, with the waveforms; unit 255 is marked noise). A missing or unreadable .nev only
 means no events and no units.
+
+The recording's other NSx files (same name, other rate: .ns2 at 1 kHz next to .ns5 at 30 kHz …) are more outputs
+"ns2", "ns5" …, their samples left in their file until a block reads them, with the common events.
 """
 import importlib.util
 import os
@@ -15,7 +18,7 @@ import re
 import numpy as np
 
 from nims.api import EventData, SignalData, reader
-from nims.modlib.internal.io.mne_io import mne_probe, mne_read
+from nims.modlib.internal.io.mne_io import mne_lazy, mne_probe, mne_read
 from nims.modlib.internal.io.neo_io import neo_event_count, neo_events
 from nims.modlib.internal.io.sorted_units import neo_unit_count, neo_units, probe_with_units, with_units
 
@@ -43,8 +46,17 @@ def _nev(path: str):
 
 
 
+def _siblings(path: str) -> list[str]:
+    """The recording's other NSx files (same name, other .ns<k>)."""
+    stem, own = os.path.splitext(path)
+    return [stem + f".ns{k}" for k in range(1, 10) if f".ns{k}" != own.lower() and os.path.isfile(stem + f".ns{k}")]
+
+
 def probe_nsx(path: str) -> dict:
     info = mne_probe(path, _fmt(path))
+    sib = _siblings(path)
+    if sib:
+        info["outputs"] = {"out": {"kind": "signal"}, **{_fmt(s): {"kind": "signal"} for s in sib}}
     r = _nev(path)
     n_ev = neo_event_count(r, segments=range(r.segment_count(0))) if r is not None else 0
     if n_ev:
@@ -111,4 +123,19 @@ def read_nsx(path: str):
         if importlib.util.find_spec("brpylib") is None:
             raise
         x = _read_brpylib(path)
-    return _with_nev(x, path)
+    value = _with_nev(x, path)
+    main = value["out"] if isinstance(value, dict) else value
+    others = {}
+    for s in _siblings(path):
+        try:
+            others[_fmt(s)] = mne_lazy(s, _fmt(s), events=main.events.without_channels()[0])
+        except Exception:  # a sibling MNE cannot read is left out
+            continue
+    if not others:
+        return value
+    ports = dict(value) if isinstance(value, dict) else {"out": value}
+    units = ports.pop("units", None)
+    ports.update(others)
+    if units is not None:
+        ports["units"] = units
+    return ports

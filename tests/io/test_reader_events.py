@@ -125,7 +125,8 @@ def test_public_example_files():
     if os.path.isdir(tdt):  # neo cannot parse this block: the probe comes from tdt's store list, as read
         p = os.path.join(tdt, "ECTest-220207-135355_ECTest_B1.tsq")
         spec = find_reader(p)
-        assert spec.probe(p)["summary"] == spec.func(p).summary()
+        y = spec.func(p)
+        assert spec.probe(p)["summary"] == (y["out"] if isinstance(y, dict) else y).summary()
 
 
 class FakeDigital:

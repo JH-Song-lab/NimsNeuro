@@ -7,7 +7,7 @@ import re
 
 import numpy as np
 
-from nims.api import EventData, SignalData
+from nims.api import EventData, FileArray, SignalData, open_file
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
 
@@ -185,6 +185,26 @@ def mne_read(path: str, fmt: str | None = None) -> SignalData:
                       header=lay["header"], source=source_info(path, fmt or _fmt(path)), history=lay["history"],
                       bad_intervals=lay["bad_iv"], bad_channels=lay["bad"],
                       events=lay["events"])
+
+
+def mne_read_part(path: str, rows, start: int, stop: int, scale) -> np.ndarray:
+    """Samples start..stop of a file MNE opens, in µV, (channels, samples) float32 (rows: None = all)."""
+    raw = open_file(path, open_raw)
+    picks = None if rows is None else np.asarray(rows, int)
+    k = np.asarray(scale, np.float64) if picks is None else np.asarray(scale, np.float64)[picks]
+    return (raw.get_data(picks=picks, start=start, stop=stop) * k[:, None]).astype(np.float32)
+
+
+def mne_lazy(path: str, fmt: str | None = None, events=None) -> SignalData:
+    """Like mne_read, but the samples stay in the file (read in parts when used). `events`: given (else the file's
+    annotations)."""
+    raw = open_file(path, open_raw)
+    lay = _layout(raw)
+    data = FileArray(path, mne_read_part, shape=(lay["n_ch"], lay["n"]), args={"scale": lay["scale"]})
+    return SignalData(data=data, fs=lay["fs"], t0=lay["t0"], channels=lay["ids"], channel_names=lay["names"],
+                      electrodes=lay["electrodes"], header=lay["header"], source=source_info(path, fmt or _fmt(path)),
+                      history=lay["history"], bad_intervals=lay["bad_iv"], bad_channels=lay["bad"],
+                      events=lay["events"] if events is None else events)
 
 
 def _fmt(path: str) -> str:

@@ -6,6 +6,9 @@ the channel units; the other streams / segments are listed in the header. The pr
 parse_header() (no samples are read, though some formats scan their file index to build it).
 The file's event / epoch channels (Open Ephys TTL / messages, Neuralynx Events.nev, Plexon events, …) become the
 recording's events: kind = the channel's name, label = the event's text (the channel's name when it has none).
+The other signal streams (Intan RHD ADC / supply voltage, SpikeGLX nidq / LF, Open Ephys's other sources, …) are
+more outputs named after the stream, their samples left in the file until a block reads them (0/1 digital lines
+are not: their rising edges are events). They carry the recording's common events too.
 Sorted units (Plexon, Neuralynx tetrodes, …) are a second output "units" (Clusters; see
 nims/modlib/internal/io/sorted_units.py).
 Intan RHD keeps its board digital inputs as 0/1 samples, not as events: each rising edge becomes an event
@@ -20,7 +23,8 @@ import os
 import re
 
 from nims.api import EventData, SignalData, reader
-from nims.modlib.internal.io.neo_io import digital_edges, neo_probe, neo_read, open_rawio
+from nims.modlib.internal.io.neo_io import (common_events, digital_edges, neo_probe, neo_read, open_rawio,
+                                            stream_ports, stream_probe_ports, with_ports)
 from nims.modlib.internal.io.sorted_units import neo_unit_count, neo_units, probe_with_units, with_units
 
 # (reader name, rawio class, extensions, folder, description)
@@ -60,7 +64,7 @@ def _register(name: str, cls_name: str, exts: list[str], folder: bool, descripti
 
     def probe(path: str) -> dict:
         r = open_rawio(cls_name, path, folder)
-        return probe_with_units(neo_probe(r, fmt), neo_unit_count(r))
+        return probe_with_units(with_ports(neo_probe(r, fmt), stream_probe_ports(r), probe=True), neo_unit_count(r))
 
     def read(path: str):
         target = path if not folder or os.path.isdir(path) else os.path.dirname(path)
@@ -68,7 +72,8 @@ def _register(name: str, cls_name: str, exts: list[str], folder: bool, descripti
         x = neo_read(r, target, fmt)
         if cls_name == "IntanRawIO":
             x = _intan_din(x, r)
-        return with_units(x, neo_units(r, name, x.fs, source=x.source, header={"rawio": cls_name}))
+        value = with_ports(x, stream_ports(r, target, fmt, cls_name, folder, events=common_events(x)))
+        return with_units(value, neo_units(r, name, x.fs, source=x.source, header={"rawio": cls_name}))
 
     reader(name, extensions=exts, folder=folder, description=description, probe=probe)(read)
 
