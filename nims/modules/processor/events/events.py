@@ -11,7 +11,8 @@ Sources
                 second; lines whose first field is not a number (headers) are skipped.
   * From recording: the events stored in the recording itself (SignalData.events:
                 EDF+/FIF/BrainVision annotations, NWB trials / annotations, Intan digital inputs and
-                stimulation, …). `Only labels` keeps some of them ("DIN1, stim"; empty = all).
+                stimulation, …), with their durations, kinds and channels. `Only labels` keeps some of them
+                ("DIN1, stim"; empty = all).
 
 Manual, Periodic and File times are seconds from the start of the input data (like the Time editor
 block) when "Relative to data start" is on and a signal is connected; otherwise they are
@@ -169,24 +170,28 @@ def _threshold_events(p: EventsParams, x: SignalData) -> list[float]:
     return list(times)
 
 
-def _recording_events(p: EventsParams, x: SignalData | None) -> tuple[list[float], list[str]]:
+def _recording_events(p: EventsParams, x: SignalData | None) -> EventData:
+    """The recording's events (all five facts), empty labels filled with `label`, only the wanted labels."""
     if x is None:
         raise ValueError("Events: connect the recording whose stored events you want (From recording source).")
-    times, labels = x.events.times, list(x.events.labels)
+    ev = x.events
+    times, labels = ev.times, list(ev.labels)
     if not len(times):
         raise ValueError("Events: this recording has no stored events (From recording source). Use another "
                          "source, e.g. Threshold on a trigger channel.")
     default = p.label.strip() or "event"
     labels = [s or default for s in labels]
     wanted = [s.strip() for s in str(p.only or "").replace(";", ",").split(",") if s.strip()]
+    keep = list(range(len(times)))
     if wanted:
         keep = [i for i, s in enumerate(labels) if s in set(wanted)]
         if not keep:
             names = sorted(set(labels))
             listed = ", ".join(names[:30]) + (" …" if len(names) > 30 else "")
             raise ValueError(f'Events: no stored events with labels "{p.only}". Labels in the recording: {listed}')
-        times, labels = times[keep], [labels[i] for i in keep]
-    return list(times), labels
+    part = ev.take(np.asarray(keep, int))
+    return EventData(part.times, labels=[labels[i] for i in keep], durations=part.durations, kinds=part.kinds,
+                     channels=part.event_channels)
 
 
 @processor(BLOCK_NAME, inputs={"in?": SignalData}, outputs={"out": EventData},
@@ -195,6 +200,7 @@ def events(p: EventsParams, **inputs) -> EventData:
     """Event times for epoching: typed, periodic, from a trigger channel, from a CSV/TXT file, or the
     events stored in the recording (file annotations, digital inputs, …)."""
     x: SignalData | None = inputs.get("in")
+    recorded = None  # From recording: the stored events, with their durations, kinds and channels
     offset = x.t0 if (x is not None and p.relative) else 0.0
     label = p.label.strip() or "event"
     if p.source == "Manual":
@@ -226,7 +232,8 @@ def events(p: EventsParams, **inputs) -> EventData:
         times = _threshold_events(p, x)
         labels = [label] * len(times)
     elif p.source == "From recording":
-        times, labels = _recording_events(p, x)
+        recorded = _recording_events(p, x)
+        times, labels = list(recorded.times), recorded.labels
     else:
         raise ValueError(f"Events: unknown source {p.source!r} (use one of {', '.join(SOURCES)}).")
     if not times:
@@ -238,5 +245,8 @@ def events(p: EventsParams, **inputs) -> EventData:
             warn(f"Events: {outside} event(s) outside the data ({t_a:g}-{t_b:g} s)")
     source = {"name": BLOCK_NAME, **({"path": p.path} if p.source == "File" else {})}
     step = {"op": BLOCK_NAME, **to_dict(p)}
-    return EventData(times=np.asarray(times, dtype=np.float64), labels=labels, source=source,
-                     history=(list(x.history) if x is not None else []) + [step])
+    history = (list(x.history) if x is not None else []) + [step]
+    if recorded is not None:
+        return EventData(recorded.times, labels=labels, durations=recorded.durations, kinds=recorded.kinds,
+                         channels=recorded.event_channels, source=source, history=history)
+    return EventData(times=np.asarray(times, dtype=np.float64), labels=labels, source=source, history=history)

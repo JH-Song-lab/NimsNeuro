@@ -302,6 +302,7 @@ Spectral analysis, Artifact rejection)은 같은 방식으로 넘겨 봅니다. 
 | Events | Epochs | 이벤트 전후(before/after) 구간을 잘라 Epoched 데이터로. 이벤트 라벨은 목록에서 체크, baseline 보정, artifact 겹치는 epoch 제외. 이벤트가 없으면 고정 길이 창 |
 | Events | Epoch average | epoch 평균/중앙값 → 신호(시간 0 = 이벤트). Signal view 등으로 바로 볼 수 있음 |
 | Events | Events (From recording) | 파일에 저장된 이벤트(EDF/FIF 주석, NWB trials, Intan DIN·stim)를 불러옴, 녹음에 있는 라벨 목록에서 체크로 골라내기 |
+| Events | Attach events | 연속 신호에 Events를 넣어 신호와 함께 다니게 함(샘플은 그대로). Add: 녹음의 이벤트에 더하기(이미 있는 이벤트는 한 번만), Replace: 녹음의 이벤트를 연결한 이벤트로 바꾸기. 신호 범위에 맞춰 자르고, 신호에 없는 채널의 이벤트는 뺌(알림). 행동 기록 CSV(Events ▸ File)를 녹음에 붙인 뒤 Time editor·Stitch를 거쳐도 이벤트가 따라감 |
 | Events | PSTH | 이벤트 전후 스파이크를 유닛(채널/클러스터)별로 세어 표 하나로 출력: bin별(count, Hz) 또는 유닛별 요약(trial 수, 기준 발화율, 반응 발화율, 최고 발화율과 그 지연 ms). 블록을 더블클릭하면 설정 옆에 래스터 + 히스토그램(유닛·라벨 선택)이 설정을 바꿀 때마다 바로 그려집니다. 유닛·이벤트 라벨은 실제 입력에 있는 목록에서 체크(선택 없음 = 전체) |
 | Events | Measure | 시간 창 안의 피크 진폭·잠복기, 평균, 면적, RMS를 채널×에폭(또는 라벨 평균)별 표로. 창에서 커서를 끌어 범위 지정 |
 | Events | Condition difference | 라벨 A 에폭 평균 − 라벨 B 에폭 평균 (조건 비교). A/B 라벨은 에포크에 있는 라벨 목록에서 체크(여러 개 묶기 가능) |
