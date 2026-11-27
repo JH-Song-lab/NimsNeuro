@@ -1,14 +1,15 @@
 """Helpers shared by the writers: the NIMS metadata that rides along in foreign formats, and the
-recording events (SignalData.event_times / event_labels) prepared for writing."""
+recording events (SignalData.events) prepared for writing."""
 from __future__ import annotations
 
 import json
 
 import numpy as np
 
-from nims.api import DataObject, to_jsonable, warn
+from nims.api import DataObject, EventData, SignalData, warn
 
 META_KEY = "nims_meta"  # name used for the JSON metadata in every format that has room for it
+EVENT_META = SignalData.exact_meta  # the event name tables in a signal's metadata
 
 
 def all_int_ids(ids) -> bool:
@@ -18,35 +19,40 @@ def all_int_ids(ids) -> bool:
 
 def nims_meta(obj: DataObject, drop=()) -> dict:
     """Everything needed to rebuild `obj` besides its arrays (kind, channels, history, ...).
-    `drop`: meta keys left out (e.g. "event_labels" when the format stores the events itself)."""
-    meta = {k: v for k, v in obj._meta().items() if k not in drop}
-    out = to_jsonable(dict(meta, kind=obj.kind), max_items=100000)
-    if "event_labels" in out:  # never truncated to "<list len=…>": it must match event_times
-        out["event_labels"] = [str(s) for s in meta["event_labels"]]
-    return out
+    `drop`: meta keys left out (e.g. EVENT_META when the format stores the events itself)."""
+    return {k: v for k, v in obj.saved_meta().items() if k not in drop}
 
 
 def meta_json(obj: DataObject, drop=(), **extra) -> str:
     return json.dumps(dict(nims_meta(obj, drop), **extra))
 
 
-def recording_events(obj, fmt: str) -> tuple[np.ndarray, list[str]]:
-    """(times, labels) of the events stored in `obj` (absolute s), sorted by time (ties keep their order).
+def recording_events(obj, fmt: str) -> EventData:
+    """The events stored in `obj` (absolute s, sorted by time; ties keep their order), all five facts.
 
-    Labels are padded with "" / cut to the number of times; NaN/inf times are left out with a warning.
-    Objects without events (or without the fields, e.g. spikes) give empty results."""
-    raw = getattr(obj, "event_times", None)
-    times = np.asarray(np.zeros(0) if raw is None else raw, dtype=np.float64).ravel()
-    if not times.size:
-        return np.zeros(0), []
-    labels = ["" if s is None else str(s) for s in list(getattr(obj, "event_labels", None) or [])]
-    labels = (labels + [""] * len(times))[:len(times)]
-    ok = np.isfinite(times)
+    NaN/inf times (and durations) are left out with a warning. Objects without events (e.g. spikes) give none."""
+    ev = getattr(obj, "events", None)
+    if ev is None or not ev.n_events:
+        return EventData()
+    ok = np.isfinite(ev.times) & np.isfinite(ev.durations)
     if not ok.all():
         warn(f"{fmt}: {int((~ok).sum())} event(s) with a NaN/inf time were not stored.")
-    idx = np.flatnonzero(ok)
-    idx = idx[np.argsort(times[idx], kind="stable")]
-    return times[idx], [labels[i] for i in idx]
+        ev = ev.take(ok)
+    return ev
+
+
+def channel_text(c) -> str:
+    """A channel id as text for formats that store text ("" = a common event)."""
+    return "" if c is None else str(c)
+
+
+def channel_from_text(text, ids) -> object:
+    """The channel id written as `text` (None for "" = common): the signal's own id when one matches (so 5 and
+    "5" come back as they were), else the text itself."""
+    text = "" if text is None else str(text).strip()
+    if not text:
+        return None
+    return next((c for c in ids if str(c) == text), text)
 
 
 def not_bad(label: str, fmt: str, renamed: list) -> str:

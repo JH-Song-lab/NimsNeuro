@@ -192,8 +192,8 @@ def test_spikes_are_found_by_spike_detection():
 def test_events_evoked_response_and_stim_artifact():
     x = gen(S(G.NOISE, rms_uv=2.0),
             S(G.EVENTS, [1, 2], alternate=True, interval_s=1.0, first_s=1.0, evoked_uv=30.0), duration=20.0)
-    np.testing.assert_allclose(x.event_times, np.arange(1.0, 20.0))
-    assert x.event_labels[:3] == ["stim", "sham", "stim"]
+    np.testing.assert_allclose(x.events.times, np.arange(1.0, 20.0))
+    assert x.events.labels[:3] == ["stim", "sham", "stim"]
     ev = run("Events", {"in": x}, source="From recording")["out"]
     ep = run("Epochs", {"in": x, "events": ev}, before=0.1, after=0.3)["out"]
     stim = run("Epoch average", {"in": ep}, labels="stim")["out"]
@@ -205,8 +205,8 @@ def test_events_evoked_response_and_stim_artifact():
     a = gen(S(G.EVENTS, evoked_uv=0.0, artifact_uv=800.0), fs=10000.0, duration=3.0).data[0]
     assert a[10000] == 800.0 and a[10002] == -800.0 and a[:10000].max() == 0.0
     j = gen(S(G.EVENTS, interval_s=0.5, first_s=0.25, jitter_ms=20.0, label="tone", evoked_uv=0.0), duration=10.0)
-    d = j.event_times - (0.25 + 0.5 * np.arange(len(j.event_times)))
-    assert len(j.event_times) == 20 and 0.005 < np.abs(d).max() <= 0.02 and set(j.event_labels) == {"tone"}
+    d = j.events.times - (0.25 + 0.5 * np.arange(len(j.events.times)))
+    assert len(j.events.times) == 20 and 0.005 < np.abs(d).max() <= 0.02 and set(j.events.labels) == {"tone"}
 
 
 def test_errors_are_readable():

@@ -3,7 +3,7 @@ Neuroscan (.cnt). Needs mne.
 
 Voltage channels are converted from V to µV (other units are kept as they are, see header
 "units"). t0 = raw.first_time; annotations starting with "BAD" become bad intervals, every other
-annotation becomes a recording event (SignalData.event_times / event_labels, label = the annotation
+annotation becomes a recording event (SignalData.events, label = the annotation
 text; the Events block's "From recording" source turns them into events), info["bads"] become bad
 channels. FIF files written by NIMS also restore channel ids, history and the exact events (float64
 times, original labels, events outside the recording) from the JSON in info["description"] while the

@@ -2,15 +2,15 @@
 
 16-bit samples scaled per channel between its min and max (physical unit uV), so the round trip
 error is at most half a step (range / 65535 / 2). Bad intervals become EDF+ annotations
-"BAD_artifact" (MNE treats BAD_* as bad segments). Recording events (SignalData.event_times /
-event_labels) become EDF+ annotations (TALs) with the label as text and onset = event - t0 (seconds
-from the file start, 1 µs resolution, as MNE reads it), spread evenly over the data records (the annotation channel
-grows as needed); MNE, EDFbrowser and the NIMS EDF reader read them as events.
+"BAD_artifact" (MNE treats BAD_* as bad segments). Recording events (SignalData.events) become EDF+
+annotations (TALs) with the label as text and onset = event - t0 (seconds from the file start, 1 µs
+resolution, as MNE reads it), spread evenly over the data records (the annotation channel grows as needed); MNE, EDFbrowser and the NIMS EDF reader read them as events.
 Event caveats: annotation text is UTF-8 (EDF+ standard; Korean labels round-trip through MNE / NIMS);
 control characters (NUL, 0x14, 0x15, line breaks) become spaces; an empty label is saved as "event"
 (an empty annotation text means "no annotation" in EDF+); labels starting with "BAD" are saved as
 "event BAD…"; events before the start or after the end of the file are not stored (readers drop them).
 A warning is shown for each of these cases.
+Events keep their duration; their kind and channel have no place in EDF+ and are not stored (warning).
 Not stored: t0 (the file starts at 0 s and annotations/events are shifted accordingly), channel ids
 (labels only, 16 characters), bad channels, history. The last data record is zero-padded to a whole
 record (records are 1 s when fs is an integer).
@@ -67,20 +67,26 @@ _CONTROL = str.maketrans({c: " " for c in "\x00\x14\x15\n\r"})
 
 def _event_tals(obj: SignalData, end: float) -> list[tuple[float, bytes]]:
     """(onset from the file start, TAL) of the recording events inside [0, end] s (see module docstring)."""
-    times, labels = recording_events(obj, "EDF+")
-    if not len(times):
+    ev = recording_events(obj, "EDF+")
+    if not ev.n_events:
         return []
-    rel = times - float(obj.t0)
+    lost = [what for what, there in (("kinds", any(ev.kind_names)), ("channels", ev.n_channel_events)) if there]
+    if lost:
+        warn(f"EDF+: the events' {' and '.join(lost)} were not stored (EDF+ annotations hold a time, a duration "
+             f"and a text only). NIMS .npz, MATLAB, NWB, FIF, .dat and CSV keep them.")
+    labels, durations = ev.labels, ev.durations
+    rel = ev.times - float(obj.t0)
     inside = (rel >= 0) & (rel <= end)  # MNE (and so NIMS) drops annotations outside the file
     if not inside.all():
         warn(f"EDF+: {int((~inside).sum())} event(s) outside the recording were not stored.")
     renamed, empty, changed, out = [], 0, 0, []
-    for t, label in zip(rel[inside], (s for s, k in zip(labels, inside) if k)):
+    for i in np.flatnonzero(inside):
+        t, label, d = float(rel[i]), labels[i], float(durations[i])
         text = label.translate(_CONTROL)
         changed += text != label
         if not text:
             text, empty = "event", empty + 1
-        out.append((float(t), _tal(float(t), not_bad(text, "EDF+", renamed))))
+        out.append((t, _tal(t, not_bad(text, "EDF+", renamed), d if d > 0 else None)))
     if empty:
         warn(f'EDF+: {empty} event(s) without a label were saved as "event" (EDF+ cannot hold an empty annotation).')
     if changed:

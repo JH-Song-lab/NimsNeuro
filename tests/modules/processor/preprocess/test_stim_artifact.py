@@ -35,8 +35,7 @@ def test_stim_linear_replaces_window_only():
     pulses = [500, 1200]
     for s in pulses:
         data[:, s - 1:s + 4] += 1000.0                                    # artifact: 1 ms before, 3 ms after
-    x = SignalData(data=data, fs=FS, channels=[1, 2], t0=2.0, event_times=2.0 + np.array(pulses) / FS,
-                   event_labels=["stim", "stim"])
+    x = SignalData(data=data, fs=FS, channels=[1, 2], t0=2.0, events=EventData(2.0 + np.array(pulses) / FS, labels=["stim", "stim"]))
     out, _ = run("Stim artifact removal", {"in": x, "events": None}, before_ms=1.0, after_ms=3.0)
     y = out["out"].data
     assert np.allclose(y, base, atol=1e-3)                                # line restored inside the windows

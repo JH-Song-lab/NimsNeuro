@@ -11,7 +11,7 @@ import numpy as np
 from nims.framework.core import load_plugins
 from nims.framework.core.registry import find_reader
 from nims.framework.core.warnings import collect
-from nims.framework.datatype import SignalData
+from nims.framework.datatype import EventData, SignalData
 from nims.modules.reader.intan_rhs import read_intan_header, read_rhs
 from nims.modlib.external import importrhsutilities as vendor
 from nims.framework.io.writer_registry import write
@@ -87,15 +87,17 @@ def test_vendor_loader_reads_the_file():
 def test_events_roundtrip():
     fs, t0 = 20000.0, 3.0
     times = [3.01, 3.02, 3.02005, 3.0201, 3.03, 3.0302, 3.04, 3.05, 99.0, 3.0, 3.06]
-    labels = ["DIN1", "DIN1", "DIN1", "DIN1", "stim ch5", "stim ch5", "stim ch2", "tone", "DIN2", "DIN16", "stim ch42"]
-    x = signal(fs=fs, t0=t0, n=2000, event_times=np.array(times), event_labels=labels)
+    labels = ["DIN1", "DIN1", "DIN1", "DIN1", "stim", "stim", "stim", "tone", "DIN2", "DIN16", "stim"]
+    chans = [None, None, None, None, 5, 5, 2, None, None, None, 42]  # channel 42 is not in the recording
+    x = signal(fs=fs, t0=t0, n=2000, events=EventData(np.array(times), labels=labels, channels=chans))
     p, warnings = written(x)
     assert warnings == []
     y = read_rhs(p)
-    got = sorted(zip(np.round(y.event_times, 9), y.event_labels))
-    want = sorted(zip(np.round(times, 9), labels))
-    assert [s for _, s in got] == [s for _, s in want]
-    assert np.abs(np.array([t for t, _ in got]) - np.array([t for t, _ in want])).max() <= 0.5 / fs + 1e-9
+    key = lambda e: (str(e[1]), str(e[2]), e[0])  # noqa: E731
+    got = sorted(zip(np.round(y.events.times, 9), y.events.labels, y.events.event_channels), key=key)
+    want = sorted(zip(np.round(times, 9), labels, chans), key=key)
+    assert [(s, c) for _, s, c in got] == [(s, c) for _, s, c in want]  # labels and channels come back
+    assert np.abs(np.array([t for t, _, _ in got]) - np.array([t for t, _, _ in want])).max() <= 0.5 / fs + 1e-9
     # what Intan tools see: digital input bits and stimulation markers
     r = vendor_load(p)
     din = {c["native_channel_name"]: r["board_dig_in_data"][i] for i, c in enumerate(r["board_dig_in_channels"])}
@@ -107,19 +109,19 @@ def test_events_roundtrip():
     assert np.isclose(stim[2, 600], r["stim_parameters"]["stim_step_size"] * 1e6)  # one step (µA)
     # only the events that are not digital / stim samples ride in the note
     note = r["notes"]["note3"]
-    assert '"tone"' in note and '"DIN2"' in note and '"stim ch42"' in note and '"stim ch5"' in note
+    assert '"tone"' in note and '"DIN2"' in note and '"stim", 0.0, "", 42]' in note and '"stim", 0.0, "", 5]' in note
     assert '"DIN16"' not in note
 
 
 def test_renamed_digital_input_keeps_its_name():
-    x = signal(n=1000, event_times=np.array([2.501, 2.502]), event_labels=["DIN2", "DIN2"])
+    x = signal(n=1000, events=EventData(np.array([2.501, 2.502]), labels=["DIN2", "DIN2"]))
     y = read_rhs(written(x)[0])
     rec = next(r for g in y.header["intan"]["groups"] for r in g["channels"] if r[4] == 5)
-    assert rec[0] == "DIGITAL-IN-02" and y.event_labels == ["DIN2", "DIN2"]
+    assert rec[0] == "DIGITAL-IN-02" and y.events.labels == ["DIN2", "DIN2"]
     rec[1] = "camera"  # renamed in RHX: events carry the custom name
-    y.event_labels = ["camera", "camera"]
+    y.events = EventData(y.events.times, labels=["camera", "camera"])
     z = read_rhs(written(y, "b.rhs")[0])
-    assert z.event_labels == ["camera", "camera"] and np.allclose(z.event_times, y.event_times)
+    assert z.events.labels == ["camera", "camera"] and np.allclose(z.events.times, y.events.times)
     assert z.header["board_dig_in_channels"] == ["camera"] and "camera" not in z.header["intan"]["notes"][2]
 
 
@@ -148,8 +150,8 @@ def test_reader_events_from_recorded_stim_and_din():
     with open(p, "wb") as fh:
         fh.write(raw)
     y = read_rhs(p)
-    assert y.event_labels == ["stim ch2", "stim ch2", "stim ch1"]
-    np.testing.assert_allclose(y.event_times, [100 / 30000, 1000 / 30000, 1500 / 30000])
+    assert y.events.labels == ["stim"] * 3 and y.events.event_channels == [2, 2, 1]
+    np.testing.assert_allclose(y.events.times, [100 / 30000, 1000 / 30000, 1500 / 30000])
 
 
 def test_rhs_to_rhs_keeps_header():

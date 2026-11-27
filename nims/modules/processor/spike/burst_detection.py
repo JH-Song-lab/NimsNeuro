@@ -18,7 +18,7 @@ Outputs:
     bursts_per_min, mean_duration_ms, mean_spikes, mean_intra_rate_hz, pct_spikes_in_bursts; or per burst:
     unit, channel (, cluster, unit_label), burst (1, 2 …), start_s, end_s, duration_ms, spikes, mean_isi_ms,
     intra_rate_hz, surprise (Poisson surprise only).
-  * events — one event per burst at its first spike, labelled "burst <unit>", lasting the burst (Epochs, PSTH,
+  * events — one event per burst at its first spike, labelled "burst <unit>", on the unit's channel, lasting the burst (Epochs, PSTH,
     Event view take it).
 """
 from __future__ import annotations
@@ -116,7 +116,7 @@ def burst_detection(p: BurstDetectionParams, **inputs) -> dict:
     if dropped:
         warn(f"{BLOCK_NAME}: {dropped} burst(s) overlapping bad intervals were left out")
 
-    texts, ev_t, ev_d, ev_l = [], [], [], []
+    texts, ev_t, ev_d, ev_l, ev_c = [], [], [], [], []
     summary = unit_columns(units, labelled)
     for k in ("spikes", "bursts", "bursts_per_min", "mean_duration_ms", "mean_spikes", "mean_intra_rate_hz",
               "pct_spikes_in_bursts"):
@@ -146,6 +146,7 @@ def burst_detection(p: BurstDetectionParams, **inputs) -> dict:
             ev_t.append(float(t[a]))
             ev_d.append(d)
             ev_l.append(f"burst {u.name}")
+            ev_c.append(u.channel)
         repeat.append(len(found))
         in_burst.append(inside)
         nb = len(found)
@@ -172,7 +173,7 @@ def burst_detection(p: BurstDetectionParams, **inputs) -> dict:
     else:
         cols = summary
     table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=history)
-    events = EventData(times=np.array(ev_t), labels=ev_l, durations=np.array(ev_d),
+    events = EventData(times=np.array(ev_t), labels=ev_l, durations=np.array(ev_d), channels=ev_c,
                        source=dict(x.source, name=BLOCK_NAME), history=history)
     view = BurstView(units=[u.name for u in units], labels=[u.label for u in units], times=[u.times for u in units],
                      bursts=[[(float(u.times[a]), float(u.times[b])) for a, b, _ in f] for u, f in zip(units, per_unit)],

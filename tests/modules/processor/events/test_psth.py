@@ -109,8 +109,7 @@ def test_psth_per_cluster():
 def test_events_psth_in_graph():
     g = M.Graph()
     d = g.add_node(M.DataNode())
-    d.data = SignalData(data=np.zeros((1, 5000)), fs=FS, channels=[1], event_times=[1.0, 2.0, 3.0],
-                        event_labels=["go"] * 3)
+    d.data = SignalData(data=np.zeros((1, 5000)), fs=FS, channels=[1], events=EventData([1.0, 2.0, 3.0], labels=["go"] * 3))
     s = g.add_node(M.DataNode())
     t = np.array([1.01, 2.01, 3.01, 3.02])
     s.data = SpikeData(fs=FS, channels=[1], spike_channel=np.ones(4, int), peak_index=np.round(t * FS).astype(int),

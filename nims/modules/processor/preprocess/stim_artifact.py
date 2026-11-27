@@ -1,7 +1,7 @@
 """Block: Stimulation artifact removal — replace the samples around every stimulation pulse.
 
 Pulse times come from the `events` input when it is connected, otherwise from the events stored in
-the recording (SignalData.event_times, e.g. a stimulation trigger). `Event labels` keeps only some
+the recording (SignalData.events, e.g. a stimulation trigger). `Event labels` keeps only some
 labels ("stim"; empty = every event), ticked in the editor window (double-click the block) from the
 labels of the events input (or of the recording). For each pulse the window from `before` ms before to `after`
 ms after the pulse (the pulse sample included) is replaced on every channel:
@@ -51,9 +51,7 @@ def pulse_samples(x: SignalData, ev: EventData | None, labels_text: str) -> np.n
         times, labels = np.asarray(ev.times, float), list(ev.labels)
         where = "the connected events"
     else:
-        times = np.asarray(x.event_times, float).ravel()
-        labels = [str(s) for s in x.event_labels]
-        labels = labels[:len(times)] + [""] * max(0, len(times) - len(labels))
+        times, labels = x.events.times, list(x.events.labels)
         where = "the recording"
     if not len(times):
         raise ValueError("Stim artifact removal: no stimulation events. Connect an Events block to the "

@@ -15,12 +15,13 @@ Stored
     (native names A-000, ...; the custom names are the NIMS channel names).
     The version is the source's (3.0 when older) so loaders do not apply the notch filter again.
   * events: "DIN<n>" (n = 1..16) and the source's digital input labels become rising edges on that
-    board digital input (1-sample pulses); "stim ch<id>" becomes a 1-step, 1-sample stimulation marker
-    on that channel. Event times are rounded to the nearest sample.
+    board digital input (1-sample pulses); a "stim" event of one channel becomes a 1-step, 1-sample
+    stimulation marker on that channel (point events without a kind only). Event times are rounded to the
+    nearest sample.
   * NIMS metadata as "NIMS:{json}" in note 3 (Intan tools show it as a note): channel ids/names, exact
     t0, history, bad intervals/channels, the sample count and the events not stored as digital/stim
     samples (other labels, outside the data, closer than 2 samples or 1 ms to the previous one on the
-    same line). Skipped with a warning when note 3 holds a user note or the text would exceed 100 000
+    same line, with a duration or a kind) as [time, label] or [time, label, duration, kind, channel id]. Skipped with a warning when note 3 holds a user note or the text would exceed 100 000
     characters (the events are dropped first).
 Not stored: DC amplifier, board ADC/DAC and digital-out data (those channels are written disabled),
 compliance / charge-recovery / amp-settle flags, the stimulation waveform and amplitude.
@@ -36,10 +37,10 @@ import struct
 
 import numpy as np
 
-from nims.api import SignalData, warn, writer
+from nims.api import EventData, SignalData, warn, writer
 from nims.modlib.internal.io.intan_format import (AMP, AMP_UV, BLOCK, DIN, MAGIC, NIMS_PREFIX, SETTINGS,
-                                                  block_dtype, din_label, stim_merge_samples)
-from nims.modlib.internal.io.writer_meta import nims_meta
+                                                  STIM_LABEL, block_dtype, din_label, stim_merge_samples)
+from nims.modlib.internal.io.writer_meta import EVENT_META, nims_meta
 
 MAX_NOTE = 100_000
 DEFAULTS = {  # header values when the signal does not come from an RHS file
@@ -144,10 +145,9 @@ def _add_din(groups: list, records: list):
 
 def _plan_events(obj: SignalData, din_recs: dict, fs: float, n: int):
     """Split the events into digital edges {bit: samples}, stim markers {row: samples} and the rest."""
-    times = np.asarray(obj.event_times, dtype=np.float64).ravel()
-    labels = [str(s) for s in obj.event_labels][:len(times)]
-    labels += [""] * (len(times) - len(labels))
-    rows = {str(c): i for i, c in enumerate(obj.channels)}
+    ev = obj.events
+    times, labels, channels, kinds, durations = ev.times, ev.labels, ev.event_channels, ev.kinds, ev.durations
+    rows = {c: i for i, c in enumerate(obj.channels)}
     gap = stim_merge_samples(fs)
     din, stim, rest, bad = {}, {}, [], 0
     for i in np.argsort(times, kind="stable"):
@@ -156,18 +156,19 @@ def _plan_events(obj: SignalData, din_recs: dict, fs: float, n: int):
             bad += 1
             continue
         k = int(round((t - obj.t0) * fs))
-        m = re.fullmatch(r"stim ch(.+)", label)
-        if 0 <= k < n and label in din_recs:
+        on, d, kind = channels[i], float(durations[i]), kinds[i]
+        plain = d == 0 and not kind  # a sample on a line holds only a time (and a line / channel)
+        if 0 <= k < n and plain and label in din_recs and on is None:
             ks = din.setdefault(int(din_recs[label][2]), [])
             if not ks or k - ks[-1] >= 2:
                 ks.append(k)
                 continue
-        elif 0 <= k < n and m and m.group(1) in rows:
-            ks = stim.setdefault(rows[m.group(1)], [])
+        elif 0 <= k < n and plain and label == STIM_LABEL and on in rows:
+            ks = stim.setdefault(rows[on], [])
             if not ks or k - ks[-1] > gap:
                 ks.append(k)
                 continue
-        rest.append([t, label])
+        rest.append([t, label] if plain and on is None else [t, label, d, kind, on])
     if bad:
         warn(f"Intan RHS: {bad} events with a NaN/inf time were not stored.")
     return din, stim, rest
@@ -179,10 +180,8 @@ def _meta_note(obj: SignalData, user_note: str, n: int, events: list) -> str:
         warn(f"Intan RHS: note 3 holds a user note, so the NIMS metadata (channel ids, history, marks{lost}) "
              f"is not stored.")
         return user_note
-    base = obj.derive(obj.data[:, :0], header={}, event_times=np.zeros(0), event_labels=[])
-    meta = nims_meta(base)
-    for k in ("header", "event_labels"):
-        meta.pop(k, None)
+    base = obj.derive(obj.data[:, :0], header={}, events=EventData())
+    meta = nims_meta(base, drop=("header",) + EVENT_META)
     meta.update(n_samples=n, events=events)
     text = NIMS_PREFIX + json.dumps(meta)
     if len(text) > MAX_NOTE and events:
@@ -247,7 +246,7 @@ def write_rhs(obj: SignalData, path: str):
         for r in g["channels"]:
             if r[4] not in (AMP, DIN):
                 r[5] = 0
-    din_recs = _din_records(h["groups"], set(map(str, obj.event_labels)))
+    din_recs = _din_records(h["groups"], set(obj.events.label_names))
     din_ev, stim_ev, rest = _plan_events(obj, din_recs, fs, n)
     present = {id(r) for g in h["groups"] for r in g["channels"]}
     used = [r for r in din_recs.values() if int(r[2]) in din_ev]

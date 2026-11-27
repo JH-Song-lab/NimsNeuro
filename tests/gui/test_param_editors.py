@@ -11,7 +11,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QApplication
 
 from nims.framework.core import load_plugins
-from nims.framework.datatype import SignalData
+from nims.framework.datatype import EventData, SignalData
 from nims.framework.graph import model as M
 
 APP = QApplication.instance() or QApplication([])
@@ -42,7 +42,7 @@ def recording(n=5000):
     data[3, 1000:1050] = 5
     data[3, 3000:3050] = 5
     return SignalData(data=data, fs=FS, channels=[1, 2, 3, 4], channel_names=["", "", "", "TTL"],
-                      event_times=np.array([0.5, 1.5, 2.5]), event_labels=["DIN1", "stim ch5", "DIN1"])
+                      events=EventData(np.array([0.5, 1.5, 2.5]), labels=["DIN1", "stim ch5", "DIN1"]))
 
 
 def _window():

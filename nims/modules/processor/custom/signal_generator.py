@@ -66,7 +66,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.api import SignalData, from_dict, param, processor, to_dict, warn
+from nims.api import EventData, SignalData, from_dict, param, processor, to_dict, warn
 from nims.modlib.internal.synth import geometry, kinds, presets, processes
 from nims.modlib.internal.synth.settings import (AmplifierSettings, BodySettings, ElectrodeSettings, LfpSettings,  # noqa: F401
                                                  NeuronSettings, PeripheralSettings, SPREAD_HELP,
@@ -885,7 +885,7 @@ def signal_generator(p: SignalGeneratorParams, **inputs) -> SignalData:
     data, (ev_t, ev_l), counts = render(p, signals, channels)
     step = {"op": BLOCK_NAME, **to_dict(p)}
     header = {"generated": {"signals": sum(s.on for s in signals), **counts}}
-    return SignalData(data=data, fs=fs, t0=0.0, channels=channels, event_times=ev_t, event_labels=ev_l,
+    return SignalData(data=data, fs=fs, t0=0.0, channels=channels, events=EventData(ev_t, labels=ev_l),
                       header=header, history=[step], source={"format": "generated", "name": BLOCK_NAME, "path": ""})
 
 

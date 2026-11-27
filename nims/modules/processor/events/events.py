@@ -9,9 +9,9 @@ Sources
                 Crossings closer than `min gap` to the previous event are ignored.
   * File:       CSV / TXT / TSV with the time (s) in the first column and an optional label in the
                 second; lines whose first field is not a number (headers) are skipped.
-  * From recording: the events stored in the recording itself (SignalData.event_times / labels:
+  * From recording: the events stored in the recording itself (SignalData.events:
                 EDF+/FIF/BrainVision annotations, NWB trials / annotations, Intan digital inputs and
-                stimulation, …). `Only labels` keeps some of them ("DIN1, stim ch5"; empty = all).
+                stimulation, …). `Only labels` keeps some of them ("DIN1, stim"; empty = all).
 
 Manual, Periodic and File times are seconds from the start of the input data (like the Time editor
 block) when "Relative to data start" is on and a signal is connected; otherwise they are
@@ -172,10 +172,7 @@ def _threshold_events(p: EventsParams, x: SignalData) -> list[float]:
 def _recording_events(p: EventsParams, x: SignalData | None) -> tuple[list[float], list[str]]:
     if x is None:
         raise ValueError("Events: connect the recording whose stored events you want (From recording source).")
-    times = np.asarray(getattr(x, "event_times", np.zeros(0)), dtype=np.float64).ravel()
-    labels = [str(s) for s in getattr(x, "event_labels", [])]
-    if len(labels) != len(times):
-        labels = [""] * len(times)
+    times, labels = x.events.times, list(x.events.labels)
     if not len(times):
         raise ValueError("Events: this recording has no stored events (From recording source). Use another "
                          "source, e.g. Threshold on a trigger channel.")

@@ -3,9 +3,10 @@
 Continuous data: columns time (s), ch<id>... in µV.
 
 Read back by the CSV reader (channel ids from the ch<id> headers, fs and t0 from the time column).
-Recording events (SignalData.event_times / event_labels) cannot go into the signal table; they are
+Recording events (SignalData.events) cannot go into the signal table; they are
 written to a sidecar "<name>.events.csv" (columns time = absolute s on the same clock as the time
-column, exact; label = text as is, UTF-8 with BOM for Excel), read back by the CSV reader. No sidecar
+column, exact; label = text as is; duration (s); kind; channel = channel id, empty = common; UTF-8 with BOM
+for Excel), read back by the CSV reader. No sidecar
 is written without events (an old NIMS sidecar of the same name is removed). Note: the Events block's
 "File" source reads the sidecar too, but treats its times as relative unless "Relative to data start"
 is off.
@@ -13,27 +14,22 @@ Channel names, bad channels/intervals and history are not stored — use NWB or 
 """
 from __future__ import annotations
 
-import csv
 import os
 
 import numpy as np
 
 from nims.api import SignalData, TableData, writer
-from nims.modlib.internal.io.csv_events import EVENTS_HEADER, events_path, read_events_sidecar
+from nims.modlib.internal.io.csv_events import events_path, read_events_sidecar, write_events_sidecar
 from nims.modlib.internal.io.writer_meta import recording_events
 
 
 def _write_events(obj: SignalData, path: str):
-    times, labels = recording_events(obj, "CSV")
-    ev = events_path(path)
-    if not len(times):
+    ev = recording_events(obj, "CSV")
+    if not ev.n_events:
         if read_events_sidecar(path) is not None:  # stale NIMS sidecar from an earlier save
-            os.remove(ev)
+            os.remove(events_path(path))
         return
-    with open(ev, "w", encoding="utf-8-sig", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(EVENTS_HEADER)
-        w.writerows([repr(float(t)), s] for t, s in zip(times, labels))
+    write_events_sidecar(ev, path)
 
 
 @writer("CSV", extension="csv", data_types=(TableData, SignalData),

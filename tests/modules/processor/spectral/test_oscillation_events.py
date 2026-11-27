@@ -64,7 +64,8 @@ def test_ripples_found_on_their_channel():
     strict = run(signals(), detect_sd=8.0)["table"].df
     assert len(strict[strict["channel"] == 1]) == len(TIMES) and len(strict[strict["channel"] == 2]) == 0
     ev = out["events"]
-    assert set(ev.labels) <= {"event 1", "event 2"} and ev.n_events == len(df)
+    assert set(ev.labels) == {"event"} and ev.n_events == len(df)
+    assert ev.event_channels == [c for _, c in sorted(zip(df["peak_s"], df["channel"]), key=lambda r: r[0])]
     start = run(signals(), channels="1", time_at="Start", label="ripple")["events"]
     assert set(start.labels) == {"ripple"} and np.all(start.times < TIMES + 10.0)
     summary = run(signals(), rows="per channel (summary)")["table"].df
@@ -72,6 +73,8 @@ def test_ripples_found_on_their_channel():
     # one event list from the mean of both channels (the ripples are still there, at half size)
     mean = run(signals(amp=16.0), combine="Mean of the chosen channels")["table"].df
     assert set(mean["channel"]) == {"mean of 1, 2"} and len(mean) == len(TIMES)
+    mean_ev = run(signals(amp=16.0), combine="Mean of the chosen channels")["events"]
+    assert set(mean_ev.event_channels) == {None}  # a mean of channels belongs to no single channel
 
 
 def test_thresholds_artifacts_and_errors():

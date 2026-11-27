@@ -12,8 +12,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import numpy as np
-
 from nims.api import SignalData, param, processor, to_dict
 
 BLOCK_NAME = "Set start time"
@@ -34,5 +32,5 @@ def set_start_time(p: SetStartTimeParams, **inputs) -> SignalData:
     shift = float(p.start) - float(x.t0)
     step = {"op": BLOCK_NAME, **to_dict(p), "t0_in": float(x.t0), "shift_s": shift}
     return x.derive(x.data, step, t0=float(p.start),
-                    event_times=np.asarray(x.event_times, np.float64) + shift,
+                    events=x.events.shifted(shift),
                     bad_intervals=[[a + shift, b + shift] for a, b in x.bad_intervals])

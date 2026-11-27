@@ -2,7 +2,7 @@
 
 Sidecar, first found: rec.json written by the NIMS "Binary .dat" writer (sampling_frequency,
 num_channels, dtype, gain_to_uV, t_start, channel ids/names, bad marks, recording events
-event_times / event_labels), or a Kilosort/phy
+as "event_times" / "event_labels" / "event_durations" / "event_kinds" / "event_channels"), or a Kilosort/phy
 params.py in the same folder (n_channels_dat, sample_rate, dtype; gain 1). The probe only reads
 the sidecar and the file size. Electrode positions (SignalData.electrodes): rec.json's "electrodes", or with a
 Kilosort / Phy folder its channel_positions.npy (µm) placed on the .dat channels by channel_map.npy. The samples are left in the file (FileArray, read_part below): NIMS reads them all
@@ -17,7 +17,7 @@ from functools import partial
 
 import numpy as np
 
-from nims.api import FileArray, SignalData, open_file, reader
+from nims.api import EventData, FileArray, SignalData, open_file, reader
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
 
@@ -78,15 +78,27 @@ def _header(d: dict) -> dict:
     return h
 
 
-def _events(d: dict) -> tuple[np.ndarray, list[str]]:
-    """Recording events of the sidecar (empty when absent or malformed)."""
+def _events(d: dict) -> EventData:
+    """Recording events of the sidecar (empty when absent or malformed; a malformed optional list is ignored)."""
     try:
         times = np.asarray(d.get("event_times") or [], dtype=np.float64).ravel()
     except (TypeError, ValueError):
-        return np.zeros(0), []
-    labels = d.get("event_labels")
-    labels = [str(s) for s in labels] if isinstance(labels, list) else []
-    return times, (labels + [""] * len(times))[:len(times)]
+        return EventData()
+    n = len(times)
+
+    def listed(key):
+        v = d.get(key)
+        return v if isinstance(v, list) and len(v) == n else None
+    labels = listed("event_labels")
+    kinds = listed("event_kinds")
+    channels = listed("event_channels")
+    try:
+        durations = np.asarray(listed("event_durations") or np.zeros(n), np.float64)
+    except (TypeError, ValueError):
+        durations = None
+    return EventData(times, labels=None if labels is None else [str(s) for s in labels], durations=durations,
+                     kinds=None if kinds is None else [str(s) for s in kinds],
+                     channels=None if channels is None else [None if c is None else c for c in channels])
 
 
 def kilosort_positions(path: str, ids: list) -> dict:
@@ -112,7 +124,7 @@ def kilosort_positions(path: str, ids: list) -> dict:
 def probe_dat(path: str) -> dict:
     d = sidecar(path)
     _, n_ch, n, _ = _shape(path, d)
-    n_ev = len(_events(d)[0])
+    n_ev = _events(d).n_events
     return signal_probe("dat", n_ch, n, float(d["sampling_frequency"]), _header(d),
                         bad_intervals=d.get("bad_intervals") or [], bad_channels=d.get("bad_channels") or [],
                         **({"events": n_ev} if n_ev else {}))
@@ -141,8 +153,7 @@ def read_dat(path: str) -> SignalData:
                      args={"dtype": dtype.str, "n_ch": n_ch, "n": n, "offset": offset, "gain": gain, "off": off})
     ids, names = _channels(d, n_ch)
     electrodes = dict(d.get("electrodes") or {}) or kilosort_positions(path, ids)
-    ev_times, ev_labels = _events(d)
-    return SignalData(event_times=ev_times, event_labels=ev_labels, data=data, fs=float(d["sampling_frequency"]), t0=float(d.get("t_start", 0.0)),
+    return SignalData(events=_events(d), data=data, fs=float(d["sampling_frequency"]), t0=float(d.get("t_start", 0.0)),
                       channels=ids, channel_names=names, header=_header(d), source=source_info(path, "dat"),
                       history=list(d.get("history") or []), bad_intervals=list(d.get("bad_intervals") or []),
                       bad_channels=list(d.get("bad_channels") or []), electrodes=electrodes)

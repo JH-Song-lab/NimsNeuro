@@ -1,4 +1,4 @@
-"""Recording events (SignalData.event_times / event_labels) survive Save -> Load in every writer that can
+"""Recording events (SignalData.events) survive Save -> Load in every writer that can
 hold them: NWB (AnnotationSeries), FIF (MNE annotations + exact JSON), EDF+ (TAL annotations), MATLAB,
 Binary .dat (JSON sidecar), CSV (events sidecar) and NIMS .npz; the Events block's "From recording"
 source sees them after the round trip."""
@@ -11,7 +11,7 @@ import numpy as np
 from nims.framework.core import load_plugins
 from nims.framework.core.registry import PROCESSORS, find_reader
 from nims.framework.core.warnings import collect
-from nims.framework.datatype import SignalData
+from nims.framework.datatype import EventData, SignalData
 from nims.framework.io.writer_registry import write
 
 load_plugins()
@@ -26,7 +26,7 @@ LABELS = ["stim ch5", "DIN1", "자극", "", "DIN1", 'cue, "left"', "tone"]
 def make(times=TIMES, labels=LABELS, t0=T0, n=5000, **kw) -> SignalData:
     rng = np.random.default_rng(0)
     return SignalData(data=(rng.normal(size=(2, n)) * 50).astype(np.float32), fs=FS, t0=t0, channels=[1, 2],
-                      channel_names=["a", "b"], event_times=np.asarray(times, float), event_labels=list(labels),
+                      channel_names=["a", "b"], events=EventData(np.asarray(times, float), labels=list(labels)),
                       bad_intervals=[[3.0, 3.5]], **kw)
 
 
@@ -52,7 +52,7 @@ def pairs(times, labels, shift=0.0):
 
 
 def assert_events(y, times=TIMES, labels=LABELS, shift=0.0, atol=1e-12):
-    got = sorted(zip(np.asarray(y.event_times, float), y.event_labels), key=lambda p: (p[0], p[1]))
+    got = sorted(zip(np.asarray(y.events.times, float), y.events.labels), key=lambda p: (p[0], p[1]))
     want = sorted(((float(t) + shift, str(s)) for t, s in zip(times, labels)), key=lambda p: (p[0], p[1]))
     assert len(got) == len(want), (got, want)
     assert [s for _, s in got] == [s for _, s in want], (got, want)
@@ -65,21 +65,22 @@ def run_events(y, **params):
 
 
 # --- NWB ---------------------------------------------------------------------------------------------
-def test_nwb_events_annotation_series():
+def test_nwb_events_table():
     x = make(times=TIMES + [1.0, 9.0], labels=LABELS + ["before", "after"])  # outside the data: kept
     y, warnings, p = roundtrip(x, "nwb")
     assert not warnings, warnings
     assert y.t0 == T0
     assert_events(y, TIMES + [1.0, 9.0], LABELS + ["before", "after"])  # exact float64, "" stays ""
     assert y.bad_intervals == [[3.0, 3.5]]
-    # what other NWB tools see: a core AnnotationSeries "events" on the session clock
+    # what other NWB tools see: a core EventsTable "events" on the session clock
     from pynwb import NWBHDF5IO
     with NWBHDF5IO(p, "r") as io:
         nwb = io.read()
-        ev = nwb.acquisition["events"]
-        assert type(ev).__name__ == "AnnotationSeries"
-        assert np.all(np.diff(ev.timestamps[:]) >= 0)  # ascending
-        assert pairs(ev.timestamps[:], [str(s) for s in ev.data[:]]) == pairs(x.event_times, x.event_labels)
+        ev = nwb.events["events"]
+        assert type(ev).__name__ == "EventsTable"
+        stamps = ev["timestamp"].data[:]
+        assert np.all(np.diff(stamps) >= 0)  # ascending
+        assert pairs(stamps, [str(s) for s in ev["label"].data[:]]) == pairs(x.events.times, x.events.labels)
         assert nwb.acquisition["ElectricalSeries"].starting_time == T0  # same clock
         assert nwb.trials is None
 
@@ -89,10 +90,10 @@ def test_nwb_processed_signal_and_no_events():
     y, _, _ = roundtrip(x, "nwb")
     assert_events(y)
     y, _, p = roundtrip(make(times=[], labels=[]), "nwb")
-    assert y.n_events == 0 and y.event_labels == []
+    assert y.n_events == 0 and y.events.labels == []
     import h5py
     with h5py.File(p, "r") as f:
-        assert "events" not in f["acquisition"]
+        assert "events" not in f["acquisition"] and ("events" not in f or not len(f["events"]))
 
 
 # --- FIF ---------------------------------------------------------------------------------------------
@@ -129,7 +130,7 @@ def test_fif_events_from_annotations_only():
     p3 = os.path.join(os.path.dirname(p), "edited_raw.fif")
     raw.save(p3, verbose="error")
     y = find_reader(p3).func(p3)
-    assert y.n_events == len(TIMES) + 1 and "added in MNE" in y.event_labels
+    assert y.n_events == len(TIMES) + 1 and "added in MNE" in y.events.labels
     assert y.channels == [1, 2] and y.t0 == T0  # the rest of the NIMS metadata still applies
 
 
@@ -147,7 +148,7 @@ def test_edf_events_tal_annotations():
     assert "자극" in list(raw.annotations.description) and "BAD_artifact" in list(raw.annotations.description)
     # an event label with a line break: replaced by a space, the rest is kept
     y, warnings, _ = roundtrip(make(times=[3.0], labels=["after\nnext"]), "edf")
-    assert y.event_labels == ["after next"] and any("control characters" in m for m in warnings)
+    assert y.events.labels == ["after next"] and any("control characters" in m for m in warnings)
 
 
 def test_edf_many_events_spread_over_records():
@@ -180,13 +181,13 @@ def test_mat_events_v5_and_v73():
     for version in ("5", "7.3"):
         y, warnings, p = roundtrip(x, "mat", version=version)
         assert not warnings
-        np.testing.assert_array_equal(y.event_times, x.event_times)  # exact, original order
-        assert y.event_labels == x.event_labels and y.t0 == T0
+        np.testing.assert_array_equal(y.events.times, x.events.times)  # exact, original order
+        assert y.events.labels == x.events.labels and y.t0 == T0
     m = loadmat(roundtrip(x, "mat")[2])  # plain MATLAB variables
-    np.testing.assert_array_equal(m["event_times"].ravel(), x.event_times)
-    assert [str(v[0]) if v.size else "" for v in m["event_labels"].ravel()] == x.event_labels
+    np.testing.assert_array_equal(m["event_times"].ravel(), x.events.times)
+    assert [str(v[0]) if v.size else "" for v in m["event_labels"].ravel()] == x.events.labels
     y, _, _ = roundtrip(make(times=[], labels=[]), "mat")
-    assert y.n_events == 0 and y.event_labels == []
+    assert y.n_events == 0 and y.events.labels == []
 
 
 def test_dat_events_in_sidecar():
@@ -219,8 +220,8 @@ def test_csv_events_sidecar():
 def test_npz_events_lossless():
     x = make()
     y, _, _ = roundtrip(x, "npz")
-    np.testing.assert_array_equal(y.event_times, x.event_times)
-    assert y.event_labels == x.event_labels
+    np.testing.assert_array_equal(y.events.times, x.events.times)
+    assert y.events.labels == x.events.labels
 
 
 def test_nan_event_times_are_dropped_with_a_warning():
@@ -228,7 +229,7 @@ def test_nan_event_times_are_dropped_with_a_warning():
     for ext in ("nwb", "fif", "edf", "dat", "csv"):
         y, warnings, _ = roundtrip(x, ext)
         assert any("NaN/inf" in m for m in warnings), (ext, warnings)
-        assert sorted(y.event_labels) == ["a", "c"], ext
+        assert sorted(y.events.labels) == ["a", "c"], ext
 
 
 # --- the Events block after a round trip -----------------------------------------------------------------
@@ -247,3 +248,63 @@ def test_events_block_from_recording_after_roundtrip():
             assert sorted(e.labels) == ["stim ch5", "자극"], (ext, e.labels)
             e = run_events(y)  # the empty label gets the block's default label
             assert e.labels.count("event") == 1, ext
+
+
+# --- all five facts (time, duration, kind, label, channel) ---------------------------------------------------
+FULL = EventData([2.6, 3.1, 4.0, 5.5], labels=["stim", "trial", "a", "stim"], durations=[0.0, 0.75, 0.0, 0.0],
+                 kinds=["", "TextMark", "Keyboard", ""], channels=[2, None, None, 1])
+
+
+def full_signal():
+    x = make()
+    return x.derive(x.data, events=FULL)
+
+
+def assert_full(y, facts=("durations", "kinds", "channels"), name="", shift=0.0):
+    ev = y.events
+    np.testing.assert_allclose(ev.times, FULL.times + shift, atol=1e-6, rtol=0, err_msg=name)
+    assert ev.labels == FULL.labels, (name, ev.labels)
+    if "durations" in facts:
+        np.testing.assert_allclose(ev.durations, FULL.durations, atol=1e-6, rtol=0, err_msg=name)
+    if "kinds" in facts:
+        assert ev.kinds == FULL.kinds, (name, ev.kinds)
+    if "channels" in facts:
+        assert ev.event_channels == FULL.event_channels, (name, ev.event_channels)
+
+
+def test_every_format_but_edf_keeps_all_five_facts():
+    for ext in ("npz", "mat", "nwb", "fif", "dat", "csv", "rhs"):
+        y, warnings, _ = roundtrip(full_signal(), ext)
+        assert not [m for m in warnings if "event" in m.lower()], (ext, warnings)
+        assert_full(y, name=ext)
+
+
+def test_fif_annotations_hold_duration_and_channel():
+    import mne
+    _, _, p = roundtrip(full_signal(), "fif")
+    raw = mne.io.read_raw_fif(p, verbose="error")
+    ann = [(round(float(o), 6), float(d), str(s), tuple(c)) for o, d, s, c in
+           zip(raw.annotations.onset, raw.annotations.duration, raw.annotations.description, raw.annotations.ch_names)
+           if not str(s).startswith("BAD")]
+    assert ann == [(2.6, 0.0, "stim", ("b",)), (3.1, 0.75, "trial", ()), (4.0, 0.0, "a", ()), (5.5, 0.0, "stim", ("a",))]
+
+
+def test_fif_annotations_from_other_tools_give_durations_and_channels():
+    import mne
+    _, _, p = roundtrip(make(times=[], labels=[]), "fif")
+    raw = mne.io.read_raw_fif(p, preload=True, verbose="error")
+    raw.info["description"] = ""  # as if written by another tool: no NIMS metadata
+    # no meas_date: MNE counts the onsets from the first sample (t0 = 2.5 s)
+    raw.set_annotations(mne.Annotations([0.5, 1.0], [0.25, 0.0], ["sleep", "tone"], ch_names=[("b",), ()]))
+    q = os.path.join(TMP.name, "other_raw.fif")
+    raw.save(q, overwrite=True, verbose="error")
+    y = find_reader(q).func(q)
+    np.testing.assert_allclose(y.events.times, [3.0, 3.5], atol=1e-5)
+    assert y.events.labels == ["sleep", "tone"] and list(y.events.durations) == [0.25, 0.0]
+    assert y.events.event_channels == [2, None]  # MNE channel "b" is channel 2 here
+
+
+def test_edf_keeps_durations_and_says_what_it_cannot_keep():
+    y, warnings, _ = roundtrip(full_signal(), "edf")
+    assert_full(y, facts=("durations",), name="edf", shift=-T0)  # EDF has no t0
+    assert any("kinds and channels were not stored" in m for m in warnings), warnings

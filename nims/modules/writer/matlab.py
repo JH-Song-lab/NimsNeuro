@@ -2,7 +2,8 @@
 
 MATLAB sees plain variables: data (channels x samples, µV), fs, t0, channels, channel_names,
 bad_intervals (k x 2 s), bad_channels, event_times (1 x k, s, same clock as t0: sample i is at
-t0 + (i-1)/fs) and event_labels (1 x k cell) for the recording events, and, for other types, their
+t0 + (i-1)/fs), event_labels (1 x k cell), event_kinds (cell, when given) and event_channels (1 x k, channel id,
+NaN = common event; when given) for the recording events, and, for other types, their
 arrays (waveforms, labels, ...). `nims_meta` (JSON text) lets the NIMS MATLAB reader restore the exact
 object (event times as float64, labels from the JSON, so they are exact; nothing is lost).
 
@@ -17,7 +18,7 @@ import time
 
 import numpy as np
 
-from nims.api import DataObject, writer
+from nims.api import DataObject, EventData, writer
 from nims.modlib.internal.io.writer_meta import META_KEY, all_int_ids, nims_meta
 
 V5_LIMIT = 2 ** 31 - 2 ** 20  # bytes per variable (leave room for the tag)
@@ -45,8 +46,15 @@ def _variables(obj: DataObject) -> tuple[dict, dict]:
         extra["bad_intervals"] = np.asarray(obj.bad_intervals, float).reshape(-1, 2)
         extra["bad_channels"] = (np.asarray(obj.bad_channels, float) if all_int_ids(obj.bad_channels)
                                  else _cell(obj.bad_channels))
-    if hasattr(obj, "event_labels"):
-        extra["event_labels"] = _cell(obj.event_labels)  # event_times is one of the arrays
+    if isinstance(getattr(obj, "events", None), EventData):  # the event texts, readable in MATLAB
+        extra["event_labels"] = _cell(obj.events.labels)  # event_times is one of the arrays
+        if any(obj.events.kind_names):
+            extra["event_kinds"] = _cell(obj.events.kinds)
+        if obj.events.n_channel_events:  # channel id of each event, NaN = a common event
+            chans = obj.events.event_channels
+            extra["event_channels"] = (np.array([np.nan if c is None else float(c) for c in chans]).reshape(1, -1)
+                                       if all_int_ids([c for c in chans if c is not None]) else
+                                       _cell(["" if c is None else c for c in chans]))
     variables = dict(arrays)
     variables.update({k: v for k, v in extra.items() if k not in arrays})
     variables[META_KEY] = json.dumps(meta)

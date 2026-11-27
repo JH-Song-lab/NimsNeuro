@@ -5,7 +5,7 @@ from nims.framework.core import load_plugins
 from nims.framework.core.params import from_dict
 from nims.framework.core.registry import PROCESSORS
 from nims.framework.core.warnings import collect
-from nims.framework.datatype import SignalData
+from nims.framework.datatype import EventData, SignalData
 
 load_plugins()
 
@@ -34,7 +34,7 @@ def rms(a):
 # --- Resample ----------------------------------------------------------------------------------
 def test_resample_down_and_up_keeps_a_sine():
     x = tones([20.0, 60.0], fs=1000.0, seconds=2.0, t0=3.5)
-    x.event_times, x.event_labels = np.array([4.0, 4.5]), ["a", "b"]
+    x.events = EventData([4.0, 4.5], labels=["a", "b"])
     x.bad_intervals, x.bad_channels = [[4.1, 4.2]], [2]
     x.channel_names = ["ch A", "ch B"]
     down = sig("Resample", x, target_fs=250.0)
@@ -45,7 +45,7 @@ def test_resample_down_and_up_keeps_a_sine():
     assert back.fs == 1000.0 and back.n_samples == x.n_samples and back.t0 == 3.5
     assert np.allclose(back.data[:, 200:-200], x.data[:, 200:-200], atol=0.01)
     for y in (down, back):
-        assert list(y.event_times) == [4.0, 4.5] and y.event_labels == ["a", "b"]
+        assert list(y.events.times) == [4.0, 4.5] and y.events.labels == ["a", "b"]
         assert y.bad_intervals == [[4.1, 4.2]] and y.bad_channels == [2]
         assert y.channels == [1, 2] and y.channel_names == ["ch A", "ch B"]
     assert back.history[-1]["up"] == 4 and back.history[-1]["down"] == 1

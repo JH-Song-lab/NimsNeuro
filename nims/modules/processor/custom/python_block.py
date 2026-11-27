@@ -178,8 +178,12 @@ def _array_to_signal(arr: np.ndarray, x, pre: str) -> DataObject:
         raise ValueError(pre + f"a returned array must be channels × samples (2-D), got shape {arr.shape}.")
     if arr.shape[0] == x.n_channels:
         return x.derive(arr, step)
-    warn(f"{BLOCK_NAME} block: {arr.shape[0]} channels returned (input has {x.n_channels}): numbered 1..{arr.shape[0]}")
-    return x.derive(arr, step, channels=list(range(1, arr.shape[0] + 1)), channel_names=[], bad_channels=[])
+    events, lost = x.events.without_channels()  # which new channel came from which is unknown
+    lost_text = f"; {lost} event(s) of single channels were left out" if lost else ""
+    warn(f"{BLOCK_NAME} block: {arr.shape[0]} channels returned (input has {x.n_channels}): "
+         f"numbered 1..{arr.shape[0]}{lost_text}")
+    return x.derive(arr, step, channels=list(range(1, arr.shape[0] + 1)), channel_names=[], bad_channels=[],
+                    events=events)
 
 
 @processor(BLOCK_NAME, inputs={"in*": DataObject}, outputs={"out": DataObject}, params=PythonParams,

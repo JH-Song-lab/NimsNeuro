@@ -8,7 +8,7 @@ import numpy as np
 from nims.framework.core import load_plugins
 from nims.framework.core.registry import PROCESSORS
 from nims.framework.core.warnings import collect
-from nims.framework.datatype import SignalData
+from nims.framework.datatype import EventData, SignalData
 from nims.framework.graph.engine import Engine
 from nims.framework.graph.model import DataNode, Graph, ProcessorNode, SinkNode
 
@@ -139,18 +139,17 @@ def test_time_editor_in_graph_outputs_change_and_unconnected_ignored():
 # --- Set start time --------------------------------------------------------------------
 def test_set_start_time_moves_t0_events_and_bad_intervals():
     x = sig(n_ch=3, n=4000, t0=1609.45)
-    x.event_times = np.array([1610.0, 1611.5])
-    x.event_labels = ["touch", "touch"]
+    x.events = EventData([1610.0, 1611.5], labels=["touch", "touch"])
     x.bad_intervals = [[1609.5, 1609.75]]
     x.bad_channels = [2]
     y = run_block("Set start time", x)["out"]
     assert y.t0 == 0.0 and np.array_equal(y.data, x.data) and y.fs == x.fs
-    assert np.allclose(y.event_times, [0.55, 2.05]) and y.event_labels == ["touch", "touch"]
+    assert np.allclose(y.events.times, [0.55, 2.05]) and y.events.labels == ["touch", "touch"]
     assert np.allclose(y.bad_intervals, [[0.05, 0.3]]) and y.bad_channels == [2]
     assert y.history[-1]["op"] == "Set start time" and abs(y.history[-1]["shift_s"] + 1609.45) < 1e-9
-    assert x.t0 == 1609.45 and np.allclose(x.event_times, [1610.0, 1611.5])  # input untouched
+    assert x.t0 == 1609.45 and np.allclose(x.events.times, [1610.0, 1611.5])  # input untouched
     z = run_block("Set start time", y, start=10.0)["out"]
-    assert z.t0 == 10.0 and np.allclose(z.event_times, [10.55, 12.05]) and np.allclose(z.bad_intervals, [[10.05, 10.3]])
+    assert z.t0 == 10.0 and np.allclose(z.events.times, [10.55, 12.05]) and np.allclose(z.bad_intervals, [[10.05, 10.3]])
 import os
 import tempfile
 import time

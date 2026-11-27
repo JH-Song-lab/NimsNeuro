@@ -5,15 +5,19 @@ its conversion/offset/channel_conversion; channel ids/names/bad flags from the e
 (SignalData.electrodes) its position on the probe (rel_x / rel_y / rel_z, µm by convention), location, group and
 impedance (imp, ohms) when the table has them; x / y / z (a place in the brain) go in as brain_x / brain_y / brain_z;
 bad intervals from the standard /intervals/invalid_times table.
-Recording events (SignalData.event_times / event_labels, used by the Events block's "From recording"
+Recording events (SignalData.events, used by the Events block's "From recording"
 source) are collected from:
   * /intervals/trials and every other TimeIntervals table in /intervals (not invalid_times): one event
-    per row at its start_time, labelled by a text column such as "condition" / "trial_type" /
-    "stimulus" when there is one, else by the table name ("trial", "epochs", …);
-  * AnnotationSeries (label = the annotation text), ndx-events Events / TTLs / LabeledEvents /
-    EventsTable (label = the label text, the TTL value or the series name), and IntervalSeries (onsets only)
-    anywhere in /acquisition, /processing or /stimulus. The AnnotationSeries "events" written by the
-    NIMS NWB writer (description NIMS_EVENTS_DESCRIPTION) keeps its labels exactly, empty ones included.
+    per row at its start_time lasting to its stop_time, labelled by a text column such as "condition" /
+    "trial_type" / "stimulus" when there is one, else by the table name ("trial", "epochs", …);
+  * AnnotationSeries (label = the annotation text), EventsTable (NWB 2.9+ core and ndx-events; its duration
+    column when it has one), ndx-events Events / TTLs / LabeledEvents (label = the label text, the TTL value
+    or the series name), and IntervalSeries (onsets only) anywhere in /events, /acquisition, /processing or
+    /stimulus.
+  The event's kind is the name of the table / series it came from. The EventsTable "events" written by the
+  NIMS NWB writer (description NIMS_EVENTS_TABLE_DESCRIPTION) gives every fact back exactly (labels as they
+  are, empty ones included; kind; channel = the signal's channel id); the older NIMS AnnotationSeries
+  "events" gives its labels exactly.
 Anything unreadable is skipped: events never stop the signal from loading.
 Spikes: files written by NIMS restore the exact Spikes/Clusters object from /scratch; other
 files with only a units table give Clusters (one cluster per unit, no waveforms).
@@ -26,8 +30,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.api import ClusterData, DATA_TYPES, DataObject, FileArray, SignalData, open_file, reader
-from nims.modlib.internal.io.nwb_names import NIMS_EVENTS_DESCRIPTION
+from nims.api import ClusterData, DATA_TYPES, DataObject, EventData, FileArray, SignalData, open_file, reader
+from nims.modlib.internal.io.nwb_names import NIMS_EVENTS_DESCRIPTION, NIMS_EVENTS_TABLE_DESCRIPTION
+from nims.modlib.internal.io.writer_meta import channel_from_text
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
 
@@ -146,7 +151,7 @@ def _row_texts(table, n: int) -> list[str] | None:
     return None
 
 
-def _interval_events(f) -> list[tuple[float, str]]:
+def _interval_events(f) -> list[tuple]:
     import h5py
     out = []
     if "intervals" not in f:
@@ -155,43 +160,67 @@ def _interval_events(f) -> list[tuple[float, str]]:
         if name == "invalid_times" or not isinstance(g, h5py.Group) or "start_time" not in g:
             continue
         starts = np.atleast_1d(np.asarray(g["start_time"][()], np.float64))
+        stops = np.atleast_1d(np.asarray(g["stop_time"][()], np.float64)) if "stop_time" in g else starts
+        if stops.shape != starts.shape:
+            stops = starts
         texts = _row_texts(g, len(starts))
         default = "trial" if name == "trials" else name
-        out += [(float(t), texts[i] if texts and texts[i] else default) for i, t in enumerate(starts)]
+        out += [(float(t), texts[i] if texts and texts[i] else default, max(float(stops[i] - t), 0.0), name, None)
+                for i, t in enumerate(starts)]
     return out
 
 
-def _series_events(name: str, g) -> list[tuple[float, str]]:
+def _column(g, name, n):
+    """A 1-D column of an EventsTable with one value per row (None when absent or of another length)."""
+    if name not in g or not hasattr(g[name], "shape") or g[name].shape != (n,):
+        return None
+    return g[name][()]
+
+
+def _cell_text(col, i) -> str:
+    return "" if col is None else str(_text(col[i]))
+
+
+def _series_events(name: str, g, ids) -> list[tuple]:
+    """(time, label, duration, kind, channel) of the events of one table / series."""
     kind = _text(g.attrs.get("neurodata_type"))
     base = name.rsplit("/", 1)[-1]
-    if kind == "EventsTable" and "timestamp" in g:  # ndx-events >= 0.3 (a table, one row per event)
+    if kind == "EventsTable" and "timestamp" in g:  # NWB 2.9+ core / ndx-events >= 0.3: one row per event
         t = np.atleast_1d(np.asarray(g["timestamp"][()], np.float64))
-        texts = _row_texts(g, len(t))
-        return [(float(x), texts[i] if texts and texts[i] else base) for i, x in enumerate(t)]
+        n = len(t)
+        dur = _column(g, "duration", n)
+        dur = np.zeros(n) if dur is None else np.nan_to_num(np.asarray(dur, np.float64))
+        if _text(g.attrs.get("description")) == NIMS_EVENTS_TABLE_DESCRIPTION:  # written by NIMS: exact
+            labels, kinds, chans = (_column(g, c, n) for c in ("label", "kind", "channel"))
+            return [(float(t[i]), _cell_text(labels, i), float(dur[i]), _cell_text(kinds, i),
+                     channel_from_text(_cell_text(chans, i), ids)) for i in range(n)]
+        texts = _row_texts(g, n)
+        return [(float(x), texts[i] if texts and texts[i] else base, float(dur[i]), base, None)
+                for i, x in enumerate(t)]
     if "timestamps" not in g:
         return []
     t = np.atleast_1d(np.asarray(g["timestamps"][()], np.float64))
     if kind == "IntervalSeries" and "data" in g:
         d = np.atleast_1d(np.asarray(g["data"][()]))
-        return [(float(x), base) for x, v in zip(t, d) if v > 0]
+        return [(float(x), base, 0.0, base, None) for x, v in zip(t, d) if v > 0]
     if kind == "LabeledEvents" and "data" in g:
         idx = np.atleast_1d(np.asarray(g["data"][()]))
         names = [str(_text(v)) for v in g.attrs.get("labels", [])] if "labels" in g.attrs else []
-        return [(float(x), names[int(i)] if 0 <= int(i) < len(names) and names[int(i)] else f"{base} {int(i)}")
-                for x, i in zip(t, idx)]
+        return [(float(x), names[int(i)] if 0 <= int(i) < len(names) and names[int(i)] else f"{base} {int(i)}",
+                 0.0, base, None) for x, i in zip(t, idx)]
     if "data" in g and g["data"].shape == t.shape:
         d = g["data"][()]
         if np.asarray(d).dtype.kind in "SOU":
             exact = _text(g.attrs.get("description")) == NIMS_EVENTS_DESCRIPTION
-            return [(float(x), str(_text(v)) if exact else (str(_text(v)) or base))
+            return [(float(x), str(_text(v)) if exact else (str(_text(v)) or base), 0.0, "" if exact else base, None)
                     for x, v in zip(t, np.atleast_1d(d))]
         if kind == "TTLs":
-            return [(float(x), f"{base} {_text(v)}") for x, v in zip(t, np.atleast_1d(d))]
-    return [(float(x), base) for x in t]
+            return [(float(x), f"{base} {_text(v)}", 0.0, base, None) for x, v in zip(t, np.atleast_1d(d))]
+    return [(float(x), base, 0.0, base, None) for x in t]
 
 
-def _events(f) -> tuple[list[float], list[str]]:
-    """(times, labels) of the events stored in the file (see module docstring); never raises."""
+def _events(f, ids=()) -> EventData:
+    """The events stored in the file (see module docstring); never raises. `ids`: the signal's channel ids."""
     import h5py
     found = []
     try:
@@ -199,9 +228,9 @@ def _events(f) -> tuple[list[float], list[str]]:
     except Exception:
         pass
     groups = []
-    for root in ("acquisition", "processing", "stimulus"):
+    for root in ("events", "acquisition", "processing", "stimulus"):
         try:
-            if root in f:
+            if root in f and isinstance(f[root], h5py.Group):
                 f[root].visititems(lambda name, obj, root=root: groups.append((f"{root}/{name}", obj))
                                    if isinstance(obj, h5py.Group)
                                    and _text(obj.attrs.get("neurodata_type")) in EVENT_TYPES else None)
@@ -209,13 +238,14 @@ def _events(f) -> tuple[list[float], list[str]]:
             continue
     for name, g in groups:
         try:
-            found += _series_events(name, g)
+            found += _series_events(name, g, ids)
         except Exception:
             continue
         if len(found) > MAX_EVENTS:
             break
-    found = sorted(found[:MAX_EVENTS])
-    return [t for t, _ in found], [s for _, s in found]
+    found = sorted(found[:MAX_EVENTS], key=lambda e: (e[0], e[1]))
+    return EventData([e[0] for e in found], labels=[e[1] for e in found], durations=[e[2] for e in found],
+                     kinds=[e[3] for e in found], channels=[e[4] for e in found])
 
 
 def _series_info(f, path: str) -> dict:
@@ -266,8 +296,8 @@ def probe_nwb(path: str) -> dict:
             if meta.get("channels") is not None:
                 summary["channels"] = len(meta["channels"])
             return {"kind": cls.kind, "summary": summary, "header": _header(f, info, meta)}
-        times, _ = _events(f)
-        extra = {"events": len(times)} if times else {}
+        n_ev = _events(f).n_events
+        extra = {"events": n_ev} if n_ev else {}
         return signal_probe("nwb", info["n_ch"], info["n"], info["fs"], _header(f, info, meta),
                             bad_intervals=_invalid_times(f), bad_channels=info["bad"], **extra)
 
@@ -295,15 +325,15 @@ def _read_signal(f, info: dict, meta: dict, path: str) -> SignalData:
                           "scale": np.asarray(info["scale"], np.float32), "offset": float(info["offset"])})
     names = info["names"]
     ours = meta.get("kind") == "signal" and len(meta.get("channels") or []) == n_ch
-    ev_times, ev_labels = _events(f)
+    ids = list(meta["channels"]) if ours else info["ids"]
     return SignalData(
         data=out, fs=info["fs"], t0=info["t0"],
-        channels=list(meta["channels"]) if ours else info["ids"],
+        channels=ids,
         channel_names=list(meta.get("channel_names") or []) if ours else (names if any(names) else []),
         header=_header(f, info, meta), source=source_info(path, "nwb"),
         history=list(meta.get("history") or []) if ours else [],
         bad_intervals=_invalid_times(f), bad_channels=info["bad"],
-        event_times=np.asarray(ev_times, np.float64), event_labels=ev_labels,
+        events=_events(f, ids),
         electrodes=dict(meta.get("electrodes") or {}) if ours and meta.get("electrodes") else info["electrodes"],
     )
 

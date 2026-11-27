@@ -15,7 +15,8 @@ Double-click the block: its settings next to the envelope of one channel (SDs) w
 events shaded, and one event up close (the signal and the band-passed signal).
 
 Outputs:
-  * events — one per event, labelled `Label` (with the channel when there are several), lasting the event:
+  * events — one per event, labelled `Label`, on the channel it was found on (common when channels are
+    averaged), lasting the event:
     Epochs, PSTH, Event view and Stim artifact removal take it.
   * table — `Table rows`: per event: channel, event (1, 2 …), start_s, peak_s, end_s, duration_ms, peak_sd
     (envelope peak in SDs), peak_amplitude (µV, band-passed), cycles, frequency_hz (from zero crossings); or per
@@ -152,16 +153,16 @@ def oscillation_events(p: OscillationEventsParams, **inputs) -> dict:
         raw_rows = [[r] for r in rows]
     t_all = x.t0 + np.arange(n) / fs
     minutes = used / fs / 60.0
-    ev_t, ev_d, ev_l = [], [], []
+    ev_t, ev_d, ev_c = [], [], []
     per = {k: [] for k in ("channel", "event", "start_s", "peak_s", "end_s", "duration_ms", "peak_sd",
                            "peak_amplitude", "cycles", "frequency_hz")}
     summary = {k: [] for k in ("channel", "events", "events_per_min", "mean_duration_ms", "mean_peak_sd",
                                "mean_frequency_hz")}
     v_t, v_env, v_events, v_snips = [], [], [], []
-    many = len(names) > 1
     label = (p.label or "event").strip() or "event"
     with np.errstate(invalid="ignore"):
         for k, name in enumerate(names):
+            on = x.channels[raw_rows[k][0]] if len(raw_rows[k]) == 1 else None  # a mean of channels: common
             e = amp[k]
             mu, sd = np.nanmean(e), np.nanstd(e)
             env_z = (e - mu) / sd if sd > 0 else np.zeros_like(e)
@@ -187,7 +188,7 @@ def oscillation_events(p: OscillationEventsParams, **inputs) -> dict:
                 at = pk if p.time_at == AT_PEAK else a
                 ev_t.append(float(t_all[at]))
                 ev_d.append((b - a) / fs)
-                ev_l.append(f"{label} {name}" if many else label)
+                ev_c.append(on)
                 spans.append((float(t_all[a]), float(t_all[pk]), float(t_all[min(b, n - 1)])))
                 if len(snips) < MAX_SNIPPETS:
                     half = max(int(0.1 * fs), b - a)
@@ -208,7 +209,7 @@ def oscillation_events(p: OscillationEventsParams, **inputs) -> dict:
             v_snips.append(snips)
     step = {"op": BLOCK_NAME, **to_dict(p), "events": len(ev_t), "channels": len(names)}
     history = list(x.history) + [step]
-    events = EventData(times=np.array(ev_t), labels=ev_l, durations=np.array(ev_d),
+    events = EventData(times=np.array(ev_t), labels=[label] * len(ev_t), durations=np.array(ev_d), channels=ev_c,
                        source=dict(x.source, name=BLOCK_NAME), history=history)
     cols = per if p.rows == PER_EVENT else summary
     table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=history)

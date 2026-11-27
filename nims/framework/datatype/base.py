@@ -72,9 +72,21 @@ class DataObject:
     def _from_saved(cls, arrays: dict, meta: dict) -> "DataObject":
         raise NotImplementedError
 
+    # meta keys holding lists (of text / ids) that must be saved whole (never shortened to "<list len=…>"),
+    # e.g. the name tables of events: the saved codes point into them
+    exact_meta: tuple = ()
+
+    def saved_meta(self) -> dict:
+        """_meta() as JSON-safe values, with `kind`; the `exact_meta` lists are kept whole."""
+        meta = self._meta()
+        out = to_jsonable(dict(meta, kind=self.kind), max_items=100000)
+        for k in self.exact_meta:
+            if k in meta:
+                out[k] = [to_jsonable(s) for s in meta[k]]
+        return out
+
     def save(self, path: str):
-        meta = dict(self._meta(), kind=self.kind)
-        np.savez(path, __meta__=np.array(json.dumps(to_jsonable(meta, max_items=100000))), **self._arrays())
+        np.savez(path, __meta__=np.array(json.dumps(self.saved_meta())), **self._arrays())
 
     @staticmethod
     def load(path: str) -> "DataObject":

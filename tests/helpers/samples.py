@@ -51,7 +51,7 @@ def _signal(seed: int) -> SignalData:
         spike_times[CHANNELS[row]] = (starts + 10) / FS
     labels = ["A" if i % 2 == 0 else "B" for i in range(EVENT_TIMES.size)]
     x = SignalData(data=data.astype(np.float32), fs=FS, channels=list(CHANNELS),
-                   event_times=EVENT_TIMES.copy(), event_labels=labels,
+                   events=EventData(EVENT_TIMES.copy(), labels=labels),
                    source={"format": "test", "name": f"sample{seed}"}, history=[{"op": "sample"}])
     x.header["spike_times"] = spike_times
     return x
@@ -63,7 +63,7 @@ def _make(kind: str, seed: int) -> DataObject:
         return _signal(seed)
     if kind == "events":
         x = _signal(seed)
-        return EventData(times=x.event_times.copy(), labels=list(x.event_labels), durations=np.zeros(x.event_times.size),
+        return EventData(times=x.events.times.copy(), labels=list(x.events.labels), durations=np.zeros(x.events.times.size),
                          source=dict(x.source), history=[{"op": "sample"}])
     if kind == "table":
         rng = np.random.default_rng(seed)

@@ -6,7 +6,8 @@ Tabs
   Intervals       histogram of the intervals between consecutive events of each label (regular stimuli give
                   one sharp peak; jitter widens it)
 Ticked labels only (the list keeps its ticks when the data update). Below: per label — count, first / last
-time, mean ± SD and shortest interval, CV of the intervals, rate (events / s) and mean duration.
+time, mean ± SD and shortest interval, CV of the intervals, rate (events / s), mean duration and the channels
+the label's events belong to ("common" for events of every channel).
 Ctrl+wheel zooms time, wheel / ← → move through it in the raster (nims/modlib/internal/widgets/time_nav.py).
 """
 from __future__ import annotations
@@ -24,7 +25,7 @@ from nims.modlib.internal.widgets.time_nav import TimeNav
 from nims.modules.viewer.event_view import BLOCK_NAME
 
 COLUMNS = ["Label", "Count", "First (s)", "Last (s)", "Mean interval (s)", "SD (s)", "Shortest (s)", "CV",
-           "Rate (/s)", "Mean duration (s)"]
+           "Rate (/s)", "Mean duration (s)", "Channels"]
 
 
 def interval_stats(t: np.ndarray) -> dict:
@@ -219,9 +220,10 @@ class EventsScope(QWidget):
         self.table.setRowCount(len(labels))
         for r, lab in enumerate(labels):
             st = interval_stats(self.times_of(lab))
-            mean_dur = float(dur[[j for j, s in enumerate(d.labels) if s == lab]].mean()) if st["count"] else np.nan
+            idx = [j for j, s in enumerate(d.labels) if s == lab]
+            mean_dur = float(dur[idx].mean()) if st["count"] else np.nan
             values = [lab or "(no label)", st["count"], st["first"], st["last"], st["mean"], st["sd"], st["min"],
-                      st["cv"], st["rate"], mean_dur]
+                      st["cv"], st["rate"], mean_dur, _channels_text([d.event_channels[j] for j in idx])]
             for c, v in enumerate(values):
                 text = v if isinstance(v, str) else (str(v) if isinstance(v, (int, np.integer)) else
                                                      ("–" if not np.isfinite(v) else f"{v:.4g}"))
@@ -230,6 +232,15 @@ class EventsScope(QWidget):
                     item.setData(Qt.UserRole, float(v) if np.isfinite(v) else float("inf"))
                 self.table.setItem(r, c, item)
         self.table.setSortingEnabled(True)
+
+
+def _channels_text(channels: list) -> str:
+    """ "common", "5", "3, 5, 7" or "12 channels" (+ " + common" when some events are common)."""
+    ids = list(dict.fromkeys(c for c in channels if c is not None))
+    if not ids:
+        return "common"
+    text = ", ".join(str(c) for c in ids) if len(ids) <= 3 else f"{len(ids)} channels"
+    return text + (" + common" if None in channels else "")
 
 
 @register_view(BLOCK_NAME, order=10)

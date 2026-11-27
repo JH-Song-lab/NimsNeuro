@@ -43,9 +43,7 @@ def labels_of(x, default: str = "") -> list[str] | None:
     elif isinstance(x, EpochedData):
         labels = [str(s) for s in x.epoch_labels]
     elif isinstance(x, SignalData):
-        n = len(getattr(x, "event_times", []))
-        labels = [str(s) for s in list(x.event_labels)[:n]]
-        labels += [""] * (n - len(labels))
+        labels = list(x.events.labels)
     else:
         return None
     return [s or default for s in labels]

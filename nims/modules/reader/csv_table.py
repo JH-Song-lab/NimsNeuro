@@ -10,7 +10,7 @@ import re
 
 import numpy as np
 
-from nims.api import SignalData, reader
+from nims.api import EventData, SignalData, reader
 from nims.modlib.internal.io.csv_events import events_path, read_events_sidecar
 from nims.modlib.internal.io.reader_common import source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
@@ -75,7 +75,7 @@ def probe_csv(path: str) -> dict:
         header["fs_assumed"] = True
     ev = read_events_sidecar(path)
     return signal_probe("csv", len(ch_cols), n, fs, header,
-                        **({"events": len(ev[0])} if ev is not None and len(ev[0]) else {}))
+                        **({"events": ev.n_events} if ev is not None and ev.n_events else {}))
 
 
 @reader("CSV", extensions=["csv"], description="CSV with ch* columns (optional time column)", probe=probe_csv)
@@ -92,10 +92,9 @@ def read_csv(path: str) -> SignalData:
         fs = 1000.0
         header["fs_assumed"] = True  # no time column: same default as the legacy app
     data = df[ch_cols].to_numpy(dtype=np.float32).T
-    ev = read_events_sidecar(path)
+    ids = _channel_ids(ch_cols)
+    ev = read_events_sidecar(path, ids)
     if ev is not None:
         header["events_file"] = os.path.basename(events_path(path))
-    ev_times, ev_labels = ev if ev is not None else (np.zeros(0), [])
-    return SignalData(data=data, fs=fs, t0=t0, channels=_channel_ids(ch_cols), event_times=ev_times,
-                      event_labels=ev_labels,
+    return SignalData(data=data, fs=fs, t0=t0, channels=ids, events=ev if ev is not None else EventData(),
                       channel_names=[str(c) for c in ch_cols], header=header, source=source_info(path, "csv"))

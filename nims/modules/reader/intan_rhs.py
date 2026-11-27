@@ -5,12 +5,12 @@ The header is parsed here with the layout of the vendored Intan loader
 numpy in chunks: amplifier data in float32 µV (0.195 µV/bit). Files from RHX < 3.0 recorded with a
 notch filter get the same notch the Intan loader applies (RHX >= 3.0 saves it already filtered).
 
-Events (SignalData.event_times / event_labels, absolute seconds on the SignalData.time() clock):
+Events (SignalData.events, absolute seconds on the SignalData.time() clock):
   * board digital inputs: one event per rising edge (a line already high at the first sample counts),
     label "DIN<n>" (n = native channel number 1..16, i.e. DIGITAL-IN-0n), or the custom channel
     name when the channel was renamed in RHX;
   * stimulation: one event per pulse onset on each amplifier channel (non-zero current; phases or
-    samples less than 1 ms apart are one pulse), label "stim ch<id>" (id = channel id, 1..n).
+    samples less than 1 ms apart are one pulse), label "stim", channel = that channel's id (1..n).
 Not loaded: DC amplifier, board ADC/DAC and digital-out data, compliance / charge-recovery /
 amp-settle flags. Each channel's electrode impedance (magnitude in ohms and phase in degrees, measured at the
 header's impedance test frequency) goes to SignalData.electrodes.
@@ -29,10 +29,10 @@ import struct
 
 import numpy as np
 
-from nims.api import SignalData, reader, warn
+from nims.api import EventData, SignalData, reader, warn
 from nims.modlib.internal.io.intan_format import (AMP, AMP_UV, BLOCK, CHANNEL_FIELDS, DIN, NIMS_PREFIX, NOTCH_HZ, SETTINGS,
                                                   block_dtype, din_label, enabled_channels, read_intan_header,
-                                                  stim_merge_samples)
+                                                  STIM_LABEL, stim_merge_samples)
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
 
@@ -124,8 +124,8 @@ def _notch(data: np.ndarray, fs: float, f_notch: float, bandwidth: float = 10.0)
             row[2:] = lfilter(num, den, x[2:], zi=zi)[0]
 
 
-def _events(h, din, stim_ch, stim_k, ids, t0, fs, meta):
-    times, labels = [], []
+def _events(h, din, stim_ch, stim_k, ids, t0, fs, meta) -> EventData:
+    times, labels, channels, durations, kinds = [], [], [], [], []
     if din is not None:
         for r in enabled_channels(h, DIN):
             high = ((din >> int(r[2])) & 1).astype(bool)
@@ -134,21 +134,29 @@ def _events(h, din, stim_ch, stim_k, ids, t0, fs, meta):
                 k = np.r_[0, k]
             times.append(t0 + k / fs)
             labels += [din_label(r)] * len(k)
+            channels += [None] * len(k)
+            durations += [0.0] * len(k)
+            kinds += [""] * len(k)
     if len(stim_k):
         order = np.lexsort((stim_k, stim_ch))
         ch, k = stim_ch[order], stim_k[order]
         start = np.r_[True, (ch[1:] != ch[:-1]) | (np.diff(k) > stim_merge_samples(fs))]
         times.append(t0 + k[start] / fs)
-        labels += [f"stim ch{ids[c]}" for c in ch[start]]
+        labels += [STIM_LABEL] * int(start.sum())
+        channels += [ids[c] for c in ch[start]]
+        durations += [0.0] * int(start.sum())
+        kinds += [""] * int(start.sum())
     for ev in meta.get("events") or []:
-        if isinstance(ev, (list, tuple)) and len(ev) == 2 and isinstance(ev[0], (int, float)):
-            times.append(np.array([float(ev[0])]))
+        if isinstance(ev, (list, tuple)) and len(ev) in (2, 5) and isinstance(ev[0], (int, float)):
+            times.append(np.array([float(ev[0])]))  # [time, label] or [time, label, duration, kind, channel]
             labels.append(str(ev[1]))
+            full = len(ev) == 5
+            durations.append(float(ev[2]) if full and isinstance(ev[2], (int, float)) else 0.0)
+            kinds.append(str(ev[3]) if full and ev[3] is not None else "")
+            channels.append(ev[4] if full else None)
     if not times:
-        return np.zeros(0), []
-    t = np.concatenate(times)
-    order = np.argsort(t, kind="stable")
-    return t[order], [labels[i] for i in order]
+        return EventData()
+    return EventData(np.concatenate(times), labels=labels, channels=channels, durations=durations, kinds=kinds)
 
 
 @reader("Intan RHS", extensions=["rhs"], description="Intan stimulation/recording (.rhs)", probe=probe_rhs)
@@ -199,7 +207,7 @@ def read_rhs(path: str) -> SignalData:
         _notch(data, fs, notch)
     stim_ch = np.concatenate(stim_ch) if stim_ch else np.zeros(0, int)
     stim_k = np.concatenate(stim_k) if stim_k else np.zeros(0, int)
-    times, labels = _events(h, din, stim_ch, stim_k, ids, t0, fs, meta)
+    events = _events(h, din, stim_ch, stim_k, ids, t0, fs, meta)
     header = _public_header(h, n_blocks)
     if meta.get("source"):
         header["original_source"] = meta["source"]
@@ -213,5 +221,5 @@ def read_rhs(path: str) -> SignalData:
         data=data, fs=fs, t0=t0, channels=ids, channel_names=names, header=header, electrodes=electrodes,
         source=source_info(path, "rhs"), history=list(meta.get("history") or []),
         bad_intervals=[[float(a), float(b)] for a, b in meta.get("bad_intervals") or []],
-        bad_channels=list(meta.get("bad_channels") or []), event_times=times, event_labels=labels,
+        bad_channels=list(meta.get("bad_channels") or []), events=events,
     )

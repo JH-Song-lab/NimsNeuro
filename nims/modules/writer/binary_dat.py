@@ -4,7 +4,8 @@ rec.dat   samples interleaved in time order (time x channels, C order, little en
 rec.json  sampling_frequency, num_channels, dtype, gain_to_uV, offset_to_uV, t_start, channel ids/names,
           bad channels/intervals, history, recording events — everything the NIMS reader needs to
           restore the signal. Events: "event_times" (absolute s, same clock as t_start, exact
-          float64 in JSON) and "event_labels" (text as is); left out when there are none.
+          float64 in JSON) and "event_labels" (text as is), and when they say something "event_durations" (s),
+          "event_kinds" and "event_channels" (channel id, null = common); left out when there are none.
 
 Scaling (int16): value_uV = raw * gain_to_uV + offset_to_uV. gain "auto" uses Intan's 0.195 µV/bit
 when the signal fits (|x| <= 6.39 mV), else peak/32767 so nothing clips. dtype "float32" is lossless.
@@ -72,9 +73,15 @@ def write_dat(obj: SignalData, path: str, dtype: str = "int16", gain_to_uV="auto
     }
     if obj.electrodes:
         side["electrodes"] = obj.electrodes
-    times, labels = recording_events(obj, "Binary .dat")
+    ev = recording_events(obj, "Binary .dat")
     side = to_jsonable(side, max_items=100000)
-    if len(times):  # plain lists: never shortened by to_jsonable
-        side.update(event_times=[float(t) for t in times], event_labels=labels)
+    if ev.n_events:  # plain lists: never shortened by to_jsonable
+        side.update(event_times=[float(t) for t in ev.times], event_labels=list(ev.labels))
+        if np.any(ev.durations):
+            side["event_durations"] = [float(d) for d in ev.durations]
+        if any(ev.kind_names):
+            side["event_kinds"] = list(ev.kinds)
+        if ev.n_channel_events:  # channel id of each event, null = common
+            side["event_channels"] = [to_jsonable(c) for c in ev.event_channels]
     with open(sidecar_path(path), "w", encoding="utf-8") as fh:
         json.dump(side, fh, indent=1)

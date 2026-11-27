@@ -104,5 +104,8 @@ def din_label(record) -> str:
     return custom if custom and custom != native else f"DIN{order + 1}"
 
 
+STIM_LABEL = "stim"  # label of a stimulation pulse event (its channel is the stimulated channel)
+
+
 def stim_merge_samples(fs: float) -> int:
     return max(1, int(round(STIM_MERGE_S * fs)))
