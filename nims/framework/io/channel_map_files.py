@@ -1,10 +1,14 @@
 """Channel map files.
 
     .json   probeinterface format (SpikeInterface, Kilosort 4, Phy all read it). This is how NIMS saves
-            channel maps: contact positions in µm, shapes, contact ids = channel ids, device channel
-            indices = channel id - 1. The grid cells and pitch are kept as NIMS annotations, so a file
+            channel maps: contact positions, shapes, contact ids = channel ids, device channel
+            indices = channel id - 1.
+            Probe maps: 2D, µm. The grid cells and pitch are kept as NIMS annotations, so a file
             written elsewhere (no grid) gets its grid from the positions.
-    .mat    Kilosort channel map (chanMap, xcoords, ycoords, kcoords, connected, name): read and write.
+            Head maps: 3D, mm (annotation nims_kind "head"); electrode names and how contacts are matched
+            (nims_match) are NIMS annotations too. A file in mm or m is read as a head map.
+    .mat    Kilosort channel map (chanMap, xcoords, ycoords, kcoords, connected, name): probe maps, read and write.
+    EEG montage files (.elc, .sfp, .locs, .bvef, … see montages.py): read as head maps matched by electrode name.
 
 The probeinterface library is not needed; the JSON is written directly.
 """
@@ -15,10 +19,15 @@ import os
 
 import numpy as np
 
-from nims.framework.datatype.channel_map import Contact, ChannelMap, grid_from_positions
+from nims.framework.datatype.channel_map import (BY_CHANNEL, BY_NAME, HEAD, PROBE, ChannelMap, Contact,
+                                                 grid_from_positions)
+
+from . import montages
 
 PROBEINTERFACE_VERSION = "0.2.24"
-EXTENSIONS = (".json", ".mat")
+EXTENSIONS = (".json", ".mat")                       # written
+READ_EXTENSIONS = EXTENSIONS + montages.FILE_EXTENSIONS
+_TO_MM = {"mm": 1.0, "m": 1000.0, "um": 0.001}
 
 
 # probeinterface JSON -----------------------------------------------------------------------------------
@@ -28,6 +37,20 @@ def to_probeinterface(layout: ChannelMap) -> dict:
         params = [{"width": float(layout.contact_size)} for _ in cs]
     else:
         params = [{"radius": float(layout.contact_size) / 2} for _ in cs]
+    if layout.kind == HEAD:
+        return {"specification": "probeinterface", "version": PROBEINTERFACE_VERSION, "probes": [{
+            "ndim": 3,
+            "si_units": "mm",
+            "annotations": {"name": layout.name, "manufacturer": "", "nims_kind": HEAD, "nims_match": layout.match},
+            "contact_annotations": {"nims_name": [c.name for c in cs]},
+            "contact_positions": [[float(c.x), float(c.y), float(c.z)] for c in cs],
+            "contact_plane_axes": [[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] for _ in cs],
+            "contact_shapes": [layout.contact_shape for _ in cs],
+            "contact_shape_params": params,
+            "contact_ids": [str(c.channel) for c in cs],
+            "shank_ids": ["" for _ in cs],
+            "device_channel_indices": [int(c.channel) - 1 for c in cs],
+        }]}
     probe = {
         "ndim": 2,
         "si_units": "um",
@@ -79,6 +102,10 @@ def from_probeinterface(d: dict, name: str = "") -> list[ChannelMap]:
         title = ann.get("name") or ann.get("model_name") or name or "Probe"
         if len(probes) > 1:
             title = f"{title} #{k + 1}"
+        units = str(p.get("si_units") or "um")
+        if ann.get("nims_kind") == HEAD or units in ("mm", "m"):
+            out.append(_head_map(title, pos * _TO_MM.get(units, 1.0), ids, dev, ann, cann, shapes, sp))
+            continue
         contacts = [Contact(_channel(ids, dev, i), 0, 0, float(pos[i, 0]), float(pos[i, 1] if pos.shape[1] > 1 else 0))
                     for i in range(len(pos))]
         lay = ChannelMap(title, contacts, contact_size=size,
@@ -95,6 +122,19 @@ def from_probeinterface(d: dict, name: str = "") -> list[ChannelMap]:
         lay.contacts.sort(key=lambda c: (c.row, c.col))
         out.append(lay)
     return out
+
+
+def _head_map(title, pos, ids, dev, ann, cann, shapes, sp) -> ChannelMap:
+    """A head map of a probeinterface probe (positions already in mm; a 2D file gets z = 0)."""
+    names = cann.get("nims_name") or []
+    if len(names) != len(pos):
+        names = [""] * len(pos)
+    contacts = [Contact(_channel(ids, dev, i), 0, 0, float(pos[i, 0]), float(pos[i, 1]) if pos.shape[1] > 1 else 0.0,
+                        float(pos[i, 2]) if pos.shape[1] > 2 else 0.0, str(names[i] or "")) for i in range(len(pos))]
+    size = float(sp.get("radius", 0)) * 2 or float(sp.get("width", 0)) or 6.0
+    match = BY_NAME if ann.get("nims_match") == BY_NAME and all(c.name for c in contacts) else BY_CHANNEL
+    return ChannelMap(title, contacts, contact_size=size, kind=HEAD, match=match,
+                      contact_shape="square" if shapes[0] in ("square", "rect") else "circle")
 
 
 def _pitches(contacts) -> tuple[float, float]:
@@ -124,6 +164,8 @@ def read_kilosort_mat(path: str) -> ChannelMap:
 
 def write_kilosort_mat(layout: ChannelMap, path: str) -> str:
     from scipy.io import savemat
+    if layout.kind != PROBE:
+        raise ValueError("A Kilosort channel map holds a probe; save a head map as .json.")
     cs = sorted(layout.contacts, key=lambda c: c.channel)
     chan = np.array([c.channel for c in cs], float)
     savemat(path, {"chanMap": chan, "chanMap0ind": chan - 1, "xcoords": np.array([c.x for c in cs], float),
@@ -134,9 +176,11 @@ def write_kilosort_mat(layout: ChannelMap, path: str) -> str:
 
 # files --------------------------------------------------------------------------------------------------
 def read(path: str) -> list[ChannelMap]:
-    """Layouts in a .json (probeinterface) or .mat (Kilosort) file; each remembers its path."""
+    """Maps in a .json (probeinterface), .mat (Kilosort) or EEG montage file; each remembers its path."""
     if path.lower().endswith(".mat"):
         lays = [read_kilosort_mat(path)]
+    elif path.lower().endswith(montages.FILE_EXTENSIONS):
+        lays = [montages.read_montage(path)]
     else:
         with open(path, encoding="utf-8") as f:
             lays = from_probeinterface(json.load(f), os.path.splitext(os.path.basename(path))[0])

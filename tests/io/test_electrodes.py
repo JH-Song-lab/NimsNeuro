@@ -14,7 +14,7 @@ from nims.framework.core.params import from_dict
 from nims.framework.core.registry import PROCESSORS, READERS
 from nims.framework.datatype import SignalData
 from nims.framework.datatype.lazy import close_files
-from nims.framework.datatype.channel_map import RECORDING, from_recording
+from nims.framework.datatype.channel_map import BY_CHANNEL, HEAD, RECORDING, from_recording
 from nims.framework.io.writer_registry import write
 
 load_plugins()
@@ -102,8 +102,12 @@ def test_the_recording_layout_comes_from_the_probe_positions():
     assert (lay.rows, lay.cols) == (4, 2) and (lay.pitch_x, lay.pitch_y) == (16.0, 20.0)   # y 0 … 60 µm
     top = lay.contact_of(6)                                                   # y = 60 µm: the top row
     assert top.row == 0 and (top.x, top.y) == (0.0, 60.0) and lay.contact_of(1).row == 3
-    head = {k: dict(v, frame="head") for k, v in x.electrodes.items()}
+    head = {k: dict(v, frame="head", z=5.0) for k, v in x.electrodes.items()}
     assert from_recording(x.channels, head) is None and from_recording(x.channels, {}) is None
+    names = [f"E{c}" for c in x.channels]
+    h = from_recording(x.channels, head, kind=HEAD, names=names)       # the head positions: a head map in mm
+    assert (h.kind, h.match, h.origin) == (HEAD, BY_CHANNEL, RECORDING) and from_recording(x.channels, x.electrodes, kind=HEAD) is None
+    assert (h.contact_of(6).x, h.contact_of(6).y, h.contact_of(6).z, h.contact_of(6).name) == (0.0, 60.0, 5.0, "E6")
 
 
 def test_public_example_files():

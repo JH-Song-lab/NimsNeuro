@@ -8,10 +8,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from nims.framework.datatype.channel_map import NIMS_32_8x4, PROJECT, ChannelMap, auto_map, row_grid  # noqa: E402
+from nims.framework.datatype.channel_map import (BY_CHANNEL, BY_NAME, HEAD, NIMS_32_8x4, PROJECT, ChannelMap,  # noqa: E402
+                                                 Contact, auto_map, data_rows, maps_for, row_grid)
 from nims.framework.graph import project  # noqa: E402
 from nims.framework.graph.serialize import Workspace  # noqa: E402
-from nims.framework.io import channel_map_files, channel_map_library  # noqa: E402
+from nims.framework.io import channel_map_files, channel_map_library, montages  # noqa: E402
 
 
 def _app():
@@ -95,6 +96,59 @@ def test_probeinterface_round_trip_and_foreign_files():
     mp = channel_map_files.write(lay, os.path.join(d, "chanMap.mat"))
     ks = channel_map_files.read(mp)[0]
     assert sorted(ks.channels) == [1, 2, 3, 4] and ks.contact_of(4).x == 0 and ks.contact_of(1).y == 30
+
+
+def _head(match=BY_NAME):
+    cs = [Contact(1, 0, 0, 0.0, 80.0, 30.0, "Fz"), Contact(2, 0, 0, 0.0, 0.0, 95.0, "Cz"),
+          Contact(3, 0, 0, -70.0, 0.0, 40.0, "C3")]
+    return ChannelMap("Three", cs, contact_size=6.0, kind=HEAD, match=match)
+
+
+def test_head_maps_in_files_and_matched_by_name_or_channel():
+    d = tempfile.mkdtemp()
+    path = channel_map_files.write(_head(), os.path.join(d, "three.json"))
+    p = json.load(open(path, encoding="utf-8"))["probes"][0]
+    assert p["ndim"] == 3 and p["si_units"] == "mm" and p["contact_positions"][2] == [-70.0, 0.0, 40.0]
+    back = channel_map_files.read(path)[0]
+    assert (back.kind, back.match, back.unit) == (HEAD, BY_NAME, "mm") and [c.name for c in back.contacts] == ["Fz", "Cz", "C3"]
+    assert (back.contact_of(2).z, back.contact_size) == (95.0, 6.0)
+    # a probeinterface file from elsewhere in metres: a head map in mm, matched by channel (no names)
+    foreign = {"specification": "probeinterface", "version": "0.2.21", "probes": [{
+        "ndim": 3, "si_units": "m", "contact_positions": [[0.01, 0.02, 0.09]], "contact_ids": ["5"]}]}
+    json.dump(foreign, open(os.path.join(d, "m.json"), "w"))
+    m = channel_map_files.read(os.path.join(d, "m.json"))[0]
+    assert (m.kind, m.match, m.channels) == (HEAD, BY_CHANNEL, [5]) and np.allclose([m.contacts[0].x, m.contacts[0].z], [10, 90])
+    try:
+        channel_map_files.write(back, os.path.join(d, "x.mat"))
+        raise AssertionError("a head map was written as a Kilosort channel map")
+    except ValueError:
+        pass
+    # by name: case, the "EEG " prefix and a reference suffix do not matter; ids are not used
+    names = ["EEG C3-REF", "ecg", "fz"]
+    assert data_rows(back, [7, 8, 9], names) == [2, -1, 0] and back.fits([], names) and not back.fits([1, 2, 3])
+    assert data_rows(_head(BY_CHANNEL), [3, 1], None) == [1, -1, 0]
+    # head maps are offered only where asked for; the automatic grid only with probe maps
+    assert [m.name for m in maps_for([1, 2], extra=[back], names=["Cz"])] == ["NIMS 32ch 8x4", "Auto 1x2"]
+    assert [m.name for m in maps_for([1, 2], extra=[back], names=["Cz"], kinds=(HEAD,))] == ["Three"]
+
+
+def test_standard_montages_and_montage_files():
+    std = {m.name: m for m in montages.standard_maps()}
+    assert set(std) == set(montages.STANDARD)                     # every listed montage exists in this MNE
+    m = std["Standard 10-20"]
+    assert (m.kind, m.match, len(m.contacts)) == (HEAD, BY_NAME, 21) and {"Fz", "Cz", "O1"} <= {c.name for c in m.contacts}
+    c = m.contacts[0]
+    assert 70 < np.linalg.norm([c.x, c.y, c.z]) < 120              # mm on a head, not metres
+    assert data_rows(m, [1, 2], ["Cz", "nothing"]).count(0) == 1
+    d = tempfile.mkdtemp()
+    sfp = os.path.join(d, "cap.sfp")
+    with open(sfp, "w") as f:
+        f.write("Fz 0 8 3\nCz 0 0 9.5\nC3 -7 0 4\n")
+    cap = channel_map_files.read(sfp)[0]
+    assert (cap.name, cap.kind, cap.match, cap.path) == ("cap", HEAD, BY_NAME, sfp)
+    assert [c.name for c in cap.contacts] == ["Fz", "Cz", "C3"]
+    xyz = np.array([[c.x, c.y, c.z] for c in cap.contacts])
+    assert np.allclose(xyz / xyz[1, 2], np.array([[0, 8, 3], [0, 0, 9.5], [-7, 0, 4]]) / 9.5)   # shape kept
 
 
 @_isolated

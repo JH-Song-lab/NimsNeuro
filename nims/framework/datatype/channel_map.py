@@ -1,17 +1,22 @@
-"""Channel maps: where each channel sits on the probe — as a grid cell and in µm.
+"""Channel maps: where each channel sits — on a probe (a grid and µm) or on the head / body (mm, 3D).
 
-A ChannelMap is a list of contacts. Each contact has
-    channel     the channel id in the recording (1-based, as shown everywhere)
-    row, col    its cell in the grid (row 0 = top), used by the small-multiple views
-                (Geometric Spikes, Spike geometry, Spatial 3D)
-    x, y        its position in µm (y up), written to probeinterface / Kilosort files
-Positions follow the grid (col × pitch_x, rows from the top × pitch_y) until they are set by hand
-or imported. `grid[r, c]` is the 0-based channel number (channel id - 1) at a cell; -1 = empty.
+A ChannelMap is a list of contacts, of one of two kinds:
+    PROBE   each contact has
+                channel     the channel id in the recording (1-based, as shown everywhere)
+                row, col    its cell in the grid (row 0 = top), used by the small-multiple views
+                            (Geometric Spikes, Spike geometry, Spatial 3D)
+                x, y        its position in µm (y up), written to probeinterface / Kilosort files
+            Positions follow the grid (col × pitch_x, rows from the top × pitch_y) until they are set by hand
+            or imported. `grid[r, c]` is the 0-based channel number (channel id - 1) at a cell; -1 = empty.
+    HEAD    each contact has a position x, y, z in mm on the head or body (scalp EEG montages: x right, y front,
+            z up) and usually an electrode name ("Fz"). No grid: the grid views list probe maps only.
+How a contact finds its data row (data_rows): match BY_CHANNEL = its channel id; BY_NAME = its name against the
+recording's channel names (standard montages and montage files, whose electrodes have names, not channel ids).
 
-Maps come from: the built-in list below, the user's library and the project's channel_maps folder
-(nims/framework/io/channel_map_files.py, nims/framework/gui/probes), and the recording itself when its file gives the
-electrodes' positions on the probe (from_recording: SignalData.electrodes, frame "probe"). The NIMS 32-channel 8x4
-layout is the legacy UItest.py one.
+Maps come from: the built-in list below, MNE's standard montages (nims/framework/io/montages.py), the user's
+library and the project's channel_maps folder (nims/framework/io/channel_map_files.py, nims/framework/gui/channel_maps),
+and the recording itself when its file gives the electrodes' positions (from_recording: SignalData.electrodes,
+frame "probe" for a probe map, frame "head" for a head map). The NIMS 32-channel 8x4 layout is the legacy UItest.py one.
 """
 from __future__ import annotations
 
@@ -23,6 +28,10 @@ import numpy as np
 
 BUILT_IN, LIBRARY, PROJECT, AUTO, RECORDING = "built-in", "library", "project", "auto", "recording"
 FROM_RECORDING = "From the recording"
+PROBE, HEAD = "probe", "head"                  # kinds of map
+BY_CHANNEL, BY_NAME = "channel", "name"        # how contacts find their data rows
+KIND_TEXT = {PROBE: "Probe (µm grid)", HEAD: "Head / body (mm, 3D)"}
+UNIT = {PROBE: "µm", HEAD: "mm"}
 
 
 @dataclass
@@ -32,6 +41,8 @@ class Contact:
     col: int
     x: float = 0.0
     y: float = 0.0
+    z: float = 0.0                 # head maps only
+    name: str = ""                 # electrode name ("Fz"); head maps matched by name use it
 
 
 @dataclass
@@ -42,10 +53,16 @@ class ChannelMap:
     cols: int = 1
     pitch_x: float = 50.0          # µm between grid columns
     pitch_y: float = 50.0          # µm between grid rows
-    contact_size: float = 15.0     # µm (diameter / side)
+    contact_size: float = 15.0     # µm (diameter / side); mm on a head map
     contact_shape: str = "circle"  # "circle" / "square"
-    origin: str = BUILT_IN         # built-in / library / project / auto
+    origin: str = BUILT_IN         # built-in / library / project / auto / recording
     path: str | None = None        # file it was read from
+    kind: str = PROBE              # PROBE / HEAD
+    match: str = BY_CHANNEL        # BY_CHANNEL / BY_NAME
+
+    @property
+    def unit(self) -> str:
+        return UNIT.get(self.kind, "µm")
 
     @classmethod
     def from_grid(cls, name: str, grid, **kw) -> "ChannelMap":
@@ -129,9 +146,45 @@ class ChannelMap:
             setattr(new, k, v)
         return new
 
-    def fits(self, channels: list) -> bool:
+    def fits(self, channels: list, names: list | None = None) -> bool:
+        """At least one contact finds a data row (by channel id, or by name for a map matched by name)."""
+        if self.match == BY_NAME:
+            have = {electrode_key(n) for n in names or [] if electrode_key(n)}
+            return bool(have & {electrode_key(c.name) for c in self.contacts})
         ids = {int(c) for c in channels if isinstance(c, (int, np.integer))}
         return bool(ids & set(self.channels))
+
+
+_REF_SUFFIXES = ("-ref", "-le", "-ar", "-avg")
+
+
+def electrode_key(name) -> str:
+    """An electrode name as it is compared: case does not matter, and the "EEG " prefix and reference suffixes
+    that recorders add ("EEG Fp1-REF", "Fp1-LE") are left out. "" for no name."""
+    s = str(name or "").strip().lower()
+    if s.startswith("eeg "):
+        s = s[4:].strip()
+    for suffix in _REF_SUFFIXES:
+        if s.endswith(suffix):
+            s = s[: -len(suffix)].strip()
+    return s
+
+
+def data_rows(cmap: ChannelMap, channels: list, names: list | None = None) -> list[int]:
+    """Data row (index into `channels`) of each contact of the map, in contact order; -1 when it is not in the data.
+
+    BY_CHANNEL: the contact's channel id (an automatic map numbers the data rows in order, text ids included).
+    BY_NAME: the contact's name against `names` (the recording's channel names), see electrode_key."""
+    if cmap.match == BY_NAME:
+        index = {}
+        for i, n in enumerate(names or []):
+            index.setdefault(electrode_key(n), i)
+        index.pop("", None)
+        return [index.get(electrode_key(c.name), -1) for c in cmap.contacts]
+    index = {int(c) - 1: i for i, c in enumerate(channels) if isinstance(c, (int, np.integer))}
+    if cmap.origin == AUTO:
+        index = {int(c) - 1 if isinstance(c, (int, np.integer)) else i: i for i, c in enumerate(channels)}
+    return [index.get(c.channel - 1, -1) for c in cmap.contacts]
 
 
 def grid_from_positions(contacts: list[Contact], tolerance: float | None = None) -> tuple[int, int]:
@@ -173,19 +226,32 @@ NIMS_32_8x4 = ChannelMap.from_grid("NIMS 32ch 8x4", np.array(
 MAPS = [NIMS_32_8x4]
 
 
-def from_recording(channels: list, electrodes: dict | None, name: str = FROM_RECORDING) -> ChannelMap | None:
-    """The layout the recording's file gives: its channels' probe positions (µm) as contacts, the grid made from
-    the positions. None when the file gives no probe positions for these channels (integer ids only)."""
+def from_recording(channels: list, electrodes: dict | None, name: str = FROM_RECORDING, kind: str = PROBE,
+                   names: list | None = None) -> ChannelMap | None:
+    """The map the recording's file gives, matched by channel id (integer ids only). None when the file gives no
+    positions of that kind for these channels.
+
+    PROBE: the channels' probe positions (frame "probe", µm) as contacts, the grid made from the positions.
+    HEAD:  the channels' head positions (frame "head", mm, x y z), each contact named after its channel (`names`)."""
     contacts = []
-    for c in channels:
+    for i, c in enumerate(channels):
         e = (electrodes or {}).get(str(c)) or {}
-        if e.get("frame") != "probe" or "x" not in e or "y" not in e:
+        if e.get("frame") != kind or "x" not in e or "y" not in e:
             continue
         if not isinstance(c, (int, np.integer)) or isinstance(c, bool):
             continue
-        contacts.append(Contact(int(c), 0, 0, float(e["x"]), float(e["y"])))
+        try:
+            x, y, z = float(e["x"]), float(e["y"]), float(e.get("z") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
+            continue
+        label = str(names[i]) if names is not None and i < len(names) and names[i] else ""
+        contacts.append(Contact(int(c), 0, 0, x, y, z if kind == HEAD else 0.0, label))
     if not contacts:
         return None
+    if kind == HEAD:
+        return ChannelMap(name, contacts, contact_size=6.0, origin=RECORDING, kind=HEAD)
     rows, cols = grid_from_positions(contacts)
     xs = sorted({c.x for c in contacts})
     ys = sorted({c.y for c in contacts})
@@ -205,19 +271,20 @@ def auto_map(channels: list) -> ChannelMap:
     return ChannelMap.from_grid(f"Auto {rows}x{cols}", grid.reshape(rows, cols), origin=AUTO)
 
 
-def maps_for(channels: list, extra: list | None = None) -> list[ChannelMap]:
-    """Layouts that contain at least one of these channels (`extra` first, then the built-in ones),
-    then the automatic one. Names already listed are not repeated (a project copy wins)."""
+def maps_for(channels: list, extra: list | None = None, names: list | None = None,
+             kinds: tuple = (PROBE,)) -> list[ChannelMap]:
+    """Maps of these kinds that place at least one of these channels (`extra` first, then the built-in ones),
+    then the automatic one (a probe grid). Names already listed are not repeated (a project copy wins)."""
     out, seen = [], set()
     for lay in list(extra or []) + MAPS:
-        if lay.name not in seen and lay.fits(channels):
+        if lay.kind in kinds and lay.name not in seen and lay.fits(channels, names):
             seen.add(lay.name)
             out.append(lay)
-    return out + [auto_map(channels)]
+    return out + ([auto_map(channels)] if PROBE in kinds else [])
 
 
 def row_grid(layout: ChannelMap, channels: list) -> np.ndarray:
-    """The layout's grid translated to data rows of `channels` (-1 where a channel is absent)."""
+    """The probe map's grid translated to data rows of `channels` (-1 where a channel is absent)."""
     index = {int(c) - 1: i for i, c in enumerate(channels) if isinstance(c, (int, np.integer))}
     if layout.origin == AUTO:
         index = {int(c) - 1 if isinstance(c, (int, np.integer)) else i: i for i, c in enumerate(channels)}

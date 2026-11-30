@@ -22,7 +22,7 @@ from PySide6.QtGui import QBrush, QCursor, QFont
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGraphicsGridLayout, QHBoxLayout, QLabel,
                                QToolTip, QVBoxLayout, QWidget)
 
-from nims.api import MAP_AUTO as AUTO, ChannelMap
+from nims.api import ChannelMap, data_rows
 from nims.api.gui import ChannelMapPicker
 
 
@@ -52,12 +52,9 @@ def follows_grid(layout: ChannelMap) -> bool:
                for c in layout.contacts for gx, gy in [layout.grid_position(c.row, c.col)])
 
 
-def placed(layout: ChannelMap, channels: list) -> list[tuple]:
-    """(contact, data index or -1) for every contact of the layout (like nims.framework.datatype.channel_map.row_grid)."""
-    index = {int(c) - 1: i for i, c in enumerate(channels) if isinstance(c, (int, np.integer))}
-    if layout.origin == AUTO:
-        index = {int(c) - 1 if isinstance(c, (int, np.integer)) else i: i for i, c in enumerate(channels)}
-    return [(c, index.get(c.channel - 1, -1)) for c in layout.contacts]
+def placed(layout: ChannelMap, channels: list, names: list | None = None) -> list[tuple]:
+    """(contact, data index or -1) for every contact of the map (nims.api.data_rows)."""
+    return list(zip(layout.contacts, data_rows(layout, channels, names)))
 
 
 def _spacing(xy: np.ndarray) -> float:
