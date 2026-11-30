@@ -22,15 +22,16 @@ from nims.framework.gui import plot_theme
 from nims.framework.gui.plot_theme import channel_color
 from nims.framework.gui.figures import export_figure_dialog, hook_plot_menus
 
-# --- editors for parameters and probe layouts --------------------------------------------------------------
+# --- editors for parameters and channel maps --------------------------------------------------------------
 from nims.framework.gui.widgets.param_editors import (editor_value_equals, make_editor, on_editor_change,
                                                       read_editor, set_editor)
 from nims.framework.gui.widgets.pick_widgets import PickControl
-from nims.framework.gui.probes import LayoutPicker
+from nims.framework.gui.channel_maps import ChannelMapPicker
+LayoutPicker = ChannelMapPicker      # name from before channel maps (kept for modules written against it)
 
 __all__ = [
     "ViewerWindow", "ResultEditorWindow", "SettingsFormWindow", "SettingsPlotWindow", "controls_row", "keep_choice",
     "register_window", "register_view", "channel_bus", "plot_theme", "channel_color", "export_figure_dialog",
     "hook_plot_menus", "editor_value_equals", "make_editor", "on_editor_change", "read_editor", "set_editor",
-    "PickControl", "LayoutPicker", "link_time_axis", "TIME_RECORDING", "TIME_EVENT", "time_bus",
+    "PickControl", "ChannelMapPicker", "LayoutPicker", "link_time_axis", "TIME_RECORDING", "TIME_EVENT", "time_bus",
 ]

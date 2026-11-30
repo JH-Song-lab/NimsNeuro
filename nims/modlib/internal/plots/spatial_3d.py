@@ -12,7 +12,7 @@ from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtWidgets import QDoubleSpinBox, QLabel, QPushButton, QScrollBar, QSpinBox, QVBoxLayout, QWidget
 
 from nims.api import SignalData, row_grid
-from nims.api.gui import LayoutPicker
+from nims.api.gui import ChannelMapPicker
 from nims.modlib.internal.plots.plot_helpers import controls_row
 
 
@@ -40,7 +40,7 @@ class Spatial3DView(QWidget):
         self.view.addItem(grid)
         self.surface = None
 
-        self.picker = LayoutPicker()
+        self.picker = ChannelMapPicker()
         self.picker.set_channels(list(data.channels), electrodes=data.electrodes)
         self.picker.changed.connect(self.build)
         self.scale = QDoubleSpinBox()
@@ -72,7 +72,7 @@ class Spatial3DView(QWidget):
         self.build()
 
     def update_data(self, data: SignalData):
-        """Live update: keep the probe layout, z scale and the current time position."""
+        """Live update: keep the channel map, z scale and the current time position."""
         same_channels = list(data.channels) == list(self.data.channels)
         self.data = data
         self.t = data.time()

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from nims.api import LAYOUTS, ProbeLayout, SignalData, param, processor, row_grid, to_dict, warn
+from nims.api import MAPS, ChannelMap, SignalData, param, processor, row_grid, to_dict, warn
 
 
 BLOCK_NAME = "Bad channel interpolation"
@@ -34,19 +34,19 @@ class BadChannelInterpParams:
                             help="On = replaced channels stay marked bad; off = their bad mark is removed")
 
 
-def matching_layout(channels: list) -> ProbeLayout | None:
+def matching_layout(channels: list) -> ChannelMap | None:
     """A known layout whose electrodes are exactly these channel ids (id - 1 = grid number)."""
     if not channels or not all(isinstance(c, (int, np.integer)) for c in channels):
         return None
     ids = {int(c) - 1 for c in channels}
-    for layout in LAYOUTS:
+    for layout in MAPS:
         grid_ids = {int(g) for g in layout.grid.ravel() if g >= 0}
         if grid_ids == ids and len(ids) == len(channels):
             return layout
     return None
 
 
-def layout_neighbours(layout: ProbeLayout, channels: list, diagonals: bool) -> dict[int, list[int]]:
+def layout_neighbours(layout: ChannelMap, channels: list, diagonals: bool) -> dict[int, list[int]]:
     """Data row -> neighbouring data rows on the probe grid."""
     grid = row_grid(layout, channels)
     steps = [(-1, 0), (1, 0), (0, -1), (0, 1)] + ([(-1, -1), (-1, 1), (1, -1), (1, 1)] if diagonals else [])

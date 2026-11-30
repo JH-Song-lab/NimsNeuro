@@ -1,7 +1,7 @@
-"""Electrode map: one value per channel drawn on the probe layout, coloured by a colour map (a "topomap").
+"""Electrode map: one value per channel drawn on the channel map, coloured by a colour map (a "topomap").
 
     ElectrodeMap        the plot (a pyqtgraph PlotWidget, so "Export figure…" saves it with its colour bar)
-    ElectrodeMapView    the plot with its display controls: probe layout, draw as, colours, range, labels
+    ElectrodeMapView    the plot with its display controls: channel map, draw as, colours, range, labels
 
 Ways of drawing:
     Grid cells          one square per grid cell of the layout (row 0 at the top)
@@ -22,8 +22,8 @@ from PySide6.QtGui import QBrush, QCursor, QFont
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGraphicsGridLayout, QHBoxLayout, QLabel,
                                QToolTip, QVBoxLayout, QWidget)
 
-from nims.api import PROBE_AUTO as AUTO, ProbeLayout
-from nims.api.gui import LayoutPicker
+from nims.api import MAP_AUTO as AUTO, ChannelMap
+from nims.api.gui import ChannelMapPicker
 
 
 MISSING = (200, 200, 200)                  # grey: contact without a value
@@ -46,14 +46,14 @@ def fmt(v) -> str:
     return "–" if v is None or not np.isfinite(v) else f"{v:.4g}"
 
 
-def follows_grid(layout: ProbeLayout) -> bool:
+def follows_grid(layout: ChannelMap) -> bool:
     """True when every contact sits where its grid cell puts it (positions never set by hand)."""
     return all(abs(c.x - gx) < 1e-6 and abs(c.y - gy) < 1e-6
                for c in layout.contacts for gx, gy in [layout.grid_position(c.row, c.col)])
 
 
-def placed(layout: ProbeLayout, channels: list) -> list[tuple]:
-    """(contact, data index or -1) for every contact of the layout (like nims.framework.datatype.probe.row_grid)."""
+def placed(layout: ChannelMap, channels: list) -> list[tuple]:
+    """(contact, data index or -1) for every contact of the layout (like nims.framework.datatype.channel_map.row_grid)."""
     index = {int(c) - 1: i for i, c in enumerate(channels) if isinstance(c, (int, np.integer))}
     if layout.origin == AUTO:
         index = {int(c) - 1 if isinstance(c, (int, np.integer)) else i: i for i, c in enumerate(channels)}
@@ -170,7 +170,7 @@ class ElectrodeMap(pg.PlotWidget):
         self.scene().sigMouseClicked.connect(self._clicked)
 
     # drawing ------------------------------------------------------------------------------------------
-    def show_values(self, layout: ProbeLayout | None, channels: list, values, mode: str = AUTOMATIC,
+    def show_values(self, layout: ChannelMap | None, channels: list, values, mode: str = AUTOMATIC,
                     colormap: str = "viridis", levels: tuple | None = None, labels: str = LABELS_NONE,
                     title: str = "", unit: str = ""):
         """Draw `values[i]` (NaN = no value) of `channels[i]` on `layout`. levels None = min – max of the values."""
@@ -330,7 +330,7 @@ class ElectrodeMapView(QWidget):
         self.title = self.unit = ""
         self.map = ElectrodeMap()
         self.map.channelClicked.connect(self.channelClicked.emit)
-        self.picker = LayoutPicker()
+        self.picker = ChannelMapPicker()
         self.picker.changed.connect(self.redraw)
         self.mode = QComboBox()
         self.mode.addItems(MODES)

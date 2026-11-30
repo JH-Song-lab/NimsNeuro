@@ -3,7 +3,7 @@ import os
 import tempfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-os.environ.setdefault("NIMS_PROBE_DIR", tempfile.mkdtemp())
+os.environ.setdefault("NIMS_CHANNEL_MAP_DIR", tempfile.mkdtemp())
 
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402

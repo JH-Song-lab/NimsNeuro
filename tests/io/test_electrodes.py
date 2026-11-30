@@ -1,6 +1,6 @@
 """Electrode facts readers take from the files (SignalData.electrodes): probe positions, impedance, location, group,
 channel type / unit, scalp positions — kept through blocks that renumber channels, saved by NIMS / NWB / .dat, and
-offered as the "From the recording" probe layout.
+offered as the "From the recording" channel map.
 
 The last test also reads the public example files in testdata/ (NeuralEnsemble/ephy_testing_data, not in git:
 see docs/DEVELOPING.md, 테스트); without that folder it checks nothing."""
@@ -14,7 +14,7 @@ from nims.framework.core.params import from_dict
 from nims.framework.core.registry import PROCESSORS, READERS
 from nims.framework.datatype import SignalData
 from nims.framework.datatype.lazy import close_files
-from nims.framework.datatype.probe import RECORDING, from_recording
+from nims.framework.datatype.channel_map import RECORDING, from_recording
 from nims.framework.io.writer_registry import write
 
 load_plugins()

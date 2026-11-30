@@ -1,5 +1,5 @@
 """Widget of the Electrode map (spectrum) view block: the power in one frequency band per channel of a
-spectrum (PSD), on the probe layout.
+spectrum (PSD), on the channel map.
 
 Pick the band (Delta … High Gamma, all frequencies, or your own range) and how the power is shown:
 absolute (µV²), relative (% of the power at all frequencies) or in dB. Display choices as in the table

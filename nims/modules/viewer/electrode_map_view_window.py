@@ -1,5 +1,5 @@
 """Widget of the Electrode map (table) view block: one value per channel of a table coloured on the
-probe layout (a "topomap").
+channel map (a "topomap").
 
 For tables with a channel column: Measure (ERP peak / mean per channel), band powers, firing rates, spike
 counts … Pick the channel column (found automatically) and the value column (numbers) from the lists.

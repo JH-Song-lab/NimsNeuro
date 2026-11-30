@@ -192,7 +192,7 @@ Rabbit_week2/
   Rabbit_week2.nimsws   워크스페이스
   results/              Save 블록 결과 (파일 이름만 입력하면 여기로)
   figures/              그림 (범주별 하위 폴더)
-  probes/               Probe layout (probeinterface .json)
+  channel_maps/         Channel map (probeinterface .json)
 ```
 
 - 같은 이름이 이미 있으면 묻지 않고 `Rabbit_week2 (2)`처럼 번호를 붙입니다. 입력창이 빨갛게 되고 아래에 어떤 이름으로 저장되는지 나옵니다. Save 블록 파일 이름도 같습니다(다른 Save 블록이 쓰는 이름 포함).
@@ -201,13 +201,13 @@ Rabbit_week2/
 - 원본 녹음 파일은 옮기지 않습니다. 다른 드라이브에 있어도 됩니다.
 - 예전 방식으로 저장한 `.nimsws`도 그대로 열립니다. 그 파일이 있는 폴더를 프로젝트 폴더로 씁니다.
 
-**Probe layout (전극 배치)**: 툴바 Visualize ▸ **Probe**, 또는 전극 배치를 쓰는 화면(Spike Clustering 개요, Probe spike view view, Signal view의 Spatial 3D 탭)의 **Probe layout ▸ Edit…**으로 엽니다.
+**Channel map (채널 맵, 전극 배치)**: 툴바 Visualize ▸ **Channel map**, 또는 채널 맵을 쓰는 화면(Spike Clustering 개요, Probe spike view, Signal view의 Spatial 3D 탭, Electrode map view, Spectrum map view)의 **Channel map ▸ Edit…**으로 엽니다.
 
 - **Grid 탭**: 행·열 수를 정하고, 오른쪽 채널 목록에서 채널을 칸으로 끌어다 놓습니다. 칸끼리 끌면 서로 바뀌고, 칸을 더블클릭하면 번호를 입력하고, Delete는 칸을 비웁니다. **Number every cell**은 행 순서 / 열 순서, 위 / 아래부터, 지그재그(snake)로 한 번에 번호를 매깁니다. 녹음에 없는 채널은 주황색, 아직 놓지 않은 채널은 목록에 빨간색으로 표시됩니다.
 - **Coordinates (µm) 탭**: 채널마다 x, y(µm)를 표에서 고치거나, 오른쪽 그림에서 전극을 끌어 옮깁니다(Snap 간격에 맞춤). "Positions follow the grid"가 켜져 있으면 위치는 열 × 열 간격, 행 × 행 간격으로 정해지고, 손으로 옮기거나 실제 위치를 가져오면 꺼집니다.
-- **저장**: 이 프로젝트의 `probes/` 또는 **My library**(모든 프로젝트에서 보임)에 probeinterface `.json`으로 저장합니다. 같은 이름이 있으면 빨간 글씨로 알려 주고 `이름 (2)`로 저장합니다. Save는 연 파일에 덮어쓰고(이름을 바꾸면 파일도 바뀜), **Save as new**는 원래 파일을 그대로 둡니다. 창 안에서 Ctrl+Z / Ctrl+Y로 되돌립니다.
+- **저장**: 이 프로젝트의 `channel_maps/` 또는 **My library**(모든 프로젝트에서 보임)에 probeinterface `.json`으로 저장합니다. 같은 이름이 있으면 빨간 글씨로 알려 주고 `이름 (2)`로 저장합니다. Save는 연 파일에 덮어쓰고(이름을 바꾸면 파일도 바뀜), **Save as new**는 원래 파일을 그대로 둡니다. 창 안에서 Ctrl+Z / Ctrl+Y로 되돌립니다.
 - **Import / Export**: probeinterface `.json`(SpikeInterface, Kilosort 4, Phy)과 Kilosort 채널맵 `.mat`을 읽고 씁니다. 격자 정보가 없는 파일은 위치에서 행·열을 만듭니다.
-- 배치 목록은 녹음 채널이 들어 있는 것만 보이고, 프로젝트 → 내 라이브러리 → 내장(NIMS 32ch 8x4) 순서입니다. 같은 이름이면 프로젝트 것이 우선이라, 내장 배치를 고쳐 저장하면 그 프로젝트에서는 고친 배치가 쓰입니다. 맞는 배치가 없으면 Auto(정사각형 격자)가 나오고, Edit…으로 이걸 출발점 삼아 실제 배치를 만들 수 있습니다.
+- 채널 맵 목록은 녹음 채널이 들어 있는 것만 보이고, 프로젝트 → 내 라이브러리 → 내장(NIMS 32ch 8x4) 순서입니다. 같은 이름이면 프로젝트 것이 우선이라, 내장 배치를 고쳐 저장하면 그 프로젝트에서는 고친 배치가 쓰입니다. 맞는 배치가 없으면 Auto(정사각형 격자)가 나오고, Edit…으로 이걸 출발점 삼아 실제 배치를 만들 수 있습니다.
 
 ### 7. 스파이크 정렬 (Spike Detection → Spike Clustering → Spike Curation)
 
@@ -399,10 +399,10 @@ NWB로 저장하면 다음이 표준 형식 그대로 들어갑니다. 전극 �
 nims/
   framework/     메인 GUI와 프레임워크: 블록이 하나도 없어도 돌아가는 부분
     core/          블록 등록(@processor / @viewer / @reader), 파라미터 스키마, 선택 칸(pickers), 경고, 작업 스레드·프로세스
-    datatype/      데이터 타입 (signal, epoched, events, table, epoch_tfr, spectrum, spectrogram, spikes, clusters, probe, annotations)
+    datatype/      데이터 타입 (signal, epoched, events, table, epoch_tfr, spectrum, spectrogram, spikes, clusters, channel_map, annotations)
     graph/         그래프 모델, 실행 엔진, 캐시, live 세션, 그룹, For each, Undo 기록, 메모, 워크스페이스·템플릿·패키지 저장, 프로젝트, 자동 저장
-    io/            라이터 등록, 형식 변환(convert.py), 전극 배치 파일·라이브러리
-    gui/           메인 창, 캔버스, 대화상자, 그림 내보내기, Probe layout 편집기, 블록 창의 바탕(windows/), view 창(views/)
+    io/            라이터 등록, 형식 변환(convert.py), 채널 맵 파일·라이브러리
+    gui/           메인 창, 캔버스, 대화상자, 그림 내보내기, Channel map 편집기, 블록 창의 바탕(windows/), view 창(views/)
   api/           모듈이 쓰는 공식 창구: __init__.py(Qt 없음), gui.py(창 부품). 이름은 바꾸거나 지우지 않음
   modules/       모듈(블록 하나당 파일 하나 + 그 블록의 창 <이름>_window.py). 폴더 = 메뉴
     processor/     Processor ▸ filter, preprocess, events, spike, spectral, connectivity, complexity, custom

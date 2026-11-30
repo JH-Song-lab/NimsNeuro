@@ -1,4 +1,4 @@
-"""Probe layout editor: make or change a layout as a grid and in µm, save it to the project or the library.
+"""Channel map editor: make or change a map as a grid and in µm, save it to the project or the library.
 
     Grid tab          rows × columns of cells. Drag a channel from the list onto a cell, drag a cell onto
                       another to swap them, double-click a cell to type its channel, Delete empties
@@ -6,7 +6,7 @@
     Coordinates tab   µm table (X / Y editable) and a picture of the contacts; drag a contact to move
                       it. While "Positions follow the grid" is on, positions are column × pitch / row × pitch.
 
-Save writes probeinterface JSON (nims/framework/io/probe_files.py) to <project>/probes, or to "my library" for every
+Save writes probeinterface JSON (nims/framework/io/channel_map_files.py) to <project>/channel_maps, or to "my library" for every
 project. A name already used there is not asked about: the field turns red and says the number it gets.
 Save keeps one file per layout (renaming moves it); "Save as new" never touches the opened file.
 Import reads probeinterface .json or a Kilosort channel map .mat; Export writes either.
@@ -25,13 +25,13 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
                                QMessageBox, QPushButton, QRadioButton, QSpinBox, QSplitter, QTableWidget,
                                QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from nims.framework.datatype.probe import AUTO, BUILT_IN, LIBRARY, PROJECT, ProbeLayout
+from nims.framework.datatype.channel_map import AUTO, BUILT_IN, LIBRARY, PROJECT, ChannelMap
 from nims.framework.graph.project import name_error, numbered
-from nims.framework.io import probe_files, probe_library
+from nims.framework.io import channel_map_files, channel_map_library
 
 from .. import project_context
 from ..dialogs.project_dialog import ERROR_STYLE
-from .library import all_layouts, label, probe_bus
+from .library import all_maps, label, map_bus
 
 MIME = "nims-channel:"
 CELL_PX = 46
@@ -68,7 +68,7 @@ class GridTable(QTableWidget):
         self._filling = False
         self.itemChanged.connect(self._typed)
 
-    def show_layout(self, layout: ProbeLayout, recording: set | None):
+    def show_layout(self, layout: ChannelMap, recording: set | None):
         self._filling = True
         self.setRowCount(layout.rows)
         self.setColumnCount(layout.cols)
@@ -151,7 +151,7 @@ class ChannelList(QListWidget):
             md.setText(f"{MIME}{items[0].data(Qt.UserRole)}")
         return md
 
-    def show_channels(self, channels: list[int], layout: ProbeLayout, recording: set | None):
+    def show_channels(self, channels: list[int], layout: ChannelMap, recording: set | None):
         self.clear()
         for ch in channels:
             c = layout.contact_of(ch)
@@ -196,23 +196,23 @@ class ContactDots(pg.ScatterPlotItem):
 
 
 # editor window -----------------------------------------------------------------------------------------------
-class ProbeEditor(QWidget):
+class ChannelMapEditor(QWidget):
     saved = Signal(str)
 
-    def __init__(self, layout: ProbeLayout | None = None, channels: list | None = None, parent=None):
+    def __init__(self, layout: ChannelMap | None = None, channels: list | None = None, parent=None):
         super().__init__(parent, Qt.Window)
         self.setAttribute(Qt.WA_DeleteOnClose, True)
-        self.setWindowTitle("Probe layout editor")
+        self.setWindowTitle("Channel map editor")
         ints = [int(c) for c in (channels or []) if isinstance(c, (int, np.integer))]
         self.recording: set | None = set(ints) if ints else None
-        self.layout = ProbeLayout("New probe", rows=8, cols=4) if layout is None else layout.copy()
+        self.layout = ChannelMap("New probe", rows=8, cols=4) if layout is None else layout.copy()
         self.follow = True
         self.dirty = False
-        self._undo: list[ProbeLayout] = []
-        self._redo: list[ProbeLayout] = []
+        self._undo: list[ChannelMap] = []
+        self._redo: list[ChannelMap] = []
         self._loading = False
         self._labels: list[pg.TextItem] = []
-        self._drag_start: ProbeLayout | None = None   # layout before a contact drag (one undo step)
+        self._drag_start: ChannelMap | None = None   # layout before a contact drag (one undo step)
         if self.layout.origin == AUTO:   # start from the automatic grid of the recording: give it a real name
             self.layout.name = f"Probe {len(self.layout.contacts)}ch {self.layout.rows}x{self.layout.cols}"
             self.layout.origin, self.layout.path = PROJECT, None
@@ -371,7 +371,7 @@ class ProbeEditor(QWidget):
         split.setSizes([310, 620, 230])
 
         # bottom: save
-        self.to_project = QRadioButton("This project (probes folder)")
+        self.to_project = QRadioButton("This project (channel_maps folder)")
         self.to_library = QRadioButton("My library (every project)")
         self.to_project.setChecked(self.layout.origin != LIBRARY)
         self.to_library.setChecked(self.layout.origin == LIBRARY)
@@ -501,7 +501,7 @@ class ProbeEditor(QWidget):
     def _fill_open_box(self):
         self.open_box.blockSignals(True)
         self.open_box.clear()
-        self._choices = all_layouts()
+        self._choices = all_maps()
         self.open_box.addItem("— choose a layout to open —", None)
         for lay in self._choices:
             self.open_box.addItem(label(lay), lay)
@@ -659,7 +659,7 @@ class ProbeEditor(QWidget):
             self._show_all()
 
     # opening ----------------------------------------------------------------------------------------------
-    def _replace(self, layout: ProbeLayout, follow: bool | None = None):
+    def _replace(self, layout: ChannelMap, follow: bool | None = None):
         if not self._discard_ok():
             return False
         self.layout = layout
@@ -679,18 +679,18 @@ class ProbeEditor(QWidget):
             self._replace(lay.copy())
 
     def new_layout(self):
-        self._replace(ProbeLayout("New probe", rows=self.rows.value(), cols=self.cols.value(),
+        self._replace(ChannelMap("New probe", rows=self.rows.value(), cols=self.cols.value(),
                                   pitch_x=self.pitch_x.value(), pitch_y=self.pitch_y.value(),
                                   contact_size=self.size.value(), origin=PROJECT), follow=True)
 
     def import_file(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Import a probe layout", self._start_dir(),
+        path, _ = QFileDialog.getOpenFileName(self, "Import a channel map", self._start_dir(),
                                               "Probe files (*.json *.mat);;probeinterface (*.json);;"
                                               "Kilosort channel map (*.mat)")
         if not path:
             return
         try:
-            lays = probe_files.read(path)
+            lays = channel_map_files.read(path)
         except Exception as e:
             QMessageBox.warning(self, "Import", f"Could not read this file:\n{type(e).__name__}: {e}")
             return
@@ -720,7 +720,7 @@ class ProbeEditor(QWidget):
         """A new layout from the probe positions a recording's file gives (press Save to keep it)."""
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QApplication
-        from nims.framework.datatype.probe import from_recording
+        from nims.framework.datatype.channel_map import from_recording
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             channels, electrodes = load()
@@ -740,15 +740,15 @@ class ProbeEditor(QWidget):
             self.status.setText(f"Positions of {len(lay.contacts)} channels from {title} — press Save to keep them.")
 
     def export_file(self):
-        base = os.path.join(self._start_dir(), probe_library.project_safe(self.layout.name))
-        path, filt = QFileDialog.getSaveFileName(self, "Export the probe layout", base + ".json",
+        base = os.path.join(self._start_dir(), channel_map_library.project_safe(self.layout.name))
+        path, filt = QFileDialog.getSaveFileName(self, "Export the channel map", base + ".json",
                                                  "probeinterface JSON (*.json);;Kilosort channel map (*.mat)")
         if not path:
             return
         if not os.path.splitext(path)[1]:
             path += ".mat" if "mat" in filt else ".json"
         try:
-            probe_files.write(self.layout, path)
+            channel_map_files.write(self.layout, path)
         except Exception as e:
             QMessageBox.warning(self, "Export", f"Could not write the file:\n{type(e).__name__}: {e}")
             return
@@ -761,9 +761,9 @@ class ProbeEditor(QWidget):
     # saving -------------------------------------------------------------------------------------------------
     def _folder(self, make: bool = False) -> str | None:
         if self.to_library.isChecked():
-            return probe_library.library_dir(make=make)
+            return channel_map_library.library_dir(make=make)
         ws = project_context.ensure() if make else project_context.ws_path()
-        return probe_library.project_dir(ws, make=make) if ws else None
+        return channel_map_library.project_dir(ws, make=make) if ws else None
 
     def _own_file(self, folder: str | None, as_new: bool) -> str | None:
         """The file this layout was opened from, when it is in `folder` (Save writes over it)."""
@@ -778,11 +778,11 @@ class ProbeEditor(QWidget):
         if not folder:
             return name
         own = self._own_file(folder, as_new)
-        taken = {l.name for l in probe_library.read_folder(folder, PROJECT)
+        taken = {l.name for l in channel_map_library.read_folder(folder, PROJECT)
                  if not (own and os.path.normcase(l.path or "") == os.path.normcase(own))}
 
         def used(n):
-            f = probe_library.file_for(folder, n)
+            f = channel_map_library.file_for(folder, n)
             return n in taken or (os.path.exists(f) and not (own and os.path.normcase(f) == os.path.normcase(own)))
         return numbered(name, used)
 
@@ -823,10 +823,10 @@ class ProbeEditor(QWidget):
             return None
         own = self._own_file(folder, as_new)
         final = self.final_name(folder, as_new)
-        path = probe_library.file_for(folder, final)
+        path = channel_map_library.file_for(folder, final)
         self.layout.name = final
         try:
-            probe_files.write(self.layout, path)
+            channel_map_files.write(self.layout, path)
         except Exception as e:
             QMessageBox.warning(self, "Save", f"Could not save the layout:\n{type(e).__name__}: {e}")
             return None
@@ -843,13 +843,13 @@ class ProbeEditor(QWidget):
         where = "my library" if self.to_library.isChecked() else "the project"
         self.status.setText(f"Saved “{final}” to {where} ({os.path.basename(path)}).")
         self.saved.emit(final)
-        probe_bus.saved.emit(final)
+        map_bus.saved.emit(final)
         return path
 
     def _discard_ok(self) -> bool:
         if not self.dirty:
             return True
-        r = QMessageBox.question(self, "Probe layout", f"Save the changes to “{self.layout.name}” first?",
+        r = QMessageBox.question(self, "Channel map", f"Save the changes to “{self.layout.name}” first?",
                                  QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel)
         if r == QMessageBox.Save:
             return self.save() is not None

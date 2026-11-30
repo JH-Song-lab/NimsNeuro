@@ -37,7 +37,7 @@ def test_bad_channel_interp_adjacent_ids():
 
 
 def test_bad_channel_interp_probe_layout():
-    from nims.framework.datatype.probe import NIMS_32_8x4
+    from nims.framework.datatype.channel_map import NIMS_32_8x4
     rng = np.random.default_rng(1)
     data = rng.normal(size=(32, 300))
     x = SignalData(data=data, fs=FS, channels=list(range(1, 33)), bad_channels=[23])   # grid number 22

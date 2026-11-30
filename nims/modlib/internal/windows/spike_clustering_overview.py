@@ -1,6 +1,6 @@
 """Spike Clustering part: every channel's clusters at a glance — cluster average ± SEM per channel.
 
-One small plot per electrode, laid out like the probe (Probe layout ▸ Edit… makes a layout); grid rows and
+One small plot per electrode, laid out like the probe (Channel map ▸ Edit… makes a map); grid rows and
 columns without any recorded channel are left out. Each cluster
 is its average waveform (mean or median, nims/modlib/internal/spike/waveform_stats.py) with a shaded ± SEM band in
 the cluster's colour; a channel that is not clustered shows all its spikes' average in grey. Colours, line
@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QLabel
                                QVBoxLayout, QWidget)
 
 from nims.api import ClusterData, row_grid
-from nims.api.gui import LayoutPicker
+from nims.api.gui import ChannelMapPicker
 from nims.modlib.internal.plots.plot_helpers import RangeSync, controls_row
 from nims.modlib.internal.spike.waveform_stats import average_waveform
 from nims.modlib.internal.windows.spike_clustering_style import ClusterStyle, default_style
@@ -100,7 +100,7 @@ class MeansOverview(QWidget):
         self.current = None
         self.stat = stats[0]
         self.style_ = default_style()
-        self.picker = LayoutPicker()
+        self.picker = ChannelMapPicker()
         self.picker.changed.connect(self._rebuild)
         self.stat_box = QComboBox()
         self.stat_box.addItems(stats)

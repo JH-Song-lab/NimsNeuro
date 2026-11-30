@@ -6,7 +6,7 @@
                             picking one opens its window on the output WITHOUT adding a block. The
                             window follows the data live like a placed view block, is not saved with
                             the workspace, and only shows data (editing needs a block on the canvas).
-  Probe                     the probe layout editor.
+  Channel map               the channel map editor.
 
 A temporary view subscribes to the block through the live controller (ViewerWindow `source`), so it
 refreshes whenever something upstream changes (Live mode); any number can be open at once — on data
@@ -30,13 +30,13 @@ def _type_label(t: type) -> str:
 
 
 class VisualizeActions:
-    def open_probe_editor(self):
-        """Probe layout editor; with a loaded data block selected, its channels are listed."""
-        from ..probes import open_probe_editor
+    def open_channel_map_editor(self):
+        """Channel map editor; with a loaded data block selected, its channels are listed."""
+        from ..channel_maps import open_channel_map_editor
         node = self._single_selected()
         data = getattr(node, "data", None) if node is not None else None
         channels = list(getattr(data, "channels", []) or []) or None
-        self._probe_editor = open_probe_editor(None, channels, self)
+        self._channel_map_editor = open_channel_map_editor(None, channels, self)
 
     def open_viewer(self, node: M.ProcessorNode):
         """Open (or raise) the window of a block placed on the canvas."""

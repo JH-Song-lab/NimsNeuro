@@ -1,6 +1,6 @@
 """View block: Electrode map (spectrum).
 
-Shows the power in one frequency band per channel, coloured on the probe layout (absolute, relative or dB).
+Shows the power in one frequency band per channel, coloured on the channel map (absolute, relative or dB).
 
 Input   "in"   SpectrumData
 Output  "out"  the input unchanged (bypass), so the view can sit in the middle of a pipeline.
@@ -15,4 +15,4 @@ from nims.api import SpectrumData, view_block
 BLOCK_NAME = "Spectrum map view"
 
 view_block(BLOCK_NAME, SpectrumData, icon="map",
-           doc="Band power per channel coloured on the probe layout.")
+           doc="Band power per channel coloured on the channel map.")

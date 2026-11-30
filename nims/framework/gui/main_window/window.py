@@ -90,11 +90,11 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         self.statusBar().showMessage("Load data (toolbar or drag files onto the canvas) to start.")
         self._setup_autosave()
         self._set_workspace(Workspace())
-        # figures / probe layouts from block windows and views go to this workspace's project folder
+        # figures / channel maps from block windows and views go to this workspace's project folder
         project_context.set_source(lambda: self.ws.path, lambda: self.save_workspace_as() and self.ws.path)
         # RAM results kept on disk go to this workspace's project folder (cache), %TEMP% while unsaved
         disk_cache.set_workspace_source(lambda: self.ws.path if self.ws is not None else None)
-        project_context.set_recordings(self._recordings)   # probe editor ▸ From recording…
+        project_context.set_recordings(self._recordings)   # channel map editor ▸ From recording…
         disk_cache.root()            # files left by an app that did not close normally are deleted now
         self._ram_warned: set[str] = set()
 

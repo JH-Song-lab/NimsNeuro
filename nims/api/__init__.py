@@ -37,8 +37,10 @@ from nims.framework.datatype import (ChannelData, ClusterData, DataObject, Epoch
                                      format_duration, to_jsonable)
 from nims.framework.datatype.annotations import (annotate, good_mask, good_rows, good_segments, in_bad_intervals,
                                                  merge_intervals)
-from nims.framework.datatype.probe import LAYOUTS, ProbeLayout, auto_layout, row_grid
-from nims.framework.datatype.probe import AUTO as PROBE_AUTO
+from nims.framework.datatype.channel_map import MAPS, ChannelMap, Contact, auto_map, row_grid
+from nims.framework.datatype.channel_map import AUTO as MAP_AUTO
+# names from before channel maps (kept for modules written against them)
+LAYOUTS, ProbeLayout, auto_layout, PROBE_AUTO = MAPS, ChannelMap, auto_map, MAP_AUTO
 
 # --- large recordings: samples left in the file (nims/framework/datatype/lazy.py) ---------------------------
 from nims.framework.datatype.lazy import ComputedArray, FileArray, LazyArray, has_lazy, materialize, open_file
@@ -53,7 +55,8 @@ __all__ = [
     "ChannelData", "ClusterData", "DataObject", "EpochedData", "EpochTfrData", "EventData", "SignalData",
     "SpectrogramData", "SpectrumData", "SpikeData", "TableData", "format_duration", "to_jsonable",
     "annotate", "good_mask", "good_rows", "good_segments", "in_bad_intervals", "merge_intervals",
-    "LAYOUTS", "ProbeLayout", "auto_layout", "row_grid", "PROBE_AUTO",
+    "MAPS", "ChannelMap", "Contact", "auto_map", "row_grid", "MAP_AUTO",
+    "LAYOUTS", "ProbeLayout", "auto_layout", "PROBE_AUTO",
     "FileArray", "LazyArray", "ComputedArray", "has_lazy", "materialize", "open_file", "NotEnoughMemory",
     "require_memory", "MEMORY_FIXES", "format_bytes", "usable_memory",
 ]

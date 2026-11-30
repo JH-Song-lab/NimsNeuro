@@ -1,8 +1,8 @@
-"""Where probe layouts are kept, and the list every view offers.
+"""Where channel maps are kept, and the list every view offers.
 
-    project   <project>/probes/*.json        travels with the project folder
-    library   %LOCALAPPDATA%/NIMS Neuro/probes (or $NIMS_PROBE_DIR)   offered in every project
-    built-in  nims/framework/datatype/probe.py LAYOUTS     (NIMS 32ch 8x4)
+    project   <project>/channel_maps/*.json        travels with the project folder
+    library   %LOCALAPPDATA%/NIMS Neuro/channel maps (or $NIMS_CHANNEL_MAP_DIR)   offered in every project
+    built-in  nims/framework/datatype/channel_map.py MAPS     (NIMS 32ch 8x4)
 
 available(ws_path) lists them in that order; a name that appears twice is taken from the first place
 (a project copy of a library layout wins).
@@ -13,37 +13,37 @@ import glob
 import os
 import sys
 
-from nims.framework.datatype.probe import BUILT_IN, LAYOUTS, LIBRARY, PROJECT, ProbeLayout
+from nims.framework.datatype.channel_map import BUILT_IN, MAPS, LIBRARY, PROJECT, ChannelMap
 from nims.framework.graph import project
 
-from . import probe_files
+from . import channel_map_files
 
-ENV = "NIMS_PROBE_DIR"
+ENV = "NIMS_CHANNEL_MAP_DIR"
 
 
 def library_dir(make: bool = True) -> str:
     d = os.environ.get(ENV)
     if not d:
         if sys.platform == "win32":
-            d = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "NIMS Neuro", "probes")
+            d = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "NIMS Neuro", "channel maps")
         else:
-            d = os.path.join(os.path.expanduser("~"), ".local", "share", "nims-neuro", "probes")
+            d = os.path.join(os.path.expanduser("~"), ".local", "share", "nims-neuro", "channel-maps")
     if make:
         os.makedirs(d, exist_ok=True)
     return d
 
 
 def project_dir(ws_path: str | None, make: bool = False) -> str | None:
-    return project.subfolder(ws_path, project.PROBES, make=make)
+    return project.subfolder(ws_path, project.CHANNEL_MAPS, make=make)
 
 
-def read_folder(folder: str | None, origin: str) -> list[ProbeLayout]:
+def read_folder(folder: str | None, origin: str) -> list[ChannelMap]:
     out = []
     if not folder or not os.path.isdir(folder):
         return out
     for path in sorted(glob.glob(os.path.join(glob.escape(folder), "*.json"))):
         try:
-            lays = probe_files.read(path)
+            lays = channel_map_files.read(path)
         except Exception:   # a broken or foreign .json in the folder is skipped
             continue
         for lay in lays:
@@ -52,11 +52,11 @@ def read_folder(folder: str | None, origin: str) -> list[ProbeLayout]:
     return out
 
 
-def available(ws_path: str | None) -> list[ProbeLayout]:
+def available(ws_path: str | None) -> list[ChannelMap]:
     """Project layouts, then the library, then the built-in ones (first of each name)."""
     out, seen = [], set()
     for lay in (read_folder(project_dir(ws_path), PROJECT) + read_folder(library_dir(make=False), LIBRARY)
-                + [l.copy() for l in LAYOUTS]):
+                + [l.copy() for l in MAPS]):
         if lay.name not in seen:
             seen.add(lay.name)
             out.append(lay)

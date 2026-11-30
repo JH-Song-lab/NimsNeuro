@@ -10,7 +10,7 @@ is the block's window: loaded once the GUI starts (it registers under the block 
 
 Names: a file that reuses the name of a built-in block, reader, writer or window is not loaded (that would silently
 change every workspace using the built-in one). A project module with the name of a library one is used instead of
-it while the project is open, like probe layouts; closing the project brings the library one back.
+it while the project is open, like channel maps; closing the project brings the library one back.
 
 Problems never stop the app: they become messages (take_messages()) that the main window writes to its log.
 """

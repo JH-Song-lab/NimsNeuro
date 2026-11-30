@@ -20,7 +20,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from nims.api import ClusterData, SpikeData, row_grid
-from nims.api.gui import LayoutPicker, plot_theme, register_view
+from nims.api.gui import ChannelMapPicker, plot_theme, register_view
 from nims.modlib.internal.plots.plot_helpers import controls_row
 from nims.modlib.internal.plots.spike_plot import SpikePlot, unit_color, unit_text, unit_waves
 from nims.modules.viewer.probe_spike_view import BLOCK_NAME
@@ -54,7 +54,7 @@ class SpikeGeometryScope(QWidget):
     def __init__(self, data: SpikeData, parent=None):
         super().__init__(parent)
         self.data = data
-        self.picker = LayoutPicker()
+        self.picker = ChannelMapPicker()
         self.picker.set_channels(list(data.channels))
         self.picker.changed.connect(self.build)
         self.shared_y = QCheckBox("Same y-range")
@@ -99,7 +99,7 @@ class SpikeGeometryScope(QWidget):
         self.build()
 
     def update_data(self, data: SpikeData):
-        """Live update: same probe layout choice and the enlarged channel are kept."""
+        """Live update: same channel map choice and the enlarged channel are kept."""
         same_channels = list(data.channels) == list(self.data.channels)
         self.data = data
         if not same_channels:

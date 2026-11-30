@@ -16,7 +16,7 @@ extract(plot_item) -> PlotSpec with every visible item in view coordinates:
 Item offsets (stacked traces use setPos) are applied, so the data sits where it is drawn. A curve
 moved onto a custom y tick (stacked channels) is named after that tick. Log axes keep raw values and
 set `log` on the axis. Items of other types are listed in `skipped`.
-Also read: a locked aspect ratio (maps, probe layouts: squares stay square) and the plot's colour scale — a
+Also read: a locked aspect ratio (maps, channel maps: squares stay square) and the plot's colour scale — a
 pyqtgraph ColorBarItem in the plot, or any item in the plot's layout with `figure_scale()` returning
 (colour table N x 4 in 0..1, (low, high), label) — so the redrawn figure gets the same colour bar for coloured
 cells / points, not only for images.

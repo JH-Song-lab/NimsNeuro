@@ -1,6 +1,6 @@
-"""Electrode layouts: where each channel sits on the probe — as a grid cell and in µm.
+"""Channel maps: where each channel sits on the probe — as a grid cell and in µm.
 
-A ProbeLayout is a list of contacts. Each contact has
+A ChannelMap is a list of contacts. Each contact has
     channel     the channel id in the recording (1-based, as shown everywhere)
     row, col    its cell in the grid (row 0 = top), used by the small-multiple views
                 (Geometric Spikes, Spike geometry, Spatial 3D)
@@ -8,8 +8,8 @@ A ProbeLayout is a list of contacts. Each contact has
 Positions follow the grid (col × pitch_x, rows from the top × pitch_y) until they are set by hand
 or imported. `grid[r, c]` is the 0-based channel number (channel id - 1) at a cell; -1 = empty.
 
-Layouts come from: the built-in list below, the user's library and the project's probes folder
-(nims/framework/io/probe_files.py, nims/framework/gui/probes), and the recording itself when its file gives the
+Maps come from: the built-in list below, the user's library and the project's channel_maps folder
+(nims/framework/io/channel_map_files.py, nims/framework/gui/probes), and the recording itself when its file gives the
 electrodes' positions on the probe (from_recording: SignalData.electrodes, frame "probe"). The NIMS 32-channel 8x4
 layout is the legacy UItest.py one.
 """
@@ -35,7 +35,7 @@ class Contact:
 
 
 @dataclass
-class ProbeLayout:
+class ChannelMap:
     name: str
     contacts: list[Contact] = field(default_factory=list)
     rows: int = 1
@@ -48,7 +48,7 @@ class ProbeLayout:
     path: str | None = None        # file it was read from
 
     @classmethod
-    def from_grid(cls, name: str, grid, **kw) -> "ProbeLayout":
+    def from_grid(cls, name: str, grid, **kw) -> "ChannelMap":
         """From a grid of 0-based channel numbers (-1 = empty); positions follow the grid."""
         grid = np.asarray(grid, int)
         lay = cls(name, rows=int(grid.shape[0]), cols=int(grid.shape[1]), **kw)
@@ -123,7 +123,7 @@ class ProbeLayout:
         self.positions_from_grid()
         self.contacts.sort(key=lambda c: (c.row, c.col))
 
-    def copy(self, **changes) -> "ProbeLayout":
+    def copy(self, **changes) -> "ChannelMap":
         new = copy.deepcopy(self)
         for k, v in changes.items():
             setattr(new, k, v)
@@ -160,7 +160,7 @@ def grid_from_positions(contacts: list[Contact], tolerance: float | None = None)
     return len(ys), len(xs)
 
 
-NIMS_32_8x4 = ProbeLayout.from_grid("NIMS 32ch 8x4", np.array(
+NIMS_32_8x4 = ChannelMap.from_grid("NIMS 32ch 8x4", np.array(
     [[26, 24, 23, 21],
      [27, 25, 22, 20],
      [29, 28, 19, 18],
@@ -170,10 +170,10 @@ NIMS_32_8x4 = ProbeLayout.from_grid("NIMS 32ch 8x4", np.array(
      [2, 3, 12, 13],
      [0, 1, 14, 15]]))
 
-LAYOUTS = [NIMS_32_8x4]
+MAPS = [NIMS_32_8x4]
 
 
-def from_recording(channels: list, electrodes: dict | None, name: str = FROM_RECORDING) -> ProbeLayout | None:
+def from_recording(channels: list, electrodes: dict | None, name: str = FROM_RECORDING) -> ChannelMap | None:
     """The layout the recording's file gives: its channels' probe positions (µm) as contacts, the grid made from
     the positions. None when the file gives no probe positions for these channels (integer ids only)."""
     contacts = []
@@ -192,31 +192,31 @@ def from_recording(channels: list, electrodes: dict | None, name: str = FROM_REC
     def step(v):
         d = [b - a for a, b in zip(v, v[1:]) if b - a > 1e-9]
         return float(min(d)) if d else 50.0
-    return ProbeLayout(name, contacts, rows=rows, cols=cols, pitch_x=step(xs), pitch_y=step(ys), origin=RECORDING)
+    return ChannelMap(name, contacts, rows=rows, cols=cols, pitch_x=step(xs), pitch_y=step(ys), origin=RECORDING)
 
 
-def auto_layout(channels: list) -> ProbeLayout:
+def auto_map(channels: list) -> ChannelMap:
     """Row-major grid of the given channels, for recordings without a known probe."""
     n = len(channels)
     cols = max(1, int(math.ceil(math.sqrt(n))))
     rows = max(1, int(math.ceil(n / cols)))
     grid = np.full(rows * cols, -1)
     grid[:n] = [int(c) - 1 if isinstance(c, (int, np.integer)) else i for i, c in enumerate(channels)]
-    return ProbeLayout.from_grid(f"Auto {rows}x{cols}", grid.reshape(rows, cols), origin=AUTO)
+    return ChannelMap.from_grid(f"Auto {rows}x{cols}", grid.reshape(rows, cols), origin=AUTO)
 
 
-def layouts_for(channels: list, extra: list | None = None) -> list[ProbeLayout]:
+def maps_for(channels: list, extra: list | None = None) -> list[ChannelMap]:
     """Layouts that contain at least one of these channels (`extra` first, then the built-in ones),
     then the automatic one. Names already listed are not repeated (a project copy wins)."""
     out, seen = [], set()
-    for lay in list(extra or []) + LAYOUTS:
+    for lay in list(extra or []) + MAPS:
         if lay.name not in seen and lay.fits(channels):
             seen.add(lay.name)
             out.append(lay)
-    return out + [auto_layout(channels)]
+    return out + [auto_map(channels)]
 
 
-def row_grid(layout: ProbeLayout, channels: list) -> np.ndarray:
+def row_grid(layout: ChannelMap, channels: list) -> np.ndarray:
     """The layout's grid translated to data rows of `channels` (-1 where a channel is absent)."""
     index = {int(c) - 1: i for i, c in enumerate(channels) if isinstance(c, (int, np.integer))}
     if layout.origin == AUTO:

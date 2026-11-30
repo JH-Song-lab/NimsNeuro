@@ -1,4 +1,4 @@
-"""Electrode map view blocks: one value per channel coloured on the probe layout, for tables and spectra (offscreen Qt)."""
+"""Electrode map view blocks: one value per channel coloured on the channel map, for tables and spectra (offscreen Qt)."""
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -8,7 +8,7 @@ import pandas as pd  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from nims.framework.datatype import SpectrumData, TableData  # noqa: E402
-from nims.framework.datatype.probe import NIMS_32_8x4, Contact, ProbeLayout  # noqa: E402
+from nims.framework.datatype.channel_map import NIMS_32_8x4, Contact, ChannelMap  # noqa: E402
 
 
 def _app():
@@ -148,7 +148,7 @@ def test_display_choices_range_log_labels_and_modes():
 def test_coordinate_layout_draws_circles_automatically():
     _app()
     from nims.modlib.internal.widgets.electrode_map import POSITIONS, ElectrodeMap, follows_grid
-    lay = ProbeLayout("stagger", contacts=[Contact(i + 1, i, 0, x=(i % 2) * 20.0, y=100.0 - 10 * i)
+    lay = ChannelMap("stagger", contacts=[Contact(i + 1, i, 0, x=(i % 2) * 20.0, y=100.0 - 10 * i)
                                            for i in range(8)], rows=8, cols=1)
     assert not follows_grid(lay) and follows_grid(NIMS_32_8x4)
     m = ElectrodeMap()

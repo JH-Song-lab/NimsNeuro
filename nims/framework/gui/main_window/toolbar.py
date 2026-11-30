@@ -153,8 +153,8 @@ class ToolbarMixin:
         self.view_on_menu.setToolTipsVisible(True)
         self.view_on_menu.aboutToShow.connect(self._fill_view_menu)
         viz.add(a_view, self.view_on_menu, instant=True)
-        viz.add(self._act("Probe", icons.probe(), self.open_probe_editor, None,
-                          "Probe layout editor: make or change electrode layouts (grid and µm positions)\n"
+        viz.add(self._act("Channel map", icons.probe(), self.open_channel_map_editor, None,
+                          "Channel map editor: make or change where each channel sits (grid and µm positions)\n"
                           "and save them to this project or to your library"))
         sections.append(viz)
 

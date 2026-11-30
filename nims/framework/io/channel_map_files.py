@@ -1,7 +1,7 @@
-"""Probe layout files.
+"""Channel map files.
 
     .json   probeinterface format (SpikeInterface, Kilosort 4, Phy all read it). This is how NIMS saves
-            layouts: contact positions in µm, shapes, contact ids = channel ids, device channel
+            channel maps: contact positions in µm, shapes, contact ids = channel ids, device channel
             indices = channel id - 1. The grid cells and pitch are kept as NIMS annotations, so a file
             written elsewhere (no grid) gets its grid from the positions.
     .mat    Kilosort channel map (chanMap, xcoords, ycoords, kcoords, connected, name): read and write.
@@ -15,14 +15,14 @@ import os
 
 import numpy as np
 
-from nims.framework.datatype.probe import Contact, ProbeLayout, grid_from_positions
+from nims.framework.datatype.channel_map import Contact, ChannelMap, grid_from_positions
 
 PROBEINTERFACE_VERSION = "0.2.24"
 EXTENSIONS = (".json", ".mat")
 
 
 # probeinterface JSON -----------------------------------------------------------------------------------
-def to_probeinterface(layout: ProbeLayout) -> dict:
+def to_probeinterface(layout: ChannelMap) -> dict:
     cs = layout.contacts
     if layout.contact_shape == "square":
         params = [{"width": float(layout.contact_size)} for _ in cs]
@@ -61,7 +61,7 @@ def _channel(ids, dev, i) -> int:
         return i + 1
 
 
-def from_probeinterface(d: dict, name: str = "") -> list[ProbeLayout]:
+def from_probeinterface(d: dict, name: str = "") -> list[ChannelMap]:
     """Every probe of a probeinterface dict (several probes / shanks → several layouts)."""
     if d.get("specification") != "probeinterface":
         raise ValueError("Not a probeinterface file.")
@@ -81,7 +81,7 @@ def from_probeinterface(d: dict, name: str = "") -> list[ProbeLayout]:
             title = f"{title} #{k + 1}"
         contacts = [Contact(_channel(ids, dev, i), 0, 0, float(pos[i, 0]), float(pos[i, 1] if pos.shape[1] > 1 else 0))
                     for i in range(len(pos))]
-        lay = ProbeLayout(title, contacts, contact_size=size,
+        lay = ChannelMap(title, contacts, contact_size=size,
                           contact_shape="square" if shapes[0] in ("square", "rect") else "circle")
         if "nims_row" in cann and "nims_col" in cann and len(cann["nims_row"]) == len(contacts):
             for c, r, col in zip(contacts, cann["nims_row"], cann["nims_col"]):
@@ -106,7 +106,7 @@ def _pitches(contacts) -> tuple[float, float]:
 
 
 # Kilosort channel map (.mat) ---------------------------------------------------------------------------
-def read_kilosort_mat(path: str) -> ProbeLayout:
+def read_kilosort_mat(path: str) -> ChannelMap:
     from scipy.io import loadmat
     m = loadmat(path, squeeze_me=True)
     chan = np.atleast_1d(m.get("chanMap", m.get("chanMap0ind", np.array([])) + 1)).astype(int)
@@ -115,14 +115,14 @@ def read_kilosort_mat(path: str) -> ProbeLayout:
     connected = np.atleast_1d(m.get("connected", np.ones(len(chan)))).astype(bool)
     name = str(m.get("name", "") or os.path.splitext(os.path.basename(path))[0])
     contacts = [Contact(int(c), 0, 0, float(a), float(b)) for c, a, b, ok in zip(chan, x, y, connected) if ok]
-    lay = ProbeLayout(name, contacts)
+    lay = ChannelMap(name, contacts)
     lay.rows, lay.cols = grid_from_positions(contacts)
     lay.pitch_x, lay.pitch_y = _pitches(contacts)
     lay.contacts.sort(key=lambda c: (c.row, c.col))
     return lay
 
 
-def write_kilosort_mat(layout: ProbeLayout, path: str) -> str:
+def write_kilosort_mat(layout: ChannelMap, path: str) -> str:
     from scipy.io import savemat
     cs = sorted(layout.contacts, key=lambda c: c.channel)
     chan = np.array([c.channel for c in cs], float)
@@ -133,7 +133,7 @@ def write_kilosort_mat(layout: ProbeLayout, path: str) -> str:
 
 
 # files --------------------------------------------------------------------------------------------------
-def read(path: str) -> list[ProbeLayout]:
+def read(path: str) -> list[ChannelMap]:
     """Layouts in a .json (probeinterface) or .mat (Kilosort) file; each remembers its path."""
     if path.lower().endswith(".mat"):
         lays = [read_kilosort_mat(path)]
@@ -145,7 +145,7 @@ def read(path: str) -> list[ProbeLayout]:
     return lays
 
 
-def write(layout: ProbeLayout, path: str) -> str:
+def write(layout: ChannelMap, path: str) -> str:
     """probeinterface JSON (.json) or Kilosort channel map (.mat), chosen by the extension."""
     if path.lower().endswith(".mat"):
         return write_kilosort_mat(layout, path)

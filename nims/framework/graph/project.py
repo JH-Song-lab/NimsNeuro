@@ -4,7 +4,7 @@
       Rabbit_week2.nimsws     the workspace (graph, parameters, paths)
       results/                Save blocks: only a file name is asked, the file goes here
       figures/                exported figures
-      probes/                 probe layouts made for this project
+      channel_maps/           channel maps made for this project
       modules/                this project's own blocks (optional, made by the user: framework/core/user_modules.py)
 
 Saving a new workspace creates the whole folder (create()). Opening accepts the folder or the
@@ -21,8 +21,8 @@ import re
 
 from .serialize import WS_EXT
 
-RESULTS, FIGURES, PROBES = "results", "figures", "probes"
-SUBFOLDERS = (RESULTS, FIGURES, PROBES)
+RESULTS, FIGURES, CHANNEL_MAPS = "results", "figures", "channel_maps"
+SUBFOLDERS = (RESULTS, FIGURES, CHANNEL_MAPS)
 MODULES = "modules"   # not made by create(): most projects have no modules of their own
 
 _BAD_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
@@ -107,7 +107,7 @@ def modules_dir(ws_path: str | None) -> str | None:
 
 
 def subfolder(ws_path: str | None, kind: str, make: bool = True) -> str | None:
-    """`results` / `figures` / `probes` folder of the project (created on first use); None while unsaved."""
+    """`results` / `figures` / `channel_maps` folder of the project (created on first use); None while unsaved."""
     root = project_dir(ws_path)
     if root is None:
         return None

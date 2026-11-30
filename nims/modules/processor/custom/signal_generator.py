@@ -303,7 +303,7 @@ class SignalGeneratorParams:
                       help="Same seed = same signal; another seed = another random draw")
     probe: str = param(geometry.AUTO_GRID, label="Probe layout", choices=geometry.GEOMETRIES,
                        help="Where the channels sit: Neurons and LFP background depend on it (the other signals "
-                            "do not). Make the same layout in the Probe editor to see it in the views.")
+                            "do not). Make the same map in the Channel map editor to see it in the views.")
     pitch_um: float = param(50.0, label="Contact spacing (µm)", min=1.0, max=1000.0,
                             show=lambda p: p.probe in geometry.GENERATED,
                             help="Between neighbouring contacts (built-in probe layouts have their own)")

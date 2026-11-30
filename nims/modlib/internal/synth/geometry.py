@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.api import LAYOUTS, auto_layout
+from nims.api import MAPS, auto_map
 
 AUTO_GRID = "Grid (as the views' Auto layout)"
 LINEAR = "Linear (1 column)"
 TWO_COLUMNS = "2 columns, staggered"
 GENERATED = [AUTO_GRID, LINEAR, TWO_COLUMNS]
-GEOMETRIES = GENERATED + [lay.name for lay in LAYOUTS]
+GEOMETRIES = GENERATED + [lay.name for lay in MAPS]
 
 
 def positions(geometry: str, n_ch: int, pitch: float) -> tuple[np.ndarray, list[int]]:
@@ -32,9 +32,9 @@ def positions(geometry: str, n_ch: int, pitch: float) -> tuple[np.ndarray, list[
         pos[:, 0] = (i % 2) * pitch
         pos[:, 1] = (rows - 1 - i // 2) * pitch - (i % 2) * pitch / 2
     else:
-        lay = next((lay for lay in LAYOUTS if lay.name == geometry), None)
+        lay = next((lay for lay in MAPS if lay.name == geometry), None)
         if lay is None:                              # the auto grid (also for an unknown name)
-            lay = auto_layout(ids).copy(pitch_x=pitch, pitch_y=pitch)
+            lay = auto_map(ids).copy(pitch_x=pitch, pitch_y=pitch)
             lay.positions_from_grid()
         for c in lay.contacts:
             if 1 <= c.channel <= n_ch:
