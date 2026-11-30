@@ -13,12 +13,16 @@ import ast
 import os
 import subprocess
 import sys
+from functools import lru_cache
+
+from helpers.changed import changed
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
-def imports():
-    """(file, line, importing module, imported module) for every nims import under nims/."""
+@lru_cache(maxsize=None)
+def imports() -> tuple:
+    """(file, line, importing module, imported module) for every nims import under nims/ (read once)."""
     out = []
     for r, _, fs in os.walk(os.path.join(ROOT, "nims")):
         if "__pycache__" in r:
@@ -37,7 +41,7 @@ def imports():
                     out.append((rel, n.lineno, me, "." * n.level + (n.module or "")))
                 elif isinstance(n, ast.Import):
                     out += [(rel, n.lineno, me, a.name) for a in n.names if a.name.startswith("nims")]
-    return out
+    return tuple(out)
 
 
 def under(mod: str, *packages: str) -> bool:
@@ -95,6 +99,8 @@ def test_every_api_name_exists():
 
 
 def test_the_api_needs_no_qt():
+    if changed() is not None:  # a --changed run where only modules changed: nims.api and the framework did not
+        return
     code = ("import sys; import nims.api; "
             "print(sorted(m for m in sys.modules if m.split('.')[0] in ('PySide6', 'pyqtgraph')))")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=120)

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPointF
 
+from helpers.changed import pick
 from helpers.compare import check
 from helpers.qt import add_sample, close_window, main_window, pump, set_sample
 from helpers.samples import kind_of
@@ -19,7 +20,9 @@ ERROR_COLOUR = "#e53935"
 
 
 def windowed_blocks() -> list[str]:
-    return sorted(n for n, s in PROCESSORS.items() if s.window and not s.category.startswith("_"))
+    """Every block with a window; on a --changed run those whose block or window changed."""
+    return pick(sorted(n for n, s in PROCESSORS.items() if s.window and not s.category.startswith("_")),
+                lambda n: {n, PROCESSORS[n].window})
 
 
 def _status(win) -> tuple[str, bool]:
@@ -64,13 +67,13 @@ def test_every_window_shows_data_and_follows_upstream_changes():
                 text, error = _status(win)
                 return win.deliveries >= n or (error and "display error" not in text)
 
-            if not pump(lambda: settled(1)):
+            if not pump(lambda: settled(1), timeout=30):  # returns as soon as it is there; slow blocks on a busy PC
                 problems.append(f"{name}: no data after opening ({_status(win)[0]!r})")
             else:
                 first = win.deliveries
                 for src in sources:
                     set_sample(src, seed=1)
-                if first and sources and not pump(lambda: win.deliveries > first):
+                if first and sources and not pump(lambda: win.deliveries > first, timeout=30):
                     problems.append(f"{name}: did not follow an upstream change ({_status(win)[0]!r})")
             text, error = _status(win)
             if "display error" in text:

@@ -78,7 +78,7 @@ def test_ica_manual_removal_and_errors():
     expect_error(lambda: run("FastICA artifact removal", {"in": x}, ref_channel="ECG"), '"ECG" not found')
 
 
-def _eeg_with_blinks():
+def _eeg_with_blinks(dur=60.0, seed=0):
     """20 scalp channels (10-20 names, common average): frontal blinks, occipital alpha, background."""
     import mne
     names = ["Fp1", "Fp2", "F7", "F3", "Fz", "F4", "F8", "T7", "C3", "Cz", "C4", "T8", "P7", "P3", "Pz", "P4",
@@ -86,8 +86,9 @@ def _eeg_with_blinks():
     from nims.modlib.internal.preprocess.iclabel import _montage_name
     pos = mne.channels.make_standard_montage(_montage_name()).get_positions()["ch_pos"]
     P = np.array([pos[n] for n in names])
-    fs, n = 250.0, 250 * 60
-    rng = np.random.default_rng(0)
+    fs = 250.0
+    n = int(fs * dur)
+    rng = np.random.default_rng(seed)
     t = np.arange(n) / fs
 
     def topo(c):
@@ -99,7 +100,7 @@ def _eeg_with_blinks():
         return np.fft.irfft(w, n)
 
     blink = np.zeros(n)
-    for c in rng.integers(100, n - 100, 40):
+    for c in rng.integers(100, n - 100, int(40 * dur / 60)):
         blink[c - 50:c + 50] += np.hanning(100) * 100
     alpha = 10 * np.sin(2 * np.pi * 10 * t) * (1 + 0.5 * np.sin(2 * np.pi * 0.1 * t))
     X = (np.outer(topo((pos["Fp1"] + pos["Fp2"]) / 2), blink) + np.outer(topo(pos["Oz"]), alpha)
@@ -126,9 +127,10 @@ def test_ica_iclabel_removes_eye_components():
     assert (df.label == "Brain").any() and df.removed.sum() == 1
     assert out["out"].history[-1]["removed"] == [eye.component.iloc[0]]
     assert abs(np.corrcoef(out["out"].data[0], blink)[0, 1]) < 0.1 < abs(np.corrcoef(x.data[0], blink)[0, 1])
-    only, _ = run("FastICA artifact removal", {"in": x}, n_components=19, classify="ICLabel (scalp EEG)", iclabel_remove="")
-    assert not only["labels"].df.removed.any() and np.allclose(only["out"].data, x.data, atol=1e-3)
-    numbered = SignalData(data=x.data, fs=x.fs, channels=list(range(1, 21)))
+    short, _ = _eeg_with_blinks(dur=10.0)  # nothing chosen / no 10-20 names: a short signal is enough
+    only, _ = run("FastICA artifact removal", {"in": short}, n_components=19, classify="ICLabel (scalp EEG)", iclabel_remove="")
+    assert not only["labels"].df.removed.any() and np.allclose(only["out"].data, short.data, atol=1e-3)
+    numbered = SignalData(data=short.data, fs=short.fs, channels=list(range(1, 21)))
     expect_error(lambda: run("FastICA artifact removal", {"in": numbered}, classify="ICLabel (scalp EEG)"), "10-20 system", "1, 2, 3")
 
 
@@ -210,6 +212,7 @@ def test_ica_electrode_rules_on_a_rat_stn_mesh():
         assert abs(np.corrcoef(y[0], srcs[name])[0, 1]) < after, name
     assert list(df.columns[:2]) == ["component", "label"] and "line_fraction" in df.columns
     assert "classes" in out["out"].history[-1]
+import dataclasses
 import os
 import time
 
@@ -340,18 +343,19 @@ def test_ica_window_iclabel_column():
         d = _data(w, x)
         ica = w.add_processor("FastICA artifact removal", QPointF(250, 0))
         w.graph.connect(d, "out", ica, "in")
+        ica.set_params(dataclasses.replace(ica.params, n_components=19))  # one ICA fit before the window's change
         w.on_double_click(ica)
         win = w._viewer_windows[ica.id]
         table = win.components
-        assert pump(lambda: win.sources is not None and table.table.rowCount() == 20, 60)
-        win.set_field("n_components", 19)
+        assert not win.row_visible("iclabel_remove")
         win.set_field("classify", "ICLabel (scalp EEG)")
         assert win.row_visible("iclabel_remove") and win.row_visible("iclabel_threshold")
         assert "labels" in ica.outputs()
         win.set_field("iclabel_remove", ["Eye"])
         assert ica.params.iclabel_remove == "Eye"
         texts = lambda c: [table.table.item(r, c).text() for r in range(table.table.rowCount())]  # noqa: E731
-        assert pump(lambda: table.table.rowCount() == 19 and any(t.startswith("Eye") for t in texts(3)), 120)
+        assert pump(lambda: table.table.rowCount() == 19 and any(t.startswith("Eye") for t in texts(3))
+                    and any("removed" in t for t in texts(4)), 120)
         r = next(i for i, t in enumerate(texts(3)) if t.startswith("Eye"))
         assert "removed" in texts(4)[r] and sum("removed" in t for t in texts(4)) == 1
     finally:

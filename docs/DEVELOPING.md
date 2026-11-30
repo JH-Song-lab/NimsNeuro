@@ -27,7 +27,7 @@ reader·writer는 `tests/io/`)를 만듭니다. 모든 모듈이 지켜야 할 �
 2. `python tests/run_tests.py --changed`로 통과하는지 확인합니다(새 모듈의 정답 테스트 + contract).
 3. 파일 안의 `TODO`를 실제 계산으로 바꾸고, 테스트에 답을 아는 입력과 그 답을 넣습니다.
 4. 앱(`run_nims.bat`)에서 블록을 놓고 확인합니다. 메뉴·편집 창·포트 검사는 선언에서 자동으로 만들어집니다.
-5. 커밋 전에 전체 테스트(`python tests/run_tests.py`)를 돌리고 README의 블록 목록에 한 줄 추가합니다.
+5. 커밋 전에 `python tests/run_tests.py --changed`를 다시 돌리고 README의 블록 목록에 한 줄 추가합니다. 전체 테스트는 배포 전에 돌립니다.
 
 | 종류 | 만들어지는 파일 | 언제 |
 |---|---|---|
@@ -331,11 +331,14 @@ def open_isi(data, title, parent) -> QWidget:
 ## 9. 테스트
 
 ```bash
-python tests/run_tests.py --changed       # 개발 중: 커밋 안 한 변경이 영향을 줄 수 있는 테스트만
-python tests/run_tests.py                 # 커밋·배포 전: 전체 (pytest 필요 없음)
+python tests/run_tests.py --changed       # 개발 중·커밋 전: 커밋 안 한 변경이 영향을 줄 수 있는 테스트만
+python tests/run_tests.py                 # 배포 전: 전체 (pytest 필요 없음)
 python tests/run_tests.py modules/processor/spike   # 폴더나 파일 이름 일부로 골라서
 python tests/run_tests.py --slow          # 끝에 느린 파일 목록
 ```
+
+`--changed`가 고르는 것: 모듈(`nims/modules`)이나 모듈이 쓰는 코드(`nims/modlib`)만 바뀌었으면 그 모듈의 테스트와, **바뀐 모듈만** 검사하는 `contract/`.
+안 바뀐 모듈은 전에 통과했고 그대로이므로 다시 검사하지 않습니다. `nims/framework`, `tests/helpers`, 러너, contract 테스트 자체가 바뀌었으면 전체를 돌립니다.
 
 | 폴더 | 무엇을 | 언제 손대나 |
 |---|---|---|
@@ -387,6 +390,6 @@ python tests/run_tests.py --slow          # 끝에 느린 파일 목록
 - [ ] 수정 후에도 사용자의 선택(채널, 행, 확대)이 유지됨
 - [ ] 입력을 제자리에서 바꾸지 않음, 이력(`history`)에 한 단계 추가
 - [ ] 사용자에게 보이는 오류 문장이 무엇을 고칠지 알려 줌
-- [ ] 정답 테스트(답을 아는 입력과 그 답), `run_tests.py --changed` 통과, 커밋 전 전체 통과
+- [ ] 정답 테스트(답을 아는 입력과 그 답), `run_tests.py --changed` 통과(커밋 전)
 - [ ] README 블록 목록에 한 줄
 - [ ] TODO.md에서 그 항목을 지움

@@ -6,12 +6,14 @@
     python tests/run_tests.py --slow              # also list the slowest files at the end
     python tests/run_tests.py --changed           # only what the uncommitted changes (git) can affect
 
---changed while developing, everything before a commit or a release. What --changed picks:
+--changed while developing and before a commit; everything before a release. What --changed picks:
     a module in nims/modules (block, window, view, reader, writer)   the tests naming it, plus contract/
     code in nims/modlib (what modules use)    the tests of the modules that use it, plus contract/
     nims/framework                            everything
     a test file                               that file;  tests/helpers or the runner: everything
     anything else (docs, TODO)                nothing
+In the first two cases contract/ checks only the changed modules (the others passed before and did not
+change), unless a contract test itself changed.
 
 Folders:
     framework/   the block-diagram machinery: graph, engine, cache, Live, groups, For each, workspace files
@@ -24,6 +26,7 @@ Folders:
     helpers/     shared sample data and Qt helpers (not tests)
 """
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -90,8 +93,8 @@ def _names(rel: str, text: str, sources: dict) -> set[str]:
     return names
 
 
-def tests_for_changes(changed: list[str]) -> tuple[list[str] | None, list[str]]:
-    """(test files to run, notes); None = run everything."""
+def tests_for_changes(changed: list[str]) -> tuple[list[str] | None, list[str], set[str]]:
+    """(test files to run, notes, names of the changed modules); None = run everything."""
     notes, keys, picked = [], set(), set()
     sources = {}
     for root, _dirs, files in os.walk(os.path.join(ROOT, "nims")):
@@ -104,12 +107,12 @@ def tests_for_changes(changed: list[str]) -> tuple[list[str] | None, list[str]]:
             if re.match(r"tests/.+/test_[^/]+\.py$", rel):
                 picked.add(rel[len("tests/"):])
             elif rel.endswith(".py"):
-                return None, [f"{rel}: test helpers / runner changed"]
+                return None, [f"{rel}: test helpers / runner changed"], set()
             continue
         if not (rel.startswith("nims/") and rel.endswith(".py")):
             continue
         if not rel.startswith(MODULE_DIRS) or os.path.basename(rel) == "__init__.py":
-            return None, [f"{rel}: shared code"]
+            return None, [f"{rel}: shared code"], set()
         # the module itself, or the modules that use it (an algorithm, a window's part, a _helper file)
         found, todo, seen = set(), [rel], set()
         for _depth in range(3):
@@ -129,7 +132,7 @@ def tests_for_changes(changed: list[str]) -> tuple[list[str] | None, list[str]]:
                     or (os.path.dirname(o) == folder and re.search(relative, t)))]
             todo = nxt
         if not found:
-            return None, [f"{rel}: no module found that uses it"]
+            return None, [f"{rel}: no module found that uses it"], set()
         keys |= found | {_dotted(rel)}
     if keys:
         picked |= {f for f in test_files([]) if f.startswith("contract/")}
@@ -137,10 +140,10 @@ def tests_for_changes(changed: list[str]) -> tuple[list[str] | None, list[str]]:
             text = _read("tests/" + f)
             if any(f'"{k}"' in text or (("." in k) and k in text) for k in keys):
                 picked.add(f)
-        names = sorted(k for k in keys if "." not in k)
+        names = sorted(k for k in keys if not k.startswith("nims."))
         covered = {k for k in names if any(f'"{k}"' in _read("tests/" + f) for f in picked if not f.startswith("contract/"))}
         notes += [f"no test names '{k}' (only contract/ checks it)" for k in names if k not in covered]
-    return sorted(picked), notes
+    return sorted(picked), notes, {k for k in keys if not k.startswith("nims.")}
 
 
 def load(rel: str):
@@ -158,13 +161,17 @@ def main(argv: list[str]) -> int:
     files = test_files(filters)
     if "--changed" in argv:
         changed = changed_files()
-        picked, notes = tests_for_changes(changed)
+        picked, notes, names = tests_for_changes(changed)
         print(f"changed: {len(changed)} file(s)")
         for n in notes:
             print(f"  {n}")
         if picked is not None:
             files = [f for f in files if f in picked]
             print(f"running {len(files)} test file(s)" + ("" if files else ": nothing to test"))
+            # contract/ checks only the changed modules (the others passed before), unless a contract test changed
+            if names and not any(c.startswith("tests/contract/") for c in changed):
+                os.environ["NIMS_TEST_CHANGED"] = json.dumps(sorted(names))
+                print(f"contract/ checks only: {', '.join(sorted(names))}")
         else:
             print("running everything")
     failed, total, times = 0, 0, {}

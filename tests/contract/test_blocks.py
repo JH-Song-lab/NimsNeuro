@@ -15,6 +15,7 @@ import os
 import tempfile
 from functools import lru_cache
 
+from helpers.changed import pick
 from helpers.compare import check, same, snapshot
 from helpers.samples import inputs_for
 from nims.framework.core.params import from_dict, to_dict
@@ -24,8 +25,8 @@ from nims.framework.datatype import DataObject
 
 
 def blocks() -> list[str]:
-    """Every user-visible block (categories starting with "_" are test-only)."""
-    return sorted(n for n, s in PROCESSORS.items() if not s.category.startswith("_"))
+    """Every user-visible block (categories starting with "_" are test-only); on a --changed run the changed ones."""
+    return pick(sorted(n for n, s in PROCESSORS.items() if not s.category.startswith("_")))
 
 
 # --- running every block once (shared by the tests below) -------------------------------------------------
