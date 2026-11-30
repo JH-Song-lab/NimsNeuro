@@ -1,0 +1,72 @@
+"""Extended Infomax ICA: learns from every clean sample, separates sub- and super-Gaussian sources, removes the
+components FastICA artifact removal would (same settings, outputs and window)."""
+import numpy as np
+
+from nims.framework.core import load_plugins
+from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.warnings import collect
+from nims.framework.datatype import SignalData
+
+load_plugins()
+FS = 1000.0
+NAME = "Extended Infomax ICA"
+
+
+def run(inputs, **params):
+    spec = PROCESSORS[NAME]
+    with collect() as w:
+        out = spec.run(spec.params_cls(**params), inputs)
+    return out, w.messages
+
+
+def _mixture(n=20000):
+    """4 channels: a sine and a sawtooth (sub-Gaussian), Laplace noise (super-Gaussian) and blinks, mixed; channel 5
+    is an EOG channel (bad: not fitted)."""
+    rng = np.random.default_rng(3)
+    t = np.arange(n) / FS
+    sources = np.vstack([np.sin(2 * np.pi * 7 * t), ((t * 3) % 1) - 0.5, rng.laplace(size=n) * 0.5])
+    blink = np.zeros(n)
+    for c in rng.integers(500, n - 500, 15):
+        blink[c - 150:c + 150] += np.hanning(300) * 8
+    A = rng.normal(size=(4, 4))
+    brain = A[:, :3] @ sources
+    eog = blink + 0.2 * rng.normal(size=n)
+    x = SignalData(data=np.vstack([brain + A[:, 3:] @ blink[None, :], eog]), fs=FS, channels=[1, 2, 3, 4, 5],
+                   channel_names=["", "", "", "", "EOG"], bad_channels=[5], bad_intervals=[[2.0, 3.0]])
+    return x, brain, blink, sources
+
+
+def test_every_clean_sample_and_the_blink_removed():
+    x, brain, blink, sources = _mixture()
+    out, _ = run({"in": x}, ref_channel="eog", threshold=0.7)
+    step = out["out"].history[-1]
+    assert step["op"] == NAME and step["fit_samples"] == 20000 - 1000      # every sample outside the bad second
+    assert step["removed"] and len(step["removed"]) == 1
+    y = out["out"].data
+    for i in range(4):
+        assert abs(np.corrcoef(y[i], blink)[0, 1]) < 0.05
+        err = (y[i] - y[i].mean()) - (brain[i] - brain[i].mean())
+        assert np.sqrt(np.mean(err ** 2)) < 0.1 * (x.data[i] - brain[i]).std()
+    assert np.array_equal(y[4], x.data[4].astype(np.float32))              # bad channel untouched
+    src = out["sources"].data
+    clean = np.ones(x.n_samples, bool)
+    clean[2000:3000] = False
+    assert np.allclose(src[:, clean].std(axis=1), 1.0, atol=1e-4)            # unit variance where it learned
+    # each true source (sub-Gaussian sine and sawtooth, super-Gaussian noise, blinks) is one component
+    truth = np.vstack([sources, blink])
+    r = np.abs(np.corrcoef(np.vstack([src, truth]))[:4, 4:])
+    assert (r.max(axis=0) > 0.98).all() and sorted(r.argmax(axis=0)) == [0, 1, 2, 3]
+    again, _ = run({"in": x}, ref_channel="5", threshold=0.7)
+    assert np.array_equal(again["out"].data, y)                             # deterministic
+
+
+def test_fewer_components_and_errors():
+    x, _brain, blink, _sources = _mixture()
+    out, warns = run({"in": x}, n_components=2, remove="1")
+    assert out["sources"].n_channels == 2 and out["out"].history[-1]["removed"] == ["IC1"]
+    flat = SignalData(data=np.vstack([x.data[:2], x.data[0] + x.data[1]]), fs=FS, channels=[1, 2, 3])
+    try:
+        run({"in": flat})
+        raise AssertionError("a channel that is the sum of two others was fitted as 3 components")
+    except ValueError as e:
+        assert "fewer components" in str(e)

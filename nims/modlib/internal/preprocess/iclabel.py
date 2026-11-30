@@ -1,5 +1,5 @@
 """ICLabel: estimate what each ICA component is (brain, muscle, eye, heart, line noise, channel noise,
-other), used by the "FastICA artifact removal" block (private module: not a block).
+other), used by the ICA blocks (FastICA artifact removal, Extended Infomax ICA; private module: not a block).
 
 ICLabel (Pion-Tonachini et al. 2019, EEGLAB) is a network trained on scalp EEG. It looks at three
 features of each component: its scalp map (32x32 image interpolated from the electrode positions),

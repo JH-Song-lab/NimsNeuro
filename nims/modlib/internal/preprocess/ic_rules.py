@@ -1,5 +1,5 @@
 """Rule-based ICA component classes for electrode arrays without head positions (probes, mesh / depth
-electrodes, e.g. rat STN), used by the "FastICA artifact removal" block (private module: not a block).
+electrodes, e.g. rat STN), used by the ICA blocks (FastICA artifact removal, Extended Infomax ICA; private module: not a block).
 
 ICLabel (_iclabel.py) only fits scalp EEG: it needs electrode positions on the head. These rules look
 only at each component's time course (spectrum, rhythm, shape) and at how its weight is spread over
