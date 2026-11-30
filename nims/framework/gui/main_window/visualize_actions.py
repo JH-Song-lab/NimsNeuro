@@ -36,7 +36,8 @@ class VisualizeActions:
         node = self._single_selected()
         data = getattr(node, "data", None) if node is not None else None
         channels = list(getattr(data, "channels", []) or []) or None
-        self._channel_map_editor = open_channel_map_editor(None, channels, self)
+        names = list(getattr(data, "channel_names", []) or []) or None
+        self._channel_map_editor = open_channel_map_editor(None, channels, self, names=names)
 
     def open_viewer(self, node: M.ProcessorNode):
         """Open (or raise) the window of a block placed on the canvas."""

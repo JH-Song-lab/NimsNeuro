@@ -1,15 +1,26 @@
-"""Channel map editor: make or change a map as a grid and in µm, save it to the project or the library.
+"""Channel map editor: make or change a map, save it to the project or the library.
 
+Kind (top left) chooses what the map is; choosing the other kind starts a new map of that kind.
+  Probe (µm grid)
     Grid tab          rows × columns of cells. Drag a channel from the list onto a cell, drag a cell onto
                       another to swap them, double-click a cell to type its channel, Delete empties
                       the selected cells. "Number the cells" fills every cell in one go.
     Coordinates tab   µm table (X / Y editable) and a picture of the contacts; drag a contact to move
                       it. While "Positions follow the grid" is on, positions are column × pitch / row × pitch.
+  Head / body (mm, 3D)
+    Electrodes        table of channel, name and X / Y / Z in mm (all editable), and the head seen from above
+                      (nims.framework.datatype.channel_map.top_view) with the electrodes on it. Add electrode /
+                      Remove selected; double-click a channel in the list to add an electrode for it.
+                      "Match channels by" chooses how the views find each electrode's data: its channel number,
+                      or its name against the recording's channel names (standard montages, montage files).
+    Electrodes the recording does not have are orange.
 
 Save writes probeinterface JSON (nims/framework/io/channel_map_files.py) to <project>/channel_maps, or to "my library" for every
 project. A name already used there is not asked about: the field turns red and says the number it gets.
 Save keeps one file per layout (renaming moves it); "Save as new" never touches the opened file.
-Import reads probeinterface .json or a Kilosort channel map .mat; Export writes either.
+Import reads probeinterface .json, a Kilosort channel map .mat or an EEG montage file (.elc, .sfp, .locs, .bvef …);
+Export writes .json, or .mat for a probe map. The Open list has the standard EEG montages too (built-in head maps):
+changing one and saving it makes a project / library copy.
 Ctrl+Z / Ctrl+Y undo and redo edits in this window.
 """
 from __future__ import annotations
@@ -22,16 +33,23 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction, QBrush, QColor, QFont, QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMessageBox, QPushButton, QRadioButton, QSpinBox, QSplitter, QTableWidget,
-                               QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
+                               QMessageBox, QPushButton, QRadioButton, QSpinBox, QSplitter, QStackedWidget,
+                               QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from nims.framework.datatype.channel_map import AUTO, BUILT_IN, LIBRARY, PROJECT, ChannelMap
+from nims.framework.datatype.channel_map import (AUTO, BUILT_IN, BY_CHANNEL, BY_NAME, HEAD, KIND_TEXT, LIBRARY, PROBE,
+                                                 PROJECT, ChannelMap, Contact, data_rows, electrode_key, top_view)
 from nims.framework.graph.project import name_error, numbered
-from nims.framework.io import channel_map_files, channel_map_library
+from nims.framework.io import channel_map_files, channel_map_library, montages
 
 from .. import project_context
 from ..dialogs.project_dialog import ERROR_STYLE
+from .head_outline import head_outline
 from .library import all_maps, label, map_bus
+
+MATCH_TEXT = {BY_CHANNEL: "Channel number", BY_NAME: "Electrode name"}
+IMPORT_FILTER = ("Channel map files (*.json *.mat " + " ".join("*" + e for e in montages.FILE_EXTENSIONS) + ");;"
+                 "probeinterface (*.json);;Kilosort channel map (*.mat);;"
+                 "EEG montage (" + " ".join("*" + e for e in montages.FILE_EXTENSIONS) + ")")
 
 MIME = "nims-channel:"
 CELL_PX = 46
@@ -164,6 +182,16 @@ class ChannelList(QListWidget):
                 it.setForeground(QBrush(QColor("#c62828")))
             self.addItem(it)
 
+    def show_head(self, items: list[tuple]):
+        """Head maps: (text, data, placed) per row; data is a channel id or a channel name to add on double-click."""
+        self.clear()
+        for text, data, placed in items:
+            it = QListWidgetItem(text)
+            it.setData(Qt.UserRole, data)
+            if not placed:
+                it.setForeground(QBrush(QColor("#c62828")))
+            self.addItem(it)
+
 
 # coordinates ----------------------------------------------------------------------------------------------
 class ContactDots(pg.ScatterPlotItem):
@@ -199,12 +227,18 @@ class ContactDots(pg.ScatterPlotItem):
 class ChannelMapEditor(QWidget):
     saved = Signal(str)
 
-    def __init__(self, layout: ChannelMap | None = None, channels: list | None = None, parent=None):
+    def __init__(self, layout: ChannelMap | None = None, channels: list | None = None, parent=None,
+                 names: list | None = None):
         super().__init__(parent, Qt.Window)
         self.setAttribute(Qt.WA_DeleteOnClose, True)
         self.setWindowTitle("Channel map editor")
         ints = [int(c) for c in (channels or []) if isinstance(c, (int, np.integer))]
         self.recording: set | None = set(ints) if ints else None
+        # the recording's channel names (head maps matched by name), and the name of each channel id
+        self.names: list[str] | None = [str(n) for n in names] if names and any(names) else None
+        self.name_of = {int(c): str(n) for c, n in zip(channels or [], self.names or [])
+                        if isinstance(c, (int, np.integer)) and n}
+        self._head_labels: list = []
         self.layout = ChannelMap("New probe", rows=8, cols=4) if layout is None else layout.copy()
         self.follow = True
         self.dirty = False
@@ -224,14 +258,15 @@ class ChannelMapEditor(QWidget):
         new = QPushButton("New")
         new.clicked.connect(self.new_layout)
         imp = QPushButton("Import…")
-        imp.setToolTip("probeinterface .json (SpikeInterface / Kilosort 4) or Kilosort channel map .mat")
+        imp.setToolTip("probeinterface .json (SpikeInterface / Kilosort 4), Kilosort channel map .mat, "
+                       "or an EEG montage file (.elc, .sfp, .locs, .bvef …)")
         imp.clicked.connect(self.import_file)
         from_rec = QPushButton("From recording…")
         from_rec.setToolTip("Take the electrode positions a loaded recording's file gives (NWB, Kilosort / Phy "
                             "folder …) as a new layout, to change and save")
         from_rec.clicked.connect(lambda: self._from_recording_menu(from_rec))
         exp = QPushButton("Export…")
-        exp.setToolTip("Write this layout as probeinterface .json or a Kilosort channel map .mat")
+        exp.setToolTip("Write this map as probeinterface .json, or a probe map as a Kilosort channel map .mat")
         exp.clicked.connect(self.export_file)
         top = QHBoxLayout()
         top.addWidget(QLabel("Open"))
@@ -258,10 +293,20 @@ class ChannelMapEditor(QWidget):
         self.follow_box = QCheckBox("Positions follow the grid")
         self.follow_box.setToolTip("On: x = column × pitch, y = row × pitch (top row highest).\n"
                                    "Turns off when you move a contact or import real positions.")
+        self.kind = QComboBox()
+        for k in (PROBE, HEAD):
+            self.kind.addItem(KIND_TEXT[k], k)
+        self.kind.setToolTip("Probe: channels on a probe, as a grid and in µm (spike and grid views).\n"
+                             "Head / body: electrodes on the head or body in mm, 3D (scalp EEG; topomaps).\n"
+                             "Choosing the other kind starts a new map of that kind.")
+        self.kind.activated.connect(self._kind_chosen)
+        mapbox = QGroupBox("Map")
+        m = QFormLayout(mapbox)
+        m.addRow("Name", self.name)
+        m.addRow("", self.name_note)
+        m.addRow("Kind", self.kind)
         props = QGroupBox("Probe")
         f = QFormLayout(props)
-        f.addRow("Name", self.name)
-        f.addRow("", self.name_note)
         f.addRow("Rows", self.rows)
         f.addRow("Columns", self.cols)
         f.addRow("Column pitch", self.pitch_x)
@@ -289,11 +334,38 @@ class ChannelMapEditor(QWidget):
         g.addRow("First channel", self.first)
         g.addRow("", fill_btn)
 
+        self.match = QComboBox()
+        for k in (BY_CHANNEL, BY_NAME):
+            self.match.addItem(MATCH_TEXT[k], k)
+        self.match.setToolTip("How the views find each electrode's data:\n"
+                              "Channel number: the electrode's channel in the recording.\n"
+                              "Electrode name: the electrode's name against the recording's channel names "
+                              "(case, an \"EEG \" prefix and -REF / -LE / -AR / -AVG do not matter).")
+        self.match.activated.connect(self._match_chosen)
+        self.head_size = QDoubleSpinBox()
+        self.head_size.setRange(0.5, 100)
+        self.head_size.setDecimals(1)
+        self.head_size.setSuffix(" mm")
+        self.head_size.setKeyboardTracking(False)
+        self.head_size.valueChanged.connect(self._head_size_changed)
+        headbox = QGroupBox("Head / body")
+        h = QFormLayout(headbox)
+        h.addRow("Match channels by", self.match)
+        h.addRow("Electrode size", self.head_size)
+        note = QLabel("Positions in mm: x to the right ear, y to the nose, z up. The picture shows the head "
+                      "from above; electrodes below the ears lie outside the circle.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#607d8b;")
+        h.addRow(note)
+        self.probe_boxes, self.head_boxes = (props, numbering), (headbox,)
+
         left = QWidget()
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
+        lv.addWidget(mapbox)
         lv.addWidget(props)
         lv.addWidget(numbering)
+        lv.addWidget(headbox)
         lv.addStretch()
         left.setMinimumWidth(300)
 
@@ -342,6 +414,41 @@ class ChannelMapEditor(QWidget):
         self.tabs.addTab(grid_tab, "Grid")
         self.tabs.addTab(coord_tab, "Coordinates (µm)")
 
+        # centre, head maps: electrodes table and the head from above
+        self.head_table = QTableWidget(0, 5)
+        self.head_table.setHorizontalHeaderLabels(["Channel", "Name", "X (mm)", "Y (mm)", "Z (mm)"])
+        self.head_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.head_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.head_table.itemChanged.connect(self._head_typed)
+        self.head_plot = pg.PlotWidget(background="w")
+        self.head_plot.setAspectLocked(True)
+        self.head_plot.hideAxis("bottom")
+        self.head_plot.hideAxis("left")
+        self.head_dots = pg.ScatterPlotItem(pxMode=False, pen=pg.mkPen("#1565c0", width=1.5))
+        self.head_plot.addItem(self.head_dots)
+        self._outline: list = []
+        add = QPushButton("Add electrode")
+        add.setToolTip("A new electrode at the top of the head; type its channel, name and position in the table")
+        add.clicked.connect(lambda: self.add_electrode())
+        remove = QPushButton("Remove selected")
+        remove.clicked.connect(self.remove_electrodes)
+        head_tab = QWidget()
+        hv = QVBoxLayout(head_tab)
+        hrow = QHBoxLayout()
+        hrow.addWidget(add)
+        hrow.addWidget(remove)
+        hrow.addWidget(QLabel("type in the table · double-click a channel on the right to add it"))
+        hrow.addStretch()
+        hv.addLayout(hrow)
+        hsplit = QSplitter(Qt.Horizontal)
+        hsplit.addWidget(self.head_table)
+        hsplit.addWidget(self.head_plot)
+        hsplit.setSizes([360, 420])
+        hv.addWidget(hsplit, 1)
+        self.centre = QStackedWidget()
+        self.centre.addWidget(self.tabs)
+        self.centre.addWidget(head_tab)
+
         # right: channels
         self.channel_list = ChannelList()
         self.channel_list.itemDoubleClicked.connect(self._place_from_list)
@@ -366,7 +473,7 @@ class ChannelMapEditor(QWidget):
 
         split = QSplitter(Qt.Horizontal)
         split.addWidget(left)
-        split.addWidget(self.tabs)
+        split.addWidget(self.centre)
         split.addWidget(right)
         split.setSizes([310, 620, 230])
 
@@ -439,13 +546,26 @@ class ChannelMapEditor(QWidget):
         self.size.setValue(L.contact_size)
         self.shape.setCurrentIndex(max(0, self.shape.findData(L.contact_shape)))
         self.follow_box.setChecked(self.follow)
+        head = L.kind == HEAD
+        self.kind.setCurrentIndex(max(0, self.kind.findData(L.kind)))
+        self.match.setCurrentIndex(max(0, self.match.findData(L.match)))
+        self.head_size.setValue(L.contact_size)
+        for box in self.probe_boxes:
+            box.setVisible(not head)
+        for box in self.head_boxes:
+            box.setVisible(head)
+        self.centre.setCurrentIndex(1 if head else 0)
         if self.recording is None:
-            self.n_channels.setValue(max([L.rows * L.cols] + L.channels))
+            self.n_channels.setValue(max([1 if head else L.rows * L.cols] + L.channels))
         self._loading = False
         self._show_layout()
         self._update_name_note()
 
     def _show_layout(self):
+        if self.layout.kind == HEAD:
+            self._show_head()
+            self._show_channels()
+            return
         self.grid.show_layout(self.layout, self.recording)
         self._show_coords()
         self._show_channels()
@@ -456,6 +576,9 @@ class ChannelMapEditor(QWidget):
         return sorted(set(range(1, self.n_channels.value() + 1)) | set(self.layout.channels))
 
     def _show_channels(self):
+        if self.layout.kind == HEAD:
+            self._show_head_channels()
+            return
         chans = self._channel_ids()
         self.channel_list.show_channels(chans, self.layout, self.recording)
         placed = set(self.layout.channels)
@@ -498,6 +621,167 @@ class ChannelMapEditor(QWidget):
                 self.plot.addItem(t)
                 self._labels.append(t)
 
+    # head maps ------------------------------------------------------------------------------------------------
+    def _present(self) -> list[bool]:
+        """Per contact: does the recording have it (True when there is no recording, or no names to match by)."""
+        L = self.layout
+        if L.match == BY_NAME:
+            if self.names is None:
+                return [True] * len(L.contacts)
+            return [i >= 0 for i in data_rows(L, [], self.names)]
+        return [self.recording is None or c.channel in self.recording for c in L.contacts]
+
+    def _show_head(self):
+        L = self.layout
+        by_name = L.match == BY_NAME
+        self._loading = True
+        self.head_table.setRowCount(len(L.contacts))
+        for i, (c, here) in enumerate(zip(L.contacts, self._present())):
+            for k, v in enumerate((c.channel, c.name, round(c.x, 3), round(c.y, 3), round(c.z, 3))):
+                it = QTableWidgetItem(f"{v:g}" if isinstance(v, float) else str(v))
+                it.setData(Qt.UserRole, i)
+                if k == 0 and by_name:
+                    it.setForeground(QBrush(QColor("#90a4ae")))
+                    it.setToolTip("Matched by electrode name: the channel number is not used")
+                if not here:
+                    it.setBackground(QBrush(C_FOREIGN))
+                self.head_table.setItem(i, k, it)
+        self._loading = False
+        self._draw_head()
+
+    def _draw_head(self):
+        L = self.layout
+        for it in self._outline + self._head_labels:
+            self.head_plot.removeItem(it)
+        xy, radius = top_view(L)
+        self._outline = head_outline(radius)
+        for it in self._outline:
+            self.head_plot.addItem(it)
+        brushes = [pg.mkBrush(C_PLACED if here else C_FOREIGN) for here in self._present()]
+        self.head_dots.setData(x=xy[:, 0], y=xy[:, 1], size=max(L.contact_size, radius * 0.07), symbol="o",
+                               brush=brushes)
+        self._head_labels = []
+        if len(L.contacts) <= 400:
+            for c, (x, y) in zip(L.contacts, xy):
+                t = pg.TextItem(c.name or str(c.channel), color="#0d47a1", anchor=(0.5, 0.5))
+                t.setPos(float(x), float(y))
+                self.head_plot.addItem(t)
+                self._head_labels.append(t)
+        self.head_plot.autoRange(padding=0.06)
+
+    def _show_head_channels(self):
+        L = self.layout
+        if L.match == BY_NAME:
+            if self.names is None:
+                self.channel_list.show_head([])
+                self.channel_info.setText(f"{len(L.contacts)} electrodes, matched by name. Open the editor from a "
+                                          "view to see which channels of its recording they find.")
+                return
+            have = {electrode_key(c.name) for c in L.contacts if c.name}
+            items = [(f"{n}    ✓" if electrode_key(n) in have else f"{n}    — no electrode", n,
+                      electrode_key(n) in have) for n in self.names]
+            found = sum(1 for _, _, ok in items if ok)
+            self.channel_list.show_head(items)
+            self.channel_info.setText(f"Recording: {len(self.names)} channels · {found} found by name · "
+                                      f"{len(L.contacts)} electrodes in the map")
+            return
+        on = {c.channel: c for c in L.contacts}
+        chans = self._channel_ids()
+        items = []
+        for ch in chans:
+            c = on.get(ch)
+            name = self.name_of.get(ch, "")
+            text = f"Ch {ch}" + (f" {name}" if name else "")
+            text += (f"    ✓ {c.name}" if c is not None and c.name and c.name != name else
+                     "    ✓" if c is not None else "    — not placed")
+            if self.recording is not None and ch not in self.recording:
+                text += "   (not in the recording)"
+            items.append((text, ch, c is not None))
+        self.channel_list.show_head(items)
+        placed = len(on)
+        text = f"{placed} placed"
+        if self.recording is not None:
+            text = f"Recording: {len(self.recording)} channels · " + text
+        self.channel_info.setText(text)
+
+    def _head_typed(self, it: QTableWidgetItem):
+        if self._loading:
+            return
+        i, k = int(it.data(Qt.UserRole)), it.column()
+        c = self.layout.contacts[i]
+        text = it.text().strip()
+        if k == 0:
+            ch = _num(text)
+            if ch is None or ch == c.channel:
+                self._show_head()
+                return
+            self._before()
+            c.channel = ch
+        elif k == 1:
+            if text == c.name:
+                return
+            self._before()
+            c.name = text
+        else:
+            try:
+                v = float(text.replace(",", "."))
+            except ValueError:
+                self._show_head()
+                return
+            self._before()
+            setattr(c, "xyz"[k - 2], v)
+        self._show_layout()
+
+    def add_electrode(self, channel: int | None = None, name: str = ""):
+        """A new electrode at the top of the head (channel: the next free one)."""
+        L = self.layout
+        used = set(L.channels)
+        if channel is None:
+            free = [ch for ch in self._channel_ids() if ch not in used]
+            channel = free[0] if free else max(used, default=0) + 1
+        if not name and L.match == BY_CHANNEL:
+            name = self.name_of.get(channel, "")
+        _, radius = top_view(L)
+        self._before()
+        L.contacts.append(Contact(int(channel), 0, 0, 0.0, 0.0, radius if L.contacts else 0.0, name))
+        self._show_layout()
+        self.head_table.setCurrentCell(len(L.contacts) - 1, 1 if L.match == BY_NAME else 2)
+
+    def remove_electrodes(self):
+        rows = sorted({i.row() for i in self.head_table.selectedIndexes()})
+        if not rows:
+            self.status.setText("Select electrodes in the table first.")
+            return
+        self._before()
+        self.layout.contacts = [c for i, c in enumerate(self.layout.contacts) if i not in rows]
+        self._show_layout()
+
+    def _kind_chosen(self, i):
+        kind = self.kind.itemData(i)
+        if kind == self.layout.kind:
+            return
+        if kind == HEAD:
+            new = ChannelMap("New head map", contact_size=6.0, origin=PROJECT, kind=HEAD)
+        else:
+            new = ChannelMap("New probe", rows=8, cols=4, origin=PROJECT)
+        if not self._replace(new, follow=kind == PROBE):
+            self.kind.setCurrentIndex(max(0, self.kind.findData(self.layout.kind)))
+
+    def _match_chosen(self, i):
+        match = self.match.itemData(i)
+        if match == self.layout.match:
+            return
+        self._before()
+        self.layout.match = match
+        self._show_layout()
+
+    def _head_size_changed(self, v):
+        if self._loading or self.layout.kind != HEAD or v == self.layout.contact_size:
+            return
+        self._before()
+        self.layout.contact_size = float(v)
+        self._draw_head()
+
     def _fill_open_box(self):
         self.open_box.blockSignals(True)
         self.open_box.clear()
@@ -509,7 +793,7 @@ class ChannelMapEditor(QWidget):
 
     def _positions_match_grid(self) -> bool:
         L = self.layout
-        return all(abs(c.x - L.grid_position(c.row, c.col)[0]) < 1e-6 and
+        return L.kind == PROBE and all(abs(c.x - L.grid_position(c.row, c.col)[0]) < 1e-6 and
                    abs(c.y - L.grid_position(c.row, c.col)[1]) < 1e-6 for c in L.contacts)
 
     # editing (each change: undo point → change → show) -----------------------------------------------------
@@ -520,7 +804,7 @@ class ChannelMapEditor(QWidget):
         self.dirty = True
 
     def _after(self, coords_only: bool = False):
-        if self.follow:
+        if self.follow and self.layout.kind == PROBE:
             self.layout.positions_from_grid()
         if coords_only:
             self._show_coords()
@@ -553,6 +837,14 @@ class ChannelMapEditor(QWidget):
         self._after()
 
     def _place_from_list(self, item):
+        if self.layout.kind == HEAD:     # head maps: add an electrode for this channel / channel name
+            data = item.data(Qt.UserRole)
+            if self.layout.match == BY_NAME:
+                if electrode_key(data) not in {electrode_key(c.name) for c in self.layout.contacts}:
+                    self.add_electrode(name=str(data))
+            elif int(data) not in self.layout.channels:
+                self.add_electrode(int(data))
+            return
         r, c = self.grid.currentRow(), self.grid.currentColumn()
         if r < 0 or c < 0:
             self.status.setText("Select a cell in the grid first, then double-click a channel.")
@@ -679,14 +971,16 @@ class ChannelMapEditor(QWidget):
             self._replace(lay.copy())
 
     def new_layout(self):
+        if self.layout.kind == HEAD:
+            self._replace(ChannelMap("New head map", contact_size=self.head_size.value(), origin=PROJECT, kind=HEAD,
+                                     match=self.layout.match), follow=False)
+            return
         self._replace(ChannelMap("New probe", rows=self.rows.value(), cols=self.cols.value(),
                                   pitch_x=self.pitch_x.value(), pitch_y=self.pitch_y.value(),
                                   contact_size=self.size.value(), origin=PROJECT), follow=True)
 
     def import_file(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Import a channel map", self._start_dir(),
-                                              "Probe files (*.json *.mat);;probeinterface (*.json);;"
-                                              "Kilosort channel map (*.mat)")
+        path, _ = QFileDialog.getOpenFileName(self, "Import a channel map", self._start_dir(), IMPORT_FILTER)
         if not path:
             return
         try:
@@ -695,7 +989,7 @@ class ChannelMapEditor(QWidget):
             QMessageBox.warning(self, "Import", f"Could not read this file:\n{type(e).__name__}: {e}")
             return
         if not lays:
-            self.status.setText("<span style='color:#c62828'>No probe in this file.</span>")
+            self.status.setText("<span style='color:#c62828'>No channel map in this file.</span>")
             return
         lay = lays[0]
         lay.origin, lay.path = PROJECT, None   # not saved in NIMS yet
@@ -717,22 +1011,30 @@ class ChannelMapEditor(QWidget):
         menu.exec(button.mapToGlobal(button.rect().bottomLeft()))
 
     def from_recording(self, title: str, load):
-        """A new layout from the probe positions a recording's file gives (press Save to keep it)."""
+        """A new map from the electrode positions a recording's file gives (press Save to keep it): of the kind
+        shown, else of the other kind."""
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QApplication
         from nims.framework.datatype.channel_map import from_recording
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            channels, electrodes = load()
+            got = load()
         except Exception as e:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, "From recording", f"Could not read {title}:\n{type(e).__name__}: {e}")
             return
         QApplication.restoreOverrideCursor()
-        lay = from_recording(channels, electrodes, name=f"{title} probe")
+        channels, electrodes = got[0], got[1]
+        names = got[2] if len(got) > 2 else None
+        lay = None
+        for kind in (self.layout.kind, HEAD if self.layout.kind == PROBE else PROBE):
+            lay = from_recording(channels, electrodes, name=f"{title} {'head' if kind == HEAD else 'probe'}",
+                                 kind=kind, names=names)
+            if lay is not None:
+                break
         if lay is None:
-            self.status.setText(f"<span style='color:#c62828'>{title}: its file gives no electrode positions on "
-                                f"the probe.</span>")
+            self.status.setText(f"<span style='color:#c62828'>{title}: its file gives no electrode positions "
+                                f"(on a probe or on the head).</span>")
             return
         lay.origin, lay.path = PROJECT, None
         if self._replace(lay, follow=False):
@@ -741,8 +1043,8 @@ class ChannelMapEditor(QWidget):
 
     def export_file(self):
         base = os.path.join(self._start_dir(), channel_map_library.project_safe(self.layout.name))
-        path, filt = QFileDialog.getSaveFileName(self, "Export the channel map", base + ".json",
-                                                 "probeinterface JSON (*.json);;Kilosort channel map (*.mat)")
+        filters = "probeinterface JSON (*.json)" + (";;Kilosort channel map (*.mat)" if self.layout.kind == PROBE else "")
+        path, filt = QFileDialog.getSaveFileName(self, "Export the channel map", base + ".json", filters)
         if not path:
             return
         if not os.path.splitext(path)[1]:

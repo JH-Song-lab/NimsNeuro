@@ -182,13 +182,15 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
             self._mark_dirty()
 
     def _recordings(self) -> list:
-        """[(title, load)] of the workspace's data blocks with a signal (load() reads it: channels, electrodes)."""
+        """[(title, load)] of the workspace's data blocks with a signal (load() reads it: channels, electrodes,
+        channel names)."""
         out = []
         for n in self.ws.graph.iter_all():
             if isinstance(n, M.DataNode) and not isinstance(n, M.CurrentFileNode) and n.kind in (None, "signal"):
                 def load(n=n):
                     x = n.data if n.data is not None else n.load()
-                    return list(x.channels), dict(getattr(x, "electrodes", None) or {})
+                    return (list(x.channels), dict(getattr(x, "electrodes", None) or {}),
+                            list(getattr(x, "channel_names", None) or []))
                 out.append((n.title, load))
         return out
 

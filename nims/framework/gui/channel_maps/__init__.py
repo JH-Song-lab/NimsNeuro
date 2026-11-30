@@ -8,9 +8,9 @@ from .library import all_maps, maps_for_channels, map_bus
 from .picker import ChannelMapPicker
 
 
-def open_channel_map_editor(layout=None, channels=None, parent=None):
+def open_channel_map_editor(layout=None, channels=None, parent=None, names=None):
     from .editor import ChannelMapEditor
-    ed = ChannelMapEditor(layout, channels, parent)
+    ed = ChannelMapEditor(layout, channels, parent, names=names)
     ed.show()
     return ed
 

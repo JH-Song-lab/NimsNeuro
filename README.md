@@ -203,10 +203,12 @@ Rabbit_week2/
 
 **Channel map (채널 맵, 전극 배치)**: 툴바 Visualize ▸ **Channel map**, 또는 채널 맵을 쓰는 화면(Spike Clustering 개요, Probe spike view, Signal view의 Spatial 3D 탭, Electrode map view, Spectrum map view)의 **Channel map ▸ Edit…**으로 엽니다.
 
+- **종류(Kind)**: **Probe**(프로브 위 µm 격자)와 **Head / body**(머리·몸 위 mm, 3D: 두피 EEG) 중 고릅니다. 다른 종류를 고르면 그 종류의 새 맵으로 시작합니다. 격자로 그리는 화면(Spike Clustering 개요, Probe spike view, Spatial 3D, Bad channel interpolation)은 Probe 맵만 씁니다.
+- **Head / body 맵**: 표에서 채널·이름·X / Y / Z(mm; x는 오른쪽 귀, y는 코, z는 위)를 고치고, 오른쪽 그림은 머리를 위에서 본 모습입니다(귀 높이 아래의 전극은 원 밖). **Add electrode** / **Remove selected**, 오른쪽 목록에서 채널을 더블클릭하면 그 채널의 전극이 생깁니다. **Match channels by**: 채널 번호로 맞추거나, 전극 이름을 녹음의 채널 이름에 맞춥니다(대소문자, 앞의 "EEG ", 뒤의 -REF / -LE / -AR / -AVG는 무시). Open 목록에 MNE의 표준 몽타주(Standard 10-20 / 10-10 / 10-05, BioSemi 32 / 64 / 128, EasyCap M1, GSN HydroCel 129)가 있고 이름으로 맞춥니다. 녹음 파일에 두피 위치가 있으면 **From recording…**이 Head 맵을 만듭니다.
 - **Grid 탭**: 행·열 수를 정하고, 오른쪽 채널 목록에서 채널을 칸으로 끌어다 놓습니다. 칸끼리 끌면 서로 바뀌고, 칸을 더블클릭하면 번호를 입력하고, Delete는 칸을 비웁니다. **Number every cell**은 행 순서 / 열 순서, 위 / 아래부터, 지그재그(snake)로 한 번에 번호를 매깁니다. 녹음에 없는 채널은 주황색, 아직 놓지 않은 채널은 목록에 빨간색으로 표시됩니다.
 - **Coordinates (µm) 탭**: 채널마다 x, y(µm)를 표에서 고치거나, 오른쪽 그림에서 전극을 끌어 옮깁니다(Snap 간격에 맞춤). "Positions follow the grid"가 켜져 있으면 위치는 열 × 열 간격, 행 × 행 간격으로 정해지고, 손으로 옮기거나 실제 위치를 가져오면 꺼집니다.
 - **저장**: 이 프로젝트의 `channel_maps/` 또는 **My library**(모든 프로젝트에서 보임)에 probeinterface `.json`으로 저장합니다. 같은 이름이 있으면 빨간 글씨로 알려 주고 `이름 (2)`로 저장합니다. Save는 연 파일에 덮어쓰고(이름을 바꾸면 파일도 바뀜), **Save as new**는 원래 파일을 그대로 둡니다. 창 안에서 Ctrl+Z / Ctrl+Y로 되돌립니다.
-- **Import / Export**: probeinterface `.json`(SpikeInterface, Kilosort 4, Phy)과 Kilosort 채널맵 `.mat`을 읽고 씁니다. 격자 정보가 없는 파일은 위치에서 행·열을 만듭니다.
+- **Import / Export**: probeinterface `.json`(SpikeInterface, Kilosort 4, Phy)과 Kilosort 채널맵 `.mat`을 읽고 씁니다. 격자 정보가 없는 파일은 위치에서 행·열을 만듭니다. EEG 몽타주 파일(.elc .sfp .loc / .locs / .eloc .csd .elp .hpts .bvef .tsv .csv .xyz)은 이름으로 맞추는 Head 맵으로 읽습니다. Head 맵은 `.json`(3D, mm)으로만 냅니다.
 - 채널 맵 목록은 녹음 채널이 들어 있는 것만 보이고, 프로젝트 → 내 라이브러리 → 내장(NIMS 32ch 8x4) 순서입니다. 같은 이름이면 프로젝트 것이 우선이라, 내장 배치를 고쳐 저장하면 그 프로젝트에서는 고친 배치가 쓰입니다. 맞는 배치가 없으면 Auto(정사각형 격자)가 나오고, Edit…으로 이걸 출발점 삼아 실제 배치를 만들 수 있습니다.
 
 ### 7. 스파이크 정렬 (Spike Detection → Spike Clustering → Spike Curation)

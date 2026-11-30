@@ -283,6 +283,31 @@ def maps_for(channels: list, extra: list | None = None, names: list | None = Non
     return out + ([auto_map(channels)] if PROBE in kinds else [])
 
 
+HEAD_RADIUS = 95.0     # mm, when a head map gives nothing to measure it by
+
+
+def top_view(cmap: ChannelMap) -> tuple[np.ndarray, float]:
+    """A head map seen from above: ((n, 2) mm positions in contact order, radius of the head circle in mm).
+
+    Azimuthal equidistant projection around the vertex (+z) with the centre at the origin of the map's frame,
+    like MNE's topomaps: the angle down from the vertex becomes the distance from the middle, and the head circle
+    is the equator (90°), the level of the nasion, the ears and the inion (Fpz, T7, Oz, T8 of an idealized 10-20
+    montage are 18° above it, at 0.8 of the radius). Electrodes below it lie outside.
+    The radius is the electrodes' median distance from the centre. A flat map (every z = 0) is shown as it is."""
+    xyz = np.array([[c.x, c.y, c.z] for c in cmap.contacts], float).reshape(-1, 3)
+    if not len(xyz):
+        return np.zeros((0, 2)), HEAD_RADIUS
+    if np.allclose(xyz[:, 2], 0.0):
+        r = float(np.max(np.hypot(xyz[:, 0], xyz[:, 1]))) or HEAD_RADIUS
+        return xyz[:, :2].copy(), r
+    dist = np.linalg.norm(xyz, axis=1)
+    radius = float(np.median(dist[dist > 0])) if (dist > 0).any() else HEAD_RADIUS
+    polar = np.arccos(np.clip(xyz[:, 2] / np.where(dist > 0, dist, 1.0), -1.0, 1.0))   # 0 at the vertex
+    azimuth = np.arctan2(xyz[:, 1], xyz[:, 0])
+    reach = polar / (np.pi / 2) * radius
+    return np.column_stack([reach * np.cos(azimuth), reach * np.sin(azimuth)]), radius
+
+
 def row_grid(layout: ChannelMap, channels: list) -> np.ndarray:
     """The probe map's grid translated to data rows of `channels` (-1 where a channel is absent)."""
     index = {int(c) - 1: i for i, c in enumerate(channels) if isinstance(c, (int, np.integer))}

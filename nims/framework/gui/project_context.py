@@ -12,7 +12,8 @@ _source = {"ws_path": lambda: None, "ensure": None, "recordings": lambda: []}
 
 
 def set_recordings(fn):
-    """fn() -> [(title, load)] of the workspace's recordings; load() -> (channels, electrodes) (may read the file)."""
+    """fn() -> [(title, load)] of the workspace's recordings; load() -> (channels, electrodes, channel names) (may
+    read the file)."""
     _source["recordings"] = fn
 
 

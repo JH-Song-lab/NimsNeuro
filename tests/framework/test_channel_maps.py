@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from nims.framework.datatype.channel_map import (BY_CHANNEL, BY_NAME, HEAD, NIMS_32_8x4, PROJECT, ChannelMap,  # noqa: E402
+from nims.framework.datatype.channel_map import (BY_CHANNEL, BY_NAME, HEAD, NIMS_32_8x4, PROBE, PROJECT, ChannelMap,  # noqa: E402
                                                  Contact, auto_map, data_rows, maps_for, row_grid)
 from nims.framework.graph import project  # noqa: E402
 from nims.framework.graph.serialize import Workspace  # noqa: E402
@@ -215,6 +215,42 @@ def test_editor_grid_edits_undo_and_save_rules():
     p3 = ed.save()
     assert os.path.dirname(p3) == channel_map_library.library_dir() and os.path.exists(p2)
     other.close()
+    ed.close()
+
+
+@_isolated
+def test_editor_head_maps_from_a_standard_montage_and_by_channel():
+    _app()
+    from nims.framework.gui.channel_maps.editor import ChannelMapEditor
+    ws = _project()
+    ed = ChannelMapEditor(None, [1, 2, 3], names=["Fz", "Cz", "EEG C3-REF"])
+    i = [ed.open_box.itemData(k).name if ed.open_box.itemData(k) else None
+         for k in range(ed.open_box.count())].index("Standard 10-20")
+    ed._open_index(i)                                      # the standard montage opens as a head map, by name
+    assert (ed.layout.kind, ed.layout.match) == (HEAD, BY_NAME) and ed.centre.currentIndex() == 1
+    assert ed.head_table.rowCount() == 21 and ed.channel_list.count() == 3
+    assert "3 found by name" in ed.channel_info.text()
+    row = [ed.layout.contacts[k].name for k in range(21)].index("Cz")
+    ed.head_table.item(row, 4).setText("90")              # Z of Cz typed in the table
+    assert ed.layout.contacts[row].z == 90.0
+    ed.undo()
+    assert ed.layout.contacts[row].z != 90.0
+    ed.name.setText("My 10-20")
+    path = ed.save()
+    back = channel_map_files.read(path)[0]
+    assert (back.kind, back.match, len(back.contacts)) == (HEAD, BY_NAME, 21) and path.startswith(project.project_dir(ws))
+    # a new head map by channel: double-click channels to add them, then type positions
+    ed._kind_chosen(ed.kind.findData(PROBE))
+    ed._kind_chosen(ed.kind.findData(HEAD))
+    assert ed.layout.kind == HEAD and not ed.layout.contacts and ed.layout.match == BY_CHANNEL
+    ed._place_from_list(ed.channel_list.item(1))           # channel 2 ("Cz")
+    assert [(c.channel, c.name) for c in ed.layout.contacts] == [(2, "Cz")]
+    ed.add_electrode()                                     # the next free channel: 1, named after it
+    assert [(c.channel, c.name) for c in ed.layout.contacts][-1] == (1, "Fz")
+    ed.head_table.selectRow(0)
+    ed.remove_electrodes()
+    assert [c.channel for c in ed.layout.contacts] == [1]
+    ed.dirty = False
     ed.close()
 
 

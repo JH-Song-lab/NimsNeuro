@@ -3,6 +3,7 @@
     project   <project>/channel_maps/*.json        travels with the project folder
     library   %LOCALAPPDATA%/NIMS Neuro/channel maps (or $NIMS_CHANNEL_MAP_DIR)   offered in every project
     built-in  nims/framework/datatype/channel_map.py MAPS     (NIMS 32ch 8x4)
+              nims/framework/io/montages.py              (standard EEG montages as head maps; with standard=True)
 
 available(ws_path) lists them in that order; a name that appears twice is taken from the first place
 (a project copy of a library layout wins).
@@ -16,7 +17,7 @@ import sys
 from nims.framework.datatype.channel_map import BUILT_IN, MAPS, LIBRARY, PROJECT, ChannelMap
 from nims.framework.graph import project
 
-from . import channel_map_files
+from . import channel_map_files, montages
 
 ENV = "NIMS_CHANNEL_MAP_DIR"
 
@@ -52,11 +53,12 @@ def read_folder(folder: str | None, origin: str) -> list[ChannelMap]:
     return out
 
 
-def available(ws_path: str | None) -> list[ChannelMap]:
-    """Project layouts, then the library, then the built-in ones (first of each name)."""
+def available(ws_path: str | None, standard: bool = True) -> list[ChannelMap]:
+    """Project maps, then the library, then the built-in ones (first of each name). standard=False leaves out the
+    standard montages (they need MNE: views that show probe maps only do not load it)."""
     out, seen = [], set()
     for lay in (read_folder(project_dir(ws_path), PROJECT) + read_folder(library_dir(make=False), LIBRARY)
-                + [l.copy() for l in MAPS]):
+                + [l.copy() for l in MAPS] + (montages.standard_maps() if standard else [])):
         if lay.name not in seen:
             seen.add(lay.name)
             out.append(lay)
