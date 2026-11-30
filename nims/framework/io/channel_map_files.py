@@ -16,11 +16,12 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 
 import numpy as np
 
-from nims.framework.datatype.channel_map import (BY_CHANNEL, BY_NAME, HEAD, PROBE, ChannelMap, Contact,
-                                                 grid_from_positions)
+from nims.framework.datatype.channel_map import (BY_CHANNEL, BY_NAME, HEAD, HUMAN, OTHER, PROBE, SUBJECTS, ChannelMap,
+                                                 Contact, grid_from_positions)
 
 from . import montages
 
@@ -41,7 +42,10 @@ def to_probeinterface(layout: ChannelMap) -> dict:
         return {"specification": "probeinterface", "version": PROBEINTERFACE_VERSION, "probes": [{
             "ndim": 3,
             "si_units": "mm",
-            "annotations": {"name": layout.name, "manufacturer": "", "nims_kind": HEAD, "nims_match": layout.match},
+            "annotations": {"name": layout.name, "manufacturer": "", "nims_kind": HEAD, "nims_match": layout.match,
+                            "nims_subject": layout.subject,
+                            **({"nims_image": os.path.basename(layout.image), "nims_image_width": layout.image_width}
+                               if layout.subject == OTHER and layout.image else {})},
             "contact_annotations": {"nims_name": [c.name for c in cs]},
             "contact_positions": [[float(c.x), float(c.y), float(c.z)] for c in cs],
             "contact_plane_axes": [[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] for _ in cs],
@@ -133,7 +137,9 @@ def _head_map(title, pos, ids, dev, ann, cann, shapes, sp) -> ChannelMap:
                         float(pos[i, 2]) if pos.shape[1] > 2 else 0.0, str(names[i] or "")) for i in range(len(pos))]
     size = float(sp.get("radius", 0)) * 2 or float(sp.get("width", 0)) or 6.0
     match = BY_NAME if ann.get("nims_match") == BY_NAME and all(c.name for c in contacts) else BY_CHANNEL
-    return ChannelMap(title, contacts, contact_size=size, kind=HEAD, match=match,
+    subject = ann.get("nims_subject") if ann.get("nims_subject") in SUBJECTS else HUMAN
+    return ChannelMap(title, contacts, contact_size=size, kind=HEAD, match=match, subject=subject,
+                      image=ann.get("nims_image") or None, image_width=float(ann.get("nims_image_width") or 100.0),
                       contact_shape="square" if shapes[0] in ("square", "rect") else "circle")
 
 
@@ -186,13 +192,28 @@ def read(path: str) -> list[ChannelMap]:
             lays = from_probeinterface(json.load(f), os.path.splitext(os.path.basename(path))[0])
     for lay in lays:
         lay.path = path
+        if lay.image:     # the picture sits next to the file
+            lay.image = os.path.join(os.path.dirname(os.path.abspath(path)), os.path.basename(lay.image))
     return lays
 
 
+def picture_for(json_path: str, image: str) -> str:
+    """Where the picture of a map saved as `json_path` is kept: next to it, with the same name."""
+    return os.path.splitext(json_path)[0] + os.path.splitext(image)[1].lower()
+
+
 def write(layout: ChannelMap, path: str) -> str:
-    """probeinterface JSON (.json) or Kilosort channel map (.mat), chosen by the extension."""
+    """probeinterface JSON (.json) or Kilosort channel map (.mat), chosen by the extension. A map on a picture
+    (subject OTHER) gets its picture copied next to the .json under the same name."""
     if path.lower().endswith(".mat"):
         return write_kilosort_mat(layout, path)
+    if layout.kind == HEAD and layout.subject == OTHER and layout.image:
+        if not os.path.isfile(layout.image):
+            raise FileNotFoundError(f"The picture {layout.image} is missing.")
+        pic = picture_for(path, layout.image)
+        if os.path.normcase(os.path.abspath(pic)) != os.path.normcase(os.path.abspath(layout.image)):
+            shutil.copyfile(layout.image, pic)
+        layout = layout.copy(image=pic)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(to_probeinterface(layout), f, indent=1, ensure_ascii=False)

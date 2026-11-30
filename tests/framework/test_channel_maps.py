@@ -132,6 +132,36 @@ def test_head_maps_in_files_and_matched_by_name_or_channel():
     assert [m.name for m in maps_for([1, 2], extra=[back], names=["Cz"], kinds=(HEAD,))] == ["Three"]
 
 
+def test_head_map_subjects_rodent_and_picture():
+    _app()
+    from PySide6.QtGui import QColor, QImage
+    from nims.framework.datatype.channel_map import MOUSE, OTHER, RAT, top_view
+    d = tempfile.mkdtemp()
+    rat = ChannelMap("Rat ECoG", [Contact(1, 0, 0, 2.0, -3.5, -0.5, "S1"), Contact(2, 0, 0, -2.0, 2.0, 0.0, "M1")],
+                     kind=HEAD, subject=RAT)
+    xy, _ = top_view(rat)
+    assert xy.tolist() == [[2.0, -3.5], [-2.0, 2.0]]                       # ML / AP drawn as they are
+    back = channel_map_files.read(channel_map_files.write(rat, os.path.join(d, "rat.json")))[0]
+    assert back.subject == RAT and back.contact_of(1).z == -0.5 and back.image is None
+    assert channel_map_files.read(channel_map_files.write(rat.copy(subject=MOUSE), os.path.join(d, "m.json")))[0].subject == MOUSE
+    # a map on the user's picture: the picture is copied next to the .json under the same name
+    pic = os.path.join(d, "photo of the implant.png")
+    img = QImage(40, 20, QImage.Format_RGB32)
+    img.fill(QColor("white"))
+    assert img.save(pic)
+    other = ChannelMap("Implant", [Contact(1, 0, 0, 10.0, 5.0)], kind=HEAD, subject=OTHER, image=pic, image_width=8.0)
+    sub = os.path.join(d, "maps")
+    os.makedirs(sub)
+    path = channel_map_files.write(other, os.path.join(sub, "Implant.json"))
+    got = channel_map_files.read(path)[0]
+    assert got.subject == OTHER and got.image == os.path.join(sub, "Implant.png") and os.path.isfile(got.image)
+    assert got.image_width == 8.0 and other.image == pic                    # the map written is not changed
+    from nims.framework.gui.channel_maps.head_outline import picture_item
+    item = picture_item(got)
+    assert item is not None and (item.width(), item.height()) == (40, 20)
+    assert abs(item.mapRectToParent(item.boundingRect()).width() - 8.0) < 1e-9   # 8 mm wide, 4 mm high
+
+
 def test_standard_montages_and_montage_files():
     std = {m.name: m for m in montages.standard_maps()}
     assert set(std) == set(montages.STANDARD)                     # every listed montage exists in this MNE
@@ -250,6 +280,17 @@ def test_editor_head_maps_from_a_standard_montage_and_by_channel():
     ed.head_table.selectRow(0)
     ed.remove_electrodes()
     assert [c.channel for c in ed.layout.contacts] == [1]
+    # dragging moves an electrode only on a flat map (rat: ML / AP from bregma); the table names the axes
+    ed._head_dot_moved(0, 3.0, 4.0)
+    assert (ed.layout.contacts[0].x, ed.layout.contacts[0].y) == (0.0, 0.0)          # human: 3D, not dragged
+    from nims.framework.datatype.channel_map import RAT
+    ed._subject_chosen(ed.subject.findData(RAT))
+    assert ed.layout.subject == RAT and ed.head_table.horizontalHeaderItem(2).text() == "ML (mm)"
+    ed._head_dot_moved(0, 3.0, 4.0)
+    ed._head_dot_done()
+    assert (ed.layout.contacts[0].x, ed.layout.contacts[0].y) == (3.0, 4.0)
+    ed.undo()
+    assert (ed.layout.contacts[0].x, ed.layout.contacts[0].y) == (0.0, 0.0)
     ed.dirty = False
     ed.close()
 

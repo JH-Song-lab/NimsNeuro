@@ -8,8 +8,12 @@ Kind (top left) chooses what the map is; choosing the other kind starts a new ma
     Coordinates tab   µm table (X / Y editable) and a picture of the contacts; drag a contact to move
                       it. While "Positions follow the grid" is on, positions are column × pitch / row × pitch.
   Head / body (mm, 3D)
-    Electrodes        table of channel, name and X / Y / Z in mm (all editable), and the head seen from above
-                      (nims.framework.datatype.channel_map.top_view) with the electrodes on it. Add electrode /
+    Subject           human / monkey: X / Y / Z from the head's centre, drawn as seen from above
+                      (nims.framework.datatype.channel_map.top_view); rat / mouse: ML / AP / DV from bregma, drawn
+                      flat on the head; other: X / Y on your picture (Picture…, its width in mm), drawn on it.
+                      On the flat ones a dragged electrode moves.
+    Electrodes        table of channel, name and the three positions in mm (all editable), and the picture with
+                      the electrodes on it. Add electrode /
                       Remove selected; double-click a channel in the list to add an electrode for it.
                       "Match channels by" chooses how the views find each electrode's data: its channel number,
                       or its name against the recording's channel names (standard montages, montage files).
@@ -36,17 +40,30 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
                                QMessageBox, QPushButton, QRadioButton, QSpinBox, QSplitter, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from nims.framework.datatype.channel_map import (AUTO, BUILT_IN, BY_CHANNEL, BY_NAME, HEAD, KIND_TEXT, LIBRARY, PROBE,
-                                                 PROJECT, ChannelMap, Contact, data_rows, electrode_key, top_view)
+from nims.framework.datatype.channel_map import (AUTO, AXES, BUILT_IN, BY_CHANNEL, BY_NAME, FLAT, HEAD, KIND_TEXT,
+                                                 LIBRARY, OTHER, PROBE, PROJECT, SUBJECT_TEXT, SUBJECTS, ChannelMap,
+                                                 Contact, data_rows, electrode_key, top_view)
 from nims.framework.graph.project import name_error, numbered
 from nims.framework.io import channel_map_files, channel_map_library, montages
 
 from .. import project_context
 from ..dialogs.project_dialog import ERROR_STYLE
-from .head_outline import head_outline
+from .head_outline import outline_items
 from .library import all_maps, label, map_bus
 
 MATCH_TEXT = {BY_CHANNEL: "Channel number", BY_NAME: "Electrode name"}
+HEAD_NOTES = {
+    "human": "Positions in mm from the head's centre: X to the right ear, Y to the nose, Z up. The picture shows "
+             "the head from above; electrodes below the ears lie outside the circle.",
+    "monkey": "Positions in mm from the head's centre: X to the right ear, Y to the nose, Z up. The picture shows "
+              "the head from above; electrodes below the ears lie outside the circle.",
+    "rat": "Stereotaxic positions in mm from bregma: ML (right +), AP (front +), DV (up +). Lambda is 9.0 mm "
+           "behind bregma. The head outline is a sketch.",
+    "mouse": "Stereotaxic positions in mm from bregma: ML (right +), AP (front +), DV (up +). Lambda is 4.2 mm "
+             "behind bregma. The head outline is a sketch.",
+    "other": "Positions in mm on your picture: X from its left edge, Y from its bottom edge. Set the picture's "
+             "real width so the millimetres are right.",
+}
 IMPORT_FILTER = ("Channel map files (*.json *.mat " + " ".join("*" + e for e in montages.FILE_EXTENSIONS) + ");;"
                  "probeinterface (*.json);;Kilosort channel map (*.mat);;"
                  "EEG montage (" + " ".join("*" + e for e in montages.FILE_EXTENSIONS) + ")")
@@ -348,15 +365,37 @@ class ChannelMapEditor(QWidget):
         self.head_size.setSuffix(" mm")
         self.head_size.setKeyboardTracking(False)
         self.head_size.valueChanged.connect(self._head_size_changed)
+        self.subject = QComboBox()
+        for k in SUBJECTS:
+            self.subject.addItem(SUBJECT_TEXT[k], k)
+        self.subject.setToolTip("Whose head: how the positions are meant and what is drawn behind the electrodes")
+        self.subject.activated.connect(self._subject_chosen)
+        self.picture_btn = QPushButton("Picture…")
+        self.picture_btn.setToolTip("A picture of the head / body from above (PNG, JPG …) to place the electrodes on")
+        self.picture_btn.clicked.connect(self.choose_picture)
+        self.picture_width = QDoubleSpinBox()
+        self.picture_width.setRange(1, 5000)
+        self.picture_width.setDecimals(1)
+        self.picture_width.setSuffix(" mm")
+        self.picture_width.setKeyboardTracking(False)
+        self.picture_width.setToolTip("How wide the picture is in reality: it spans X 0 … this, Y from 0 up")
+        self.picture_width.valueChanged.connect(self._picture_width_changed)
+        self.picture_row = QWidget()
+        pr = QHBoxLayout(self.picture_row)
+        pr.setContentsMargins(0, 0, 0, 0)
+        pr.addWidget(self.picture_btn)
+        pr.addWidget(QLabel("width"))
+        pr.addWidget(self.picture_width, 1)
         headbox = QGroupBox("Head / body")
         h = QFormLayout(headbox)
+        h.addRow("Subject", self.subject)
+        h.addRow(self.picture_row)
         h.addRow("Match channels by", self.match)
         h.addRow("Electrode size", self.head_size)
-        note = QLabel("Positions in mm: x to the right ear, y to the nose, z up. The picture shows the head "
-                      "from above; electrodes below the ears lie outside the circle.")
-        note.setWordWrap(True)
-        note.setStyleSheet("color:#607d8b;")
-        h.addRow(note)
+        self.head_note = QLabel()
+        self.head_note.setWordWrap(True)
+        self.head_note.setStyleSheet("color:#607d8b;")
+        h.addRow(self.head_note)
         self.probe_boxes, self.head_boxes = (props, numbering), (headbox,)
 
         left = QWidget()
@@ -424,7 +463,7 @@ class ChannelMapEditor(QWidget):
         self.head_plot.setAspectLocked(True)
         self.head_plot.hideAxis("bottom")
         self.head_plot.hideAxis("left")
-        self.head_dots = pg.ScatterPlotItem(pxMode=False, pen=pg.mkPen("#1565c0", width=1.5))
+        self.head_dots = ContactDots(self._head_dot_moved, self._head_dot_done)
         self.head_plot.addItem(self.head_dots)
         self._outline: list = []
         add = QPushButton("Add electrode")
@@ -437,7 +476,8 @@ class ChannelMapEditor(QWidget):
         hrow = QHBoxLayout()
         hrow.addWidget(add)
         hrow.addWidget(remove)
-        hrow.addWidget(QLabel("type in the table · double-click a channel on the right to add it"))
+        self.head_hint = QLabel()
+        hrow.addWidget(self.head_hint)
         hrow.addStretch()
         hv.addLayout(hrow)
         hsplit = QSplitter(Qt.Horizontal)
@@ -550,6 +590,12 @@ class ChannelMapEditor(QWidget):
         self.kind.setCurrentIndex(max(0, self.kind.findData(L.kind)))
         self.match.setCurrentIndex(max(0, self.match.findData(L.match)))
         self.head_size.setValue(L.contact_size)
+        self.subject.setCurrentIndex(max(0, self.subject.findData(L.subject)))
+        self.picture_width.setValue(L.image_width)
+        self.picture_row.setVisible(L.subject == OTHER)
+        self.head_note.setText(HEAD_NOTES.get(L.subject, ""))
+        self.head_hint.setText("type in the table · double-click a channel on the right to add it"
+                               + (" · drag an electrode to move it" if L.subject in FLAT else ""))
         for box in self.probe_boxes:
             box.setVisible(not head)
         for box in self.head_boxes:
@@ -635,6 +681,7 @@ class ChannelMapEditor(QWidget):
         L = self.layout
         by_name = L.match == BY_NAME
         self._loading = True
+        self.head_table.setHorizontalHeaderLabels(["Channel", "Name"] + [f"{a} (mm)" for a in AXES[L.subject]])
         self.head_table.setRowCount(len(L.contacts))
         for i, (c, here) in enumerate(zip(L.contacts, self._present())):
             for k, v in enumerate((c.channel, c.name, round(c.x, 3), round(c.y, 3), round(c.z, 3))):
@@ -654,12 +701,12 @@ class ChannelMapEditor(QWidget):
         for it in self._outline + self._head_labels:
             self.head_plot.removeItem(it)
         xy, radius = top_view(L)
-        self._outline = head_outline(radius)
+        self._outline = outline_items(L, radius)
         for it in self._outline:
             self.head_plot.addItem(it)
         brushes = [pg.mkBrush(C_PLACED if here else C_FOREIGN) for here in self._present()]
-        self.head_dots.setData(x=xy[:, 0], y=xy[:, 1], size=max(L.contact_size, radius * 0.07), symbol="o",
-                               brush=brushes)
+        size = L.contact_size if L.subject in FLAT else max(L.contact_size, radius * 0.07)
+        self.head_dots.setData(x=xy[:, 0], y=xy[:, 1], size=size, symbol="o", brush=brushes)
         self._head_labels = []
         if len(L.contacts) <= 400:
             for c, (x, y) in zip(L.contacts, xy):
@@ -733,7 +780,8 @@ class ChannelMapEditor(QWidget):
         self._show_layout()
 
     def add_electrode(self, channel: int | None = None, name: str = ""):
-        """A new electrode at the top of the head (channel: the next free one)."""
+        """A new electrode (channel: the next free one) at the top of the head, at bregma (rat / mouse), or in
+        the middle of the picture (other)."""
         L = self.layout
         used = set(L.channels)
         if channel is None:
@@ -741,9 +789,13 @@ class ChannelMapEditor(QWidget):
             channel = free[0] if free else max(used, default=0) + 1
         if not name and L.match == BY_CHANNEL:
             name = self.name_of.get(channel, "")
-        _, radius = top_view(L)
+        x = y = z = 0.0
+        if L.subject == OTHER:
+            x = y = L.image_width / 2
+        elif L.subject not in FLAT and L.contacts:
+            z = top_view(L)[1]
         self._before()
-        L.contacts.append(Contact(int(channel), 0, 0, 0.0, 0.0, radius if L.contacts else 0.0, name))
+        L.contacts.append(Contact(int(channel), 0, 0, x, y, z, name))
         self._show_layout()
         self.head_table.setCurrentCell(len(L.contacts) - 1, 1 if L.match == BY_NAME else 2)
 
@@ -781,6 +833,56 @@ class ChannelMapEditor(QWidget):
         self._before()
         self.layout.contact_size = float(v)
         self._draw_head()
+
+    def _subject_chosen(self, i):
+        """Another subject: the positions stay, their meaning and the drawing change."""
+        subject = self.subject.itemData(i)
+        if subject == self.layout.subject:
+            return
+        self._before()
+        self.layout.subject = subject
+        self._show_all()
+        if subject == OTHER and not self.layout.image:
+            self.choose_picture()
+
+    def choose_picture(self):
+        from PySide6.QtGui import QImage
+        path, _ = QFileDialog.getOpenFileName(self, "Picture to place the electrodes on", self._start_dir(),
+                                              "Pictures (*.png *.jpg *.jpeg *.bmp *.tif *.tiff)")
+        if not path:
+            return
+        if QImage(path).isNull():
+            QMessageBox.warning(self, "Picture", "Could not read this picture.")
+            return
+        self._before()
+        self.layout.image = path
+        self._draw_head()
+        self.status.setText("Set the picture's width in mm, then place the electrodes on it.")
+
+    def _picture_width_changed(self, v):
+        if self._loading or self.layout.kind != HEAD or v == self.layout.image_width:
+            return
+        self._before()
+        self.layout.image_width = float(v)
+        self._draw_head()
+
+    def _head_dot_moved(self, i, x, y):
+        """Dragging an electrode: only where positions are drawn as they are (rat, mouse, other)."""
+        if self.layout.subject not in FLAT:
+            return
+        if self._drag_start is None:
+            self._drag_start = self.layout.copy()
+        c = self.layout.contacts[i]
+        c.x, c.y = round(x, 2), round(y, 2)
+        self._draw_head()
+
+    def _head_dot_done(self):
+        if self._drag_start is not None:
+            self._undo.append(self._drag_start)
+            self._redo.clear()
+            self._drag_start = None
+            self.dirty = True
+            self._show_head()
 
     def _fill_open_box(self):
         self.open_box.blockSignals(True)
@@ -973,7 +1075,7 @@ class ChannelMapEditor(QWidget):
     def new_layout(self):
         if self.layout.kind == HEAD:
             self._replace(ChannelMap("New head map", contact_size=self.head_size.value(), origin=PROJECT, kind=HEAD,
-                                     match=self.layout.match), follow=False)
+                                     match=self.layout.match, subject=self.layout.subject), follow=False)
             return
         self._replace(ChannelMap("New probe", rows=self.rows.value(), cols=self.cols.value(),
                                   pitch_x=self.pitch_x.value(), pitch_y=self.pitch_y.value(),
@@ -1133,7 +1235,13 @@ class ChannelMapEditor(QWidget):
             QMessageBox.warning(self, "Save", f"Could not save the layout:\n{type(e).__name__}: {e}")
             return None
         if own and os.path.normcase(own) != os.path.normcase(path) and os.path.exists(own):
-            os.remove(own)   # renamed: one file per layout
+            os.remove(own)   # renamed: one file per layout (and its picture)
+            old_pic = channel_map_files.picture_for(own, self.layout.image) if self.layout.image else None
+            if old_pic and os.path.normcase(old_pic) != os.path.normcase(
+                    channel_map_files.picture_for(path, self.layout.image)) and os.path.exists(old_pic):
+                os.remove(old_pic)
+        if self.layout.image and self.layout.subject == OTHER:
+            self.layout.image = channel_map_files.picture_for(path, self.layout.image)
         self.layout.path = path
         self.layout.origin = LIBRARY if self.to_library.isChecked() else PROJECT
         self.dirty = False

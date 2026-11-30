@@ -8,8 +8,11 @@ A ChannelMap is a list of contacts, of one of two kinds:
                 x, y        its position in µm (y up), written to probeinterface / Kilosort files
             Positions follow the grid (col × pitch_x, rows from the top × pitch_y) until they are set by hand
             or imported. `grid[r, c]` is the 0-based channel number (channel id - 1) at a cell; -1 = empty.
-    HEAD    each contact has a position x, y, z in mm on the head or body (scalp EEG montages: x right, y front,
-            z up) and usually an electrode name ("Fz"). No grid: the grid views list probe maps only.
+    HEAD    each contact has a position x, y, z in mm on the head or body and usually an electrode name ("Fz").
+            No grid: the grid views list probe maps only. Its subject says how the positions are meant:
+                HUMAN, MONKEY   x right, y to the nose, z up, from the head's centre; drawn as seen from above
+                RAT, MOUSE      stereotaxic x = ML, y = AP, z = DV from bregma; drawn flat on the skull
+                OTHER           x, y on the user's picture (image, image_width mm wide); drawn flat on it
 How a contact finds its data row (data_rows): match BY_CHANNEL = its channel id; BY_NAME = its name against the
 recording's channel names (standard montages and montage files, whose electrodes have names, not channel ids).
 
@@ -32,6 +35,14 @@ PROBE, HEAD = "probe", "head"                  # kinds of map
 BY_CHANNEL, BY_NAME = "channel", "name"        # how contacts find their data rows
 KIND_TEXT = {PROBE: "Probe (µm grid)", HEAD: "Head / body (mm, 3D)"}
 UNIT = {PROBE: "µm", HEAD: "mm"}
+# whose head a head map is: how its positions are read and drawn
+HUMAN, MONKEY, RAT, MOUSE, OTHER = "human", "monkey", "rat", "mouse", "other"
+SUBJECTS = (HUMAN, MONKEY, RAT, MOUSE, OTHER)
+SUBJECT_TEXT = {HUMAN: "Human", MONKEY: "Monkey (macaque)", RAT: "Rat", MOUSE: "Mouse", OTHER: "Other (your picture)"}
+FLAT = (RAT, MOUSE, OTHER)       # positions drawn as they are (x, y), not a sphere seen from above
+AXES = {HUMAN: ("X", "Y", "Z"), MONKEY: ("X", "Y", "Z"), RAT: ("ML", "AP", "DV"), MOUSE: ("ML", "AP", "DV"),
+        OTHER: ("X", "Y", "Z")}
+LAMBDA_AP = {RAT: -9.0, MOUSE: -4.2}    # mm from bregma (Paxinos & Watson rat / Paxinos & Franklin mouse atlases)
 
 
 @dataclass
@@ -59,6 +70,9 @@ class ChannelMap:
     path: str | None = None        # file it was read from
     kind: str = PROBE              # PROBE / HEAD
     match: str = BY_CHANNEL        # BY_CHANNEL / BY_NAME
+    subject: str = HUMAN           # head maps: HUMAN / MONKEY / RAT / MOUSE / OTHER
+    image: str | None = None       # OTHER: the picture the electrodes sit on (a file)
+    image_width: float = 100.0     # OTHER: the picture's width in mm (it spans x 0 … width, y 0 … its height)
 
     @property
     def unit(self) -> str:
@@ -293,11 +307,12 @@ def top_view(cmap: ChannelMap) -> tuple[np.ndarray, float]:
     like MNE's topomaps: the angle down from the vertex becomes the distance from the middle, and the head circle
     is the equator (90°), the level of the nasion, the ears and the inion (Fpz, T7, Oz, T8 of an idealized 10-20
     montage are 18° above it, at 0.8 of the radius). Electrodes below it lie outside.
-    The radius is the electrodes' median distance from the centre. A flat map (every z = 0) is shown as it is."""
+    The radius is the electrodes' median distance from the centre. A flat map (every z = 0) and the flat subjects
+    (rat, mouse: ML / AP; other: x / y on the picture) are shown as they are; the radius is then their reach."""
     xyz = np.array([[c.x, c.y, c.z] for c in cmap.contacts], float).reshape(-1, 3)
     if not len(xyz):
         return np.zeros((0, 2)), HEAD_RADIUS
-    if np.allclose(xyz[:, 2], 0.0):
+    if cmap.subject in FLAT or np.allclose(xyz[:, 2], 0.0):
         r = float(np.max(np.hypot(xyz[:, 0], xyz[:, 1]))) or HEAD_RADIUS
         return xyz[:, :2].copy(), r
     dist = np.linalg.norm(xyz, axis=1)
