@@ -92,7 +92,7 @@ def picture_item(cmap) -> pg.ImageItem | None:
     item = pg.ImageItem(arr[::-1].copy(), axisOrder="row-major")      # row 0 of the picture at the top
     width = float(cmap.image_width) or 100.0
     item.setRect(QRectF(0.0, 0.0, width, width * h / w))
-    item.setZValue(-10)
+    item.setZValue(-20)          # under a smooth map (z -10) and the electrodes
     return item
 
 

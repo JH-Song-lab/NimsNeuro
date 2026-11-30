@@ -106,7 +106,8 @@ class SpectrumElectrodeMap(QWidget):
         how = self.how.currentText()
         values = band_values(d, lo, hi, how)
         unit = {ABSOLUTE: "µV²", RELATIVE: "%", DB: "dB"}[how]
-        self.view.set_values(list(d.channels)[:len(values)], values, f"{name} power", unit, electrodes=d.electrodes)
+        self.view.set_values(list(d.channels)[:len(values)], values, f"{name} power", unit, electrodes=d.electrodes,
+                             names=list(d.channel_names or [])[:len(values)])
 
     def _clicked(self, channel):
         win = self.window()

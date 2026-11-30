@@ -157,6 +157,34 @@ def test_coordinate_layout_draws_circles_automatically():
     assert m.electrode_at(20.0, 90.0)["channel"] == 2
 
 
+def test_head_maps_draw_the_data_electrodes_on_the_head():
+    _app()
+    from nims.framework.datatype.channel_map import top_view
+    from nims.modules.viewer.electrode_map_view_window import TableElectrodeMap
+    from nims.modlib.internal.widgets.electrode_map import GRID, MODES, POSITIONS, SMOOTH
+    # a table whose channel column holds electrode names: the standard 10-20 montage finds them by name
+    df = pd.DataFrame({"channel": ["Fz", "Cz", "Pz", "O1", "EKG"], "power": [1.0, 2.0, 3.0, 4.0, 9.0]})
+    s = TableElectrodeMap(TableData(df=df))
+    v = s.view
+    names = [l.name for l in v.picker.layouts]
+    assert "Standard 10-20" in names and "BioSemi 128" not in names               # its names are A1, A2 …
+    v.picker.select("Standard 10-20")
+    std = v.picker.current()
+    drawn = _by_channel(v)
+    assert sorted(drawn) == ["Cz", "Fz", "O1", "Pz"] and v.map.mode == POSITIONS   # only the data's electrodes
+    xy, radius = top_view(std)
+    cz = [c.name for c in std.contacts].index("Cz")
+    assert (drawn["Cz"]["x"], drawn["Cz"]["y"]) == (xy[cz, 0], xy[cz, 1]) == (0.0, 0.0)
+    assert drawn["Fz"]["y"] > 0 > drawn["O1"]["y"] and drawn["O1"]["x"] < 0      # front up, left left
+    assert v.map._outline and not v.mode.model().item(MODES.index(GRID)).isEnabled()
+    assert "1 channels not on this map" in v.info.text()                           # EKG
+    v.mode.setCurrentText(SMOOTH)
+    img = v.map.image.image
+    assert v.map.image.isVisible() and np.isnan(img[0, 0]) and np.isfinite(img[img.shape[0] // 2, img.shape[1] // 2])
+    v.picker.select([l.name for l in v.picker.layouts if l.kind == "probe"][0])  # back to a probe map: grid again
+    assert v.mode.model().item(MODES.index(GRID)).isEnabled() and not v.map._outline
+
+
 def test_spectrum_band_power_map_and_view_blocks():
     _app()
     from nims.framework.gui.views import views_for

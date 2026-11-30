@@ -9,6 +9,11 @@ Ways of drawing:
     Smooth map          the values interpolated between the contacts (µm positions), contacts as dots
 "Automatic" takes grid cells, or positions when the layout's µm positions were set by hand or imported.
 Contacts of the layout that have no value (channel not in the data, or not a number) are grey.
+
+Head maps (scalp EEG, rodent skull, a picture) are drawn as a topomap: the electrodes at their place seen from above
+(nims.api.top_view) on the subject's outline (human / monkey head, rat / mouse head with bregma and lambda, or the
+user's picture; nims.api.gui.head_outline_items). Only the electrodes the data has are drawn (a 32-channel recording
+on a 10-05 montage shows its 32). Grid cells do not apply; the smooth map of a human or monkey head fills the head.
 Hovering over an electrode shows its channel and value; clicking it selects the channel (channel link).
 """
 from __future__ import annotations
@@ -22,8 +27,8 @@ from PySide6.QtGui import QBrush, QCursor, QFont
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGraphicsGridLayout, QHBoxLayout, QLabel,
                                QToolTip, QVBoxLayout, QWidget)
 
-from nims.api import ChannelMap, data_rows
-from nims.api.gui import ChannelMapPicker
+from nims.api import MAP_AXES, MAP_FLAT, MAP_HEAD, MAP_PROBE, ChannelMap, data_rows, top_view
+from nims.api.gui import ChannelMapPicker, head_outline_items
 
 
 MISSING = (200, 200, 200)                  # grey: contact without a value
@@ -55,6 +60,49 @@ def follows_grid(layout: ChannelMap) -> bool:
 def placed(layout: ChannelMap, channels: list, names: list | None = None) -> list[tuple]:
     """(contact, data index or -1) for every contact of the map (nims.api.data_rows)."""
     return list(zip(layout.contacts, data_rows(layout, channels, names)))
+
+
+def channel_names(channels: list, names: list | None) -> list | None:
+    """The names head maps are matched by: the given ones, else the channel ids that are text ("Fz" in a table)."""
+    if names and any(names):
+        return [str(n) for n in names]
+    if any(isinstance(c, str) for c in channels):
+        return [c if isinstance(c, str) else "" for c in channels]
+    return None
+
+
+def near_electrodes(xy: np.ndarray, rect: QRectF, shape: tuple, pad: float) -> np.ndarray:
+    """Pixels of a smooth map over `rect` (shape [x, y]) within `pad` of the electrodes' convex hull: where a flat
+    head map's smooth map is shown (not a rectangle over the skull or the picture)."""
+    gx = np.linspace(rect.left(), rect.right(), shape[0])
+    gy = np.linspace(rect.top(), rect.bottom(), shape[1])
+    pts = np.column_stack([np.repeat(gx, len(gy)), np.tile(gy, len(gx))])
+    near = np.zeros(len(pts), bool)
+    edges = [(p, p) for p in xy]                     # electrodes on one line: the margin around them
+    if len(xy) >= 3:
+        try:
+            from scipy.spatial import ConvexHull, Delaunay
+            near |= Delaunay(xy).find_simplex(pts) >= 0
+            v = xy[ConvexHull(xy).vertices]
+            edges = list(zip(v, np.roll(v, -1, axis=0)))
+        except Exception:
+            pass
+    elif len(xy) == 2:
+        edges = [(xy[0], xy[1])]
+    for a, b in edges:                               # distance to each hull edge (a segment)
+        ab = b - a
+        t = np.clip(((pts - a) @ ab) / (ab @ ab), 0, 1) if ab @ ab > 0 else np.zeros(len(pts))
+        near |= np.hypot(*(pts - (a + t[:, None] * ab)).T) <= pad
+    return near.reshape(shape)
+
+
+def head_rect(xy: np.ndarray, radius: float, round_head: bool, pad: float) -> QRectF:
+    """Area a head map's smooth map covers: the head circle (and any electrode outside it) for a human / monkey
+    head, the electrodes plus a margin for the flat ones."""
+    if round_head:
+        r = max(radius, float(np.hypot(xy[:, 0], xy[:, 1]).max()) if len(xy) else radius)
+        return QRectF(-r, -r, 2 * r, 2 * r)
+    return QRectF(xy[:, 0].min() - pad, xy[:, 1].min() - pad, np.ptp(xy[:, 0]) + 2 * pad, np.ptp(xy[:, 1]) + 2 * pad)
 
 
 def _spacing(xy: np.ndarray) -> float:
@@ -169,17 +217,22 @@ class ElectrodeMap(pg.PlotWidget):
     # drawing ------------------------------------------------------------------------------------------
     def show_values(self, layout: ChannelMap | None, channels: list, values, mode: str = AUTOMATIC,
                     colormap: str = "viridis", levels: tuple | None = None, labels: str = LABELS_NONE,
-                    title: str = "", unit: str = ""):
-        """Draw `values[i]` (NaN = no value) of `channels[i]` on `layout`. levels None = min – max of the values."""
+                    title: str = "", unit: str = "", names: list | None = None):
+        """Draw `values[i]` (NaN = no value) of `channels[i]` on `layout`. levels None = min – max of the values.
+        `names`: the channels' names, for head maps matched by electrode name."""
         values = np.asarray(values, dtype=float)
-        for t in self.texts:
+        for t in self.texts + getattr(self, "_outline", []):
             self.removeItem(t)
         self.texts = []
+        self._outline = []
         self.drawn = []
         self.image.clear()
         self.image.setVisible(False)
         self.cells.setOpts(x0=[], y0=[], width=[], height=[])
         self.dots.setData([])
+        head = layout is not None and layout.kind == MAP_HEAD
+        if head and mode in (AUTOMATIC, GRID):     # a head map has no grid cells
+            mode = POSITIONS
         if mode == AUTOMATIC:
             mode = GRID if layout is None or follows_grid(layout) else POSITIONS
         self.mode = mode
@@ -198,14 +251,28 @@ class ElectrodeMap(pg.PlotWidget):
             return
 
         rows = []
-        for contact, i in placed(layout, channels):
+        seen, radius = (top_view(layout) if head else (None, 0.0))
+        for k, (contact, i) in enumerate(placed(layout, channels, names)):
+            if head and i < 0:          # head maps: only the electrodes the data has
+                continue
             v = float(values[i]) if 0 <= i < len(values) else float("nan")
             ch = channels[i] if i >= 0 else contact.channel
             if mode == GRID:
                 x, y = float(contact.col), float(-contact.row)
+            elif head:
+                x, y = float(seen[k, 0]), float(seen[k, 1])
             else:
                 x, y = float(contact.x), float(contact.y)
-            rows.append(dict(channel=ch, x=x, y=y, value=v, present=i >= 0 and np.isfinite(v)))
+            rows.append(dict(channel=ch, x=x, y=y, value=v, present=i >= 0 and np.isfinite(v),
+                             label=(contact.name or str(ch)) if head else str(ch)))
+        if head:
+            self._outline = head_outline_items(layout, radius)
+            for it in self._outline:
+                self.addItem(it)
+        if not rows:
+            self.select_mark.setData([])
+            self.plotItem.autoRange(padding=0.04)
+            return
         xy = np.array([[r["x"], r["y"]] for r in rows], float)
         vals = np.array([r["value"] for r in rows], float)
         ok = np.isfinite(vals)
@@ -225,19 +292,36 @@ class ElectrodeMap(pg.PlotWidget):
             self.showAxes(False)
         else:
             gap = _spacing(xy)
-            self.showAxes(True)
-            self.plotItem.setLabel("bottom", "x", units="µm")
-            self.plotItem.setLabel("left", "y", units="µm")
+            round_head = head and layout.subject not in MAP_FLAT
+            if round_head:                          # the head drawing says where things are
+                self.showAxes(False)
+            else:
+                self.showAxes(True)
+                ax, unit_xy = (MAP_AXES[layout.subject][:2], "mm") if head else (("x", "y"), "µm")
+                self.plotItem.setLabel("bottom", ax[0], units=unit_xy)
+                self.plotItem.setLabel("left", ax[1], units=unit_xy)
             if mode == SMOOTH and ok.sum() >= 2:
                 pad = gap * 0.6
-                rect = QRectF(xy[:, 0].min() - pad, xy[:, 1].min() - pad,
-                              np.ptp(xy[:, 0]) + 2 * pad, np.ptp(xy[:, 1]) + 2 * pad)
+                if head:
+                    rect = head_rect(xy, radius, round_head, pad)
+                else:
+                    rect = QRectF(xy[:, 0].min() - pad, xy[:, 1].min() - pad,
+                                  np.ptp(xy[:, 0]) + 2 * pad, np.ptp(xy[:, 1]) + 2 * pad)
                 img = smooth_image(xy[ok], vals[ok], rect)
+                if round_head:                      # the head only: outside the circle stays blank
+                    r = rect.width() / 2
+                    gx = np.linspace(rect.left(), rect.right(), img.shape[0])
+                    gy = np.linspace(rect.top(), rect.bottom(), img.shape[1])
+                    img = np.where(np.hypot(gx[:, None], gy[None, :]) <= r, img, np.nan)
+                elif head:                          # rat / mouse / picture: around the electrodes only
+                    img = np.where(near_electrodes(xy[ok], rect, img.shape, pad), img, np.nan)
                 self.image.setImage(np.ascontiguousarray(img), autoLevels=False, levels=(lo, hi))
                 self.image.setColorMap(cmap)
                 self.image.setRect(rect)
                 self.image.setVisible(True)
                 size = gap * 0.3
+            elif head and not round_head:           # small dots: the skull / picture stays visible
+                size = max(layout.contact_size, gap * 0.25)
             else:
                 size = gap * 0.85
             self.dots.setData(x=xy[:, 0], y=xy[:, 1], size=size, symbol="o", brush=brushes,
@@ -253,7 +337,7 @@ class ElectrodeMap(pg.PlotWidget):
             for r in rows:
                 parts = []
                 if labels in (LABELS_CH, LABELS_BOTH):
-                    parts.append(str(r["channel"]))
+                    parts.append(r["label"])
                 if labels in (LABELS_VAL, LABELS_BOTH):
                     parts.append(fmt(r["value"]))
                 light = (0.299 * r["color"][0] + 0.587 * r["color"][1] + 0.114 * r["color"][2]) > 140
@@ -279,7 +363,8 @@ class ElectrodeMap(pg.PlotWidget):
         return self.drawn[i] if d[i] <= self._radius * 1.05 else None
 
     def text_of(self, r: dict) -> str:
-        return f"Channel {r['channel']}: {fmt(r['value']) if r['present'] else 'no value'}"
+        name = f" ({r['label']})" if r.get("label") and r["label"] != str(r["channel"]) else ""
+        return f"Channel {r['channel']}{name}: {fmt(r['value']) if r['present'] else 'no value'}"
 
     def select(self, channel):
         """Outline this channel's electrode (None = no outline)."""
@@ -327,12 +412,14 @@ class ElectrodeMapView(QWidget):
         self.title = self.unit = ""
         self.map = ElectrodeMap()
         self.map.channelClicked.connect(self.channelClicked.emit)
-        self.picker = ChannelMapPicker()
+        self.names: list | None = None
+        self.picker = ChannelMapPicker(kinds=(MAP_PROBE, MAP_HEAD))
         self.picker.changed.connect(self.redraw)
         self.mode = QComboBox()
         self.mode.addItems(MODES)
-        self.mode.setToolTip("Grid cells: one square per cell of the layout. Electrode positions: circles at the "
-                             "µm positions. Smooth map: values filled in between the electrodes.")
+        self.mode.setToolTip("Grid cells: one square per cell of a probe map. Electrode positions: circles at the "
+                             "electrodes' places. Smooth map: values filled in between the electrodes (over the "
+                             "whole head on a human or monkey head map).")
         self.cmap = QComboBox()
         self.cmap.addItems(list(COLORMAPS))
         self.range = QComboBox()
@@ -383,15 +470,20 @@ class ElectrodeMapView(QWidget):
         lay.addWidget(self.map, 1)
         lay.addWidget(self.info)
 
-    def set_values(self, channels: list, values, title: str = "", unit: str = "", electrodes: dict | None = None):
+    def set_values(self, channels: list, values, title: str = "", unit: str = "", electrodes: dict | None = None,
+                   names: list | None = None):
         """New values (one per channel, NaN = none); keeps every display choice. `electrodes`: what the recording's
-        file says about the channels (offers its probe positions as a layout)."""
-        new = list(channels) != list(self.channels) or (electrodes or {}) != (getattr(self, "_electrodes", None) or {})
+        file says about the channels (offers its positions as a map). `names`: the channels' names (head maps
+        matched by electrode name; text channel ids such as "Fz" count as names)."""
+        names = channel_names(list(channels), names)
+        new = (list(channels) != list(self.channels) or names != self.names
+               or (electrodes or {}) != (getattr(self, "_electrodes", None) or {}))
         self.channels, self.values = list(channels), np.asarray(values, dtype=float)
         self.title, self.unit = title, unit
         self._electrodes = electrodes
+        self.names = names
         if new or not self.picker.layouts:
-            self.picker.set_channels(self.channels, electrodes=electrodes or {})
+            self.picker.set_channels(self.channels, electrodes=electrodes or {}, names=names or [])
         self.redraw()
 
     def shown_values(self) -> np.ndarray:
@@ -433,19 +525,25 @@ class ElectrodeMapView(QWidget):
         else:
             levels = self.auto_levels()
         unit = f"log10 {self.unit}".strip() if self.log.isChecked() else self.unit
-        self.map.show_values(self.picker.current(), self.channels, self.shown_values(), self.mode.currentText(),
+        layout = self.picker.current()
+        head = layout is not None and layout.kind == MAP_HEAD
+        grid_item = self.mode.model().item(MODES.index(GRID))
+        if grid_item is not None:
+            grid_item.setEnabled(not head)
+            grid_item.setToolTip("Head maps have no grid cells: their electrodes are drawn at their places" if head
+                                 else "")
+        self.map.show_values(layout, self.channels, self.shown_values(), self.mode.currentText(),
                              COLORMAPS[self.cmap.currentText()], levels, self.labels.currentText(),
-                             self.title, unit)
+                             self.title, unit, names=self.names)
         n = int(sum(r["present"] for r in self.map.drawn))
         missing = len(self.map.drawn) - n
-        layout = self.picker.current()
-        on = {i for _, i in placed(layout, self.channels)} if layout is not None else set()
+        on = {i for _, i in placed(layout, self.channels, self.names)} if layout is not None else set()
         outside = sum(1 for i in range(len(self.channels)) if i not in on)
         parts = [f"{n} electrodes with a value"]
         if missing:
             parts.append(f"{missing} without (grey)")
         if outside > 0:
-            parts.append(f"{outside} channels not on this layout")
+            parts.append(f"{outside} channels not on this map")
         self._summary = ", ".join(parts) + " — hover over an electrode for its value, click to select its channel."
         self.info.setText(self._summary)
 
