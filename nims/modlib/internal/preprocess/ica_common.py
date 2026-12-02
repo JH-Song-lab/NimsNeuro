@@ -120,14 +120,16 @@ def iclabel_table(probs: np.ndarray, removed: list[int]) -> TableData:
         best = int(np.argmax(pr))
         rows.append({"component": f"IC{j + 1}", "label": classes[best], "probability": round(float(pr[best]), 4),
                      **{c: round(float(v), 4) for c, v in zip(classes, pr)}, "removed": j + 1 in removed})
-    return TableData.from_records(rows, columns=["component", "label", "probability", *classes, "removed"])
+    return TableData.from_records(rows, columns=["component", "label", "probability", *classes, "removed"],
+                                  ids=["component"])
 
 
 def rules_table(labels: list[str], measures: list[dict], removed: list[int]) -> TableData:
     """One row per component: class, the measures it was decided on, removed."""
     rows = [{"component": f"IC{j + 1}", "label": lab, **{k: round(float(m[k]), 4) for k in _ic_rules.MEASURES},
              "removed": j + 1 in removed} for j, (lab, m) in enumerate(zip(labels, measures))]
-    return TableData.from_records(rows, columns=["component", "label", *_ic_rules.MEASURES, "removed"])
+    return TableData.from_records(rows, columns=["component", "label", *_ic_rules.MEASURES, "removed"],
+                                  ids=["component"])
 
 
 def by_size(W: np.ndarray, A: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

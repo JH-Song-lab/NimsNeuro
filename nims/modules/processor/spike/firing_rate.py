@@ -120,7 +120,9 @@ def firing_rate(p: FiringRateParams, **inputs) -> TableData:
             cols["rate_smooth_hz"] = smooth.ravel().tolist()
     else:
         cols = summary
-    table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=history)
+    table = TableData.from_columns(cols, ids=[c for c in ("unit", "bin_start") if c in cols],
+                                   info=["channel", "bin_end"],
+                                   source=dict(x.source, name=BLOCK_NAME), history=history)
     plot = UnitPlot(measure="rate", title="Firing rate", items=[u.name for u in units], edges=edges, values=rates,
                     smooth=smooth, texts=texts, labels=[u.label for u in units], x_label="Time", x_units="s",
                     y_label="Rate", y_units="Hz")

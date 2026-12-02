@@ -172,7 +172,9 @@ def burst_detection(p: BurstDetectionParams, **inputs) -> dict:
             del cols["surprise"]
     else:
         cols = summary
-    table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=history)
+    table = TableData.from_columns(cols, ids=[c for c in ("unit", "burst") if c in cols],
+                                   info=["channel", "start_s", "end_s"],
+                                   source=dict(x.source, name=BLOCK_NAME), history=history)
     events = EventData(times=np.array(ev_t), labels=ev_l, durations=np.array(ev_d), channels=ev_c,
                        source=dict(x.source, name=BLOCK_NAME), history=history)
     view = BurstView(units=[u.name for u in units], labels=[u.label for u in units], times=[u.times for u in units],

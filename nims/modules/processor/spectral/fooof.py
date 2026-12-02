@@ -134,7 +134,8 @@ def fooof(p: FooofParams, **inputs) -> TableData:
     if not has_names:
         del cols["name"]
     step = {"op": BLOCK_NAME, **to_dict(p), "channels_fitted": len(rows)}
-    table = TableData.from_columns(cols, source=dict(s.source, name=BLOCK_NAME), history=list(s.history) + [step])
+    table = TableData.from_columns(cols, ids=[c for c in ("channel", "peak") if c in cols],
+                                   source=dict(s.source, name=BLOCK_NAME), history=list(s.history) + [step])
     texts = [f"r² {f.r_squared:.3f} · error {f.error:.3f} · offset {f.offset:.3f}"
              + (f" · knee {f.knee_value:.3g}" if knee else "") + f" · exponent {f.exponent:.3f} · "
              + (", ".join(f"{cf:.1f} Hz ({pw:.2f})" for cf, pw, _ in f.peaks) or "no peaks")

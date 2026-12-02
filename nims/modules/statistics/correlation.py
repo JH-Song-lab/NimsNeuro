@@ -122,4 +122,4 @@ def correlation(p: CorrelationParams, **inputs) -> TableData:
     for row, pc in zip(rows, shown):
         row["conclusion"] = conclusion(xn, yn, row["r"], float(pc), p.alpha, note)
     out = add_correction(pd.DataFrame(rows), p.correction, p.alpha)
-    return result(t, out, {"op": BLOCK_NAME, **result_dict(p)})
+    return result(t, out, {"op": BLOCK_NAME, **result_dict(p)}, ids=groups)

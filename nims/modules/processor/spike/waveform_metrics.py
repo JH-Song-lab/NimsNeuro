@@ -106,7 +106,8 @@ def waveform_metrics(p: WaveformMetricsParams, **inputs) -> TableData:
         warn(f"{BLOCK_NAME}: some values of {', '.join(unmeasured[:10])}{' …' if len(unmeasured) > 10 else ''} "
              f"could not be measured (the trough or the peak is at the edge of the snippet)")
     step = {"op": BLOCK_NAME, **to_dict(p), "units": len(rows)}
-    table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step])
+    table = TableData.from_columns(cols, ids=["unit"], info=["channel", "polarity"],
+                                   source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step])
     view = WaveformMetricsView(units=names, labels=labels, t_ms=x.waveform_time() * 1000.0,
                                templates=np.array(templates, np.float32), sds=np.array(sds, np.float32),
                                marks=marks, rows=rows)

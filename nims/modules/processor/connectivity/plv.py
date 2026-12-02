@@ -124,7 +124,9 @@ def plv(p: PlvParams, **inputs) -> TableData:
             cols["samples"].append(int(counts[k]))
     options = {k: v for k, v in to_dict(p).items() if k not in BandFields.__dataclass_fields__}
     step = {"op": BLOCK_NAME, "pairs": n_p, "bands": [list(b) for b in bands], **options}
-    table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step])
+    table = TableData.from_columns(cols, ids=["pair", "band"],
+                                   info=["channel_a", "channel_b", "f_lo", "f_hi", "samples"],
+                                   source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step])
     view = PlvView(channels=[x.channels[r] for r in rows], pairs=list(pairs), labels=list(labels),
                    bands=[tuple(b) for b in bands], plv=plv_v, pli=pli_v, wpli=wpli_v, hist=hist, edges=edges)
     return attach_plot(table, view)

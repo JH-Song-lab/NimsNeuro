@@ -64,4 +64,11 @@ def select_columns(p: SelectColumnsParams, **inputs) -> TableData:
         raise ValueError(f"{WHERE}: two columns would be called {short_list(dup)}. Give them different names.")
     out = t.df[[c for c, _ in es]].copy()
     out.columns = names
-    return result(t, out, {"op": BLOCK_NAME, **to_dict(p)})
+    table = result(t, out, {"op": BLOCK_NAME, **to_dict(p)}, rename=dict(zip([c for c, _ in es], names)))
+    dropped = [c for c in t.ids if c not in dict(es)]
+    if dropped and table.ids and table.df.duplicated(subset=table.ids).any():
+        # the rows are no longer told apart: what is left of the ids only describes them
+        warn(f"{WHERE}: without {short_list(dropped)} the rows are no longer one per "
+             f"{' × '.join(table.ids)}; those columns now count as information, not as ids")
+        table.roles.update({c: "info" for c in table.ids})
+    return table

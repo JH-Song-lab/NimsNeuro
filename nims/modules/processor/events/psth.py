@@ -241,5 +241,7 @@ def psth(p: PsthParams, **inputs) -> TableData:
             cols["rate_hz"] += list(counts / (n * size) if n else counts * 0.0)
     if not isinstance(x, ClusterData) or p.unit_mode != "per cluster":
         del cols["cluster"]
-    table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=history)
+    table = TableData.from_columns(cols, ids=[c for c in ("unit", "label", "bin_start") if c in cols],
+                                   info=["channel", "cluster", "bin_end", "trials"],
+                                   source=dict(x.source, name=BLOCK_NAME), history=history)
     return attach_plot(table, view)

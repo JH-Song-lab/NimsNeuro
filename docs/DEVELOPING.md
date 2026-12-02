@@ -121,7 +121,7 @@ nims/
 | `EventData` | 이벤트마다 시각·지속시간·종류·라벨·채널(비어 있으면 공용 이벤트) |
 | `SpectrumData`, `SpectrogramData`, `EpochTfrData` | PSD, 스펙트로그램, 시간-주파수 |
 | `SpikeData`, `ClusterData` | 검출한 스파이크, 클러스터 |
-| `TableData` | 결과 표 (`df`: pandas DataFrame). Save 블록에서 CSV / Excel로 저장 |
+| `TableData` | 결과 표 (`df`: pandas DataFrame, `roles`: 열마다 식별자 / 정보 / 측정값). Save 블록에서 CSV / Excel로 저장 |
 
 `SignalData`, `SpectrumData`처럼 채널이 있는 타입은 `ChannelData`를 이어받아 `fs`, `channels`, `channel_names`, `bad_channels`,
 `bad_intervals`, `header`, `source`, `history`를 함께 가집니다.
@@ -154,6 +154,11 @@ def my_block(p: MyParams, **inputs) -> SignalData:
   `x.events.within(시작, 끝)`(잘린 개수도 돌려줌), 채널 번호 바꾸기 `x.events.renumbered({옛 id: 새 id})`(빠진 개수도 돌려줌),
   합치기 `EventData.combine([...])`. 잘리거나 빠진 이벤트가 있으면 `warn(...)`으로 알립니다(Time editor, Channel editor 참고).
 - 다른 타입을 내보낼 때는 **`SpectrumData(..., **x.inherit())`**처럼 `inherit()`으로 공통 정보를 옮깁니다.
+- **결과 표**는 한 행이 무엇인지 적어 내보냅니다: `TableData.from_columns(cols, ids=["unit"], info=["channel"], ...)`.
+  `ids`는 이 행이 무엇에 대한 것인지 말하는 열(합치면 행마다 달라야 함, 계약 테스트가 확인), `info`는 행을 설명하는 열
+  (조건 라벨, 주파수 범위, unit의 채널 등)입니다. 나머지 열은 숫자면 측정값, 글자·예/아니오면 정보가 됩니다.
+  통계 블록이 이 역할을 보고 무엇을 비교하고 무엇을 한 표본으로 셀지 정합니다. 받은 표를 고쳐 내보낼 때는
+  `t.with_df(새_df, 이력, rename={옛 이름: 새 이름})`으로 남은 열의 역할을 옮깁니다.
 - 출력이 여러 개면 `outputs={"a": ..., "b": ...}`로 선언하고 `{"a": 값, "b": 값}`을 돌려줍니다.
 - 입력 데이터를 **제자리에서 고치지 않습니다**(`x.data *= 2` 금지). 같은 입력을 다른 블록과 캐시가 같이 씁니다. 바꿀 때는 `np.array(x.data)`로 복사합니다.
 

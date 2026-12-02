@@ -212,7 +212,10 @@ def pac(p: PacParams, **inputs) -> TableData:
             cols["mi_z"] = [float(v) for v in zs]
             cols["p_value"] = [float(v) for v in pvals]
     step = {"op": BLOCK_NAME, **to_dict(p), "pairs": n, "samples": int(phase.shape[1])}
-    table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step])
+    table = TableData.from_columns(cols, ids=[c for c in ("phase_channel", "amp_channel", "phase_hz", "amp_hz")
+                                              if c in cols],
+                                   info=["phase_lo", "phase_hi", "amp_lo", "amp_hi"],
+                                   source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step])
     labels = [str(ch(b)) if a == b else f"phase {ch(a)} → amp {ch(b)}" for a, b in pairs]
     view = PacView(labels=labels, dists=dists, mis=mis, z=zs, phase_freqs=pf if p.comodulogram else np.zeros(0),
                    amp_freqs=af if p.comodulogram else np.zeros(0), como=como)

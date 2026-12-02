@@ -197,5 +197,6 @@ def compare_groups(p: CompareGroupsParams, **inputs) -> dict:
                          "significant": "yes" if significant(pa, p.alpha) else "no", "conclusion": text})
     step = {"op": BLOCK_NAME, **result_dict(p)}
     out = add_correction(pd.DataFrame(rows), p.correction, p.alpha)
-    return {"out": result(t, out, step),
-            "posthoc": result(t, pd.DataFrame(post, columns=POSTHOC_COLUMNS), dict(step, output="posthoc"))}
+    return {"out": result(t, out, step, ids=["variable"]),
+            "posthoc": result(t, pd.DataFrame(post, columns=POSTHOC_COLUMNS), dict(step, output="posthoc"),
+                              ids=["variable", "group A", "group B"])}

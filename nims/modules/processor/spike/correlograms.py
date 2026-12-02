@@ -195,5 +195,7 @@ def correlogram_block(p: CorrelogramParams, **inputs) -> TableData:
             table["rate_hz"] = hz.ravel().tolist()
     else:
         table = summary
-    out = TableData.from_columns(table, source=dict(x.source, name=BLOCK_NAME), history=history)
+    out = TableData.from_columns(table, ids=[c for c in ("unit", "lag_start_ms") if c in table],
+                                 info=["channel", "lag_end_ms", "lag_ms"], source=dict(x.source, name=BLOCK_NAME),
+                                 history=history)
     return attach_plot(out, plot)

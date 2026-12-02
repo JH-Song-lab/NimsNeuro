@@ -213,5 +213,6 @@ def template_realign(p: TemplateRealignParams, **inputs) -> dict:
     if n_drop:
         warn(f"{BLOCK_NAME}: {n_drop} spike(s) landed on another spike of their channel (one event detected twice) "
              f"and were removed")
-    table = TableData.from_columns(cols, source=dict(c.source, name=BLOCK_NAME), history=list(c.history) + [record])
+    table = TableData.from_columns(cols, ids=["unit"], info=["channel", "cluster", "unit_label"],
+                                   source=dict(c.source, name=BLOCK_NAME), history=list(c.history) + [record])
     return {"clusters": out, "table": attach_plot(table, view)}

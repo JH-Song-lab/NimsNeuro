@@ -131,7 +131,9 @@ def coherence(p: CoherenceParams, **inputs) -> TableData:
         cols = _freq_rows(labels, ids, freqs, msc, phase, imag)
     if not p.imaginary:
         del cols["imag_coherence"]
-    table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step])
+    table = TableData.from_columns(cols, ids=[c for c in ("pair", "band", "freq_hz") if c in cols],
+                                   info=["channel_a", "channel_b", "f_lo", "f_hi"],
+                                   source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step])
     view = CoherenceView(pairs=list(labels), freqs=freqs, coherence=msc.astype(np.float32),
                          phase=phase.astype(np.float32), imag=imag.astype(np.float32), n_windows=n_win,
                          bands=[tuple(b) for b in bands])

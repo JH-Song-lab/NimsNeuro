@@ -201,6 +201,23 @@ def test_filter_rows_and_select_columns():
         columns=json.dumps([["power", "P"]]))) == [("columns", "power → P")]
 
 
+def test_table_tools_carry_the_column_roles():
+    t = TableData.from_columns({"animal": ["a1", "a1", "a2", "a2"], "cond": ["ctrl", "drug"] * 2,
+                                "power": [1.0, 2.0, 3.0, 4.0]}, ids=["animal", "cond"])
+    assert run("Filter rows", {"in": t}, column="cond", op="=", value="drug")["out"].roles == t.roles
+    sel = run("Select columns", {"in": t}, columns=json.dumps([["animal", ""], ["cond", ""], ["power", "P"]]))["out"]
+    assert sel.roles == {"animal": "id", "cond": "id", "P": "value"}
+    # without one id column the rest no longer tells the rows apart: it becomes information
+    with collect() as w:
+        part = run("Select columns", {"in": t}, columns=json.dumps([["animal", ""], ["power", ""]]))["out"]
+    assert part.ids == [] and part.role("animal") == "info" and "no longer one per" in w.messages[0]
+    summary = run("Descriptive summary", {"in": t}, values=json.dumps(["power"]), group_by=json.dumps(["cond"]))["out"]
+    assert summary.ids == ["cond", "variable"] and summary.role("mean") == "value"
+    two = run("Compare two groups", {"in": table()}, values=json.dumps(["power", "rate"]), group="cond",
+              group_a="ctrl", group_b="drug")["out"]
+    assert two.ids == ["variable"] and two.role("p") == "value" and two.role("conclusion") == "info"
+
+
 # --- group plot scope ------------------------------------------------------------------------
 def test_group_plot_scope():
     from nims.modules.viewer.bar_box_plot_view_window import box_stats

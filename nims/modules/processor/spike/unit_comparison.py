@@ -161,7 +161,9 @@ def unit_comparison(p: UnitComparisonParams, **inputs) -> TableData:
             mutual = (a[0] != b[0] and best.get((i, b[0]), (None,))[0] == j and best.get((j, a[0]), (None,))[0] == i)
             cols["best_match"].append(bool(mutual))
     step = {"op": BLOCK_NAME, "inputs": len(xs), "units": nu, "pairs_compared": len(found), **to_dict(p)}
-    table = TableData.from_columns(cols, source=dict(base.source, name=BLOCK_NAME),
+    table = TableData.from_columns(cols, ids=["unit_a", "unit_b"],
+                                   info=["input_a", "input_b", "channel_a", "channel_b", "best_match"],
+                                   source=dict(base.source, name=BLOCK_NAME),
                                    history=list(base.history) + [step])
     order = sorted(found, key=lambda f: -(f[2]["correlation"] if np.isfinite(f[2]["correlation"]) else -2))
     view = UnitComparisonView(units=[u[1] for u in units], labels=[u[4] for u in units], t_ms=grid,

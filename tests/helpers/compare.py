@@ -14,7 +14,7 @@ def snapshot(obj):
     if isinstance(obj, list):
         return [snapshot(o) for o in obj]
     if isinstance(obj, TableData):
-        return obj.df.copy()
+        return (obj.df.copy(), dict(obj.roles))
     return {k: np.array(v, copy=True) for k, v in obj._arrays().items()}
 
 
@@ -24,6 +24,8 @@ def same(a, b) -> bool:
         return a is b
     if isinstance(a, list):
         return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
+    if isinstance(a, tuple):        # a table: rows and column roles
+        return a[1] == b[1] and same(a[0], b[0])
     if isinstance(a, pd.DataFrame):
         try:
             pd.testing.assert_frame_equal(a, b)

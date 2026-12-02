@@ -163,7 +163,9 @@ def entropy_complexity(p: EntropyParams, **inputs) -> TableData:
     if not has_names:
         del cols["name"]
     step_rec = {"op": BLOCK_NAME, **to_dict(p), "channels": len(rows), "windows": len(starts)}
-    table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step_rec])
+    table = TableData.from_columns(cols, ids=[c for c in ("channel", "window_start_s") if c in cols],
+                                   info=["name", "window_end_s"], source=dict(x.source, name=BLOCK_NAME),
+                                   history=list(x.history) + [step_rec])
     nw = len(starts)
     view = EntropyView(channels=[x.channels[r] for r in rows], measures=measures,
                        starts=np.array([x.t0 + a / fs for a in starts]), windowed=windowed,

@@ -146,7 +146,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-import pandas as pd
 
 from nims.api import SignalData, TableData, param, to_dict, viewer
 
@@ -165,8 +164,9 @@ def __SLUG__(p: __CLASS__Params, **inputs) -> TableData:
     x: SignalData = inputs["in"]
     level = np.percentile(np.abs(x.data), p.percentile, axis=1) if x.n_samples else np.zeros(x.n_channels)
     step = {"op": BLOCK_NAME, **to_dict(p)}                        # saved files record how the table was made
-    return TableData(df=pd.DataFrame({"channel": [str(c) for c in x.channels], "level_uV": level}),
-                     source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step])
+    # ids: the column(s) that say what a row is about (one row per channel); other number columns are measurements
+    return TableData.from_columns({"channel": [str(c) for c in x.channels], "level_uV": level}, ids=["channel"],
+                                  source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step])
 '''
 
 VIEWER_WINDOW = '''"""Window of the __NAME__ block (__SLUG__.py next to this file)."""

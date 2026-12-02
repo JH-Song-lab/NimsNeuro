@@ -139,7 +139,11 @@ def measure_table(p: MeasureParams, x) -> TableData:
     else:
         raise ValueError(f"Measure: cannot measure {getattr(x, 'label', type(x).__name__)} data.")
     step = {"op": BLOCK_NAME, **to_dict(p)}
-    return TableData.from_records(records, source=dict(x.source, name=BLOCK_NAME),
+    # one row per channel × epoch, channel × label, or channel (signal input)
+    ids = ["channel"] + ([] if not isinstance(x, EpochedData) else ["label"] if p.rows == "label average"
+                         else ["epoch"])
+    return TableData.from_records(records, ids=ids, info=["name", "label", "onset_s", "epochs"],
+                                  source=dict(x.source, name=BLOCK_NAME),
                                   history=list(x.history) + [step])
 
 

@@ -212,7 +212,9 @@ def oscillation_events(p: OscillationEventsParams, **inputs) -> dict:
     events = EventData(times=np.array(ev_t), labels=[label] * len(ev_t), durations=np.array(ev_d), channels=ev_c,
                        source=dict(x.source, name=BLOCK_NAME), history=history)
     cols = per if p.rows == PER_EVENT else summary
-    table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=history)
+    table = TableData.from_columns(cols, ids=[c for c in ("channel", "event") if c in cols],
+                                   info=["start_s", "peak_s", "end_s"],
+                                   source=dict(x.source, name=BLOCK_NAME), history=history)
     view = OscillationView(names=names, t=v_t, env=v_env, events=v_events, snippets=v_snips, detect=p.detect_sd,
                            edge=p.edge_sd)
     return {"events": events, "table": attach_plot(table, view)}

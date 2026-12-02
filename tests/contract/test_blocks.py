@@ -21,7 +21,7 @@ from helpers.samples import inputs_for
 from nims.framework.core.params import from_dict, to_dict
 from nims.framework.core.registry import PROCESSORS
 from nims.framework.core.warnings import collect
-from nims.framework.datatype import DataObject
+from nims.framework.datatype import DataObject, TableData
 
 
 def blocks() -> list[str]:
@@ -178,6 +178,22 @@ def test_results_save_and_load_back_unchanged():
                 continue
             if type(back) is not type(value) or not same(snapshot(value), snapshot(back)):
                 problems.append(f"{r.label()}: '{port}' comes back different after save / load")
+    check(problems)
+
+
+def test_result_tables_say_what_a_row_is():
+    """A table's column roles name columns it has, and its id columns together are different on every row
+    (statistics rely on that to know what one row, i.e. one sample, is)."""
+    problems = []
+    for r, port, value in results():
+        if r.spec.kind == "view" or not isinstance(value, TableData):
+            continue
+        missing = [c for c in value.roles if c not in value.df.columns]
+        if missing:
+            problems.append(f"{r.label()}: '{port}' gives roles to columns it does not have: {missing}")
+        if value.ids and value.df.duplicated(subset=value.ids).any():
+            problems.append(f"{r.label()}: '{port}' has several rows with the same {' × '.join(value.ids)} "
+                            f"(id columns must tell the rows apart)")
     check(problems)
 
 

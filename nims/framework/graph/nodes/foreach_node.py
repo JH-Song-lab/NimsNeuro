@@ -190,16 +190,18 @@ def resolve_template(template: str, vars: dict) -> str:
 
 def status_table(rows: list[dict], sweep_column: str | None = None) -> TableData:
     cols = STATUS_COLUMNS[:1] + ([sweep_column] if sweep_column else []) + STATUS_COLUMNS[1:]
-    return TableData.from_records([{c: r.get(c, "") for c in cols} for r in rows],
-                                  columns=cols, source={"name": "For each file: status"})
+    return TableData.from_records([{c: r.get(c, "") for c in cols} for r in rows], columns=cols,
+                                  ids=cols[:2 if sweep_column else 1], info=cols[2 if sweep_column else 1:],
+                                  source={"name": "For each file: status"})
 
 
 def stack_tables(tables: list[TableData], names: list[str], name: str = "", sweep_column: str | None = None,
                  values: list | None = None) -> TableData:
     """Stack per-file tables with a first column "file" ("loop_file" if a table already has "file"); with a sweep,
-    the swept value of each table follows in a column `sweep_column`."""
+    the swept value of each table follows in a column `sweep_column`. Both are id columns (see TableData.concat)."""
     if sweep_column:
-        tables = [TableData(df=_with_column(t.df, sweep_column, v), source=t.source, history=t.history)
+        tables = [TableData(df=_with_column(t.df, sweep_column, v), source=t.source, history=t.history,
+                            roles=dict(t.roles, **{sweep_column: "id" if t.ids or t.n_rows <= 1 else "info"}))
                   for t, v in zip(tables, values)]
     key = "file" if not any("file" in t.columns for t in tables) else "loop_file"
     out = TableData.concat(tables, key=key, keys=names, source={"name": name or "For each file"})

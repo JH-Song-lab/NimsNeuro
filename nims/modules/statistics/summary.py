@@ -80,4 +80,4 @@ def descriptive_summary(p: SummaryParams, **inputs) -> TableData:
     else:
         rows = [{"variable": c, **stats_row(data[c])} for c in values]
     out = pd.DataFrame(rows, columns=groups + ["variable", "n", "mean", "SD", "SEM", "median", "min", "max"])
-    return result(t, out, {"op": BLOCK_NAME, **to_dict(p)})
+    return result(t, out, {"op": BLOCK_NAME, **to_dict(p)}, ids=groups + ["variable"])

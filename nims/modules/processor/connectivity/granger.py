@@ -143,7 +143,9 @@ def granger(p: GrangerParams, **inputs) -> TableData:
                         cols["spectral_gc"].append(float(np.nanmean(curve[sel])) if sel.any() else np.nan)
     options = {k: v for k, v in to_dict(p).items() if k not in BandFields.__dataclass_fields__}
     step = {"op": BLOCK_NAME, "pairs": len(pairs), "bands": [list(b) for b in bands], **options}
-    table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step])
+    table = TableData.from_columns(cols, ids=[c for c in ("source", "target", "band", "freq_hz") if c in cols],
+                                   info=["pair", "order", "f_lo", "f_hi"], source=dict(x.source, name=BLOCK_NAME),
+                                   history=list(x.history) + [step])
     view = GrangerView(labels=list(labels), ends=ends, freqs=freqs, ab=ab, ba=ba,
                        time=[t[:5] for t in times], bands=[tuple(b) for b in bands])
     return attach_plot(table, view)

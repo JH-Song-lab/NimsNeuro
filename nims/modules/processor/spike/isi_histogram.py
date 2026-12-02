@@ -110,7 +110,9 @@ def isi_histogram(p: IsiHistogramParams, **inputs) -> TableData:
         cols["fraction"] = np.concatenate(fractions).tolist()
     else:
         cols = summary
-    table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=history)
+    table = TableData.from_columns(cols, ids=[c for c in ("unit", "bin_start_ms") if c in cols],
+                                   info=["channel", "bin_end_ms"],
+                                   source=dict(x.source, name=BLOCK_NAME), history=history)
     plot = UnitPlot(measure="isi", title="ISI histogram", items=[u.name for u in units], edges=edges,
                     values=counts, texts=texts, labels=[u.label for u in units],
                     band=(0.0, ref) if ref > 0 else None, x_label="Interval", x_units="ms", y_label="Intervals")

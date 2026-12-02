@@ -118,5 +118,7 @@ def cross_correlation_block(p: CrossCorrelationParams, **inputs) -> TableData:
             cols["peak_r"].append(peak_r)
             cols["peak_lag_ms"].append(round(1000.0 * peak_lag, 6))
             cols["r_zero_lag"].append(float(r[k, zero]))
-    table = TableData.from_columns(cols, source=dict(x.source, name=BLOCK_NAME), history=history)
+    table = TableData.from_columns(cols, ids=[c for c in ("pair", "lag_ms") if c in cols],
+                                   info=["channel_a", "channel_b"],
+                                   source=dict(x.source, name=BLOCK_NAME), history=history)
     return attach_plot(table, view)

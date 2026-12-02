@@ -214,4 +214,4 @@ def compare_two(p: CompareTwoParams, **inputs) -> TableData:
     for row, (col, xa, xb, _, d), pc in zip(rows, samples, shown):
         row["conclusion"] = conclusion(col, a, b, xa, xb, p.test, float(pc), d, p.alpha, note)
     out = add_correction(pd.DataFrame(rows), p.correction, p.alpha)
-    return result(t, out, {"op": BLOCK_NAME, **result_dict(p)})
+    return result(t, out, {"op": BLOCK_NAME, **result_dict(p)}, ids=["variable"])

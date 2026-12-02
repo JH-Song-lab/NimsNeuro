@@ -106,6 +106,6 @@ def correct_p(p: CorrectPParams, **inputs) -> TableData:
     if np.any((finite < 0) | (finite > 1)):
         raise ValueError(f"{WHERE}: column '{col}' has values outside 0..1, so it is not a p-value column.")
     out = add_correction(df, p.method, p.alpha, p_col=col, by=by or None)
-    if "conclusion" in out.columns:
-        out = out.rename(columns={"conclusion": "conclusion (uncorrected p)"})
-    return result(t, out, {"op": BLOCK_NAME, **to_dict(p)})
+    rename = {"conclusion": "conclusion (uncorrected p)"} if "conclusion" in out.columns else {}
+    out = out.rename(columns=rename)
+    return result(t, out, {"op": BLOCK_NAME, **to_dict(p)}, rename=rename)

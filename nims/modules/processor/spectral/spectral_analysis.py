@@ -287,7 +287,8 @@ def spectral_bands(s: SpectrumData, p: SpectralViewerParams) -> TableData:
         cols = band_columns(p, s.freqs, s.psd, list(s.channels), names, bands, integration_of(p), BLOCK_NAME)
         step = {"op": "Band power", "bands": [list(b) for b in bands], "integration": integration_of(p),
                 **options_dict(p)}
-        return TableData.from_columns(cols, source=dict(s.source, name=f"{BLOCK_NAME} bands"),
+        return TableData.from_columns(cols, ids=["channel", "band"], info=["name", "f_lo", "f_hi"],
+                                      source=dict(s.source, name=f"{BLOCK_NAME} bands"),
                                       history=list(s.history) + [step])
     return _memo.get(s, ("bands",) + band_key(p), make)
 

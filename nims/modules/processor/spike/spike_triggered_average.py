@@ -244,7 +244,8 @@ def spike_triggered_average(p: SpikeTriggeredAverageParams, **inputs) -> TableDa
 
     step = {"op": BLOCK_NAME, "units": len(results), "spikes": int(sum(r[4] for r in results)),
             "spike_source": x.source.get("name", ""), **to_dict(p)}
-    table = TableData.from_columns(cols, source=dict(sig.source, name=BLOCK_NAME),
+    table = TableData.from_columns(cols, ids=[c for c in ("unit", "signal_channel", "time_s") if c in cols],
+                                   info=["channel", "n_spikes"], source=dict(sig.source, name=BLOCK_NAME),
                                    history=list(sig.history) + [step])
     plot = StaPlot(t=t, units=[r[0].name for r in results], labels=groups, n_spikes=[int(r[4]) for r in results],
                    channels=[sig.channels[r] for r in out_rows],

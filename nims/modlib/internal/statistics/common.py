@@ -117,8 +117,14 @@ def as_text(series: pd.Series) -> pd.Series:
     return series.map(lambda v: None if v is None or (isinstance(v, float) and math.isnan(v)) else str(v))
 
 
-def result(table: TableData, df: pd.DataFrame, step: dict) -> TableData:
-    return TableData(df=df, source=dict(table.source), history=list(table.history) + [step])
+def result(table: TableData, df: pd.DataFrame, step: dict, ids=None, info=None, rename=None) -> TableData:
+    """The block's output table: source and history of the input (+ step). Column roles: with `ids` / `info`,
+    those (a new kind of table, e.g. test results; other columns guessed); else the input's roles of the
+    columns kept (`rename`: old -> new name)."""
+    if ids is None and info is None:
+        return table.with_df(df, step, rename=rename)
+    return TableData.from_columns(df, ids=ids, info=info, source=dict(table.source),
+                                  history=list(table.history) + [step])
 
 
 # wording ----------------------------------------------------------------------------------------
