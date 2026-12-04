@@ -105,7 +105,7 @@ def clusters_from_units(units: list[Unit], fs: float | None, what: str, header=N
     return ClusterData(fs=rate, channels=channels, header=dict(header or {}), source=dict(source or {}),
                        waveforms=wf, spike_channel=np.asarray(spike_channel, np.int64)[order],
                        peak_index=peak_index[order], labels=np.concatenate(labels)[order],
-                       features=np.zeros((len(peak_index), 2)), pre=pre if with_wf else 0,
+                       features=np.zeros((len(peak_index), 0)), pre=pre if with_wf else 0,
                        post=(n_samp - pre) if with_wf else 0, metrics=metrics,
                        clustering={"algorithm": f"sorted in the recorder ({what})"},
                        bad_intervals=[list(iv) for iv in bad_intervals])

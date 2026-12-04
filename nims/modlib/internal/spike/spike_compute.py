@@ -259,6 +259,10 @@ def _cluster(p, spikes, s, from_file: dict, keys: dict) -> ClusterData:
                 done[ch] = (idx, lab, pcs, rows)
                 per[str(ch)] = {k: c[k] for k in ("n_clusters", "n_pcs")} | {"algorithm": c.get("orig")}
                 continue
+        if not spikes.has_waveforms:
+            raise ValueError(f"Spike Clustering: these spikes have no waveforms (spike times only, e.g. units read "
+                             f"from a file) — clustering sorts spikes by their shapes, so channel {ch} can only keep "
+                             f"its saved clusters.")
         e = editable_clustering(c)
         per[str(ch)] = e
         source, dkey = keys[ch]
@@ -279,13 +283,13 @@ def _cluster(p, spikes, s, from_file: dict, keys: dict) -> ClusterData:
 
     if p.silhouette_all:  # exact silhouettes into the output (numba: every core, a fraction of a second)
         for ch, (idx, lab, pcs, rows) in list(done.items()):
-            if any(r.get("sil") is None for r in rows):
+            if any(r.get("sil") is None for r in rows) and pcs.ndim == 2 and pcs.shape[1]:
                 sil = cluster_silhouettes(pcs, lab)
                 done[ch] = (idx, lab, pcs, [dict(r, sil=r["sil"] if r.get("sil") is not None
                                                  else sil.get(int(r["label"]))) for r in rows])
 
     labels = np.full(n, -1, np.int64)
-    width = max([v[2].shape[1] for v in done.values()], default=p.n_pcs) or p.n_pcs
+    width = max([v[2].shape[1] for v in done.values()], default=p.n_pcs)   # 0: kept clusters without PCA scores
     features = np.zeros((n, width), np.float32)
     metrics = []
     for ch in chans:

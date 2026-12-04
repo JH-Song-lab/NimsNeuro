@@ -20,7 +20,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from nims.api import ClusterData, SpikeData, row_grid
-from nims.api.gui import ChannelMapPicker, plot_theme, register_view
+from nims.api.gui import ChannelMapPicker, NothingToShow, plot_theme, register_view
 from nims.modlib.internal.plots.plot_helpers import controls_row
 from nims.modlib.internal.plots.spike_plot import SpikePlot, unit_color, unit_text, unit_waves
 from nims.modules.viewer.probe_spike_view import BLOCK_NAME
@@ -52,6 +52,7 @@ class SpikeGeometryScope(QWidget):
     MAX_PER_SCOPE = 300  # small scopes draw a subset to stay responsive
 
     def __init__(self, data: SpikeData, parent=None):
+        _check(data)
         super().__init__(parent)
         self.data = data
         self.picker = ChannelMapPicker()
@@ -100,6 +101,7 @@ class SpikeGeometryScope(QWidget):
 
     def update_data(self, data: SpikeData):
         """Live update: same channel map choice and the enlarged channel are kept."""
+        _check(data)
         same_channels = list(data.channels) == list(self.data.channels)
         self.data = data
         if not same_channels:
@@ -285,6 +287,14 @@ class SpikeGeometryScope(QWidget):
         else:
             self.big.show_channel(self.data, channel_id)
             self.big_label.setText(f"Channel {channel_id}  —  {n} spikes")
+
+
+NO_WAVEFORMS = ("These spikes have no waveforms (spike times only, e.g. units read from a file): this view draws each channel's waveforms on the probe — the Firing Rate, ISI / Correlogram and Signal view blocks work with spike times.")
+
+
+def _check(data):
+    if not data.has_waveforms:
+        raise NothingToShow(NO_WAVEFORMS)
 
 
 @register_view(BLOCK_NAME, order=20)

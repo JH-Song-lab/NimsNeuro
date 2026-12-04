@@ -63,6 +63,7 @@ OUTDATED = ("Channel {names}: the clusters changed since it was curated — its 
             "applied (deletions are). Your next change there starts its curation again; Edits tab lists them.")
 NEEDS_SIGNAL = ("Re-detect cuts the waveforms again from the recording: connect the signal Spike Detection got "
                 "(e.g. after the filter) to the block's 'signal' input.")
+NO_WAVEFORMS = "These spikes have no waveforms (spike times only, e.g. units read from a file): nothing to re-cut."
 
 
 @register_window(BLOCK_NAME)
@@ -203,6 +204,11 @@ class SpikeCurationWindow(ViewerWindow):
         if self.out is None:
             self.head.setText("Connect clusters (Spike Clustering) to the block's input.")
             return
+        shapes = self.out.has_waveforms                 # split / re-detect / add work on the spike shapes
+        self.table.set_shapes(shapes)
+        if not shapes and self.strip.add_mode.isChecked():
+            self.strip.add_mode.setChecked(False)
+        self.strip.add_mode.setEnabled(shapes)
         outdated = ((self.out.clustering or {}).get("curation") or {}).get("skipped_channels") or []
         if outdated:
             self.status(OUTDATED.format(names=", ".join(outdated)), error=True)
@@ -445,6 +451,9 @@ class SpikeCurationWindow(ViewerWindow):
         and put them in that unit (spikes marked at the wrong point; nims/modlib/internal/spike/realign.py)."""
         if not len(self.picked) or self.out is None:
             return
+        if not self.out.has_waveforms:
+            self.status(NO_WAVEFORMS, error=True)
+            return
         groups = self._picked_by_channel()
         missing = [ch for ch in groups if source_row(self.signal, self.out, ch, channel_index(self.out, ch)) is None]
         if missing:
@@ -553,8 +562,10 @@ class SpikeCurationWindow(ViewerWindow):
         on = len(self.picked) > 0
         self.delete_btn.setEnabled(on)
         self.move_btn.setEnabled(on)
-        self.redetect_btn.setEnabled(on and self.signal is not None)
-        self.redetect_btn.setToolTip(REDETECT_TIP if self.signal is not None else NEEDS_SIGNAL)
+        shapes = self.out is None or self.out.has_waveforms
+        self.redetect_btn.setEnabled(on and self.signal is not None and shapes)
+        self.redetect_btn.setToolTip(NO_WAVEFORMS if not shapes else REDETECT_TIP if self.signal is not None
+                                     else NEEDS_SIGNAL)
 
     def _set_sil(self, ch, values: dict):
         new = {(ch, int(k)): v for k, v in values.items()}

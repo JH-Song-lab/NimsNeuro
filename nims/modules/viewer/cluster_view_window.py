@@ -14,7 +14,7 @@ import pyqtgraph as pg
 from PySide6.QtWidgets import QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from nims.api import ClusterData
-from nims.api.gui import channel_color, plot_theme, register_view
+from nims.api.gui import NothingToShow, channel_color, plot_theme, register_view
 from nims.modlib.internal.plots.plot_helpers import ChannelPicker, controls_row
 from nims.modlib.internal.plots.silhouette_jobs import PENDING, SilhouetteJobs
 from nims.modlib.internal.plots.spike_plot import SpikePlot
@@ -34,8 +34,17 @@ def _fmt(v) -> str:
     return "–" if v is None or (isinstance(v, float) and np.isnan(v)) else f"{v:.2f}"
 
 
+NO_WAVEFORMS = ("These spikes have no waveforms (spike times only, e.g. units read from a file): this view draws the clusters' waveforms and PCA — the Firing Rate, ISI / Correlogram and Signal view blocks work with spike times.")
+
+
+def _check(data):
+    if not data.has_waveforms:
+        raise NothingToShow(NO_WAVEFORMS)
+
+
 class ClustersScope(QWidget):
     def __init__(self, data: ClusterData, parent=None):
+        _check(data)
         super().__init__(parent)
         self.data = data
         self.sil_cells: dict[int, QLabel] = {}
@@ -92,6 +101,7 @@ class ClustersScope(QWidget):
 
     def update_data(self, data: ClusterData):
         """Live update: keep the selected channel, the PC axes and the ticked clusters (when they still exist)."""
+        _check(data)
         ticked = [k for k, box in self.checks.items() if box.isChecked()]
         self.data = data
         self._fill_pcs()

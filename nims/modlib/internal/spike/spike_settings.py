@@ -204,8 +204,9 @@ def settings_from_sorting(p, s) -> dict:
     from nims.api import ClusterData
 
     det = s.detection or {}
-    changes = dict(sorting_id=sorting_signature(s),
-                   pre_ms=round(s.pre / s.fs * 1000, 6), post_ms=round(s.post / s.fs * 1000, 6))
+    changes = dict(sorting_id=sorting_signature(s))
+    if s.pre + s.post > 0:       # spike times only (no waveforms): the block keeps its own snippet length
+        changes.update(pre_ms=round(s.pre / s.fs * 1000, 6), post_ms=round(s.post / s.fs * 1000, 6))
     if det.get("method") in METHODS:
         changes["method"] = det["method"]
     if det.get("mode") in MODES:

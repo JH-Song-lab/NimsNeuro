@@ -37,6 +37,12 @@ class SpikeData(ChannelData):
     def peak_times(self) -> np.ndarray:
         return self.t0 + self.peak_index / self.fs
 
+    @property
+    def has_waveforms(self) -> bool:
+        """The spikes come with waveforms. Spike times only (e.g. a units table read from a file) have none:
+        blocks and windows that need the spike shapes say so instead of drawing or computing them."""
+        return self.waveforms.ndim == 2 and self.waveforms.shape[1] > 0
+
     def waveform_time(self) -> np.ndarray:
         """Time axis of a snippet in seconds, 0 at the peak."""
         return (np.arange(self.pre + self.post) - self.pre) / self.fs
@@ -46,7 +52,8 @@ class SpikeData(ChannelData):
 
     def counts(self) -> dict:
         ids, n = np.unique(self.spike_channel, return_counts=True)
-        return {int(i): int(k) for i, k in zip(ids, n)}
+        return {(i.item() if isinstance(i, np.generic) else i): int(k)   # channel ids as they are (numbers or text)
+                for i, k in zip(ids, n)}
 
     def summary(self) -> dict:
         active = len(self.counts())

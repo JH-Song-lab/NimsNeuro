@@ -48,6 +48,12 @@ from nims.framework.gui.windows.channel_link import channel_bus
 from nims.framework.gui.windows.time_link import plot_time_range, show_time_range, time_bus, time_plots
 
 
+class NothingToShow(Exception):
+    """Raised by a window (on_data) or a view widget (factory / update_data) when the data it got holds nothing it
+    can draw, e.g. spikes without waveforms in a waveform view. The message says why; it is shown as a note in the
+    window, not as an error."""
+
+
 class ViewerWindow(QWidget):
     wants_inputs = True
     wants_outputs = True
@@ -219,6 +225,8 @@ class ViewerWindow(QWidget):
         self._time_applying = True   # a redraw (e.g. back to the whole recording) is not sent to linked windows
         try:
             self.on_data(result)
+        except NothingToShow as e:   # the data is fine, this window just has nothing to draw from it
+            self.status(str(e))
         except Exception as e:  # a drawing bug must not kill the app
             self.status(f"display error: {type(e).__name__}: {e}", error=True)
         finally:

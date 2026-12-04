@@ -6,6 +6,7 @@ import numpy as np
 
 from nims.modlib.internal.spike.correlogram import correlogram, isi_histogram
 from nims.modlib.internal.spike.curation import channel_signature
+from nims.modlib.internal.spike.spike_settings import sorting_signature
 from nims.framework.core import load_plugins
 from nims.framework.core.params import from_dict
 from nims.framework.core.registry import PROCESSORS
@@ -684,3 +685,128 @@ def test_unit_table_is_not_rebuilt_for_picking_or_the_same_result():
     assert got[-1] == [] and not t.table.item(0, 3).font().bold()
     t.update_units(list(out.metrics), names)                            # a new result: rebuilt
     assert t.table.item(0, 3) is not first
+
+
+
+def _bare(c):
+    """The same spikes as a units table read from a file gives them: times only, no waveforms, no PCA scores."""
+    n = c.n_spikes
+    return dataclasses.replace(c, waveforms=np.zeros((n, 0), np.float32), features=np.zeros((n, 0)), pre=0, post=0)
+
+
+def test_units_without_waveforms_curate():
+    """Spike times only (the units table of an NWB file): no crash; shape values empty, shape edits skipped."""
+    from nims.framework.core.warnings import collect
+    c = _clusters()
+    bare = _bare(c)
+    n = bare.n_spikes
+    assert c.has_waveforms and not bare.has_waveforms
+    out = curate(bare)
+    r = out.metrics[0]
+    assert r["rate_hz"] > 0 and r["isi_viol"] is not None and r["snr"] is None and r["amp_cutoff"] is None
+    m1 = bare.spike_channel == 1
+    peaks, sig = bare.peak_index[m1], {"1": channel_signature(bare, 1)}
+    edits = [{"op": "delete", "ch": "1", "peaks": [int(peaks[0])]},
+             {"op": "move", "ch": "1", "peaks": [int(peaks[1])], "to": 7},
+             {"op": "split", "ch": "1", "cluster": 0, "n": 2},
+             {"op": "realign", "ch": "1", "peaks": [int(peaks[2])], "to": 0}]
+    with collect() as warned:
+        out = curate(bare, edits=edits, based_on=sig)
+    assert out.n_spikes == n - 1 and out.labels[(out.spike_channel == 1) & (out.peak_index == peaks[1])][0] == 7
+    assert sorted(set(out.labels[out.spike_channel == 1].tolist())) == [0, 1, 7]          # not split
+    rows = [row for row in out.metrics if row["channel"] == 1]
+    assert all(row["p2p"] is None and row["d_prime"] is None for row in rows)
+    assert all(not (row["iso"] == row["iso"]) and not (row["lratio"] == row["lratio"]) for row in rows)  # NaN: no PCA
+    assert any("2 split / re-detect / add edit(s) not applied" in m for m in warned.messages), warned.messages
+    # the other spike blocks say why instead of failing inside
+    times = detect(spiky_signal(seed=21), mode="Both", high=40, low=-40)
+    times = dataclasses.replace(times, waveforms=np.zeros((times.n_spikes, 0), np.float32), pre=0, post=0)
+    for name, inputs, params in (("Template realign", {"clusters": bare, "signal": spiky_signal(seed=21)}, {}),
+                                 ("Spike Clustering", {"spikes": times}, {}),
+                                 ("Spike Clustering", {"spikes": bare},                 # Run Clustering on them
+                                  {"algorithm": "KMeans", "sorting_id": sorting_signature(bare)}),
+                                 ("Waveform metrics", {"spikes": bare}, {}),
+                                 ("Unit comparison", {"spikes": [bare]}, {})):
+        spec = PROCESSORS[name]
+        try:
+            spec.run(from_dict(spec.params_cls, params), inputs)
+            raise AssertionError(f"{name} {params} must say there are no waveforms")
+        except ValueError as e:
+            assert "no waveforms" in str(e), (name, e)
+    kept = PROCESSORS["Spike Clustering"]                     # saved clusters are kept as they are
+    out = kept.run(from_dict(kept.params_cls, {}), {"spikes": bare})["clusters"]
+    np.testing.assert_array_equal(out.labels, bare.labels)
+    recorded = dataclasses.replace(c, features=np.zeros((c.n_spikes, 0)))   # sorted in the recorder: waveforms, no PCA
+    out = kept.run(from_dict(kept.params_cls, {}), {"spikes": recorded})["clusters"]
+    assert out.features.shape == (c.n_spikes, 0)                            # no zeros that look like PCA scores
+    from nims.modlib.internal.plots.silhouette_jobs import SilhouetteJobs
+    assert SilhouetteJobs().request(bare, 1) == {int(k): None for k in np.unique(bare.labels[m1])}  # "–", not "…"
+    det = PROCESSORS["Spike Detection"]       # saved units without waveforms on "sorting": the block keeps its window
+    out = det.run(from_dict(det.params_cls, {}), {"in": spiky_signal(seed=21), "sorting": bare})["spikes"]
+    assert out.pre + out.post > 0
+    text = dataclasses.replace(bare, spike_channel=np.where(bare.spike_channel == 1, "E1", "E2").astype(object),
+                               channels=["E1", "E2"])
+    assert text.counts() == {"E1": int(m1.sum()), "E2": int((~m1).sum())}               # text channel ids
+
+
+def test_units_without_waveforms_windows():
+    """The Curation window works on times only (strip dots, Pick all, ◀ ▶; shape buttons off); the waveform
+    views say there is nothing to draw instead of a display error."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    from nims.framework.gui.main_window.window import MainWindow
+    app = QApplication.instance() or QApplication([])
+    bare = _bare(_clusters())
+    signal = spiky_signal(seed=21)
+    mw = MainWindow()
+    g: Graph = mw.graph
+    d = g.add_node(DataNode())
+    d.data = bare
+    s = g.add_node(DataNode())
+    s.data = signal
+    cur = g.add_node(ProcessorNode("Spike Curation"))
+    g.connect(d, "out", cur, "clusters")
+    g.connect(s, "out", cur, "signal")
+    views = {}
+    for name in ("Spike waveform view", "Cluster view", "Probe spike view", "Spike Clustering"):
+        views[name] = g.add_node(ProcessorNode(name))
+        g.connect(d, "out", views[name], next(iter(views[name].inputs())))
+    w = mw.open_viewer(cur)
+    opened = []
+    try:
+        assert _pump(app, lambda: w.out is not None), w._status.text()
+        t = w.table.table
+        row = next(i for i in range(t.rowCount()) if (w.table._row_key(i) or (None,))[0] == 1)
+        key = w.table._row_key(row)
+        t.item(row, 0).setCheckState(Qt.Checked)
+        assert w.units == [key] and "no waveforms" in w.waves.info.text()
+        assert not w.table.split.isEnabled() and not w.strip.add_mode.isEnabled()
+        w.pick_all()
+        n_unit = int(((bare.spike_channel == 1) & (bare.labels == key[1])).sum())
+        assert len(w.picked) == n_unit                                     # Pick all works without waveforms
+        assert w.delete_btn.isEnabled() and not w.redetect_btn.isEnabled()  # signal connected, still nothing to re-cut
+        w.clear_picked()
+        w.step_spike(-1)                       # from the last picked spike (the unit's last): the one before it
+        assert len(w.picked) == 1                                          # ◀ Spike ▶ too
+        assert "dots at the spike times" in w.strip.info.text() or "spikes in view" not in w.strip.info.text()
+        before = w.picked.copy()
+        w.waves._click(0.0, 0.0, False)                                   # the empty waveform plot: no effect
+        w.waves._gesture("line", (0.0, 0.0), (1.0, 1.0), False)
+        np.testing.assert_array_equal(w.picked, before)
+        w.redetect_picked()                                               # the R key: says why
+        assert "no waveforms" in w._status.text()
+        for name, node in views.items():
+            v = mw.open_viewer(node)
+            opened.append(v)
+            assert _pump(app, lambda: "no waveforms" in v._status.text()), (name, v._status.text())
+            assert "error" not in v._status.text(), (name, v._status.text())
+            if name == "Spike Clustering":
+                assert not v.tabs.isVisible()                             # nothing old, no Run Clustering
+    finally:
+        for v in opened:
+            v.close()
+        w.close()
+        mw.live.wait(5000)
+        mw.dirty = False
+        mw.close()

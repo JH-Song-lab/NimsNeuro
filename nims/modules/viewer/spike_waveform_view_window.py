@@ -23,7 +23,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtWidgets import QCheckBox, QComboBox, QLabel, QSpinBox, QSplitter, QStackedWidget, QVBoxLayout, QWidget
 
 from nims.api import ClusterData, SpikeData
-from nims.api.gui import channel_color, link_time_axis, plot_theme, register_view
+from nims.api.gui import NothingToShow, channel_color, link_time_axis, plot_theme, register_view
 from nims.modlib.internal.plots.plot_helpers import ChannelPicker, controls_row, snippets_path
 from nims.modlib.internal.plots.spike_plot import SpikePlot
 from nims.modules.viewer.spike_waveform_view import BLOCK_NAME
@@ -72,8 +72,17 @@ def _unit_color(k: int, n_colors: int, alpha: int = 255):
     return channel_color(k, max(n_colors, 1), alpha)
 
 
+NO_WAVEFORMS = ("These spikes have no waveforms (spike times only, e.g. units read from a file): there are no waveforms to draw — the Firing Rate, ISI / Correlogram and Signal view blocks work with spike times.")
+
+
+def _check(data):
+    if not data.has_waveforms:
+        raise NothingToShow(NO_WAVEFORMS)
+
+
 class SpikeWaveformsScope(QWidget):
     def __init__(self, data: SpikeData, parent=None):
+        _check(data)
         super().__init__(parent)
         self.data = data
         rows, labels = self._rows(data)
@@ -141,6 +150,7 @@ class SpikeWaveformsScope(QWidget):
 
     def update_data(self, data: SpikeData):
         """Live update: keep the selected channel (if it still has spikes), the unit, the choices and the zoom."""
+        _check(data)
         self.data = data
         rows, labels = self._rows(data)
         self.picker.set_data(data, rows, labels)

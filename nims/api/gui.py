@@ -8,7 +8,7 @@ Same stability rule as nims.api: names are never renamed or removed, only added.
 from __future__ import annotations
 
 # --- windows: bases and registration -----------------------------------------------------------------------
-from nims.framework.gui.windows.base import ViewerWindow
+from nims.framework.gui.windows.base import NothingToShow, ViewerWindow
 from nims.framework.gui.windows.result_editor_window import ResultEditorWindow
 from nims.framework.gui.windows.settings_form_window import SettingsFormWindow
 from nims.framework.gui.windows.settings_plot_window import SettingsPlotWindow, controls_row, keep_choice
@@ -31,7 +31,7 @@ LayoutPicker = ChannelMapPicker      # name from before channel maps (kept for m
 from nims.framework.gui.channel_maps.head_outline import outline_items as head_outline_items
 
 __all__ = [
-    "ViewerWindow", "ResultEditorWindow", "SettingsFormWindow", "SettingsPlotWindow", "controls_row", "keep_choice",
+    "ViewerWindow", "NothingToShow", "ResultEditorWindow", "SettingsFormWindow", "SettingsPlotWindow", "controls_row", "keep_choice",
     "register_window", "register_view", "channel_bus", "plot_theme", "channel_color", "export_figure_dialog",
     "hook_plot_menus", "editor_value_equals", "make_editor", "on_editor_change", "read_editor", "set_editor",
     "PickControl", "ChannelMapPicker", "LayoutPicker", "head_outline_items", "link_time_axis", "TIME_RECORDING", "TIME_EVENT", "time_bus",

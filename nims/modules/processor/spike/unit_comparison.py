@@ -66,6 +66,9 @@ class UnitComparisonView:
 def unit_comparison(p: UnitComparisonParams, **inputs) -> TableData:
     """Similarity of the units' mean waveforms (correlation, difference, size ratio), within or between inputs."""
     xs = [x for x in inputs.get("spikes") or [] if x is not None]
+    if any(isinstance(x, SpikeData) and not x.has_waveforms for x in xs):
+        raise ValueError(f"{BLOCK_NAME}: some spikes have no waveforms (spike times only, e.g. units read from a "
+                         f"file) — units are compared by their average waveforms.")
     if not xs or not all(isinstance(x, SpikeData) for x in xs):
         raise ValueError(f"{BLOCK_NAME}: connect spikes or clusters (Spike Detection / Clustering / Curation).")
     multi = len(xs) > 1

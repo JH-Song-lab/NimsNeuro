@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from nims.framework.core.view_blocks import VIEW_INPUT, view_input_type
 
-from nims.framework.gui.windows.base import ViewerWindow
+from nims.framework.gui.windows.base import NothingToShow, ViewerWindow
 from .registry import VIEWS
 
 
@@ -52,15 +52,35 @@ class ViewBlockWindow(ViewerWindow):
             self.status(f"{self.view_name} cannot show {_type_label(type(data))}", error=True)
             return
         self.data = data
-        if self.widget is not None and hasattr(self.widget, "update_data"):
-            try:
-                self.widget.update_data(data)
-                self.updates += 1
-                return
-            except Exception as e:  # fall back to rebuilding the widget
-                self.status(f"rebuilt view ({type(e).__name__}: {e})")
-        self._rebuild(data)
+        try:
+            if self.widget is not None and hasattr(self.widget, "update_data"):
+                try:
+                    self.widget.update_data(data)
+                    self.updates += 1
+                    return
+                except NothingToShow:
+                    raise
+                except Exception as e:  # fall back to rebuilding the widget
+                    self.status(f"rebuilt view ({type(e).__name__}: {e})")
+            self._rebuild(data)
+        except NothingToShow as e:     # nothing this view can draw from the data: say why in place of the view
+            self._note(str(e))
         self.updates += 1
+
+    def _note(self, text: str):
+        """Show `text` instead of the view widget."""
+        if self.widget is not None:
+            self._lay.removeWidget(self.widget)
+            self.widget.setParent(None)
+            self.widget.deleteLater()
+            self.widget = None
+        if self._placeholder is None:
+            self._placeholder = QLabel()
+            self._placeholder.setStyleSheet("color:#90a4ae; padding:20px;")
+            self._placeholder.setWordWrap(True)
+            self._lay.addWidget(self._placeholder)
+        self._placeholder.setText(text)
+        self.status(text)
 
     def _rebuild(self, data):
         w = VIEWS[self.view_name].factory(data, self.windowTitle(), self.body)

@@ -288,6 +288,9 @@ def open_isi(data, title, parent) -> QWidget:
 - Viewer 메뉴에 들어가고, 그 타입(또는 하위 타입)을 내는 모든 블록의 **우클릭 → View ▸**에도 나타납니다(블록을 놓지 않고 창만 엶).
   `order`가 작을수록 위에 옵니다.
 - 위젯에 `update_data(data)`가 있으면 Live 갱신 때 위젯을 새로 만들지 않고 이것을 부릅니다. 고른 채널과 확대 상태를 유지하려면 꼭 만듭니다.
+- 데이터는 맞는 종류인데 그릴 것이 없으면(예: 파형 없이 스파이크 시각만 있는 데이터를 파형 뷰에 연결) 위젯을 만들 때나
+  `update_data`에서 `nims.api.gui`의 `NothingToShow("이유")`를 냅니다. 창이 오류 대신 그 문장을 안내로 보여 주고, 그릴 수 있는
+  데이터가 다시 오면 위젯을 새로 만듭니다. 블록 창(`on_data`)에서도 같습니다. 스파이크의 파형 여부는 `data.has_waveforms`.
 - 공용 도구: `nims/modlib/internal/plots/plot_helpers.py`(`ChannelPicker`, `controls_row`, `fast_plot`),
   `nims/modlib/internal/widgets/`(`ChannelChecklist`, `TimeNav` 등), 색은 `nims.api.gui`의 `channel_color`.
 - 그림 내보내기(Pro 편집기)는 pyqtgraph 그림이면 자동으로 됩니다.

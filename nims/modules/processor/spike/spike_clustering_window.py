@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QPushButton, QSpl
                                QWidget)
 
 from nims.api import ClusterData
-from nims.api.gui import ViewerWindow, register_window
+from nims.api.gui import NothingToShow, ViewerWindow, register_window
 from nims.modlib.internal.plots.silhouette_jobs import SilhouetteJobs
 from nims.modlib.internal.spike.spike_settings import (channel_clustering, clustered_channels,
                                                        editable_clustering, resolve_channel, sorting_signature)
@@ -119,6 +119,11 @@ class SpikeClusteringWindow(ViewerWindow):
         if ref is None or not ref.channels:
             self.detail_info.setText("Connect spikes (Spike Detection) to the block's input.")
             return
+        self.tabs.setVisible(ref.has_waveforms)    # nothing old stays on screen, no Run Clustering to press
+        if not ref.has_waveforms:
+            raise NothingToShow("These spikes have no waveforms (spike times only, e.g. units read from a file): "
+                                "this window shows and sorts spike shapes. Spike Curation still edits and labels "
+                                "the units.")
         self.channel = resolve_channel(ref, self.params.channel)
         self._fill_channel_box(ref)
         self.redraw()

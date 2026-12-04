@@ -107,6 +107,11 @@ class WaveformView(_PickView):
         if c is None or ch is None:
             return
         idx, lab, n_colors = channel_units(c, ch)
+        if not c.has_waveforms:   # spike times only (e.g. units read from a file): nothing to draw, still pickable
+            shown = set(self.units) if self.units else set(lab.tolist())
+            self.pool = idx[np.isin(lab, sorted(shown))] if len(idx) else np.zeros(0, np.int64)
+            self.info.setText("no waveforms (spike times only): pick spikes in the trace above, or Pick all")
+            return
         t = c.waveform_time() * 1000
         self._t = t
         rng = np.random.default_rng(0)
@@ -140,13 +145,13 @@ class WaveformView(_PickView):
         self.info.setText(f"{len(picked)} picked" if len(picked) else "click or cut to pick spikes")
 
     def _gesture(self, kind, p0, p1, additive):
-        if self.c is None or not len(self.pool):
+        if self.c is None or not len(self.pool) or not self.c.has_waveforms:
             return
         hits = crossing_line(self.c.waveforms[self.pool], self._t, p0, p1)
         self.spikesPicked.emit(self.pool[hits], additive)
 
     def _click(self, x, y, additive):
-        if self.c is None or not len(self.pool):
+        if self.c is None or not len(self.pool) or not self.c.has_waveforms:
             return
         vb = self.plot.plotItem.getViewBox()
         (_, _), (y0, y1) = vb.viewRange()

@@ -65,6 +65,9 @@ def waveform_metrics(p: WaveformMetricsParams, **inputs) -> TableData:
         raise ValueError(f"{BLOCK_NAME}: connect spikes (Spike Detection) or clusters (Spike Clustering / Curation).")
     if x.n_spikes == 0:
         raise ValueError(f"{BLOCK_NAME}: the spike input has no spikes.")
+    if not x.has_waveforms:
+        raise ValueError(f"{BLOCK_NAME}: these spikes have no waveforms (spike times only, e.g. units read from a "
+                         f"file) — the metrics are measured on each unit's average waveform.")
     try:
         units = select_units(make_units(x, p.unit_mode), p.units)
     except ValueError as e:

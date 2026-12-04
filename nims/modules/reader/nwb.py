@@ -415,7 +415,7 @@ def _read_units(f, info: dict | None, path: str) -> ClusterData:
     return ClusterData(fs=fs, channels=sorted(per_ch, key=str), header=header, source=source_info(path, "nwb"),
                        waveforms=np.zeros((len(peak_index), 0), np.float32),
                        spike_channel=np.asarray(spike_channel)[order], peak_index=peak_index,
-                       labels=np.asarray(labels, np.int64)[order], features=np.zeros((len(peak_index), 2)),
+                       labels=np.asarray(labels, np.int64)[order], features=np.zeros((len(peak_index), 0)),
                        metrics=metrics, clustering={"algorithm": "from NWB units table"},
                        bad_intervals=_invalid_times(f))
 

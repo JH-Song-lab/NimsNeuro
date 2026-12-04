@@ -34,6 +34,10 @@ are removed.
 Per unit the output metrics add: group, firing rate (Hz), ISI violations (% of intervals shorter than the
 refractory period), SNR (|template peak| / noise σ from the snippets' baseline), presence ratio, amplitude cutoff
 and d′ (nims/modlib/internal/spike/unit_quality.py) next to the clustering's isolation distance / L-ratio / silhouette.
+
+Units without waveforms (spike times only, e.g. the units table of an NWB file): the values that need the spike
+shapes (SNR, amplitude cutoff, peak-to-peak) stay empty, and split / realign / add edits are skipped with a warning;
+deletions, moves, merges, renumbering and labels work as usual.
 """
 from __future__ import annotations
 
@@ -126,7 +130,7 @@ def unit_metrics(c, idx: np.ndarray, pre: int, refractory_ms: float, dur: float)
         t = np.sort(c.peak_index[idx]) / c.fs
         isi = np.diff(t)
         out["isi_viol"] = round(100.0 * float((isi < refractory_ms / 1000.0).sum()) / len(isi), 2)
-    if n:
+    if n and c.has_waveforms:
         waves = c.waveforms[idx]
         mean = waves.mean(axis=0)
         sigma = snippet_noise(waves, pre)
@@ -153,11 +157,11 @@ def _cluster_rows(c, labels, keep, ch, n_pcs: int) -> list[dict]:
     rows = []
     for k in sorted(set(lab.tolist())):
         m = lab == k
-        mean = c.waveforms[idx[m]].mean(axis=0)
+        mean = c.waveforms[idx[m]].mean(axis=0) if c.has_waveforms else None
         iso = isolation_distance(feats, lab, k) if feats.shape[1] else float("nan")
         lr = l_ratio(feats, lab, k) if feats.shape[1] else float("nan")
-        rows.append(dict(label=int(k), n=int(m.sum()), p2p=round(float(mean.max() - mean.min()), 2),
-                         iso=iso, lratio=lr, sil=None))
+        p2p = None if mean is None else round(float(mean.max() - mean.min()), 2)
+        rows.append(dict(label=int(k), n=int(m.sum()), p2p=p2p, iso=iso, lratio=lr, sil=None))
     return rows
 
 
@@ -268,7 +272,8 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
              if name in by_name and sig != channel_signature(c, by_name[name])}
     edited, counts = set(), {"delete": 0, "move": 0, "merge": 0, "split": 0, "realign": 0, "double": 0, "add": 0,
                              "renumber": 0}
-    skipped = no_signal = 0
+    skipped = no_signal = no_waves = 0
+    waveless = not c.has_waveforms
     cur, cache = c, {}      # cur: c, or a copy with re-detected / added spikes
     inherited = incoming_groups(c)   # {channel name: {label: group}} from an earlier curation upstream
     for e in edits or []:
@@ -287,6 +292,9 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
             continue
         if name in stale:
             skipped += 1
+            continue
+        if waveless and op in ("split", "realign", "add"):   # they work on the spike shapes
+            no_waves += 1
             continue
         if op == "move":
             hit = _find(cur.peak_index, idx, e.get("peaks", []))
@@ -344,6 +352,9 @@ def apply_curation(c: ClusterData, edits: list, groups: dict, based_on: dict,
                  f"upstream settings back, or remove those edits.")
         elif skipped:
             warn(f"Spike Curation: {skipped} edit(s) could not be applied.")
+    if no_waves and warn is not None:
+        warn(f"Spike Curation: {no_waves} split / re-detect / add edit(s) not applied — these spikes have no "
+             f"waveforms (spike times only, e.g. a units table read from a file).")
     if no_signal and warn is not None:
         warn(f"Spike Curation: {no_signal} re-detection(s) / added spike(s) not applied — they cut waveforms from the "
              f"signal Spike Detection got: connect that signal (e.g. after the filter) to the block's 'signal' "

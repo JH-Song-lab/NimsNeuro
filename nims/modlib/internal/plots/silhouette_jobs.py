@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import threading
 
+import numpy as np
+
 from PySide6.QtCore import QObject, Signal
 
 from nims.modlib.internal.spike.silhouette import cluster_silhouettes, known_silhouettes
@@ -20,6 +22,8 @@ PENDING = "…"
 def channel_points(clusters, channel_id):
     """(PCA scores, labels) of a channel's clustered spikes, as the clustering used them."""
     m = clusters.mask(channel_id) & (clusters.labels >= 0)
+    if clusters.features.ndim != 2 or len(clusters.features) != clusters.n_spikes:
+        return np.zeros((int(m.sum()), 0)), clusters.labels[m]
     per = ((clusters.clustering or {}).get("per_channel") or {}).get(str(channel_id)) or {}
     width = int(per.get("n_pcs") or clusters.features.shape[1]) if clusters.features.ndim == 2 else 0
     return clusters.features[m][:, :width], clusters.labels[m]
@@ -40,6 +44,8 @@ class SilhouetteJobs(QObject):
         pcs, lab = channel_points(clusters, channel_id)
         if len(lab) < 2:
             return {}
+        if pcs.ndim != 2 or pcs.shape[1] == 0:   # no PCA scores (e.g. units read from a file): no value, not "…"
+            return {int(k): None for k in np.unique(lab)}
         known = known_silhouettes(pcs, lab)
         if known is not None:
             return known

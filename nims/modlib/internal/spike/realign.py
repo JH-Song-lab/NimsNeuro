@@ -75,7 +75,7 @@ def double_detections(new_peaks: np.ndarray, other_peaks: np.ndarray, tolerance:
 def source_row(x, s, ch, idx: np.ndarray) -> int | None:
     """Data row of channel `ch` in recording `x` when `x` is the signal spikes `s` were cut from, else None.
     `idx`: spikes of that channel (a few of them are compared sample by sample)."""
-    if x is None or ch not in getattr(x, "channels", ()):
+    if x is None or ch not in getattr(x, "channels", ()) or not s.has_waveforms:   # nothing to compare with
         return None
     if abs(float(x.fs) - float(s.fs)) > 1e-6 or abs(float(getattr(x, "t0", 0.0)) - float(s.t0)) > 0.5 / x.fs:
         return None

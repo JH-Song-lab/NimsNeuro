@@ -266,7 +266,8 @@ class ChannelStrip(QWidget):
         n_colors = self._n_colors
         labels = c.labels[idx].astype(int)
         picked = np.isin(idx, self.picked)
-        waves = len(idx) <= SEGMENT_LIMIT
+        width = c.pre + c.post                     # 0: spike times only (e.g. units read from a file): dots
+        waves = len(idx) <= SEGMENT_LIMIT and width > 0
         groups = [(pg.mkPen(unit_color(int(k), n_colors, colors=self.colors), width=1.5), (labels == k) & ~picked, 6)
                   for k in np.unique(labels)]
         groups.append((pg.mkPen(plot_theme.DARK, width=2.4), picked, 7))
@@ -284,7 +285,7 @@ class ChannelStrip(QWidget):
             self.items.append(item)
         n_picked = int(picked.sum())
         shown = f"{len(idx)} spike{'s' if len(idx) != 1 else ''} in view" + (f", {n_picked} picked" if n_picked else "")
-        how = "" if waves or not len(idx) else " (dots at the peaks: zoom in for the waveforms)"
+        how = "" if waves or not len(idx) else " (dots at the spike times)" if not width else             " (dots at the peaks: zoom in for the waveforms)"
         todo = ("click a missed spike to add it ('+ Add spike' is on)" if self.add_mode.isChecked() else
                 "click: pick (on nothing: clear), Ctrl+drag: a stretch, Shift: add")
         self.info.setText(f"Channel {self.ch} · {a:.3f}–{b:.3f} s · {shown}{how} — {todo} · wheel: move, "

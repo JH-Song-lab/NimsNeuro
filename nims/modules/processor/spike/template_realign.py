@@ -99,6 +99,9 @@ def template_realign(p: TemplateRealignParams, **inputs) -> dict:
                          f"the waveforms are cut from it again.")
     if c.n_spikes == 0:
         raise ValueError(f"{BLOCK_NAME}: the clusters have no spikes.")
+    if not c.has_waveforms:
+        raise ValueError(f"{BLOCK_NAME}: these spikes have no waveforms (spike times only, e.g. a units table read "
+                         f"from a file) — the templates are made from the waveforms.")
     fs, pre, post = float(c.fs), int(c.pre), int(c.post)
     max_shift = int(round(p.max_shift_ms / 1000.0 * fs))
     tol = int(round(p.double_ms / 1000.0 * fs))

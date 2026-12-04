@@ -349,11 +349,18 @@ class UnitTable(QWidget):
         self._select({key})
         self.unitsSelected.emit(self.selected())
 
+    def set_shapes(self, on: bool):
+        """Whether the spikes have waveforms: Split (KMeans on the waveforms' PCA) needs them."""
+        self._shapes = bool(on)
+        self.split.setToolTip("Divide the picked unit into this many units (KMeans on its PCA)" if on else
+                              "These spikes have no waveforms (spike times only): nothing to split them by")
+        self._enable()
+
     def _enable(self):
         sel = self.selected()
         same_channel = len({k[0] for k in sel}) == 1
         self.merge.setEnabled(len(sel) >= 2 and same_channel)
-        self.split.setEnabled(len(sel) == 1)
+        self.split.setEnabled(len(sel) == 1 and getattr(self, "_shapes", True))
         self.renumber.setEnabled(len(sel) == 1)
         self.number.setEnabled(len(sel) == 1)
         self.color_button.setEnabled(bool(sel))
