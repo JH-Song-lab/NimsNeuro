@@ -17,9 +17,12 @@ from nims.api import SignalData, SpectrogramData, good_mask
 def bad_frames(x: SignalData, n_frames: int, window: int, step: int) -> np.ndarray:
     """True for every frame [i*step, i*step + window) that touches a bad interval."""
     out = np.zeros(n_frames, bool)
-    if not x.bad_intervals or n_frames == 0:
+    if n_frames == 0:
         return out
-    bad = np.concatenate([[0], np.cumsum(~good_mask(x))])  # bad samples before index k
+    clean = good_mask(x)
+    if clean.all():
+        return out
+    bad = np.concatenate([[0], np.cumsum(~clean)])  # bad samples before index k
     starts = np.arange(n_frames) * step
     ends = np.minimum(starts + window, x.n_samples)
     return (bad[ends] - bad[starts]) > 0

@@ -78,7 +78,7 @@ def granger(p: GrangerParams, **inputs) -> TableData:
     bands = chosen_bands(p) if p.rows == PER_BAND else chosen_bands(p, check=False)
     rows, pairs, labels = resolve_pairs(x, p, BLOCK_NAME)
     top = p.order if p.order_mode == FIXED else p.max_order
-    segs = good_segments(x, top + 2)
+    segs = good_segments(x, top + 2, rows=sorted(set(rows)))
     if not segs:
         raise ValueError(f"{BLOCK_NAME}: no clean stretch is longer than the model order ({top} samples).")
     data = {}

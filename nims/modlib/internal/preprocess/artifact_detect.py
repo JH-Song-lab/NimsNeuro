@@ -193,7 +193,9 @@ def auto_marks(x: SignalData, p, replace: bool) -> tuple[list[list[float]], list
     if not replace:
         rows = [r for r in rows if x.channels[r] not in set(x.bad_channels)]
     fs = float(x.fs)
-    clean = good_mask(x) if (x.bad_intervals and not replace) else None
+    clean = good_mask(x, rows=rows) if not replace else None
+    if clean is not None and clean.all():
+        clean = None
     per_row, counts = detect(x.data, rows, fs, p, clean) if rows else ([], {"amplitude": 0, "jump": 0, "flat": 0})
 
     pad = int(round(p.padding_ms * fs / 1000.0))

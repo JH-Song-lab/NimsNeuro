@@ -190,10 +190,10 @@ def wavelet_signal_spectrogram(x, rows: list[int], freqs: np.ndarray, cycles, st
         step_s *= need / MAX_RESULT_BYTES
         warn(f"Wavelet: time step widened to {step_s * 1000:.4g} ms to keep the result under "
              f"{MAX_RESULT_BYTES / 1024 ** 2:.0f} MB")
-    bad = ~good_mask(x) if x.bad_intervals else None
     out, times = [], None
     for r in rows:
-        times, p = wavelet_spectrogram(x.data[r], x.fs, freqs, cycles, step_s, bad)
+        clean = good_mask(x, rows=[r])      # this channel's bad samples (bad intervals, not numbers)
+        times, p = wavelet_spectrogram(x.data[r], x.fs, freqs, cycles, step_s, None if clean.all() else ~clean)
         out.append(p)
     names = [x.channel_names[r] for r in rows] if x.channel_names else []
     return SpectrogramData(freqs=freqs, times=x.t0 + times, sxx=np.stack(out).astype(np.float32),

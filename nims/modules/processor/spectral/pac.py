@@ -135,7 +135,7 @@ def _collect(x: SignalData, rows: list[int], bands: list[tuple[float, float]], e
     without them; pairs with a NaN side are left out of the distributions."""
     parts = [[] for _ in bands]
     not_numbers = 0
-    for a, b in good_segments(x, 1):
+    for a, b in good_segments(x, 1, rows=()):      # not numbers: per channel below
         if b - a <= 2 * edge + 1:
             continue
         seg = np.asarray(x.data[rows, a:b])

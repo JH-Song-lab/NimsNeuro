@@ -18,7 +18,8 @@ _current: contextvars.ContextVar[list | None] = contextvars.ContextVar("nims_war
 def warn(message: str):
     bucket = _current.get()
     if bucket is not None:
-        bucket.append(str(message))
+        if str(message) not in bucket:     # the same warning once per block run
+            bucket.append(str(message))
     else:
         try:
             print(f"[nims warning] {message}")

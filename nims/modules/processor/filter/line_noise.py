@@ -114,7 +114,8 @@ def line_noise(p: LineNoiseParams, **inputs) -> SignalData:
             raise ValueError(f"Window {p.window_s:g} s is shorter than 3 cycles of {p.freq:g} Hz; use a longer window.")
         if window > x.n_samples:
             warn(f"Recording shorter than the window: fitted as one {x.duration:.3g} s window.")
-        clean = good_mask(x) if x.bad_intervals else None
+        clean = good_mask(x)
+        clean = None if clean.all() else clean
         y = np.asarray(x.data, np.float32) - fit_line_noise(x.data, x.fs, freqs, window, p.drift, clean)
     return x.derive(y.astype(np.float32, copy=False), {"op": BLOCK_NAME, **to_dict(p), "freqs": freqs})
 

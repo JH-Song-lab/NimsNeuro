@@ -32,7 +32,7 @@ def _downsample(x: SignalData, rows: list[int], mask: np.ndarray, means: np.ndar
     n_out = -(-n // q)
     out = np.zeros((len(rows), n_out), np.float32)
     for k, r in enumerate(rows):
-        y = (np.asarray(x.data[r], np.float64) - means[k]) * mask
+        y = np.where(mask, np.asarray(x.data[r], np.float64) - means[k], 0.0)
         out[k] = signal.decimate(y, q, ftype="fir", zero_phase=True)[:n_out]
     # a decimated sample is clean only if every sample it stands for is clean
     pad = np.ones(n_out * q, bool)
@@ -50,7 +50,7 @@ def cross_correlation(x: SignalData, rows: list[int], pairs: list[tuple[int, int
     n = x.n_samples
     if n < 2:
         raise ValueError("No samples")
-    mask = good_mask(x) if x.bad_intervals else np.ones(n, bool)
+    mask = good_mask(x, rows=rows)
     if not mask.any():
         raise ValueError("The whole recording is marked bad")
     means = np.array([float(np.mean(np.asarray(x.data[r], np.float64)[mask])) for r in rows])
@@ -70,7 +70,8 @@ def cross_correlation(x: SignalData, rows: list[int], pairs: list[tuple[int, int
         out = np.zeros((len(src_rows), e - s))
         a, b = max(s, 0), min(e, n)
         if b > a:
-            out[:, a - s:b - s] = (np.asarray(arr[src_rows, a:b], np.float64) - means[:, None]) * mask[a:b]
+            out[:, a - s:b - s] = np.where(mask[a:b], np.asarray(arr[src_rows, a:b], np.float64) - means[:, None],
+                                           0.0)   # not * mask: a NaN left out must not stay NaN
         return out
 
     chunk = max(MIN_CHUNK, 4 * (2 * lag + 1))

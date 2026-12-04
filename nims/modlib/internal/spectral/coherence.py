@@ -26,13 +26,14 @@ CHUNK_BYTES = 64_000_000   # work memory per chunk of windows
 MIN_WINDOWS = 6            # fewer windows: coherence is strongly biased upward
 
 
-def window_plan(x: SignalData, segment_s: float, what: str = "Coherence") -> tuple[int, list[tuple[int, int]]]:
+def window_plan(x: SignalData, segment_s: float, what: str = "Coherence",
+                rows=None) -> tuple[int, list[tuple[int, int]]]:
     """(nperseg, clean segments at least one window long). Shortens the window to the longest clean
     segment when needed (with a warning), as the PSD does."""
     if x.n_samples == 0:
         raise ValueError("No samples")
     nperseg = max(2, min(int(round(x.fs * segment_s)), x.n_samples))
-    segs = good_segments(x) if x.bad_intervals else [(0, x.n_samples)]
+    segs = good_segments(x, rows=rows)
     if not segs:
         raise ValueError("The whole recording is marked bad")
     longest = max(b - a for a, b in segs)
@@ -51,7 +52,7 @@ def cross_spectra(x: SignalData, rows: list[int], pairs: list[tuple[int, int]], 
 
     Returns (freqs, auto[len(rows), n_freqs] real, cross[len(pairs), n_freqs] complex, n_windows).
     Unscaled (the scale cancels in every coherence measure)."""
-    nperseg, used = window_plan(x, segment_s)
+    nperseg, used = window_plan(x, segment_s, rows=rows)
     noverlap = min(nperseg - 1, max(0, int(nperseg * float(overlap) / 100.0)))
     step = nperseg - noverlap
     win = signal.get_window("hann", nperseg)

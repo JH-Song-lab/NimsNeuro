@@ -26,8 +26,10 @@ def parse_numbers(text: str, what: str) -> list[int]:
 
 
 def clean_samples(x, max_samples: int) -> np.ndarray:
-    """Indices of samples outside bad intervals, evenly thinned to at most `max_samples`."""
-    idx = np.flatnonzero(good_mask(x)) if x.bad_intervals else np.arange(x.n_samples)
+    """Indices of samples outside bad intervals (and with every value a number), evenly thinned to at most
+    `max_samples`."""
+    mask = good_mask(x)
+    idx = np.arange(x.n_samples) if mask.all() else np.flatnonzero(mask)
     if len(idx) > max_samples:
         idx = idx[np.linspace(0, len(idx) - 1, max_samples).astype(np.int64)]
     return idx

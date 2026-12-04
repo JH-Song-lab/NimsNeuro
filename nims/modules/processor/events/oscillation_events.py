@@ -126,7 +126,7 @@ def oscillation_events(p: OscillationEventsParams, **inputs) -> dict:
     amp = np.full((len(rows), n), np.nan, np.float32)
     filt = np.full((len(rows), n), np.nan, np.float32)
     used = 0
-    for a, b in good_segments(x, 1):
+    for a, b in good_segments(x, 1, rows=rows):
         if b - a <= 2 * edge + 1:
             continue
         z = band_analytic(x.data[rows, a:b], fs, p.band_lo, p.band_hi)

@@ -126,6 +126,11 @@ nims/
 `SignalData`, `SpectrumData`처럼 채널이 있는 타입은 `ChannelData`를 이어받아 `fs`, `channels`, `channel_names`, `bad_channels`,
 `bad_intervals`, `header`, `source`, `history`를 함께 가집니다.
 
+깨끗한 구간은 `good_mask(x)` / `good_segments(x)`로 얻습니다(`nims.api`). bad 구간과 함께 **숫자가 아닌 샘플(NaN / inf)도
+빠집니다**(경고는 블록 실행마다 한 번). 기본은 어느 채널에든 NaN이 있는 시점을 빼고, 채널마다 따로 재는 블록은
+`rows=[행]`으로 그 채널 것만 뺍니다(`rows=()`: NaN을 블록이 직접 처리). 구간 밖을 0으로 만들 때는 `* mask`가 아니라
+`np.where(mask, v, 0)`을 씁니다(NaN × 0 = NaN).
+
 ## 3. 블록 만들기
 
 ```python

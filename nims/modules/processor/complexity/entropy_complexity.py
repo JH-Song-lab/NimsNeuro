@@ -137,7 +137,7 @@ def entropy_complexity(p: EntropyParams, **inputs) -> TableData:
         if win < 10 or win > n:
             raise ValueError(f"{BLOCK_NAME}: the window must be at least 10 samples and at most the recording "
                              f"({n / fs:g} s).")
-        clean = good_mask(x)
+        clean = good_mask(x, rows=())          # not numbers: handled per channel below
         starts = [a for a in range(0, n - win + 1, max(step, 1)) if clean[a:a + win].all()]
         dropped = len(range(0, n - win + 1, max(step, 1))) - len(starts)
         if dropped:
@@ -145,7 +145,7 @@ def entropy_complexity(p: EntropyParams, **inputs) -> TableData:
         if not starts:
             raise ValueError(f"{BLOCK_NAME}: no window without a bad interval.")
     else:
-        segments = good_segments(x, 10)
+        segments = good_segments(x, 10, rows=())
         if not segments:
             raise ValueError(f"{BLOCK_NAME}: no clean stretch of at least 10 samples.")
         starts = [0]

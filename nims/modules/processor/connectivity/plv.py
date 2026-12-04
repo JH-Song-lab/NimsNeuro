@@ -77,7 +77,7 @@ def plv(p: PlvParams, **inputs) -> TableData:
     short = 0
     for k, (_, lo, hi) in enumerate(bands):
         edge = edge_samples(x.fs, lo)
-        for a, b in good_segments(x, 1):
+        for a, b in good_segments(x, 1, rows=rows):
             if b - a <= 2 * edge + 1:
                 short += 1
                 continue

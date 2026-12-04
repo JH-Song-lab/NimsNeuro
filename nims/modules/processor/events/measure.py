@@ -87,19 +87,25 @@ def measure_waves(t: np.ndarray, y: np.ndarray, p: MeasureParams) -> dict[str, n
     idx = window_index(t, float(p.start), float(p.end))
     tw, yw = t[idx], y[:, idx]
     out = {}
+    holed = ~np.isfinite(yw).all(axis=1) if yw.size else np.zeros(len(yw), bool)   # NaN / inf in the window
+    if holed.any():
+        warn("Measure: some waves have samples that are not numbers (NaN / inf) in the window — their values are "
+             "left empty")
     if p.m_peak or p.m_latency:
         key = yw if p.polarity == "max" else (-yw if p.polarity == "min" else np.abs(yw))
         k = np.argmax(key, axis=1)
         if p.m_peak:
-            out["peak"] = yw[np.arange(len(yw)), k]
+            out["peak"] = np.where(holed, np.nan, yw[np.arange(len(yw)), k])
         if p.m_latency:
-            out["peak_latency_s"] = tw[k]
+            out["peak_latency_s"] = np.where(holed, np.nan, tw[k])   # argmax would point at the first NaN
     if p.m_mean:
         out["mean"] = yw.mean(axis=1)
     if p.m_area:
         out["area"] = np.trapezoid(yw, tw, axis=1) if len(tw) > 1 else np.zeros(len(yw))
     if p.m_rms:
         out["rms"] = np.sqrt((yw ** 2).mean(axis=1))
+    if holed.any():                                   # every value of such a wave empty (inf too, not only NaN)
+        out = {k: np.where(holed, np.nan, v) for k, v in out.items()}
     return out
 
 
