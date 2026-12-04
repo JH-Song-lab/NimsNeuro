@@ -22,8 +22,14 @@ def bin_edges(n_bins: int) -> np.ndarray:
 
 
 def phase_distribution(phase: np.ndarray, amp: np.ndarray, n_bins: int) -> np.ndarray:
-    idx = np.clip(((np.asarray(phase) + np.pi) / (2 * np.pi) * n_bins).astype(int), 0, n_bins - 1)
-    sums = np.bincount(idx, weights=np.asarray(amp, float), minlength=n_bins)
+    phase, amp = np.asarray(phase, float), np.asarray(amp, float)
+    ok = np.isfinite(phase) & np.isfinite(amp)          # a NaN phase is no phase: not counted (not in bin 0)
+    if not ok.all():
+        phase, amp = phase[ok], amp[ok]
+        if not len(phase):                              # nothing to measure: NaN, not "no coupling"
+            return np.full(n_bins, np.nan)
+    idx = np.clip(((phase + np.pi) / (2 * np.pi) * n_bins).astype(int), 0, n_bins - 1)
+    sums = np.bincount(idx, weights=amp, minlength=n_bins)
     counts = np.bincount(idx, minlength=n_bins)
     means = np.where(counts > 0, sums / np.maximum(counts, 1), 0.0)
     total = means.sum()
@@ -31,6 +37,8 @@ def phase_distribution(phase: np.ndarray, amp: np.ndarray, n_bins: int) -> np.nd
 
 
 def mi_of(dist: np.ndarray) -> float:
+    if not np.isfinite(dist).all():
+        return float("nan")
     n = len(dist)
     p = dist[dist > 0]
     return float((np.log(n) + np.sum(p * np.log(p))) / np.log(n))
@@ -42,12 +50,18 @@ def modulation_index(phase: np.ndarray, amp: np.ndarray, n_bins: int = 18) -> tu
 
 
 def preferred_phase(dist: np.ndarray) -> float:
+    if not np.isfinite(dist).all():
+        return float("nan")
     e = bin_edges(len(dist))
     k = int(np.argmax(dist))
     return float((e[k] + e[k + 1]) / 2)
 
 
 def surrogate_mis(phase: np.ndarray, amp: np.ndarray, n_bins: int, n: int, rng: np.random.Generator) -> np.ndarray:
+    phase, amp = np.asarray(phase, float), np.asarray(amp, float)
+    ok = np.isfinite(phase) & np.isfinite(amp)   # shift only the samples that are numbers (as if cut out)
+    if not ok.all():
+        phase, amp = phase[ok], amp[ok]
     m = len(amp)
     lo, hi = max(1, int(MIN_SHIFT * m)), max(2, int(MAX_SHIFT * m))
     out = np.empty(n)

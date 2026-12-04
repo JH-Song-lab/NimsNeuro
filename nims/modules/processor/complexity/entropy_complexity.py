@@ -8,6 +8,9 @@ compare states (anaesthesia depth, sleep / wake, seizure / not) with one number 
     Sample entropy and Lempel-Ziv count pairs / phrases: each uses at most `Most samples` of a window (its start).
   * Artifacts: bad channels are skipped; windows that overlap a bad interval are left out; for the whole
     recording each clean stretch is measured on its own and the values are averaged, weighted by length.
+  * Samples that are not numbers (NaN / inf, e.g. from an Expression): treated like a bad interval of that channel —
+    for the whole recording the stretches around them are measured; a window holding one gives no value (empty).
+    A warning tells how many samples were left out.
 
 Double-click the block: its settings next to the chosen measure for every channel (bars), or over time when
 windows are used.
@@ -84,6 +87,15 @@ def _measure(seg: np.ndarray, fs: float, p: EntropyParams) -> dict:
     return out
 
 
+def _finite_runs(v: np.ndarray, min_len: int = 10) -> list[tuple[int, int]]:
+    """Ranges [a, b) of v without NaN / inf, at least min_len samples long."""
+    ok = np.isfinite(v)
+    if ok.all():
+        return [(0, len(v))] if len(v) >= min_len else []
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], ok.astype(np.int8), [0]])))
+    return [(int(a), int(b)) for a, b in zip(edges[::2], edges[1::2]) if b - a >= min_len]
+
+
 def _weighted(parts: list[tuple[int, dict]]) -> dict:
     keys = parts[0][1].keys() if parts else []
     out = {}
@@ -143,20 +155,34 @@ def entropy_complexity(p: EntropyParams, **inputs) -> TableData:
     if windowed:
         cols["window_start_s"], cols["window_end_s"] = [], []
     results = []
+    empty = _measure(np.full(32, np.nan), fs, p)          # every ticked measure, NaN
+    not_numbers = 0
     for n_done, r in enumerate(rows):
         progress(n_done, len(rows), "channels")
+        counted = set()                                     # windows overlap: count each sample once
         for a in starts:
             if windowed:
-                vals = _measure(np.asarray(x.data[r, a:a + win], np.float64), fs, p)
+                v = np.asarray(x.data[r, a:a + win], np.float64)
+                bad_at = np.flatnonzero(~np.isfinite(v))
+                counted.update((a + bad_at).tolist())
+                vals = dict(empty) if len(bad_at) else _measure(v, fs, p)
             else:
-                vals = _weighted([(b - s, _measure(np.asarray(x.data[r, s:b], np.float64), fs, p))
-                                  for s, b in segments])
+                parts = []
+                for s, b in segments:
+                    v = np.asarray(x.data[r, s:b], np.float64)
+                    not_numbers += int(np.count_nonzero(~np.isfinite(v)))
+                    parts += [(e - d, _measure(v[d:e], fs, p)) for d, e in _finite_runs(v)]
+                vals = _weighted(parts) if parts else dict(empty)
             cols["channel"].append(x.channels[r])
             cols["name"].append(str(chan_names[r]) if r < len(chan_names) else "")
             if windowed:
                 cols["window_start_s"].append(round(float(x.t0 + a / fs), 6))
                 cols["window_end_s"].append(round(float(x.t0 + (a + win) / fs), 6))
             results.append(vals)
+        not_numbers += len(counted)
+    if not_numbers:
+        warn(f"{BLOCK_NAME}: {not_numbers} sample(s) are not numbers (NaN / inf) and were left out"
+             + (" (windows holding them give no value)" if windowed else ""))
     measures = list(results[0].keys())
     for k in measures:
         cols[k] = [float(v[k]) for v in results]

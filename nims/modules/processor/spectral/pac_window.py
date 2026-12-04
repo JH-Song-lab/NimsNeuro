@@ -81,9 +81,11 @@ class PacWindow(SettingsPlotWindow):
             pf, af = view.phase_freqs, view.amp_freqs
             dp = pf[1] - pf[0] if len(pf) > 1 else 1.0
             da = af[1] - af[0] if len(af) > 1 else 1.0
-            self.image.setImage(img, autoLevels=False, levels=(0.0, max(float(view.como.max()), 1e-12)))
+            finite = view.como[np.isfinite(view.como)]           # a pair with no samples left is NaN
+            top = max(float(finite.max()), 1e-12) if finite.size else 1e-12
+            self.image.setImage(img, autoLevels=False, levels=(0.0, top))
             self.image.setRect(QRectF(float(pf[0] - dp / 2), float(af[0] - da / 2), dp * len(pf), da * len(af)))
-            self.bar.setLevels((0.0, max(float(view.como.max()), 1e-12)))
+            self.bar.setLevels((0.0, top))
             self.como.setTitle(f"Comodulogram — {view.labels[k]}")
         z = view.z[k]
         self.dist.setTitle(f"Amplitude by phase — {view.labels[k]}")

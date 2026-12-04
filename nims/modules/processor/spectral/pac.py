@@ -11,7 +11,8 @@ gives the phase-amplitude distribution; MI = how far it is from flat (0 = no cou
   * Comodulogram: MI for a grid of phase frequencies × amplitude frequencies (each `width` Hz wide) — where the
     coupling is. The amplitude band should be at least twice as wide as the phase frequency.
   * Artifacts: bad channels are skipped; each clean stretch is filtered on its own and the first and last
-    3 cycles of the slowest band are left out.
+    3 cycles of the slowest band are left out. Samples that are not numbers (NaN / inf, e.g. from an Expression)
+    end a stretch like a bad interval (a filter would spread them), with a warning.
 
 Double-click the block: its settings next to the phase-amplitude distribution of one pair (bars over two cycles,
 with a cosine for reference) and, when computed, its comodulogram.
@@ -126,15 +127,42 @@ def _rows(x: SignalData, p: PacParams) -> tuple[list[int], list[tuple[int, int]]
     return amp_rows, [(r, r) for r in amp_rows]
 
 
-def _collect(x: SignalData, rows: list[int], bands: list[tuple[float, float]], edge: int) -> list[np.ndarray]:
-    """For each band, the analytic signal of `rows` over every clean stretch (edges trimmed), joined in time."""
+def _collect(x: SignalData, rows: list[int], bands: list[tuple[float, float]], edge: int,
+             report: bool = True) -> list[np.ndarray]:
+    """For each band, the analytic signal of `rows` over every clean stretch (edges trimmed), joined in time.
+    Samples that are not numbers (NaN / inf) end a stretch of their own channel like a bad interval (a filter would
+    spread them over the whole stretch): that channel is NaN there and around them, the other channels are as
+    without them; pairs with a NaN side are left out of the distributions."""
     parts = [[] for _ in bands]
+    not_numbers = 0
     for a, b in good_segments(x, 1):
         if b - a <= 2 * edge + 1:
             continue
-        seg = x.data[rows, a:b]
-        for k, (lo, hi) in enumerate(bands):
-            parts[k].append(band_analytic(seg, x.fs, lo, hi)[:, edge:-edge])
+        seg = np.asarray(x.data[rows, a:b])
+        ok = np.isfinite(seg)
+        if ok.all():
+            for k, (lo, hi) in enumerate(bands):
+                parts[k].append(band_analytic(seg, x.fs, lo, hi)[:, edge:-edge])
+            continue
+        not_numbers += int(ok.size - np.count_nonzero(ok))
+        outs = [np.full(seg.shape, np.nan + 0j) for _ in bands]
+        fine = ok.all(axis=1)                       # channels without NaN here: together, as without NaN
+        if fine.any():
+            for k, (lo, hi) in enumerate(bands):
+                outs[k][fine] = band_analytic(seg[fine], x.fs, lo, hi)
+        for i in np.flatnonzero(~fine):
+            run_edges = np.flatnonzero(np.diff(np.concatenate([[0], ok[i].astype(np.int8), [0]])))
+            for d, e in zip(run_edges[::2], run_edges[1::2]):
+                if e - d <= 2 * edge + 1:
+                    continue
+                for k, (lo, hi) in enumerate(bands):
+                    z = band_analytic(seg[i:i + 1, d:e], x.fs, lo, hi)[0]
+                    outs[k][i, d + edge:e - edge] = z[edge:-edge]
+        for k in range(len(bands)):
+            parts[k].append(outs[k][:, edge:-edge])
+    if not_numbers and report:
+        warn(f"{BLOCK_NAME}: {not_numbers} sample(s) are not numbers (NaN / inf) and were left out like bad "
+             f"intervals")
     if not parts[0]:
         raise ValueError(f"{BLOCK_NAME}: no clean stretch is long enough (it needs more than 6 cycles of the "
                          f"slowest band between bad intervals).")
@@ -176,15 +204,15 @@ def pac(p: PacParams, **inputs) -> TableData:
     for k, (pr, ar) in enumerate(pairs):
         progress(k, n * (2 if p.comodulogram else 1), "channel pairs")
         mis[k], dists[k] = modulation_index(phase[pos[pr]], amp[pos[ar]], p.n_bins)
-        if p.surrogates > 0:
+        if p.surrogates > 0 and np.isfinite(mis[k]):     # no MI (no samples left): no z / p either
             surr = surrogate_mis(phase[pos[pr]], amp[pos[ar]], p.n_bins, p.surrogates, rng)
             sd = surr.std(ddof=1) if len(surr) > 1 else 0.0
             zs[k] = (mis[k] - surr.mean()) / sd if sd > 0 else np.nan
             pvals[k] = (np.sum(surr >= mis[k]) + 1) / (len(surr) + 1)
     como = np.zeros((n, 0, 0))
     if p.comodulogram:
-        zp = _collect(x, rows, pb, edge)
-        za = _collect(x, rows, ab, edge)
+        zp = _collect(x, rows, pb, edge, report=False)
+        za = _collect(x, rows, ab, edge, report=False)
         como = np.zeros((n, len(pf), len(af)))
         for k, (pr, ar) in enumerate(pairs):
             progress(n + k, 2 * n, "comodulogram")

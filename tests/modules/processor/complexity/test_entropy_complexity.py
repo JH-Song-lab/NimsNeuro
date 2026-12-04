@@ -100,3 +100,41 @@ def test_block_whole_windows_and_artifacts():
             pass
     view = plot_of(run(x, window_s=5.0))
     assert view.windowed and view.values["lempel_ziv"].shape == (2, 4)
+
+
+def test_samples_that_are_not_numbers_are_left_out_like_bad_intervals():
+    """NaN / inf samples: no normal-looking value from them; the whole recording equals the same gap as a bad interval."""
+    from nims.framework.core.warnings import collect
+    rng = np.random.default_rng(3)
+    noise = rng.normal(size=4000)
+    for f in (sample_entropy, permutation_entropy, lempel_ziv):
+        bad = noise.copy()
+        bad[100] = np.nan
+        assert np.isnan(f(bad)), f.__name__
+    bad = noise.copy()
+    bad[100] = np.inf
+    assert np.isnan(spectral_entropy(bad, FS)) and all(np.isnan(v) for v in hjorth(bad))
+    x = signals()
+    holed = x.data.copy()
+    holed[0, 5000:7000] = np.nan                                    # channel 1, 5–7 s
+    with collect() as warned:
+        df = run(x.derive(holed)).df
+    assert any("2000 sample(s) are not numbers" in m for m in warned.messages), warned.messages
+    assert np.isfinite(df.drop(columns=["channel"]).to_numpy()).all()
+    gap = run(annotate(x, intervals=[[5.0, 7.0]])).df                # the same samples as a bad interval
+    np.testing.assert_allclose(df.iloc[0, 1:].to_numpy(float), gap.iloc[0, 1:].to_numpy(float))
+    np.testing.assert_allclose(df.iloc[1, 1:].to_numpy(float), run(x).df.iloc[1, 1:].to_numpy(float))  # ch 2 as before
+    win = run(x.derive(holed), window_s=2.0).df
+    hit = (win["channel"] == 1) & (win["window_start_s"] < 7.0) & (win["window_end_s"] > 5.0)
+    assert win[hit].drop(columns=["channel", "window_start_s", "window_end_s"]).isna().all().all()
+    assert np.isfinite(win[~hit].drop(columns=["channel", "window_start_s", "window_end_s"]).to_numpy()).all()
+
+
+def test_overlapping_windows_count_a_missing_sample_once():
+    from nims.framework.core.warnings import collect
+    x = signals()
+    holed = x.data.copy()
+    holed[0, 5000] = np.nan
+    with collect() as warned:
+        run(x.derive(holed), window_s=2.0, step_s=0.5)
+    assert any("1 sample(s) are not numbers" in m for m in warned.messages), warned.messages
