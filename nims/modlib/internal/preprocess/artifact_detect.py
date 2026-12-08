@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.api import SignalData, good_mask, warn
+from nims.api import NOT_NUMBERS, SignalData, good_mask, nonfinite_samples, warn
 from nims.modlib.internal.channels.select import select_rows
 
 SCOPE_ANY = "Any channel marks all channels (time intervals)"
@@ -193,9 +193,14 @@ def auto_marks(x: SignalData, p, replace: bool) -> tuple[list[list[float]], list
     if not replace:
         rows = [r for r in rows if x.channels[r] not in set(x.bad_channels)]
     fs = float(x.fs)
-    clean = good_mask(x, rows=rows) if not replace else None
-    if clean is not None and clean.all():
-        clean = None
+    if replace:              # upstream marks are dropped, but samples that are not numbers never count
+        nf = nonfinite_samples(x, rows=rows)
+        clean = None if nf is None else ~nf
+        if nf is not None:
+            warn(NOT_NUMBERS)
+    else:
+        clean = good_mask(x, rows=rows)
+        clean = None if clean.all() else clean
     per_row, counts = detect(x.data, rows, fs, p, clean) if rows else ([], {"amplitude": 0, "jump": 0, "flat": 0})
 
     pad = int(round(p.padding_ms * fs / 1000.0))

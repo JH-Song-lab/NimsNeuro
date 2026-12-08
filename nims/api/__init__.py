@@ -35,7 +35,8 @@ from nims.framework.core.workers import POOL as compute_pool
 from nims.framework.datatype import (ChannelData, ClusterData, DataObject, EpochedData, EpochTfrData, EventData,
                                      SignalData, SpectrogramData, SpectrumData, SpikeData, TableData,
                                      format_duration, to_jsonable)
-from nims.framework.datatype.annotations import (annotate, good_mask, good_rows, good_segments, in_bad_intervals,
+from nims.framework.datatype.annotations import (NOT_NUMBERS, annotate, good_mask, good_rows, good_segments,
+                                                 in_bad_intervals, nonfinite_samples,
                                                  merge_intervals)
 from nims.framework.datatype.channel_map import MAPS, ChannelMap, Contact, auto_map, data_rows, row_grid, top_view
 from nims.framework.datatype.channel_map import FLAT as MAP_FLAT, AXES as MAP_AXES
@@ -55,7 +56,7 @@ __all__ = [
     "warn", "collect_warnings", "progress", "check_cancel", "attach_plot", "plot_of", "on_clear_cache", "thread_map", "compute_pool",
     "ChannelData", "ClusterData", "DataObject", "EpochedData", "EpochTfrData", "EventData", "SignalData",
     "SpectrogramData", "SpectrumData", "SpikeData", "TableData", "format_duration", "to_jsonable",
-    "annotate", "good_mask", "good_rows", "good_segments", "in_bad_intervals", "merge_intervals",
+    "annotate", "good_mask", "good_rows", "good_segments", "in_bad_intervals", "nonfinite_samples", "NOT_NUMBERS", "merge_intervals",
     "MAPS", "ChannelMap", "Contact", "auto_map", "data_rows", "row_grid", "top_view", "MAP_AUTO", "MAP_HEAD",
     "MAP_PROBE", "MAP_FLAT", "MAP_AXES",
     "LAYOUTS", "ProbeLayout", "auto_layout", "PROBE_AUTO",

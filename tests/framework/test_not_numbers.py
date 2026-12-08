@@ -109,3 +109,55 @@ def test_channels_marked_bad_do_not_count():
     spec = PROCESSORS["Whitening"]
     out = spec.run(from_dict(spec.params_cls, {}), {"in": y})["out"]
     assert np.isfinite(np.asarray(out.data)[:2]).all()
+
+
+def test_blocks_that_handle_not_numbers_themselves():
+    """Spike Detection: one NaN no longer silences its channel (noise σ without it), no snippet holds NaN / inf.
+    Line noise removal: NaN / inf stay where they are, nowhere else, in every method. Artifact rejection: its automatic
+    detection still works in replace mode."""
+    from helpers.spike import spiky_signal
+    x = spiky_signal(seed=21)
+    h = np.array(x.data, copy=True)
+    h[0, 1502] = np.nan
+    h[1, 5000] = -np.inf
+    det = PROCESSORS["Spike Detection"]
+    for params in ({"mode": "Both"}, {"method": "µV", "mode": "Both", "high": 40.0, "low": -40.0}):
+        clean = det.run(from_dict(det.params_cls, params), {"in": x})["spikes"]
+        with collect() as warned:
+            got = det.run(from_dict(det.params_cls, params), {"in": x.derive(h)})["spikes"]
+        assert got.counts()[1] >= clean.counts()[1] - 1 and np.isfinite(got.waveforms).all(), params
+        assert any("not numbers" in m for m in warned.messages), (params, warned.messages)
+        np.testing.assert_array_equal(got.peak_index[got.spike_channel == 3], clean.peak_index[clean.spike_channel == 3])
+
+    t = np.arange(10000) / FS
+    d = np.vstack([np.sin(2 * np.pi * 60 * t) + np.random.default_rng(i).normal(0, 0.2, len(t)) for i in range(3)])
+    sig = SignalData(data=d.astype(np.float32), fs=FS, channels=[1, 2, 3])
+    hd = np.array(sig.data, copy=True)
+    hd[0, 3000:3050] = np.nan
+    spec = PROCESSORS["Line noise removal"]
+    for method in ("Sinusoid regression (sliding window)", "Notch filter bank (zero phase)", "Notch filter bank (causal)"):
+        p = from_dict(spec.params_cls, {"method": method})
+        out = np.asarray(spec.run(p, {"in": sig.derive(hd)})["out"].data)
+        assert np.array_equal(np.flatnonzero(~np.isfinite(out[0])), np.arange(3000, 3050)), method
+        if method != "Sinusoid regression (sliding window)":            # filtered channel by channel
+            np.testing.assert_array_equal(out[1:], np.asarray(spec.run(p, {"in": sig})["out"].data)[1:])
+
+    art = PROCESSORS["Artifact rejection"]
+    a = np.array(sig.data, copy=True)
+    a[0, 7000] = 30.0
+    a[0, 2000] = np.nan
+    marks = [art.run(from_dict(art.params_cls, {"auto": True, "mode": mode}), {"in": sig.derive(a)})["out"].bad_intervals
+             for mode in ("add", "replace")]
+    assert marks[0] == marks[1] and len(marks[1]) == 1 and marks[1][0][0] < 7.0 < marks[1][0][1]
+
+
+def test_line_noise_regression_with_a_channel_of_not_numbers():
+    """A channel marked bad and all NaN must not stop the fit of the others (the 60 Hz hum still goes)."""
+    t = np.arange(10000) / FS
+    d = np.vstack([np.sin(2 * np.pi * 60 * t) + np.random.default_rng(i).normal(0, 0.2, len(t)) for i in range(4)])
+    d[3] = np.nan
+    x = SignalData(data=d.astype(np.float32), fs=FS, channels=[1, 2, 3, 4], bad_channels=[4])
+    spec = PROCESSORS["Line noise removal"]
+    out = np.asarray(spec.run(from_dict(spec.params_cls, {}), {"in": x})["out"].data)
+    hum = lambda v: np.abs(np.fft.rfft(v))[600]                       # noqa: E731  (60 Hz bin of 10 s)
+    assert all(hum(out[i]) < 0.01 * hum(d[i]) for i in range(3)) and np.isnan(out[3]).all()

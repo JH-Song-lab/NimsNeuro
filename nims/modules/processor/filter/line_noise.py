@@ -23,7 +23,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import signal
 
-from nims.api import SignalData, good_mask, param, processor, to_dict, warn
+from nims.api import SignalData, good_mask, nonfinite_samples, param, processor, to_dict, warn
 from nims.modlib.internal.common import per_channel
 
 BLOCK_NAME = "Line noise removal"
@@ -58,12 +58,26 @@ def harmonic_freqs(base: float, n: int, fs: float) -> list[float]:
     return freqs
 
 
+def _by_runs(row: np.ndarray, f) -> np.ndarray:
+    """f on each stretch of `row` without NaN / inf (a filter would spread one over the rest); those samples stay."""
+    ok = np.isfinite(row)
+    if ok.all():
+        return f(row)
+    out = np.array(row, np.float64)
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], ok.astype(np.int8), [0]])))
+    for a, b in zip(edges[::2], edges[1::2]):
+        if b - a >= 2:
+            out[a:b] = f(row[a:b])
+    return out
+
+
 def notch_bank(data: np.ndarray, fs: float, freqs: list[float], q: float, zero_phase: bool = True) -> np.ndarray:
     sos = np.concatenate([signal.tf2sos(*signal.iirnotch(f, q, fs)) for f in freqs])
     if not zero_phase:
-        return per_channel(data, lambda row: signal.sosfilt(sos, row))
-    pad = min(data.shape[1] - 1, 3 * (2 * len(sos) + 1))
-    return per_channel(data, lambda row: signal.sosfiltfilt(sos, row, padlen=max(pad, 0)))
+        return per_channel(data, lambda row: _by_runs(row, lambda r: signal.sosfilt(sos, r)))
+    pad = 3 * (2 * len(sos) + 1)
+    return per_channel(data, lambda row: _by_runs(
+        row, lambda r: signal.sosfiltfilt(sos, r, padlen=max(min(len(r) - 1, pad), 0))))
 
 
 def fit_line_noise(data: np.ndarray, fs: float, freqs: list[float], window: int, drift: bool,
@@ -91,7 +105,19 @@ def fit_line_noise(data: np.ndarray, fs: float, freqs: list[float], window: int,
             m = clean[s:s + L]
             if m.mean() >= MIN_CLEAN_FRACTION and not m.all():
                 fit = m
-        beta = np.linalg.lstsq(X[fit], seg[fit], rcond=None)[0]
+        finite = np.isfinite(seg)
+        whole = finite.all(axis=0)                   # channels without NaN / inf in this window: fitted together
+        if whole.all():
+            beta = np.linalg.lstsq(X[fit], seg[fit], rcond=None)[0]
+        else:                                        # the others each on their own numbers (none: no estimate)
+            beta = np.zeros((X.shape[1], c))
+            if whole.any():
+                beta[:, whole] = np.linalg.lstsq(X[fit], seg[fit][:, whole], rcond=None)[0]
+            rows = np.ones(L, bool) if isinstance(fit, slice) else fit
+            for j in np.flatnonzero(~whole):
+                use = rows & finite[:, j]
+                if use.sum() >= X.shape[1]:
+                    beta[:, j] = np.linalg.lstsq(X[use], seg[use, j], rcond=None)[0]
         acc[:, s:s + L] += (X[:, 1:] @ beta[1:]).T * taper
         wsum[s:s + L] += taper
     acc /= wsum.astype(np.float32)
@@ -107,6 +133,9 @@ def line_noise(p: LineNoiseParams, **inputs) -> SignalData:
         raise ValueError("Signal too short for line noise removal.")
     freqs = harmonic_freqs(p.freq, p.harmonics, x.fs)
     if p.method in (NOTCH, NOTCH_CAUSAL):
+        if nonfinite_samples(x, rows=list(range(x.n_channels))) is not None:
+            warn(f"{BLOCK_NAME}: some samples are not numbers (NaN / inf) — they stay as they are and the filter "
+                 f"starts again after them")
         y = notch_bank(x.data, x.fs, freqs, p.q, zero_phase=p.method == NOTCH)
     else:
         window = int(round(p.window_s * x.fs))

@@ -52,15 +52,20 @@ def noise_sigma(data: np.ndarray, keep=None) -> float:
     """Robust noise level of one channel: median(|x|) / 0.6745 (Quiroga et al. 2004).
 
     Spikes barely move the median, unlike the standard deviation. `keep(indices) -> bool mask` drops
-    samples (e.g. inside artifact intervals). NaN when no sample is left."""
+    samples (e.g. inside artifact intervals); samples that are not numbers (NaN / inf) are left out too. NaN when no
+    sample is left."""
     data = np.asarray(data)
     step = max(1, -(-len(data) // NOISE_MAX_SAMPLES))
     idx = np.arange(0, len(data), step)
     if keep is not None:
         idx = idx[keep(idx)]
-    if len(idx) == 0:
+    vals = data[idx]
+    finite = np.isfinite(vals)
+    if not finite.all():                 # one NaN would make the median NaN: no threshold, no spike on the channel
+        vals = vals[finite]
+    if len(vals) == 0:
         return float("nan")
-    return float(np.median(np.abs(data[idx]))) / MAD_SCALE
+    return float(np.median(np.abs(vals))) / MAD_SCALE
 
 
 def merge_ticks(mode: str, pre: int, post: int, merge_window_s: float, fs: float) -> int:

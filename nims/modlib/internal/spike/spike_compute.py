@@ -29,7 +29,7 @@ import zlib
 
 import numpy as np
 
-from nims.api import ClusterData, LazyArray, compute_pool as POOL, in_bad_intervals, result_dict, thread_map
+from nims.api import ClusterData, LazyArray, compute_pool as POOL, in_bad_intervals, result_dict, thread_map, warn
 from nims.api import MEMORY_FIXES, NotEnoughMemory, format_bytes, usable_memory
 from nims.modlib.internal.spike.cluster import cluster_channel
 from nims.modlib.internal.spike.detect import (AS_DETECTED, align_peaks, assemble_spikes, channel_peaks, snippets,
@@ -139,6 +139,7 @@ def _detect(p, x, s):
     saved = _Saved(s, x, pre, post, p.merge_ms) if s is not None else None
     bad = set(ref.bad_channels)
     align = getattr(p, "align", AS_DETECTED)
+    not_numbers: dict = {}     # channel -> spikes left out (snippet holding NaN / inf); written by the threads
 
     def detect(ch, x=x):
         """(peaks, waveforms, detection info) of one channel (`x`: the signal, or the group holding it)."""
@@ -158,7 +159,12 @@ def _detect(p, x, s):
         pk = MEMO.get(x, dkey, lambda: channel_peaks(x, row, e["mode"], hi, lo, pre, post, merge))
         if align != AS_DETECTED:
             pk = align_peaks(x.data[row], pk, align, round(p.align_ms / 1000 * fs), pre, post)
-        return pk, snippets(x.data[row], pk, pre, post), dict(e, sigma=sigma, high_uv=hi, low_uv=lo)
+        waves = snippets(x.data[row], pk, pre, post)
+        ok = np.isfinite(waves).all(axis=1) if len(pk) else np.ones(0, bool)
+        if not ok.all():   # at / next to samples that are not numbers (-inf crosses a threshold, NaN has no shape)
+            not_numbers[ch] = int(len(ok) - np.count_nonzero(ok))
+            pk, waves = pk[ok], waves[ok]
+        return pk, waves, dict(e, sigma=sigma, high_uv=hi, low_uv=lo)
 
     chans = [ch for ch in ref.channels if ch not in bad]
     if x is not None and isinstance(x.data, LazyArray):   # still in its file: channel groups that fit
@@ -168,6 +174,10 @@ def _detect(p, x, s):
             results += thread_map(lambda ch, xg=xg: detect(ch, xg), group)
     else:
         results = thread_map(detect, chans)
+    if not_numbers:
+        warn(f"Spike Detection: {sum(not_numbers.values())} spike(s) at samples that are not numbers (NaN / inf) "
+             f"were left out (channel{'s' if len(not_numbers) > 1 else ''} "
+             f"{', '.join(str(c) for c in chans if c in not_numbers)})")
     parts, per_channel = [], {}
     for ch, (pk, waves, info) in zip(chans, results):  # numpy frees the GIL
         parts.append((ch, pk, waves))
