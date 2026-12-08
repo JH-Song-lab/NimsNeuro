@@ -33,8 +33,10 @@ ALL = None      # max_fit_samples: every clean sample
 
 
 def n_components_for(x, n_components: int) -> int:
-    """Number of components the block will fit on `x` (for the editor's component list)."""
-    return min(int(n_components) or len(good_rows(x)), len(good_rows(x)))
+    """Number of components the block will fit on `x` (for the editor's component list): as asked (0 = one per
+    good channel), at most the good channels and the independent signals they hold (run_ica says why)."""
+    rows = good_rows(x)
+    return min(int(n_components) or len(rows), len(rows), signal_count(x))
 
 
 def component_options(inputs: dict, p) -> list[tuple[str, str]]:
@@ -49,15 +51,39 @@ def components_text(value) -> str:
     return ", ".join(f"IC{n}" for n in nums) if nums else "none"
 
 
-RANK_TOL = 1e-10     # a direction with less variance than this × the largest is a sum of the others, not a signal
+RANK_TOL = 1e-10     # a direction with less than this × the largest eigenvalue is a sum of the others, not a signal
+RANK_SAMPLES = 20000  # clean samples (spread evenly) the independent signals are counted on
 
 
 def independent_signals(X: np.ndarray) -> int:
     """How many independent signals the channels of X (n_samples, n_channels) hold: after an average reference
-    one fewer than the channels (their sum is zero), its variance left only by rounding (~1e-15 of the largest)."""
-    Xc = X - X.mean(axis=0)
-    ev = np.linalg.eigvalsh(Xc.T @ Xc / max(1, len(Xc) - 1))
-    return int(np.sum(ev > ev.max() * RANK_TOL)) if ev.max() > 0 else 0
+    one fewer than the channels (their sum is zero; that direction keeps ~1e-15 of the largest, from rounding).
+    Counted on the correlations, so a channel far larger than the others (a TTL, an aux in V) does not hide them.
+    Constant channels hold none."""
+    X = np.asarray(X, np.float64)
+    sd = X.std(axis=0)
+    live = sd > 0
+    if live.sum() < 2:
+        return int(live.sum())
+    Z = (X[:, live] - X[:, live].mean(axis=0)) / sd[live]
+    ev = np.linalg.eigvalsh(Z.T @ Z / len(Z))
+    return int(np.sum(ev > ev.max() * RANK_TOL))
+
+
+_SIGNALS = ChannelMemo(1024 ** 2)   # independent signals per input array and clean samples
+
+
+def signal_count(x) -> int:
+    """independent_signals of x's good channels on RANK_SAMPLES of its clean samples (remembered per input), the
+    same number for the block and its editor's component list."""
+    rows = good_rows(x)
+    bad_key = tuple(tuple(float(v) for v in iv) for iv in x.bad_intervals)
+    key = (tuple(rows), bad_key, float(x.t0), float(x.fs), x.n_samples)
+
+    def count():
+        idx = fit_samples(x, RANK_SAMPLES)
+        return independent_signals(x.data[np.ix_(rows, idx)].T) if len(rows) and len(idx) > len(rows) else len(rows)
+    return _SIGNALS.get(x.data, key, count)
 
 
 def fit_samples(x, max_fit_samples: int | None) -> np.ndarray:
@@ -210,7 +236,10 @@ def run_ica(p, x: SignalData, fit, block_name: str, max_fit_samples: int | None,
     X = np.asarray(x.data[np.ix_(rows, idx)], np.float64).T
     if np.any(X.std(axis=0) == 0):
         raise ValueError("A good channel is constant (flat): mark it bad before ICA.")
-    free = independent_signals(X)
+    free = signal_count(x)
+    if free < 2:
+        raise ValueError("ICA needs at least 2 independent signals: the good channels hold "
+                         f"{free} (e.g. 2 channels after re-referencing to their average).")
     if k > free:
         warn(f"The good channels hold only {free} independent signals (one is a sum of the others, e.g. after "
              f"re-referencing to the average): using {free} components instead of {k}.")

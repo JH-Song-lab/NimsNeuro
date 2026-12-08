@@ -36,12 +36,16 @@ def fit_infomax(X: np.ndarray, k: int, max_iter: int):
     """PCA whitening to k dimensions, then extended Infomax on X (n_samples, n_channels). Returns (unmixing W,
     mixing A, mean) of unit-variance sources, sorted by size."""
     from mne.preprocessing import infomax
+    if k < 2:
+        raise ValueError("Extended Infomax needs at least 2 components.")   # MNE's step size divides by log(k²)
     mean = X.mean(axis=0)
     Xc = X - mean
     evals, evecs = np.linalg.eigh(Xc.T @ Xc / max(1, len(Xc) - 1))
     order = np.argsort(evals)[::-1][:k]
     evals, evecs = evals[order], evecs[:, order]
-    if not evals[-1] > evals[0] * 1e-12:
+    # run_ica keeps k within the independent signals (counted on the correlations: a channel far larger than the
+    # others, e.g. a TTL in µV, leaves the others tiny eigenvalues here but they are real); this only guards 0
+    if not evals[-1] > 0:
         raise ValueError(f"The good channels hold fewer than {k} independent signals (some are copies or sums "
                          "of others, e.g. after re-referencing): use fewer components.")
     P = (evecs / np.sqrt(evals)).T                      # whitening (k, n_channels)

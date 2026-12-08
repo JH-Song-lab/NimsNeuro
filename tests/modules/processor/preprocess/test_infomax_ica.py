@@ -88,3 +88,22 @@ def test_after_an_average_reference():
     with collect() as w:                                       # the raw channels: all 8, nothing said
         out = PROCESSORS[NAME].run(from_dict(PROCESSORS[NAME].params_cls, {}), {"in": x})
     assert out["sources"].n_channels == 8 and not any("independent" in m for m in w.messages)
+    # the editor's component list (ticks in the window) has as many entries as the block fits
+    from nims.modlib.internal.preprocess.ica_common import component_options
+    assert len(component_options({"in": y}, from_dict(PROCESSORS[NAME].params_cls, {}))) == 7
+    assert len(component_options({"in": x}, from_dict(PROCESSORS[NAME].params_cls, {}))) == 8
+    # a channel far larger than the others (a TTL in µV) hides none of them
+    big = np.array(x.data, copy=True)
+    big[0] = np.where(np.arange(n) % 1000 < 100, 5e6, 0.0)
+    with collect() as w:
+        out = PROCESSORS[NAME].run(from_dict(PROCESSORS[NAME].params_cls, {}), {"in": x.derive(big)})
+    assert out["sources"].n_channels == 8 and not any("independent" in m for m in w.messages)
+    # 2 channels averaged: one signal left, not enough for ICA (said, no crash)
+    two = car.run(from_dict(car.params_cls, {}), {"in": SignalData(data=x.data[:2], fs=FS, channels=[1, 2])})["out"]
+    for name in (NAME, "FastICA artifact removal"):
+        spec = PROCESSORS[name]
+        try:
+            spec.run(from_dict(spec.params_cls, {}), {"in": two})
+            raise AssertionError(name)
+        except ValueError as e:
+            assert "at least 2 independent signals" in str(e), (name, e)
