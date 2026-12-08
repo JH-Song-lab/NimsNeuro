@@ -41,6 +41,7 @@ from nims.framework.datatype.annotations import (NOT_NUMBERS, annotate, good_mas
 from nims.framework.datatype.channel_map import MAPS, ChannelMap, Contact, auto_map, data_rows, row_grid, top_view
 from nims.framework.datatype.channel_map import FLAT as MAP_FLAT, AXES as MAP_AXES
 from nims.framework.datatype.channel_map import AUTO as MAP_AUTO, HEAD as MAP_HEAD, PROBE as MAP_PROBE
+from nims.framework.datatype.channel_map import from_recording as map_from_recording
 # names from before channel maps (kept for modules written against them)
 LAYOUTS, ProbeLayout, auto_layout, PROBE_AUTO = MAPS, ChannelMap, auto_map, MAP_AUTO
 
@@ -58,7 +59,7 @@ __all__ = [
     "SpectrogramData", "SpectrumData", "SpikeData", "TableData", "format_duration", "to_jsonable",
     "annotate", "good_mask", "good_rows", "good_segments", "in_bad_intervals", "nonfinite_samples", "NOT_NUMBERS", "merge_intervals",
     "MAPS", "ChannelMap", "Contact", "auto_map", "data_rows", "row_grid", "top_view", "MAP_AUTO", "MAP_HEAD",
-    "MAP_PROBE", "MAP_FLAT", "MAP_AXES",
+    "MAP_PROBE", "MAP_FLAT", "MAP_AXES", "map_from_recording",
     "LAYOUTS", "ProbeLayout", "auto_layout", "PROBE_AUTO",
     "FileArray", "LazyArray", "ComputedArray", "has_lazy", "materialize", "open_file", "NotEnoughMemory",
     "require_memory", "MEMORY_FIXES", "format_bytes", "usable_memory",

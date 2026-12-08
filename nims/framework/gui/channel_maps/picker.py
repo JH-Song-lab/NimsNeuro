@@ -17,21 +17,31 @@ import weakref
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
 
-from nims.framework.datatype.channel_map import FROM_RECORDING, HEAD, PROBE, ChannelMap, from_recording
+from nims.framework.datatype.channel_map import AUTO, FROM_RECORDING, HEAD, PROBE, ChannelMap, from_recording
 
 from .library import label, maps_for_channels, map_bus
 
 
 class ChannelMapPicker(QWidget):
     changed = Signal()           # another layout is chosen, or the chosen one was edited
+    edited = Signal(str)         # a map was saved from this picker's Edit… (its name; it is then chosen)
 
-    def __init__(self, parent=None, text: str = "Channel map", kinds: tuple = (PROBE,)):
+    def __init__(self, parent=None, text: str = "Channel map", kinds: tuple = (PROBE,), automatic: bool = True,
+                 none: str | None = None):
+        """automatic: offer the automatic map (channels in a grid in id order: no real positions). none: when the
+        recording gives no positions, first entry "none" (this text) for no map: current() is then None.
+        `extra`: maps listed after the recording's (e.g. the one a block keeps, no longer in the library)."""
         super().__init__(parent)
         self.kinds = tuple(kinds)
+        self.automatic = automatic
+        self.none = none
+        self.extra: list[ChannelMap] = []
+        self._offset = 0             # 1 while the "none" entry is first in the list
         self.channels: list = []
         self.names: list | None = None
         self.layouts: list[ChannelMap] = []
         self._editing = None         # weakref to the editor opened with Edit…
+        self._mine = None            # name our editor has just saved (before map_bus.saved reaches us)
         self.combo = QComboBox()
         self.combo.setMinimumContentsLength(18)
         self.combo.currentIndexChanged.connect(lambda _: self.changed.emit())
@@ -64,38 +74,51 @@ class ChannelMapPicker(QWidget):
                                names=self.names)
             if m is not None:
                 recorded.append(m)
-        new = recorded + maps_for_channels(self.channels, self.names, self.kinds)
+        new = recorded + list(self.extra) + [m for m in maps_for_channels(self.channels, self.names, self.kinds)
+                                             if self.automatic or m.origin != AUTO]
+        offset = 1 if self.none is not None and not recorded else 0
         changed = [(l.name, l.origin, l.grid.tolist()) for l in new] != \
-                  [(l.name, l.origin, l.grid.tolist()) for l in self.layouts]
+                  [(l.name, l.origin, l.grid.tolist()) for l in self.layouts] or offset != self._offset
         self.layouts = new
+        self._offset = offset
         self.combo.blockSignals(True)
         self.combo.clear()
-        self.combo.addItems([label(l) for l in new])
-        names = [l.name for l in new]
+        self.combo.addItems([self.none] * offset + [label(l) for l in new])
+        names = [self.none] * offset + [l.name for l in new]
         self.combo.setCurrentIndex(names.index(keep) if keep in names else 0)
         self.combo.blockSignals(False)
         return changed
 
     def current(self) -> ChannelMap | None:
-        i = self.combo.currentIndex()
+        i = self.combo.currentIndex() - self._offset
         return self.layouts[i] if 0 <= i < len(self.layouts) else None
 
     def current_name(self) -> str | None:
+        if self._offset and self.combo.currentIndex() == 0:
+            return self.none
         cur = self.current()
         return cur.name if cur is not None else None
 
     def select(self, name: str):
-        names = [l.name for l in self.layouts]
+        names = [self.none] * self._offset + [l.name for l in self.layouts]
         if name in names:
             self.combo.setCurrentIndex(names.index(name))
 
     def _saved(self, name: str):
         keep = self.current_name()
-        mine = self._editing is not None and self._editing() is not None   # saved from our Edit…
+        mine = self._mine == name                  # saved from our Edit… (its editor said so just before)
+        self._mine = None
         self.set_channels(self.channels, keep)
-        if mine and name in [l.name for l in self.layouts]:
+        mine = mine and name in [l.name for l in self.layouts]
+        if mine:
             self.select(name)
         self.changed.emit()
+        if mine:
+            self.edited.emit(name)
+
+    def _mine_saved(self, name: str):
+        """Our editor saved `name`: map_bus.saved follows at once (another editor's saves do not count)."""
+        self._mine = name
 
     def open_editor(self):
         from .editor import ChannelMapEditor
@@ -105,6 +128,7 @@ class ChannelMapPicker(QWidget):
         if lay is not None and lay.origin == RECORDING:   # the file's positions: saved as a project map
             lay.name, lay.origin = "Recording head map" if lay.kind == HEAD else "Recording probe", PROJECT
         ed = ChannelMapEditor(lay, self.channels, self.window(), names=self.names)
+        ed.saved.connect(self._mine_saved)
         self._editing = weakref.ref(ed)
         ed.show()
         return ed
