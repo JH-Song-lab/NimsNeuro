@@ -64,9 +64,27 @@ def test_fewer_components_and_errors():
     x, _brain, blink, _sources = _mixture()
     out, warns = run({"in": x}, n_components=2, remove="1")
     assert out["sources"].n_channels == 2 and out["out"].history[-1]["removed"] == ["IC1"]
-    flat = SignalData(data=np.vstack([x.data[:2], x.data[0] + x.data[1]]), fs=FS, channels=[1, 2, 3])
-    try:
-        run({"in": flat})
-        raise AssertionError("a channel that is the sum of two others was fitted as 3 components")
-    except ValueError as e:
-        assert "fewer components" in str(e)
+    summed = SignalData(data=np.vstack([x.data[:2], x.data[0] + x.data[1]]), fs=FS, channels=[1, 2, 3])
+    out, warns = run({"in": summed})                           # a channel that is the sum of two others: 2 signals
+    assert out["sources"].n_channels == 2 and any("only 2 independent signals" in w for w in warns), warns
+
+
+def test_after_an_average_reference():
+    """An average reference leaves one fewer independent signal than channels (their sum is zero): both ICA blocks
+    with the default (one component per good channel) use one fewer, say so, and still remove what is asked."""
+    from nims.framework.core.params import from_dict
+    rng = np.random.default_rng(0)
+    n = 20000
+    s = np.vstack([np.sin(np.arange(n) / 7.0), np.sign(np.sin(np.arange(n) / 31.0)), rng.laplace(size=(6, n))])
+    x = SignalData(data=(rng.normal(size=(8, 8)) @ s).astype(np.float32), fs=FS, channels=list(range(1, 9)))
+    car = PROCESSORS["Re-reference"]
+    y = car.run(from_dict(car.params_cls, {"method": "CAR (mean)"}), {"in": x})["out"]
+    for name in (NAME, "FastICA artifact removal"):
+        spec = PROCESSORS[name]
+        with collect() as w:
+            out = spec.run(from_dict(spec.params_cls, {"remove": "1"}), {"in": y})
+        assert out["sources"].n_channels == 7 and any("only 7 independent signals" in m for m in w.messages), name
+        assert np.isfinite(np.asarray(out["out"].data)).all() and out["out"].history[-1]["removed"] == ["IC1"]
+    with collect() as w:                                       # the raw channels: all 8, nothing said
+        out = PROCESSORS[NAME].run(from_dict(PROCESSORS[NAME].params_cls, {}), {"in": x})
+    assert out["sources"].n_channels == 8 and not any("independent" in m for m in w.messages)

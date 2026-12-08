@@ -49,6 +49,17 @@ def components_text(value) -> str:
     return ", ".join(f"IC{n}" for n in nums) if nums else "none"
 
 
+RANK_TOL = 1e-10     # a direction with less variance than this × the largest is a sum of the others, not a signal
+
+
+def independent_signals(X: np.ndarray) -> int:
+    """How many independent signals the channels of X (n_samples, n_channels) hold: after an average reference
+    one fewer than the channels (their sum is zero), its variance left only by rounding (~1e-15 of the largest)."""
+    Xc = X - X.mean(axis=0)
+    ev = np.linalg.eigvalsh(Xc.T @ Xc / max(1, len(Xc) - 1))
+    return int(np.sum(ev > ev.max() * RANK_TOL)) if ev.max() > 0 else 0
+
+
 def fit_samples(x, max_fit_samples: int | None) -> np.ndarray:
     """The clean samples a block learns from: all of them, or at most `max_fit_samples` spread evenly."""
     return clean_samples(x, x.n_samples if max_fit_samples is None else max_fit_samples)
@@ -199,6 +210,11 @@ def run_ica(p, x: SignalData, fit, block_name: str, max_fit_samples: int | None,
     X = np.asarray(x.data[np.ix_(rows, idx)], np.float64).T
     if np.any(X.std(axis=0) == 0):
         raise ValueError("A good channel is constant (flat): mark it bad before ICA.")
+    free = independent_signals(X)
+    if k > free:
+        warn(f"The good channels hold only {free} independent signals (one is a sum of the others, e.g. after "
+             f"re-referencing to the average): using {free} components instead of {k}.")
+        k = free
     if fit_key is None:
         W, A, mean = fit(X, k)
     else:
