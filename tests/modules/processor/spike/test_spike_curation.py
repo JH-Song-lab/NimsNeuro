@@ -57,6 +57,24 @@ def test_no_edits_keeps_everything_and_adds_unit_metrics():
     assert out.history[-1]["op"] == "Spike Curation" and out.history[-1]["edits"] == 0
 
 
+def test_rates_count_the_good_time_only():
+    """Spikes are not looked for in bad intervals: the firing rate and the presence ratio leave them out too."""
+    from nims.framework.datatype.annotations import annotate
+    from nims.modlib.internal.spike.curation import good_time
+    x = spiky_signal(seed=21)
+    dur = x.n_samples / x.fs
+    gap = annotate(x, intervals=[[x.t0 + dur / 4, x.t0 + dur / 2]])                  # a quarter marked bad
+    full = curate(cluster(detect(x, mode="Both", high=40, low=-40), n_clusters=2))
+    cut = curate(cluster(detect(gap, mode="Both", high=40, low=-40), n_clusters=2))
+    assert cut.detection["bad_s"] == [[round(dur / 4, 6), round(dur / 2, 6)]]
+    n = {(r["channel"], r["label"]): r for r in cut.metrics}
+    for r in cut.metrics:
+        spikes = int(np.sum((cut.spike_channel == r["channel"]) & (cut.labels == r["label"])))
+        assert abs(r["rate_hz"] - spikes / (0.75 * dur)) < 1e-3, r
+    assert n and all(r["rate_hz"] > 0 for r in full.metrics)
+    np.testing.assert_allclose(good_time(np.array([1.0, 3.0, 9.0]), [(2.0, 4.0)]), [1.0, 2.0, 7.0])
+
+
 def test_delete_move_merge_split_and_labels():
     c = _clusters()
     m1 = c.spike_channel == 1

@@ -13,3 +13,9 @@ dist/
 
 # public example recordings for reader tests (downloaded, not committed)
 testdata/
+
+# local data and settings (a recording can be hundreds of MB)
+*.nwb
+/workspace.nimsws
+.vscode/
+!examples/**

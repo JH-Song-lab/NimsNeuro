@@ -122,9 +122,11 @@ def snippet_noise(waves: np.ndarray, pre: int) -> float:
 
 def unit_metrics(c, idx: np.ndarray, pre: int, refractory_ms: float, dur: float) -> dict:
     """Firing rate, ISI violations, SNR, presence ratio and amplitude cutoff of one unit's spikes (global
-    indices `idx`)."""
+    indices `idx`). Rate and presence count the good time only: the recording minus its bad intervals."""
     n = len(idx)
-    out = {"rate_hz": round(n / dur, 3) if dur > 0 else None, "isi_viol": None, "snr": None,
+    bad = bad_spans(c, dur)                                 # bad intervals: no spikes were looked for there
+    good = dur - sum(b - a for a, b in bad)
+    out = {"rate_hz": round(n / good, 3) if good > 0 else None, "isi_viol": None, "snr": None,
            "presence": None, "amp_cutoff": None}
     if n >= 2:
         t = np.sort(c.peak_index[idx]) / c.fs
@@ -139,10 +141,33 @@ def unit_metrics(c, idx: np.ndarray, pre: int, refractory_ms: float, dur: float)
         at = int(np.argmax(np.abs(mean)))                   # the template's largest sample: each spike's amplitude
         cut = amplitude_cutoff(np.abs(waves[:, at]))
         out["amp_cutoff"] = None if cut is None else round(cut, 4)
-    if dur > 0:
-        pr = presence_ratio(c.peak_index[idx] / c.fs, 0.0, dur)
+    if good > 0:                                            # on the good time only (bad intervals cut out)
+        pr = presence_ratio(good_time(c.peak_index[idx] / c.fs, bad), 0.0, good)
         out["presence"] = None if pr is None else round(pr, 3)
     return out
+
+
+def bad_spans(c, dur: float) -> list[tuple[float, float]]:
+    """The bad intervals of the signal the spikes were detected in (s from its start, merged, within 0..dur)."""
+    spans = sorted((max(0.0, float(a)), min(dur, float(b))) for a, b in (c.detection or {}).get("bad_s") or [])
+    out = []
+    for a, b in spans:
+        if b <= a:
+            continue
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def good_time(t: np.ndarray, bad: list[tuple[float, float]]) -> np.ndarray:
+    """Times (s from the start) on the good time axis: the bad intervals before each one cut out."""
+    t = np.asarray(t, float)
+    shift = np.zeros_like(t)
+    for a, b in bad:
+        shift += np.clip(t - a, 0.0, b - a)
+    return t - shift
 
 
 def _cluster_rows(c, labels, keep, ch, n_pcs: int) -> list[dict]:

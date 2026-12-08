@@ -7,7 +7,8 @@ Modes
     is shown when the achieved rate differs from the requested one.
 
 Methods
-  * Polyphase (resample_poly): FIR anti-alias filter, any rational ratio.
+  * Polyphase (resample_poly): FIR anti-alias filter, any rational ratio. The signal is continued past both
+    ends by odd reflection first, so an offset or a trend does not droop at the ends (like Resample).
   * Decimate (IIR, zero phase): scipy.signal.decimate (Chebyshev I, filtfilt); integer factors
     only, factors above 13 are split into several stages.
   * Pick every Nth (no anti-alias): plain slicing, keeps the original sample values.
@@ -116,19 +117,58 @@ def memory(p: DownsampleParams, inputs) -> int:
     return 2 * out + 3 * x.n_channels * (b - a) * 8   # a piece read and worked on in float64
 
 
+def _reach(up: int, down: int) -> int:
+    """Input samples resample_poly's filter reaches on each side."""
+    return 10 * max(up, down) // up + 2
+
+
+def _pad(up: int, down: int) -> int:
+    """Samples added at each end (a multiple of `down`, so the output grid stays the same)."""
+    return -(-_reach(up, down) // down) * down
+
+
+def _polyphase(row: np.ndarray, up: int, down: int) -> np.ndarray:
+    """resample_poly with the signal continued past both ends by odd reflection (the end level and slope go on, as
+    filtfilt does), so an offset or a trend does not droop toward zero at the ends."""
+    P = _pad(up, down)
+    y = signal.resample_poly(np.pad(row, P, mode="reflect", reflect_type="odd"), up, down)
+    first = P * up // down
+    return y[first:first + -(-len(row) * up // down)]
+
+
 def _polyphase_pieces(data: LazyArray, up: int, down: int) -> np.ndarray:
-    """resample_poly of a recording still in its file, piece by piece (module docstring): equal to doing it whole."""
+    """_polyphase of a recording still in its file, piece by piece (module docstring): equal to doing it whole.
+    The pieces are cut from the padded signal (the padding made from the first / last samples)."""
     n_ch, n = data.shape
     n_out = -(-n * up // down)
-    margin = 10 * max(up, down) // up + 2         # input samples the filter reaches on each side
+    P, margin = _pad(up, down), _reach(up, down)
+    if n <= P + 1:                                  # too short to cut: the whole is small
+        return per_channel(data.read(None, 0, n), lambda row: _polyphase(row, up, down))
+    head = np.pad(np.asarray(data.read(None, 0, P + 1), np.float64), ((0, 0), (P, 0)), mode="reflect",
+                  reflect_type="odd")[:, :P]
+    tail = np.pad(np.asarray(data.read(None, n - P - 1, n), np.float64), ((0, 0), (0, P)), mode="reflect",
+                  reflect_type="odd")[:, -P:]
+    N, shift = n + 2 * P, P * up // down             # padded length; first output kept
+
+    def padded(s, e):                                # samples s..e of the padded signal
+        parts = []
+        if s < P:
+            parts.append(head[:, s:min(e, P)])
+        if e > P and s < P + n:
+            parts.append(np.asarray(data.read(None, max(s, P) - P, min(e, P + n) - P), np.float64))
+        if e > P + n:
+            parts.append(tail[:, max(s, P + n) - P - n:e - P - n])
+        return np.concatenate(parts, axis=1)
+
     out = np.empty((n_ch, n_out), np.float32)
     pieces = data.blocks()
     for i, (a, b) in enumerate(pieces):
         ka, kb = -(-a * up // down), (-(-b * up // down) if b < n else n_out)
-        s, e = max(0, (a - margin) // down * down), min(n, b + margin)
-        chunk = data.read(None, s, e)
+        s, e = max(0, (a + P - margin) // down * down), min(N, b + P + margin) if b < n else N
         off = s * up // down
-        out[:, ka:kb] = per_channel(chunk, lambda row: signal.resample_poly(row, up, down)[ka - off:kb - off])
+        chunk = padded(s, e)
+        out[:, ka:kb] = per_channel(chunk, lambda row: signal.resample_poly(row, up, down)
+                                    [ka + shift - off:kb + shift - off])
         progress(i + 1, len(pieces))
     return out
 
@@ -176,7 +216,7 @@ def downsample(p: DownsampleParams, **inputs) -> SignalData:
     elif in_file:
         y = _polyphase_pieces(data, up, down)
     else:
-        y = per_channel(data, lambda row: signal.resample_poly(row, up, down))
+        y = per_channel(data, lambda row: _polyphase(row, up, down))
 
     step = {"op": "Downsample", **to_dict(p), "method_used": method, "up": up, "down": down,
             "fs_in": x.fs, "fs_out": fs_out}

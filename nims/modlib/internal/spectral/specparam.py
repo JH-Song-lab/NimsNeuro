@@ -26,6 +26,7 @@ from scipy.optimize import curve_fit
 
 FIXED, KNEE = "Fixed (no knee)", "Knee"
 AP_PERCENTILE = 0.025          # robust aperiodic fit: points at or below this percentile of the flattened spectrum
+                               # (np.percentile takes 0–100: this is 0.025 %, not 2.5 %, as in FOOOF)
 EDGE_SD = 1.0                  # a peak whose centre ± 1 SD leaves the range is dropped
 OVERLAP_SD = 0.75              # two peaks closer than 0.75 SD: the lower one is dropped
 CF_BOUND_SD = 1.5              # the fitted centre may move by up to 1.5 SD of the guess

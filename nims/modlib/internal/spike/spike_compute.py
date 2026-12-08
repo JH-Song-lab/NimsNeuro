@@ -189,8 +189,13 @@ def _detect(p, x, s):
         detection.update(align=align, align_ms=p.align_ms)
     if x is not None:
         detection["duration_s"] = round(x.n_samples / x.fs, 6)   # recording length: firing rates downstream
+        bad = [[round(float(a) - x.t0, 6), round(float(b) - x.t0, 6)] for a, b in x.bad_intervals]
+        if bad:
+            detection["bad_s"] = bad          # not searched: rates and presence count the good time only
     elif s is not None and (s.detection or {}).get("duration_s"):
         detection["duration_s"] = s.detection["duration_s"]
+        if s.detection.get("bad_s"):
+            detection["bad_s"] = s.detection["bad_s"]
     step = dict(default_detection(p), op=p.op_name, merge_ms=p.merge_ms, pre_ms=p.pre_ms, post_ms=p.post_ms,
                 channels=detection["channels"])
     if own_channels(p):

@@ -128,7 +128,8 @@ class ToolbarMixin:
                                    "Run the selected result blocks / groups")
         self.a_step = self._act("Step", icons.step(), self.step_run, "F10",
                                 "Run only the next result block that is not up to date")
-        self.a_stop = self._act("Stop", icons.stop(), self.stop_run, None, "Stop after the current block")
+        self.a_stop = self._act("Stop", icons.stop(), self.stop_run, None,
+                                "Stop the run: the running block stops at its next step (blocks that show progress)")
         self.a_stop.setEnabled(False)
         self.a_clear = self._act("Clear", icons.clear(), self.clear_results, None,
                                  "Free memory: drop results held by RAM blocks (Save files stay)")

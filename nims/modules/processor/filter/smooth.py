@@ -1,4 +1,8 @@
-"""Block: smoothing (Median / Gaussian / Savitzky-Golay). Legacy UItest.smoothFilter."""
+"""Block: smoothing (Median / Gaussian / Savitzky-Golay). Legacy UItest.smoothFilter.
+
+The window and sigma are in milliseconds, so the smoothing is as wide in time whatever the sampling rate; the
+history records the samples they came to. Each setting shows only for the methods that use it.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -9,13 +13,19 @@ from scipy.ndimage import gaussian_filter1d
 
 from nims.api import SignalData, param, processor, to_dict
 
+MEDIAN, GAUSSIAN, SAVGOL = "Median", "Gaussian", "Savitzky-Golay"
+
 
 @dataclass
 class SmoothParams:
-    method: str = param("Median", label="Method", choices=["Median", "Gaussian", "Savitzky-Golay"])
-    window: int = param(5, label="Window (pts)", min=1, max=100001, help="Median and Savitzky-Golay")
-    order: int = param(3, label="Order", min=0, max=10, help="Savitzky-Golay polynomial order")
-    sigma: float = param(2.0, label="Sigma (pts)", min=0.01, help="Gaussian")
+    method: str = param(MEDIAN, label="Method", choices=[MEDIAN, GAUSSIAN, SAVGOL])
+    window_ms: float = param(5.0, label="Window (ms)", min=0.0, decimals=3,
+                             help="Width of the median / Savitzky-Golay window (made an odd number of samples)",
+                             show=lambda p: p.method in (MEDIAN, SAVGOL))
+    order: int = param(3, label="Order", min=0, max=10, help="Savitzky-Golay polynomial order",
+                       show=lambda p: p.method == SAVGOL)
+    sigma_ms: float = param(2.0, label="Sigma (ms)", min=0.0, decimals=3, help="Gaussian width (standard deviation)",
+                            show=lambda p: p.method == GAUSSIAN)
 
 
 def _odd_window(window: int, n: int) -> int:
@@ -26,13 +36,18 @@ def _odd_window(window: int, n: int) -> int:
     return max(window, 1)
 
 
-def smooth_1d(d: np.ndarray, p: SmoothParams) -> np.ndarray:
-    if p.method == "Median":
-        return signal.medfilt(d, kernel_size=_odd_window(p.window, len(d)))
-    if p.method == "Gaussian":
-        return gaussian_filter1d(d, sigma=p.sigma)
-    if p.method == "Savitzky-Golay":
-        window = _odd_window(p.window, len(d))
+def window_samples(p: SmoothParams, fs: float) -> int:
+    return max(1, int(round(p.window_ms * fs / 1000.0)))
+
+
+def smooth_1d(d: np.ndarray, p: SmoothParams, fs: float) -> np.ndarray:
+    if p.method == MEDIAN:
+        return signal.medfilt(d, kernel_size=_odd_window(window_samples(p, fs), len(d)))
+    if p.method == GAUSSIAN:
+        sigma = p.sigma_ms * fs / 1000.0
+        return gaussian_filter1d(d, sigma=sigma) if sigma > 0 else d
+    if p.method == SAVGOL:
+        window = _odd_window(window_samples(p, fs), len(d))
         return signal.savgol_filter(d, window_length=window, polyorder=min(p.order, window - 1))
     return d
 
@@ -40,7 +55,9 @@ def smooth_1d(d: np.ndarray, p: SmoothParams) -> np.ndarray:
 @processor("Smooth", inputs={"in": SignalData}, outputs={"out": SignalData},
            params=SmoothParams)
 def smooth(p: SmoothParams, **inputs) -> SignalData:
-    """Per-channel smoothing: median, Gaussian or Savitzky-Golay."""
+    """Per-channel smoothing: median, Gaussian or Savitzky-Golay (widths in ms)."""
     x: SignalData = inputs["in"]
-    y = np.stack([smooth_1d(np.asarray(row, np.float64), p) for row in x.data]) if x.n_channels else x.data
-    return x.derive(y.astype(np.float32, copy=False), {"op": "Smooth", **to_dict(p)})
+    y = np.stack([smooth_1d(np.asarray(row, np.float64), p, x.fs) for row in x.data]) if x.n_channels else x.data
+    used = ({"sigma_samples": round(p.sigma_ms * x.fs / 1000.0, 3)} if p.method == GAUSSIAN else
+            {"window_samples": _odd_window(window_samples(p, x.fs), max(1, x.n_samples))})
+    return x.derive(y.astype(np.float32, copy=False), {"op": "Smooth", **to_dict(p), **used})

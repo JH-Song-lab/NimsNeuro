@@ -34,10 +34,22 @@ def test_downsample_polyphase_factor_matches_scipy_and_keeps_annotations():
     x = annotate(noise(n_ch=3, seconds=1.0, fs=20000.0, t0=5.0), intervals=[[5.1, 5.2]], channels=[2])
     y, w = run_warn("Downsample", x, mode="Factor", factor=4, method=POLYPHASE)
     ref = signal.resample_poly(x.data.astype(np.float64), 1, 4, axis=-1)
-    np.testing.assert_allclose(y.data, ref, atol=1e-4)
+    np.testing.assert_allclose(y.data[:, 20:-20], ref[:, 20:-20], atol=1e-4)    # the ends: continued, see below
     assert y.data.dtype == np.float32 and y.fs == 5000.0 and y.t0 == 5.0 and w == []
     assert y.bad_intervals == [[5.1, 5.2]] and y.bad_channels == [2]
     assert y.history[-1]["op"] == "Downsample" and y.history[-1]["fs_out"] == 5000.0
+
+
+def test_downsample_ends_keep_an_offset_and_a_trend():
+    """A DC offset or a slow trend goes on to the ends (no droop toward zero), as with Resample."""
+    fs, n = 20000.0, 20000
+    t = np.arange(n) / fs
+    x = SignalData(data=np.vstack([np.full(n, 500.0), 100.0 + 50.0 * t]).astype(np.float32), fs=fs, channels=[1, 2])
+    for params in (dict(mode="Factor", factor=4, method=POLYPHASE), dict(mode="Target rate", target_fs=441.0)):
+        y = run("Downsample", x, **params)
+        ty = np.arange(y.n_samples) / y.fs
+        np.testing.assert_allclose(y.data[0], 500.0, rtol=1e-4, err_msg=str(params))
+        np.testing.assert_allclose(y.data[1], 100.0 + 50.0 * ty, atol=0.05, err_msg=str(params))
 
 
 def test_downsample_decimate_single_and_multi_stage():
@@ -68,7 +80,8 @@ def test_downsample_target_rate_exact_rational_and_errors():
     x = noise(n_ch=2, seconds=0.5, fs=30000.0, t0=1.25)
     y, w = run_warn("Downsample", x, mode="Target rate", target_fs=7000.0)
     assert w == [] and y.fs == 7000.0 and y.t0 == 1.25
-    np.testing.assert_allclose(y.data, signal.resample_poly(x.data.astype(np.float64), 7, 30, axis=-1), atol=1e-4)
+    ref = signal.resample_poly(x.data.astype(np.float64), 7, 30, axis=-1)
+    np.testing.assert_allclose(y.data[:, 12:-12], ref[:, 12:-12], atol=1e-4)            # the ends: continued
     # integer ratio requested with decimate
     y, w = run_warn("Downsample", x, mode="Target rate", target_fs=3000.0, method=DECIMATE)
     assert w == [] and y.fs == 3000.0 and y.history[-1]["method_used"] == DECIMATE
