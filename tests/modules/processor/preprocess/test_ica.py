@@ -78,6 +78,44 @@ def test_ica_manual_removal_and_errors():
     expect_error(lambda: run("FastICA artifact removal", {"in": x}, ref_channel="ECG"), '"ECG" not found')
 
 
+
+def test_ticking_another_component_does_not_fit_again():
+    """The fit is remembered per input, samples learned from and fit settings: another "remove" reuses it (same result
+    as a fresh fit, its warnings said again); another input, max_iter or set of samples (even the same bad interval
+    after the start time moved) fits anew."""
+    from nims.modlib.internal.preprocess import ica_common
+    x, _, _ = _ica_mixture()
+    ica_common.FITS.clear()
+    calls = []
+    real = ica_common.run_ica
+
+    def counting(p, x, fit, *a, **kw):
+        return real(p, x, lambda X, k: (calls.append(k), fit(X, k))[1], *a, **kw)
+
+    ica_common.run_ica = counting
+    try:
+        first, w1 = run("FastICA artifact removal", {"in": x}, remove="1", max_iter=3)
+        again, w2 = run("FastICA artifact removal", {"in": x}, remove="2", max_iter=3)
+        assert len(calls) == 1 and w1 == w2 and any("converge" in m for m in w1), (calls, w1)
+        ica_common.FITS.clear()
+        fresh, _ = run("FastICA artifact removal", {"in": x}, remove="2", max_iter=3)
+        np.testing.assert_array_equal(np.asarray(again["out"].data), np.asarray(fresh["out"].data))
+        run("FastICA artifact removal", {"in": x}, remove="2", max_iter=4)
+        run("FastICA artifact removal", {"in": x.derive(np.array(x.data, copy=True))}, remove="2", max_iter=4)
+        assert len(calls) == 4
+        # the same data and bad interval (in seconds) after Set start time: other samples left out, so fit anew
+        import dataclasses
+        from nims.framework.datatype.annotations import annotate
+        run("FastICA artifact removal", {"in": annotate(x, intervals=[[6.0, 7.0]])}, max_iter=4)
+        moved = annotate(dataclasses.replace(x, t0=5.0), intervals=[[6.0, 7.0]])
+        got, _ = run("FastICA artifact removal", {"in": moved}, remove="1", max_iter=4)
+        assert len(calls) == 6
+        ica_common.FITS.clear()
+        fresh, _ = run("FastICA artifact removal", {"in": moved}, remove="1", max_iter=4)
+        np.testing.assert_array_equal(np.asarray(got["out"].data), np.asarray(fresh["out"].data))
+    finally:
+        ica_common.run_ica = real
+
 def _eeg_with_blinks(dur=60.0, seed=0):
     """20 scalp channels (10-20 names, common average): frontal blinks, occipital alpha, background."""
     import mne

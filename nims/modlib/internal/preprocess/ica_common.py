@@ -16,13 +16,15 @@ A long signal still in its file (LazyArray) with in_file=True: only the fitting 
 """
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 
 import numpy as np
 
 from nims.api import (ComputedArray, LazyArray, Pick, SignalData, TableData, channel_options, good_rows, param,
-                      to_dict, warn)
+                      collect_warnings, to_dict, warn)
 from nims.modlib.internal.preprocess import ic_rules as _ic_rules, iclabel as _iclabel
+from nims.modlib.internal.spike.memo import ChannelMemo
 from nims.modlib.internal.preprocess.shared import clean_samples, find_channel, parse_numbers
 
 OFF, ELECTRODE, ICLABEL = "Off", "Electrode array (no positions)", "ICLabel (scalp EEG)"
@@ -173,11 +175,16 @@ def cleaned_part(x, out_rows, a: int, b: int, rows, W, mean, A, sel, chunk=CHUNK
     return _joined(parts, out_rows)
 
 
+FITS = ChannelMemo(32 * 1024 ** 2)   # (W, A, mean, warnings) per input signal and fit settings
+
+
 def run_ica(p, x: SignalData, fit, block_name: str, max_fit_samples: int | None, in_file_ok: bool,
-            chunk: int = CHUNK, step_extra: dict | None = None) -> dict:
+            chunk: int = CHUNK, step_extra: dict | None = None, fit_key: tuple | None = None) -> dict:
     """The whole block: fit(X (n_samples, n_channels), k) -> (unmixing W, mixing A, mean) of unit-variance sources
     ordered by size; then the removal, the outputs and the history step. in_file_ok: a signal still in its file
-    keeps its samples there (FastICA); else it is read whole (the memory check allowed it)."""
+    keeps its samples there (FastICA); else it is read whole (the memory check allowed it). fit_key: the fit's own
+    settings (e.g. ("FastICA", max_iter)); given, the fit is remembered for the same samples learned from (by
+    content) and components, so ticking another component to remove does not fit again (the fit is seeded: same result)."""
     rows = good_rows(x)
     if len(rows) < 2:
         raise ValueError("ICA needs at least 2 good (not bad) channels.")
@@ -192,7 +199,20 @@ def run_ica(p, x: SignalData, fit, block_name: str, max_fit_samples: int | None,
     X = np.asarray(x.data[np.ix_(rows, idx)], np.float64).T
     if np.any(X.std(axis=0) == 0):
         raise ValueError("A good channel is constant (flat): mark it bad before ICA.")
-    W, A, mean = fit(X, k)
+    if fit_key is None:
+        W, A, mean = fit(X, k)
+    else:
+        def fitted():
+            with collect_warnings() as said:   # e.g. "did not converge": said again whenever the fit is reused
+                W_, A_, mean_ = fit(X, k)
+            return W_, A_, mean_, tuple(said.messages)
+        # the samples learned from, by content: whatever changed them (bad intervals, start time, sampling rate, NaN,
+        # the file rewritten on disk) gives another key; the fit depends on nothing else
+        samples = hashlib.blake2b(np.ascontiguousarray(X.T).data, digest_size=16).hexdigest()   # X.T: no copy
+        key = (block_name, *fit_key, k, X.shape, samples)
+        W, A, mean, said = FITS.get(x.data, key, fitted)
+        for m in said:
+            warn(m)
 
     n = x.n_samples
     in_file = in_file_ok and isinstance(x.data, LazyArray) and p.classify == OFF   # parts computed when read

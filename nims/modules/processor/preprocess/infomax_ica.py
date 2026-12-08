@@ -65,4 +65,5 @@ def infomax_ica(p: InfomaxParams, **inputs) -> dict:
     """Extended Infomax ICA on every clean sample: remove chosen, reference-correlated or classified components;
     also outputs the components (and their classes)."""
     return common.run_ica(p, inputs["in"], lambda X, k: fit_infomax(X, k, p.max_iter), BLOCK_NAME, common.ALL,
-                          in_file_ok=False, step_extra={"algorithm": "extended Infomax (MNE)"})
+                          in_file_ok=False, step_extra={"algorithm": "extended Infomax (MNE)"},
+                          fit_key=("Extended Infomax", int(p.max_iter)))

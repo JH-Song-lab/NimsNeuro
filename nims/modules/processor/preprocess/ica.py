@@ -96,4 +96,4 @@ def ica(p: IcaParams, **inputs) -> dict:
     """FastICA: remove chosen, reference-correlated or classified components; also outputs the components
     (and their classes)."""
     return common.run_ica(p, inputs["in"], lambda X, k: fit_ica(X, k, p.max_iter), BLOCK_NAME, MAX_FIT_SAMPLES,
-                          in_file_ok=True, chunk=CHUNK)
+                          in_file_ok=True, chunk=CHUNK, fit_key=("FastICA", int(p.max_iter)))
