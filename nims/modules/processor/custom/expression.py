@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from nims.api import SignalData, param, processor, to_dict, warn
+from nims.api import SignalData, merge_intervals, param, processor, to_dict, warn
 from nims.modlib.internal.channels.channel_expr import Lookup, id_range_text
 
 BLOCK_NAME = "Expression"
@@ -258,7 +258,11 @@ def expression(p: ExpressionParams, **inputs) -> SignalData:
     if y is not None and "y" in f.uses:
         y_bad_rows = {i for i, c in enumerate(y.channels) if c in set(y.bad_channels)}
         bad += [x.channels[i] for i in sorted(y_bad_rows) if x.channels[i] not in bad]
-        intervals += [list(iv) for iv in y.bad_intervals if list(iv) not in intervals]
+        shift = float(x.t0) - float(y.t0)          # y is used sample by sample from its own start
+        if abs(shift) > 0.5 / float(x.fs):
+            warn(f"{BLOCK_NAME}: x and y start at different times ({x.t0:g} / {y.t0:g} s) — y is used sample by "
+                 f"sample from its start" + ("; its bad intervals are moved to x's time" if y.bad_intervals else ""))
+        intervals = merge_intervals(intervals + [[a + shift, b + shift] for a, b in y.bad_intervals])
     read_bad = bad_refs(f, x)
     if read_bad:
         warn(f"{BLOCK_NAME}: the formula reads bad channel(s) {read_bad}: every output channel is marked bad")

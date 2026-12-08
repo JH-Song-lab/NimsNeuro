@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.api import ClusterData, DATA_TYPES, DataObject, EventData, FileArray, SignalData, open_file, reader
+from nims.api import ClusterData, DATA_TYPES, DataObject, EventData, FileArray, SignalData, open_file, reader, warn
 from nims.modlib.internal.io.nwb_names import NIMS_EVENTS_DESCRIPTION, NIMS_EVENTS_TABLE_DESCRIPTION
 from nims.modlib.internal.io.recording_info import from_nwb, share_recording
 from nims.modlib.internal.io.sorted_units import probe_with_units, with_units
@@ -381,7 +381,10 @@ def _read_nims_spikes(f, meta: dict, path: str) -> DataObject:
 
 
 def _read_units(f, info: dict | None, path: str) -> ClusterData:
-    """Foreign units table -> Clusters (one cluster per unit, numbered within its channel)."""
+    """Foreign units table -> Clusters (one cluster per unit, numbered within its channel). Spike times are session
+    seconds; with the recording `info`, peak_index counts from its start (t0) like spikes cut from it, and the
+    recording's length — or up to the last spike, when the units go on after it — is the detection's duration
+    (firing rates, presence). Spikes before the start are left out."""
     u = f["units"]
     times = np.asarray(u["spike_times"][()], float)
     ends = np.asarray(u["spike_times_index"][()], np.int64)
@@ -396,15 +399,20 @@ def _read_units(f, info: dict | None, path: str) -> ClusterData:
         e_start = np.concatenate([[0], e_end[:-1]])
         unit_ch = [ids[e_rows[a]] if b > a else uid for a, b, uid in zip(e_start, e_end, unit_ids)]
     fs = info["fs"] if info else 30000.0
+    t0 = float(info["t0"]) if info else 0.0
     quality = _values(u["quality"]) if "quality" in u else [None] * len(unit_ids)   # curation label, if any
+    early = 0
     spike_channel, peak, labels, metrics, per_ch = [], [], [], [], {}
     for a, b, uid, ch, q in zip(starts, ends, unit_ids, unit_ch, quality):
         k = per_ch.setdefault(ch, 0)
         per_ch[ch] += 1
-        spike_channel += [ch] * int(b - a)
-        peak.append(np.round(times[a:b] * fs).astype(np.int64))
-        labels += [k] * int(b - a)
-        metrics.append({"channel": ch, "label": k, "n": int(b - a), "unit_id": uid})
+        pk = np.round((times[a:b] - t0) * fs).astype(np.int64)
+        early += int((pk < 0).sum())
+        pk = pk[pk >= 0]
+        spike_channel += [ch] * len(pk)
+        peak.append(pk)
+        labels += [k] * len(pk)
+        metrics.append({"channel": ch, "label": k, "n": int(len(pk)), "unit_id": uid})
         if q:
             metrics[-1]["group"] = str(q).strip().lower()
     order = np.argsort(np.concatenate(peak), kind="stable") if peak else np.zeros(0, np.int64)
@@ -412,7 +420,18 @@ def _read_units(f, info: dict | None, path: str) -> ClusterData:
     header = _header(f, info, {})
     if not info:
         header["fs_assumed"] = True
-    return ClusterData(fs=fs, channels=sorted(per_ch, key=str), header=header, source=source_info(path, "nwb"),
+    if early:
+        warn(f"NWB: {early} spike(s) of the units table are before the recording starts ({t0:g} s) and were left out")
+    detection = {}
+    if info:
+        n = int(info["n"])
+        last = int(peak_index.max()) + 1 if len(peak_index) else 0
+        if last > n:
+            warn(f"NWB: the units table goes on {(last - n) / fs:.3g} s after the end of the recording "
+                 f"({n / fs:g} s long)")
+        detection["duration_s"] = round(max(n, last) / fs, 6)
+    return ClusterData(fs=fs, t0=t0, detection=detection, channels=sorted(per_ch, key=str), header=header,
+                       source=source_info(path, "nwb"),
                        waveforms=np.zeros((len(peak_index), 0), np.float32),
                        spike_channel=np.asarray(spike_channel)[order], peak_index=peak_index,
                        labels=np.asarray(labels, np.int64)[order], features=np.zeros((len(peak_index), 0)),

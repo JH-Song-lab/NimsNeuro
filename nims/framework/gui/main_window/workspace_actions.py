@@ -61,7 +61,7 @@ class WorkspaceActions:
             self.log(f"{len(missing)} linked file(s) missing: " + ", ".join(n.title for n in missing))
         dropped = self.ws.graph.all_dropped_links()
         if dropped:
-            self.log(f"removed {len(dropped)} link(s) from outputs that no longer exist: " + "; ".join(dropped))
+            self.log(f"removed {len(dropped)} link(s) that could not be restored: " + "; ".join(dropped))
 
     def probe_data_blocks(self):
         """Read metadata (not samples) of data blocks saved without a summary, so they show it."""

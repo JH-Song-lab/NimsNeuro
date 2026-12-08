@@ -311,3 +311,18 @@ def test_pack_includes_companion_files():
         pack(ws, pkg, log=lambda *_: None)
         names = zipfile.ZipFile(pkg).namelist()
         assert "data/rec/rec.dat" in names and "data/rec/rec.json" in names
+
+
+def test_a_loop_in_a_workspace_file_is_left_out():
+    """Two RAM blocks feeding each other (a hand-edited file): opening keeps the blocks, drops the link that closes
+    the loop with the reason, and asking a block's output type no longer recurses forever."""
+    g = Graph()
+    s1, s2 = g.add_node(SinkNode()), g.add_node(SinkNode())
+    d = g.to_dict()
+    d["links"] = [{"src": s1.id, "src_port": "out", "dst": s2.id, "dst_port": "in"},
+                  {"src": s2.id, "src_port": "out", "dst": s1.id, "dst_port": "in"}]
+    loaded = Graph.from_dict(d)
+    assert len(loaded.nodes) == 2 and len(loaded.links) == 1
+    assert len(loaded.dropped_links) == 1 and "loop" in loaded.dropped_links[0]
+    for n in loaded.nodes.values():
+        n.outputs()

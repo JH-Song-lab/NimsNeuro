@@ -33,7 +33,7 @@ class Graph:
         self.notes: dict[str, Note] = {}  # sticky notes (not part of the pipeline)
         self.parent: GroupNode | None = None
         self.listeners: list = []
-        self.dropped_links: list[str] = []   # links of a loaded workspace from outputs a block no longer has
+        self.dropped_links: list[str] = []   # links of a loaded workspace left out: "a.out → b.in (why)"
 
     # events ---------------------------------------------------------------
     def emit(self, event: str, **kw):
@@ -242,8 +242,14 @@ class Graph:
                 continue
             # a block that no longer has this output (e.g. PSTH's old "psth"): the link would hide in the graph
             # and fail the block it feeds, so it is left out and reported (outputs only: inputs may be variadic)
+            what = f'{src.title}.{ld["src_port"]} → {dst.title}.{ld["dst_port"]}'
             if isinstance(src, ProcessorNode) and src.spec is not None and ld["src_port"] not in src.outputs():
-                g.dropped_links.append(f'{src.title}.{ld["src_port"]} → {dst.title}.{ld["dst_port"]}')
+                g.dropped_links.append(f"{what} (the output no longer exists)")
+                continue
+            # a loop (only a hand-edited or damaged file has one: the canvas refuses it): a block would wait for
+            # itself, and asking what flows through it would never end
+            if ld["src"] == ld["dst"] or ld["src"] in g.downstream(dst):
+                g.dropped_links.append(f"{what} (it would make a loop)")
                 continue
             l = Link(ld["src"], ld["src_port"], ld["dst"], ld["dst_port"], id=ld.get("id") or new_id())
             g.links[l.id] = l

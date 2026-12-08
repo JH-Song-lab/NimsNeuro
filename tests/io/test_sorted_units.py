@@ -90,7 +90,7 @@ def test_neo_units_keep_a_tetrodes_spikes_once():
     assert c.group_of(7, 0) == "noise" and neo_unit_count(r) == 3
 
 
-def nwb_with_units(path):
+def nwb_with_units(path, start=0.0, spikes=([0.1, 0.5], [0.3])):
     from pynwb import NWBHDF5IO, NWBFile
     from pynwb.ecephys import ElectricalSeries
     nwb = NWBFile(session_description="t", identifier=str(uuid.uuid4()),
@@ -101,9 +101,9 @@ def nwb_with_units(path):
         nwb.add_electrode(group=grp, location="CA1")
     region = nwb.create_electrode_table_region([0, 1], "both")
     nwb.add_acquisition(ElectricalSeries(name="ElectricalSeries", data=np.zeros((2000, 2), np.float32),
-                                         electrodes=region, rate=1000.0, starting_time=0.0))
-    nwb.add_unit(spike_times=[0.1, 0.5], electrodes=[1])
-    nwb.add_unit(spike_times=[0.3], electrodes=[0])
+                                         electrodes=region, rate=1000.0, starting_time=start))
+    nwb.add_unit(spike_times=list(spikes[0]), electrodes=[1])
+    nwb.add_unit(spike_times=list(spikes[1]), electrodes=[0])
     with NWBHDF5IO(path, "w") as io:
         io.write(nwb)
 
@@ -141,3 +141,23 @@ def test_public_example_files():
         assert units.n_spikes == n and units.waveforms.shape[1] == width, (rel, units.summary())
         assert n_units is None or len(units.metrics) == n_units, rel
         assert spec.probe(path)["outputs"]["units"]["spikes"] == n, rel
+
+
+def test_nwb_units_count_from_the_recording_start():
+    """A recording starting at 100 s: the units' peak_index counts from its start, like spikes cut from it, so
+    firing rates use its length and the units go with its signal; spikes before the start are left out."""
+    from nims.framework.core.warnings import collect
+    from nims.modlib.internal.spike.spike_train import recording_span
+    path = os.path.join(TMP.name, "late_units.nwb")
+    nwb_with_units(path, start=100.0, spikes=([100.1, 100.5, 99.5], [100.3]))
+    with collect() as warned:
+        out = find_reader(path).func(path)
+    x, units = out["out"], out["units"]
+    assert x.t0 == 100.0 and units.t0 == 100.0 and units.n_spikes == 3
+    assert np.allclose(units.peak_times, [100.1, 100.3, 100.5]) and np.array_equal(units.peak_index, [100, 300, 500])
+    assert recording_span(units) == (100.0, 102.0)
+    assert any("before the recording starts" in m for m in warned.messages), warned.messages
+    nwb_with_units(path, start=100.0, spikes=([100.1, 103.5], [100.3]))     # units go on after the 2 s recording
+    with collect() as warned:
+        units = find_reader(path).func(path)["units"]
+    assert recording_span(units) == (100.0, 103.501) and any("after the end" in m for m in warned.messages)

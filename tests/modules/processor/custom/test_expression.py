@@ -157,3 +157,15 @@ def test_expression_window():
             assert "x - chmean(x)" in panel.summary.text()
         finally:
             _close(w, win)
+
+
+def test_y_starting_later_moves_its_bad_intervals_to_x_time():
+    """x - y with y starting 5 s later: y is used sample by sample, so y's artifact at 6–7 s (its 1–2 s) is at x's
+    1–2 s in the result, with a warning."""
+    from nims.framework.core.warnings import collect
+    x = SignalData(data=np.zeros((1, 10000), np.float32), fs=1000.0, channels=[1])
+    y = SignalData(data=np.ones((1, 10000), np.float32), fs=1000.0, channels=[1], t0=5.0, bad_intervals=[[6.0, 7.0]])
+    with collect() as warned:
+        out = run("Expression", {"x": x, "y": y}, formula="x - y")["out"]
+    assert out.bad_intervals == [[1.0, 2.0]]
+    assert any("start at different times" in m for m in warned.messages), warned.messages
