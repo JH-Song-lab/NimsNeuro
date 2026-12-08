@@ -110,3 +110,39 @@ def test_double_clicked_link_tells_what_flows_through_it():
     info = show_link_info(_link(sc, d, det), QPoint(0, 0))
     assert "Continuous" in info.label.text() and "accepts" not in info.label.text()
     info.close()
+
+
+def test_a_link_the_input_cannot_take_is_red_and_dashed():
+    """Spikes may be drawn into a Clusters input (a more general type); once the block above has run, the link
+    shows that it cannot work and says what to connect instead. A fitting link stays as it was."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QImage, QPainter
+    from nims.framework.gui.canvas.items.link import MISMATCH
+    g = M.Graph()
+    d = g.add_node(M.DataNode())
+    d.data = spiky_signal(n_ch=2, seconds=0.5)
+    det = g.add_node(M.ProcessorNode("Spike Detection", {"method": "µV", "mode": "Both", "high": 40.0, "low": -40.0}))
+    cur = g.add_node(M.ProcessorNode("Spike Curation"))
+    fr = g.add_node(M.ProcessorNode("Firing Rate"))
+    g.connect(d, "out", det, "in")
+    g.connect(det, "spikes", cur, "clusters")
+    g.connect(det, "spikes", fr, "spikes")
+    app, sc = _scene(g)
+    wrong, right = _link(sc, det, cur), _link(sc, det, fr)
+    assert wrong.mismatch() is None                                   # not run yet: nothing known
+    Engine(log=lambda *a: None).evaluate(g, det)
+    sc.on_graph_event("node_state", {"node": det, "graph": g})
+    assert "Clusters" in wrong.mismatch() and right.mismatch() is None
+
+    pens = []
+
+    class _Rec(QPainter):
+        def setPen(self, pen, *a):
+            if hasattr(pen, "style"):
+                pens.append((pen.color().name(), pen.style()))
+            super().setPen(pen, *a)
+    img = QImage(400, 300, QImage.Format_ARGB32)
+    p = _Rec(img)
+    wrong.paint(p)
+    p.end()
+    assert (MISMATCH.name(), Qt.DashLine) in pens

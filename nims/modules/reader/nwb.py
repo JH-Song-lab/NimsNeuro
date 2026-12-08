@@ -339,10 +339,15 @@ def _open_h5(path: str):
 def read_part(path: str, rows, start: int, stop: int, series: str, n_ch: int, scale, offset: float) -> np.ndarray:
     """Samples start..stop of the ElectricalSeries `series` in µV, (channels, samples) float32 (rows: None = all)."""
     d = open_file(path, _open_h5)[series]["data"]
-    blk = np.asarray(d[start:stop], dtype=np.float32).reshape(-1, n_ch).T
     scale, offset = np.asarray(scale, np.float32), np.float32(offset)
-    if rows is not None:
-        blk, scale = blk[rows], scale[rows]
+    if rows is not None and d.ndim == 2 and len(set(rows)) <= n_ch // 2:     # a few channels: only their columns
+        cols = sorted(set(int(r) for r in rows))                              # h5py: increasing, no repeats
+        part = np.asarray(d[start:stop, cols], dtype=np.float32).T
+        blk, scale = part[[cols.index(int(r)) for r in rows]], scale[rows]
+    else:
+        blk = np.asarray(d[start:stop], dtype=np.float32).reshape(-1, n_ch).T
+        if rows is not None:
+            blk, scale = blk[rows], scale[rows]
     return blk if np.allclose(scale, 1.0) and offset == 0 else blk * scale[:, None] + offset
 
 

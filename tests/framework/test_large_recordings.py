@@ -211,3 +211,18 @@ def test_a_chunk_block_computes_only_the_parts_that_are_read():
         np.testing.assert_array_equal(pickle.loads(pickle.dumps(y))[1, -5:], full[1, -5:])
         out = write(ram.result, os.path.join(tmp, "out.npz"))           # Save: read (computed) first
         np.testing.assert_array_equal(SignalData.load(out).data, full)
+
+
+def test_a_filter_on_a_recording_left_in_its_file_counts_its_states():
+    """The result cache counts what a piece-by-piece result holds itself (the filter's states), not 0."""
+    from nims.framework.core.params import from_dict
+    from nims.framework.datatype.lazy import ComputedArray
+    from nims.framework.graph.cache import estimate_bytes
+    with files() as paths:
+        with left_in_file():
+            x = READERS["NWB"].func(paths["NWB"])
+        spec = PROCESSORS["Frequency filter"]
+        y = spec.run(from_dict(spec.params_cls, {}), {"in": x})["out"]
+        assert isinstance(y.data, ComputedArray)
+        held = estimate_bytes(y.data.params)
+        assert held > 0 and estimate_bytes(y) == held and estimate_bytes(x) == 0

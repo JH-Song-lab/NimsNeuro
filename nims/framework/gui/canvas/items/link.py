@@ -1,7 +1,9 @@
 """Link items: the arrow between two ports, and the temporary one while dragging.
 
 A link is drawn in the colour of the data type that flows through it (its source port's type; type_colors.py);
-a selected link gets a light blue halo. Hovering shows the type; a double click opens a small note with the
+a selected link gets a light blue halo. A link whose computed data the input cannot take (allowed while drawing,
+e.g. Spikes into a Clusters input) is red and dashed, its tooltip says what to connect instead. Hovering shows the
+type; a double click opens a small note with the
 type, where it comes from and goes to, and what that type is (link_info.py).
 """
 from __future__ import annotations
@@ -17,6 +19,7 @@ from .port import PortItem
 from .type_colors import type_color, type_name
 
 HALO = QColor(30, 136, 229, 90)
+MISMATCH = QColor("#e53935")        # a link whose data the input cannot take (dashed, see LinkItem.mismatch)
 
 
 def _link_path(p1: QPointF, p2: QPointF) -> QPainterPath:
@@ -59,14 +62,25 @@ class LinkItem(QGraphicsPathItem):
     def boundingRect(self):
         return super().boundingRect().adjusted(-10, -10, 10, 10)
 
+    def mismatch(self) -> str | None:
+        """Why this link cannot work, when the source's computed output is not what the input takes (a link
+        from a more general type is allowed while drawing, e.g. Spikes into a Clusters input); else None."""
+        want = self.dst.dtype
+        actual = (getattr(self.src.node_item.node, "out_types", None) or {}).get(self.src.name)
+        if want is None or actual is None or issubclass(actual, want):
+            return None
+        return (f"{type_name(actual)} cannot go into '{self.dst.name}', which takes {type_name(want)}: the block "
+                f"below stops with an error. Connect a {type_name(want)} output instead.")
+
     def paint(self, p: QPainter, *_):
         p.setRenderHint(QPainter.Antialiasing)
-        color = type_color(self.flow_type())
+        wrong = self.mismatch() is not None
+        color = MISMATCH if wrong else type_color(self.flow_type())
         p.setBrush(Qt.NoBrush)
         if self.isSelected():
             p.setPen(QPen(HALO, 7.0, Qt.SolidLine, Qt.RoundCap))
             p.drawPath(self.path())
-        p.setPen(QPen(color, 2.6 if self.isSelected() else 2.0))
+        p.setPen(QPen(color, 2.6 if self.isSelected() else 2.0, Qt.DashLine if wrong else Qt.SolidLine))
         p.drawPath(self.path())
         end = self.path().pointAtPercent(1.0)
         p.setBrush(color)
@@ -75,7 +89,7 @@ class LinkItem(QGraphicsPathItem):
 
 
     def hoverEnterEvent(self, e):
-        self.setToolTip(f"{type_name(self.flow_type())} — double-click for details")
+        self.setToolTip(self.mismatch() or f"{type_name(self.flow_type())} — double-click for details")
         super().hoverEnterEvent(e)
 
     def mouseDoubleClickEvent(self, e):

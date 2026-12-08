@@ -20,7 +20,7 @@ from __future__ import annotations
 import numpy as np
 from scipy import signal
 
-from nims.api import SignalData, good_segments, warn
+from nims.api import SignalData, good_segments, progress, warn
 
 CHUNK_BYTES = 64_000_000   # work memory per chunk of windows
 MIN_WINDOWS = 6            # fewer windows: coherence is strongly biased upward
@@ -64,9 +64,11 @@ def cross_spectra(x: SignalData, rows: list[int], pairs: list[tuple[int, int]], 
     ib = np.array([b for _, b in pairs], int)
     per_chunk = max(1, int(CHUNK_BYTES // max(1, len(rows) * nperseg * 24)))
     n_windows = 0
+    total = sum((b - a - nperseg) // step + 1 for a, b in used)
     for a, b in used:
         starts = a + step * np.arange((b - a - nperseg) // step + 1)
         for k in range(0, len(starts), per_chunk):
+            progress(n_windows, total)                                       # and Stop stops here
             s = starts[k:k + per_chunk]
             block = np.asarray(x.data[rows, int(s[0]):int(s[-1]) + nperseg], np.float64)
             frames = np.lib.stride_tricks.sliding_window_view(block, nperseg, axis=-1)[:, ::step]

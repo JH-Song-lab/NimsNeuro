@@ -23,7 +23,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import signal
 
-from nims.api import SignalData, good_mask, nonfinite_samples, param, processor, to_dict, warn
+from nims.api import SignalData, good_mask, nonfinite_samples, param, processor, progress, to_dict, warn
 from nims.modlib.internal.common import per_channel
 
 BLOCK_NAME = "Line noise removal"
@@ -93,7 +93,8 @@ def fit_line_noise(data: np.ndarray, fs: float, freqs: list[float], window: int,
     tau = (np.arange(L) - (L - 1) / 2) / (L / 2)
     acc = np.zeros((c, n), np.float32)
     wsum = np.zeros(n, np.float64)
-    for s in starts:
+    for i, s in enumerate(starts):
+        progress(i, len(starts))                     # and Stop stops here
         phase = 2 * np.pi * np.outer((s + np.arange(L)) / fs, freqs)
         cols = [np.cos(phase), np.sin(phase)]
         if drift:
