@@ -237,3 +237,8 @@ def test_probe_spike_view_shows_each_cluster():
     geo.cell_mode.setCurrentText(MEAN)
     cell = next(s for s in geo.scopes if s.channel_id == ch)
     assert len(cell.plotItem.listDataItems()) == 1 and not geo.unit_legend.text()
+    # the electrodes' positions in the file: the probe as the file gives it, like the other probe views
+    import dataclasses
+    placed = dataclasses.replace(c, electrodes={str(k): {"x": 0.0, "y": 20.0 * i, "frame": "probe"}
+                                                for i, k in enumerate(c.channels)})
+    assert SpikeGeometryScope(placed).picker.current().name == "From the recording"

@@ -56,7 +56,7 @@ class SpikeGeometryScope(QWidget):
         super().__init__(parent)
         self.data = data
         self.picker = ChannelMapPicker()
-        self.picker.set_channels(list(data.channels))
+        self.picker.set_channels(list(data.channels), electrodes=getattr(data, "electrodes", None) or {})
         self.picker.changed.connect(self.build)
         self.shared_y = QCheckBox("Same y-range")
         self.shared_y.setChecked(True)
@@ -105,7 +105,7 @@ class SpikeGeometryScope(QWidget):
         same_channels = list(data.channels) == list(self.data.channels)
         self.data = data
         if not same_channels:
-            self.picker.set_channels(list(data.channels))
+            self.picker.set_channels(list(data.channels), electrodes=getattr(data, "electrodes", None) or {})
         self.build()
         if self.selected is not None and self.selected in data.channels:
             self.select(self.selected)

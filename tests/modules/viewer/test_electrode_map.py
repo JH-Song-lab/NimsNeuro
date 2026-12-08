@@ -27,6 +27,8 @@ def test_table_values_on_the_grid_in_value_order_and_missing_grey():
     df = pd.DataFrame({"name": [f"A{c}" for c in chans], "channel": chans, "peak": [float(c) for c in chans]})
     s = TableElectrodeMap(TableData(df=df))
     assert s.channel_col.currentText() == "channel" and s.value_col.currentText() == "peak"
+    assert s.view.picker.current().name.startswith("Auto")         # a probe preset only when chosen
+    s.view.picker.select(NIMS_32_8x4.name)
     assert s.view.picker.current().name == NIMS_32_8x4.name and s.view.map.mode == GRID
     drawn = _by_channel(s.view)
     assert len(drawn) == 32 and len(s.view.map.cells.opts["x0"]) == 32
@@ -120,6 +122,7 @@ def test_display_choices_range_log_labels_and_modes():
     df = pd.DataFrame({"Channel": list(range(1, 33)), "amp": np.linspace(-5, 10, 32)})
     s = TableElectrodeMap(TableData(df=df))
     v = s.view
+    v.picker.select(NIMS_32_8x4.name)
     assert s.channel_col.currentText() == "Channel"
     v.range.setCurrentText(RANGE_SYM)
     assert v.map.levels == (-10.0, 10.0)

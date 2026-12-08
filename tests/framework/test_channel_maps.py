@@ -321,6 +321,56 @@ def test_editor_coordinates_turn_off_grid_following():
 
 
 @_isolated
+def test_picker_shows_what_the_recording_says_first():
+    """Nothing chosen yet: the file's positions, else a map placing the channels by electrode name, else the
+    automatic grid — a probe preset sharing only channel numbers (NIMS 32ch 8x4 for 1..32) only when chosen."""
+    _app()
+    from nims.framework.gui.channel_maps import ChannelMapPicker
+    p = ChannelMapPicker(kinds=(PROBE, HEAD))
+    p.set_channels(list(range(1, 33)))
+    assert p.current().name.startswith("Auto") and "NIMS 32ch 8x4" in [m.name for m in p.layouts]
+    p = ChannelMapPicker(kinds=(PROBE, HEAD))
+    p.set_channels([1, 2, 3], names=["Fz", "Cz", "Pz"])
+    assert p.current().match == BY_NAME and p.current().kind == HEAD
+    p = ChannelMapPicker(kinds=(PROBE, HEAD))
+    p.set_channels([1, 2], electrodes={"1": {"x": 0, "y": 0, "frame": "probe"}, "2": {"x": 0, "y": 20, "frame": "probe"}})
+    assert p.current().name == "From the recording"
+    p = ChannelMapPicker(automatic=False, none="None")                   # no automatic grid: the "none" entry
+    p.set_channels(list(range(1, 33)))
+    assert p.current() is None and p.current_name() == "None"
+    # the automatic grid stood for "nothing chosen": positions arriving later are shown; a pick stays
+    from nims.framework.gui.channel_maps.library import map_bus
+    p = ChannelMapPicker()
+    p.set_channels([1, 2])
+    assert p.current().origin == "auto"
+    map_bus.saved.emit("Some map saved elsewhere")                      # still "nothing chosen"
+    elec = {"1": {"x": 0, "y": 0, "frame": "probe"}, "2": {"x": 0, "y": 20, "frame": "probe"}}
+    p.set_channels([1, 2], electrodes=elec)
+    assert p.current().name == "From the recording"
+    p.select(next(m.name for m in p.layouts if m.origin == "auto"))
+    for _ in range(3):                                                  # chosen by the user: kept every time
+        p.set_channels([1, 2], electrodes=elec)
+        assert p.current().origin == "auto"
+    p = ChannelMapPicker()
+    p.set_channels(list(range(1, 33)))
+    p.set_channels(list(range(1, 33)), keep="NIMS 32ch 8x4")             # asked for by name: shown
+    assert p.current().name == "NIMS 32ch 8x4"
+    p = ChannelMapPicker(kinds=(PROBE, HEAD))                            # one name of many matching: not a montage
+    p.set_channels(list(range(1, 9)), names=["Cz"] + [f"S{i}" for i in range(7)])
+    assert p.current().origin == "auto"
+    # a map made in this project comes before the automatic grid (not a preset of the library or built in)
+    ws = _project()
+    mine = NIMS_32_8x4.copy(name="Our probe", origin=PROJECT)
+    channel_map_files.write(mine, os.path.join(channel_map_library.project_dir(ws, make=True), "Our probe.json"))
+    p = ChannelMapPicker()
+    p.set_channels(list(range(1, 33)))
+    assert p.current().name == "Our probe", [m.name for m in p.layouts]
+    p = ChannelMapPicker(kinds=(PROBE, HEAD))                            # even when names match a montage
+    p.set_channels(list(range(1, 33)), names=[f"A{i}" for i in range(1, 33)])
+    assert p.current().name == "Our probe"
+
+
+@_isolated
 def test_picker_follows_saved_layouts():
     _app()
     from nims.framework.gui.channel_maps import ChannelMapPicker
