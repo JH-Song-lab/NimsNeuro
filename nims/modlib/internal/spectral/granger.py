@@ -67,19 +67,36 @@ def fit_pair(segments, order: int) -> PairFit:
     return PairFit(order=order, coefs=coefs, sigma=sigma, rss_full=np.sum(resid ** 2, axis=0), rss_own=own, n_obs=n)
 
 
+def _rows(seg: np.ndarray, top: int, t0: int, t1: int) -> np.ndarray:
+    """Rows t0 ≤ t < t1 of [x_{t-1}, …, x_{t-top}, x_t] (lags as in _design, then the targets)."""
+    n = t1 - t0
+    lags = [seg[:, t0 - k - 1:t0 - k - 1 + n].T for k in range(top)]
+    return np.hstack(lags + [seg[:, t0:t1].T])
+
+
 def order_by_bic(segments, max_order: int) -> int:
+    """Each order p is fitted on the rows it has (t ≥ p in every stretch), as fit_pair does. The rows every order
+    shares (t ≥ max_order) are reduced once to a small triangle (QR); each p adds its few extra rows per stretch
+    and is solved from that, so the cost is about one fit, not one per order."""
+    top = max_order
+    shared = [_rows(s, top, top, s.shape[1]) for s in segments if s.shape[1] >= top + 2]
+    tri = (np.linalg.qr(np.vstack(shared), mode="r") if shared else np.zeros((0, 2 * top + 2)))
     best, best_bic = 1, np.inf
     for p in range(1, max_order + 1):
-        try:
-            y, z = _stack(segments, p)
-        except ValueError:
+        extra, n = [], 0
+        for s in segments:
+            length = s.shape[1]
+            if length >= top + 2:
+                extra.append(_rows(s, p, p, top))
+                n += length - p
+            elif length >= p + 2:
+                extra.append(_rows(s, p, p, length))
+                n += length - p
+        if n == 0 or n <= 4 * p + 2:
             break
-        n = len(y)
-        if n <= 4 * p + 2:
-            break
-        beta, *_ = np.linalg.lstsq(z, y, rcond=None)
-        resid = y - z @ beta
-        det = np.linalg.det(resid.T @ resid / n)
+        a = np.vstack([np.hstack([tri[:, :2 * p], tri[:, -2:]])] + extra)
+        r = np.linalg.qr(a, mode="r")[2 * p:2 * p + 2, 2 * p:]
+        det = np.linalg.det(r.T @ r / n)
         if det <= 0:
             continue
         bic = np.log(det) + np.log(n) * 4 * p / n

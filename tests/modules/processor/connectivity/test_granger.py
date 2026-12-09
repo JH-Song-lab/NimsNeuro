@@ -51,6 +51,34 @@ def test_var_fit_directions_and_geweke():
     assert np.nanmax(sp["1→0"]) < 0.01
 
 
+def test_bic_order_is_the_per_order_fit():
+    """order_by_bic shares one QR among the orders: the same choice as fitting each order on its own rows."""
+    from nims.modlib.internal.spectral.granger import _stack
+
+    def each_order(segments, top):
+        best, best_bic = 1, np.inf
+        for p in range(1, top + 1):
+            try:
+                y, z = _stack(segments, p)
+            except ValueError:
+                break
+            n = len(y)
+            if n <= 4 * p + 2:
+                break
+            beta, *_ = np.linalg.lstsq(z, y, rcond=None)
+            det = np.linalg.det((y - z @ beta).T @ (y - z @ beta) / n)
+            bic = np.log(det) + np.log(n) * 4 * p / n if det > 0 else np.inf
+            if bic < best_bic:
+                best, best_bic = p, bic
+        return best
+
+    rng = np.random.default_rng(3)
+    x = var_signals(n=6000).data[:2].astype(np.float64)
+    for top, cuts in ((8, [0, 6000]), (25, [0, 30, 1500, 1517, 6000]), (40, [0, 9, 60, 3000, 6000])):
+        segs = [x[:, a:b] + 0.01 * rng.normal(size=(2, b - a)) for a, b in zip(cuts[:-1], cuts[1:])]
+        assert order_by_bic(segs, top) == each_order(segs, top), (top, cuts)
+
+
 def test_block_rows_orders_artifacts():
     x = var_signals()
     df = run(x).df
