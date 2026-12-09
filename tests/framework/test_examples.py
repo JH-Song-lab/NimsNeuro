@@ -56,6 +56,28 @@ def test_saving_copies_the_linked_files_and_the_example_opens_anywhere():
     assert examples.list_examples(root) == [("Demo", info["path"])]
 
 
+def test_a_loop_folder_of_recordings_with_sidecars_is_found_again_in_the_example():
+    """CSV recordings with "<name>.events.csv" next to them: the loop takes the recordings, not the sidecars, and
+    the example (each recording in a folder of its own with its sidecar) finds the same recordings."""
+    import pandas as pd
+    src, root = tempfile.mkdtemp(), tempfile.mkdtemp()
+    loop = os.path.join(src, "loop")
+    os.makedirs(loop)
+    for i in range(2):
+        pd.DataFrame({"time": np.arange(50) / 1000.0, "ch1": np.zeros(50)}).to_csv(
+            os.path.join(loop, f"rec{i}.csv"), index=False)
+        pd.DataFrame({"time": [0.01], "label": ["stim"]}).to_csv(os.path.join(loop, f"rec{i}.events.csv"), index=False)
+    ws = Workspace()
+    fr = F.new_frame(ws.graph, pos=(0, 0), pattern=os.path.join(loop, "*.csv"))
+    assert [os.path.basename(f) for f in fr.resolved_files()] == ["rec0.csv", "rec1.csv"]
+    info = examples.save_as_example(ws, "Csv", folder=root)
+    back = Workspace.load(info["path"])
+    frame = next(n for n in back.graph.nodes.values() if isinstance(n, M.ForEachNode))
+    files = frame.resolved_files()
+    assert [os.path.basename(f) for f in files] == ["rec0.csv", "rec1.csv"]
+    assert all(os.path.exists(f[:-4] + ".events.csv") for f in files)
+
+
 def test_opening_an_example_gives_an_untitled_copy_and_replacing_asks():
     from PySide6.QtWidgets import QInputDialog, QMessageBox
     from helpers.qt import close_window, main_window

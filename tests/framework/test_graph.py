@@ -312,15 +312,16 @@ def test_pack_includes_companion_files():
         names = zipfile.ZipFile(pkg).namelist()
         assert "data/rec/rec.dat" in names and "data/rec/rec.json" in names
         # Blackrock's .nev (events, units) and NIMS's "<name>.events.csv" go along too
-        for name in ("bk.ns5", "bk.nev", "tab.csv", "tab.events.csv"):
+        for name in ("bk.ns5", "bk.ns2", "bk.nev", "tab.csv", "tab.events.csv"):
             open(os.path.join(tmp, name), "wb").write(b"x")
-        assert companions(os.path.join(tmp, "bk.ns5")) == [os.path.join(tmp, "bk.nev")]
+        assert companions(os.path.join(tmp, "bk.ns5")) == [os.path.join(tmp, "bk.nev"), os.path.join(tmp, "bk.ns2")]
         assert companions(os.path.join(tmp, "tab.csv")) == [os.path.join(tmp, "tab.events.csv")]
         g.add_node(DataNode(path=os.path.join(tmp, "bk.ns5")))
         g.add_node(DataNode(path=os.path.join(tmp, "tab.csv")))
         pack(ws, pkg, log=lambda *_: None)
         names = zipfile.ZipFile(pkg).namelist()
-        assert {"data/bk/bk.ns5", "data/bk/bk.nev", "data/tab/tab.csv", "data/tab/tab.events.csv"} <= set(names)
+        assert {"data/bk/bk.ns5", "data/bk/bk.ns2", "data/bk/bk.nev",
+                "data/tab/tab.csv", "data/tab/tab.events.csv"} <= set(names)
 
 
 def test_a_loop_in_a_workspace_file_is_left_out():

@@ -71,6 +71,14 @@ def reader_for(path: str) -> str | None:
     return spec.name if spec else None
 
 
+def _events_sidecar(path: str) -> bool:
+    """"<name>.events.csv" next to a recording "<name>.<ext>": the recording's events, not a recording itself."""
+    if not path.lower().endswith(".events.csv"):
+        return False
+    stem = path[:-len(".events.csv")]
+    return any(os.path.normcase(f) != os.path.normcase(path) for f in glob.glob(glob.escape(stem) + ".*"))
+
+
 def expand_pattern(pattern: str) -> list[str]:
     """Recordings matching a glob pattern (sorted, readable formats only, folder readers -> folder)."""
     if not pattern:
@@ -79,6 +87,8 @@ def expand_pattern(pattern: str) -> list[str]:
     for p in sorted(glob.glob(os.path.expanduser(pattern), recursive=True)):
         p = os.path.normpath(p)
         if os.path.isfile(p):
+            if _events_sidecar(p):
+                continue
             spec = find_reader(p)
             if spec is None:
                 continue

@@ -77,6 +77,7 @@ class SinkNode(Node):
         return spec
 
     def invalidate(self):
+        self.out_types = None          # the type it held is no longer known (see Node.invalidate)
         if self.result is not None or self.has_file or self.state in (DONE, ERROR):
             self.set_state(STALE)
 
@@ -130,6 +131,7 @@ class SinkNode(Node):
 
     def clear(self):
         self.result = None
+        self.out_types = None
         self._drop_disk()
         self.set_state(STALE if self.has_file else IDLE)
 

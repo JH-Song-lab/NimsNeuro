@@ -153,3 +153,28 @@ def test_a_link_the_input_cannot_take_is_red_and_dashed():
     wrong.paint(p)
     p.end()
     assert (MISMATCH.name(), Qt.DashLine) in pens
+
+
+def test_a_ram_block_forgets_the_type_it_held_when_cleared_or_changed():
+    """A RAM block between: cleared (or changed upstream), it no longer colours its links by the old result."""
+    g = M.Graph()
+    d = g.add_node(M.DataNode())
+    d.data = spiky_signal(n_ch=2, seconds=0.5)
+    det = g.add_node(M.ProcessorNode("Spike Detection", {"method": "µV", "mode": "Both", "high": 40.0, "low": -40.0}))
+    ram = g.add_node(M.SinkNode("ram"))
+    cur = g.add_node(M.ProcessorNode("Spike Curation"))
+    g.connect(d, "out", det, "in")
+    g.connect(det, "spikes", ram, "in")
+    g.connect(ram, "out", cur, "clusters")
+    app, sc = _scene(g)
+    Engine(log=lambda *a: None).run(g)
+    sc.on_graph_event("node_types", {"node": ram, "graph": g})
+    li = _link(sc, ram, cur)
+    assert "Clusters" in li.mismatch()
+    ram.clear()
+    assert ram.out_types is None and li.mismatch() is None
+    Engine(log=lambda *a: None).run(g)
+    assert li.mismatch() is not None
+    det.params.high = 41.0
+    det.changed()
+    assert ram.out_types is None and li.mismatch() is None

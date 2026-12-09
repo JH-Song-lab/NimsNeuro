@@ -83,8 +83,9 @@ class _Copier:
             target, k = os.path.join(self.folder, sub, f"{stem}_{k}{ext}"), k + 1
         return target
 
-    def copy(self, path: str, sub: str = DATA) -> str:
-        """Where `path` is in the example (copied there when it lies outside)."""
+    def copy(self, path: str, sub: str = DATA, own_folder: bool = False) -> str:
+        """Where `path` is in the example (copied there when it lies outside). A file with companions goes into a
+        folder of its own (so are all files with own_folder: a For each pattern then has one folder level)."""
         src = os.path.normpath(path)
         if _inside(src, self.folder) or not os.path.exists(src):
             return src
@@ -99,7 +100,7 @@ class _Copier:
                     self._count(os.path.join(root, fn))
         else:
             comps = companions(src)
-            if comps:   # its own folder, so the companions keep their names next to it
+            if comps or own_folder:   # its own folder, so the companions keep their names next to it
                 stem = os.path.splitext(base)[0]
                 own = self._free(sub, stem)
                 os.makedirs(own)
@@ -144,12 +145,14 @@ def save_as_example(ws: Workspace, name: str, folder: str | None = None, modules
                 if n.get("mode") == "files":
                     n["files"] = [cp.copy(f, sub) for f in n.get("files") or []]
                 elif n.get("pattern") and not _inside(n["pattern"], target):
-                    for f in expand_pattern(n["pattern"]):
-                        cp.copy(f, sub)   # files, or whole folders for folder recordings (e.g. TDT blocks)
+                    found = expand_pattern(n["pattern"])
+                    own = any(os.path.isfile(f) and companions(f) for f in found)   # then every file in its own
+                    for f in found:
+                        cp.copy(f, sub, own_folder=own)   # files, or whole folders for folder recordings (TDT)
                     pattern = os.path.normpath(n["pattern"])
                     tail = os.path.basename(pattern)
                     folders = "*" in os.path.basename(os.path.dirname(pattern))   # …/*/*.tsq: one folder each
-                    n["pattern"] = os.path.join(target, sub, *(["*"] if folders else []), tail)
+                    n["pattern"] = os.path.join(target, sub, *(["*"] if folders or own else []), tail)
                 if n.get("preview"):
                     n["preview"] = cp.mapping.get(os.path.normpath(n["preview"]), n["preview"])
             if isinstance(n.get("inner"), dict):

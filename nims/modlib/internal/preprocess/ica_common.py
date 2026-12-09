@@ -52,7 +52,7 @@ def components_text(value) -> str:
 
 
 RANK_TOL = 1e-10     # a direction with less than this × the largest eigenvalue is a sum of the others, not a signal
-SUM_TOL = 1e-6       # channels whose sum varies less than this × their variances' total: average-referenced
+SUM_TOL = 1e-3       # |sum of the channels| under this × the sum of their sizes (at 99 % of the samples): averaged
 RANK_SAMPLES = 20000  # clean samples (spread evenly) the independent signals are counted on
 
 
@@ -61,19 +61,31 @@ def independent_signals(X: np.ndarray) -> int:
     one fewer than the channels (their sum is zero; that direction keeps ~1e-15 of the largest, from rounding).
     Counted on the correlations, so a channel far larger than the others (a TTL, an aux in V) does not hide them.
     Constant channels hold none. float32 channels with large offsets (mV of DC before a high-pass) keep a rounding
-    rest in their sum after the reference (~1e-10 of the variance, at the edge of RANK_TOL), so a sum that varies
-    less than SUM_TOL × the channels' variances counts as zero too — no recording sums to that by itself."""
+    rest in their sum after the reference (~1e-10 of the variance, at the edge of RANK_TOL). So when the channels'
+    sum is tiny against their sizes at nearly every sample (|Σ x| < SUM_TOL × Σ |x| at 99 % of them; channels
+    that merely cancel on average cross zero now and then, where the ratio is large) the data is taken as
+    average-referenced: the channels' mean is removed exactly (the rounding rest goes) and the count is made on
+    that, so other ties (a bridged pair) still count too."""
     X = np.asarray(X, np.float64)
     sd = X.std(axis=0)
     live = sd > 0
     if live.sum() < 2:
         return int(live.sum())
-    C = X[:, live] - X[:, live].mean(axis=0)
-    ev = np.linalg.eigvalsh((C / sd[live]).T @ (C / sd[live]) / len(C))
-    n = int(np.sum(ev > ev.max() * RANK_TOL))
-    if C.sum(axis=1).var() < SUM_TOL * float(np.sum(sd[live] ** 2)):
-        n = min(n, int(live.sum()) - 1)
-    return n
+    X = X[:, live]
+    size = np.abs(X).sum(axis=1)
+    ratio = np.abs(X.sum(axis=1)) / np.where(size > 0, size, 1.0)
+    if np.percentile(ratio, 99) < SUM_TOL:
+        X = X - X.mean(axis=1, keepdims=True)
+        sd = X.std(axis=0)
+        if (sd <= 0).any():
+            X, sd = X[:, sd > 0], sd[sd > 0]
+        if len(sd) < 2:
+            return len(sd)
+    else:
+        sd = sd[live]
+    Z = (X - X.mean(axis=0)) / sd
+    ev = np.linalg.eigvalsh(Z.T @ Z / len(Z))
+    return int(np.sum(ev > ev.max() * RANK_TOL))
 
 
 _SIGNALS = ChannelMemo(1024 ** 2)   # independent signals per input array and clean samples

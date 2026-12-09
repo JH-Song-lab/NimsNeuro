@@ -16,7 +16,9 @@ PKG_WS_NAME = "workspace.nimsws"
 
 # files that must sit next to a data file (same stem unless noted) for it to be readable
 COMPANIONS = {".dat": [".json", "params.py"], ".vhdr": [".eeg", ".vmrk"], ".set": [".fdt"],
-              ".bin": [".meta"], **{f".ns{k}": [".nev"] for k in range(1, 7)}}   # Blackrock: events and units
+              ".bin": [".meta"],
+              **{f".ns{k}": [".nev"] + [f".ns{j}" for j in range(1, 10)] for k in range(1, 10)}}
+# Blackrock: the .nev (events, units) and the recording's other rates (.ns<k>, extra outputs of the reader)
 EVENTS_SIDECAR = ".events.csv"      # NIMS events next to any recording ("<name>.events.csv", CSV reader / writer)
 
 
