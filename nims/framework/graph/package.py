@@ -16,16 +16,17 @@ PKG_WS_NAME = "workspace.nimsws"
 
 # files that must sit next to a data file (same stem unless noted) for it to be readable
 COMPANIONS = {".dat": [".json", "params.py"], ".vhdr": [".eeg", ".vmrk"], ".set": [".fdt"],
-              ".bin": [".meta"]}
+              ".bin": [".meta"], **{f".ns{k}": [".nev"] for k in range(1, 7)}}   # Blackrock: events and units
+EVENTS_SIDECAR = ".events.csv"      # NIMS events next to any recording ("<name>.events.csv", CSV reader / writer)
 
 
 def companions(path: str) -> list[str]:
-    """Existing companion files of `path` (e.g. the .json sidecar of a .dat)."""
+    """Existing companion files of `path` (e.g. the .json sidecar of a .dat, the .nev of a Blackrock .ns5)."""
     stem, ext = os.path.splitext(path)
     out = []
-    for c in COMPANIONS.get(ext.lower(), []):
+    for c in COMPANIONS.get(ext.lower(), []) + [EVENTS_SIDECAR]:
         cand = os.path.join(os.path.dirname(path), c) if not c.startswith(".") else stem + c
-        if os.path.isfile(cand):
+        if os.path.isfile(cand) and os.path.normcase(cand) != os.path.normcase(path):
             out.append(cand)
     return out
 

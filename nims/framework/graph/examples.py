@@ -15,7 +15,6 @@ keeps it as a project of one's own); the example changes only when it is saved a
 """
 from __future__ import annotations
 
-import glob
 import json
 import os
 import shutil
@@ -99,7 +98,7 @@ class _Copier:
                 for fn in files:
                     self._count(os.path.join(root, fn))
         else:
-            comps = companions(src) + glob.glob(glob.escape(os.path.splitext(src)[0]) + ".events.csv")
+            comps = companions(src)
             if comps:   # its own folder, so the companions keep their names next to it
                 stem = os.path.splitext(base)[0]
                 own = self._free(sub, stem)
