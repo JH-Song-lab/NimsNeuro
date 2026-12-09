@@ -20,6 +20,8 @@ How it works
     Save blocks fill {value} ("_{value}" is added to a name without it).
   * One failing file does not stop the others: its row in the status table says why, and its tables
     are left out of the stacked result. Cancelling drops the waiting files and stops the workers.
+  * A worker process that dies (e.g. out of memory) breaks the whole pool: the unfinished runs then go again
+    one at a time in a new pool, so only a run that stops its process again is reported failed.
   * The child processes never re-run the launching script (nims/framework/core/workers.py strips the "main module"
     part of multiprocessing's start-up data for NIMS worker processes).
 
@@ -37,6 +39,7 @@ Memory (large recordings)
 from __future__ import annotations
 
 import concurrent.futures as cf
+from concurrent.futures.process import BrokenProcessPool
 import os
 import time
 import traceback
@@ -254,6 +257,52 @@ def _terminate(executor):
             pass
 
 
+def _pool_pass(jobs, left: list[int], at_once: int, status, finish, progress, should_cancel) -> tuple[bool, bool]:
+    """Run the jobs `left` (indices, removed as they finish) in a new pool of `at_once` workers.
+    Returns (cancelled, broken): broken = a worker process died, so the pool stopped (its other runs are lost too)."""
+    executor = cf.ProcessPoolExecutor(max_workers=at_once, mp_context=spawn_context(NimsLoopWorker),
+                                      initializer=_init_worker, initargs=(user_modules.project_dir(),))
+    cancelled = broken = False
+    try:
+        futures = {executor.submit(process_file, jobs[k]): k for k in left}
+        for k in left[:at_once]:
+            status[k]["status"] = "running"
+        progress()
+        pending = set(futures)
+        while pending and not broken:
+            done, pending = cf.wait(pending, timeout=POLL_S, return_when=cf.FIRST_COMPLETED)
+            for fut in sorted(done, key=futures.get):
+                k = futures[fut]
+                try:
+                    res = fut.result()
+                except BrokenProcessPool:
+                    broken = True
+                    continue
+                except Exception as e:  # the result could not come back
+                    res = {"index": k + 1, "status": "error", "error": f"worker failed: {e!r}",
+                           "seconds": float("nan"), "tables": {}}
+                finish(res)
+                left.remove(k)
+            if done:
+                running = sum(1 for s in status if s["status"] == "running")
+                for k in left:  # roughly: as many files running as there are busy workers
+                    if running >= at_once:
+                        break
+                    if status[k]["status"] == "waiting":
+                        status[k]["status"] = "running"
+                        running += 1
+                progress()
+            if pending and not broken and should_cancel():
+                cancelled = True
+                for fut in pending:
+                    fut.cancel()
+                _terminate(executor)
+                break
+    finally:
+        executor.shutdown(wait=True, cancel_futures=True)
+    return cancelled, broken
+
+
 def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_cancel=lambda: False,
              on_progress=None) -> dict:
     """Process every file of `frame` (see the module docstring). Raises ValueError if check_frame fails."""
@@ -321,40 +370,22 @@ def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_c
                 progress()
         else:
             install_prep_hook()
-            executor = cf.ProcessPoolExecutor(max_workers=n_workers, mp_context=spawn_context(NimsLoopWorker),
-                                              initializer=_init_worker, initargs=(user_modules.project_dir(),))
-            try:
-                futures = {executor.submit(process_file, job): k for k, job in enumerate(jobs)}
-                for k in range(min(n_workers, n)):
-                    status[k]["status"] = "running"
-                progress()
-                pending = set(futures)
-                while pending:
-                    done, pending = cf.wait(pending, timeout=POLL_S, return_when=cf.FIRST_COMPLETED)
-                    for fut in done:
-                        k = futures[fut]
-                        try:
-                            finish(fut.result())
-                        except Exception as e:  # worker crashed (e.g. out of memory)
-                            finish({"index": k + 1, "status": "error", "error": f"worker failed: {e!r}",
-                                    "seconds": float("nan"), "tables": {}})
-                    if done:
-                        running = sum(1 for s in status if s["status"] == "running")
-                        for s in status:  # roughly: as many files running as there are busy workers
-                            if running >= n_workers:
-                                break
-                            if s["status"] == "waiting":
-                                s["status"] = "running"
-                                running += 1
-                        progress()
-                    if pending and should_cancel():
-                        cancelled = True
-                        for fut in pending:
-                            fut.cancel()
-                        _terminate(executor)
-                        break
-            finally:
-                executor.shutdown(wait=True, cancel_futures=True)
+            left = list(range(n))            # runs not finished, in order
+            at_once = n_workers
+            while left and not cancelled:
+                cancelled, broken = _pool_pass(jobs, left, at_once, status, finish, progress, should_cancel)
+                if broken and not cancelled:
+                    if at_once == 1:          # one file at a time: the first unfinished one stopped the process
+                        k = left[0]
+                        finish({"index": k + 1, "status": "error", "seconds": float("nan"), "tables": {},
+                                "error": "the worker process stopped while processing this file (out of memory?)"})
+                        left.pop(0)
+                    else:
+                        log("For each file: a worker process stopped (out of memory?) — the unfinished "
+                            f"{len(left)} run(s) go again one at a time")
+                        at_once = 1
+                    for k in left:
+                        status[k]["status"] = "waiting"
     finally:
         frame.running = False
     if cancelled:

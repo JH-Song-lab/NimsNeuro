@@ -187,6 +187,55 @@ def test_stop_reaches_the_blocks_of_an_in_process_file():
         assert [s["status"] for s in res["status"]] == ["cancelled"] * 3 and not res["results"]
 
 
+CRASH_BLOCK = '''
+import os
+from dataclasses import dataclass
+from nims.api import SignalData, param, processor
+
+@dataclass
+class P:
+    k: float = param(1.0, label="k")
+
+@processor("FE crash on 4 channels", inputs={"in": SignalData}, outputs={"out": SignalData}, params=P)
+def run(p, **inputs):
+    """Stops its process (as running out of memory does) on a 4-channel recording."""
+    if inputs["in"].n_channels == 4:
+        os._exit(3)
+    return inputs["in"]
+'''
+
+
+def test_a_dying_worker_fails_only_its_own_file():
+    """A worker process that dies breaks the pool; the unfinished files go again one at a time, so only the file
+    that kills its process is failed (all the others used to fail with "worker failed")."""
+    from nims.framework.core import user_modules
+    proj = tempfile.mkdtemp()
+    os.makedirs(os.path.join(proj, "processor", "filter"))
+    with open(os.path.join(proj, "processor", "filter", "fe_crash.py"), "w", encoding="utf-8") as f:
+        f.write(CRASH_BLOCK)
+    try:
+        user_modules.load_project(proj)
+        with tempfile.TemporaryDirectory() as tmp:
+            write_recs(tmp, n=4)
+            SignalData(data=np.zeros((4, 4000), np.float32), fs=FS, channels=[1, 2, 3, 4]).save(
+                os.path.join(tmp, "rec1b.npz"))
+            g, fr, b = loop_graph(tmp)
+            crash = fr.inner.add_node(M.ProcessorNode("FE crash on 4 channels", {}))
+            fr.inner.disconnect(fr.inner.input_link(b["bp"], "in"))
+            fr.inner.connect(b["cur"], "out", crash, "in")
+            fr.inner.connect(crash, "out", b["bp"], "in")
+            lines = []
+            res = run_loop(fr, workers=3, log=lines.append)
+            by_file = {s["file"]: s for s in res["status"]}
+            assert by_file["rec1b"]["status"] == "error" and "stopped" in by_file["rec1b"]["error"]
+            assert [by_file[f"rec{i}"]["status"] for i in range(4)] == ["done"] * 4, res["status"]
+            assert sorted(set(res["outputs"]["table"].df["file"])) == ["rec0", "rec1", "rec2", "rec3"]
+            assert any("one at a time" in m for m in lines)
+    finally:
+        user_modules.load_project(None)
+        user_modules.take_messages()
+
+
 def test_failing_file_is_reported_while_others_succeed():
     with tempfile.TemporaryDirectory() as tmp:
         write_recs(tmp)
