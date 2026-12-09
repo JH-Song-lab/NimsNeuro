@@ -1,4 +1,4 @@
-"""Reader: CED Spike2 (.smr). Needs neo; reads in chunks to limit memory.
+"""Reader: CED Spike2 (.smr). Needs neo; the samples stay in the file and are read in parts when used.
 
 The probe parses the file header and block index only (neo parse_header), not the samples.
 
@@ -18,14 +18,13 @@ channel's name for plain events. Every output gets the same events.
 """
 import numpy as np
 
-from nims.api import SignalData, reader, warn
+from nims.api import FileArray, SignalData, open_file, reader, warn
 from nims.modlib.internal.io.neo_io import neo_event_count, neo_events
 from nims.modlib.internal.io.recording_info import from_neo, share_recording
 from nims.modlib.internal.io.sorted_units import neo_unit_count, neo_units, probe_with_units, with_units
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.reader_probe import signal_probe
 
-CHUNK = 2_000_000
 
 
 def _open(path: str):
@@ -82,19 +81,29 @@ def probe_smr(path: str) -> dict:
                             neo_unit_count(r))
 
 
+def smr_read_part(path: str, rows, start: int, stop: int, chans: list, skip: list, gains: list) -> np.ndarray:
+    """Samples start..stop (of the common span) of one rate group, (rows, samples) float32 (FileArray's reader).
+    Each channel is its own neo stream, `skip` samples later in its own stream than the span's start."""
+    r = open_file(path, _open)
+    rows = range(len(chans)) if rows is None else [int(i) for i in np.atleast_1d(rows)]
+    out = np.empty((len(rows), stop - start), np.float32)
+    for i, row in enumerate(rows):
+        k = skip[row]
+        out[i] = r.get_analogsignal_chunk(0, 0, k + start, k + stop, stream_index=chans[row]).ravel() * gains[row]
+    return out
+
+
 def _signal(r, path: str, fs: float, chans: list[int], events) -> SignalData:
+    """The channels sharing `fs`, their samples left in the file (read in parts when used; the reader registry
+    reads them at once when they fit in memory)."""
     sig = r.header["signal_channels"]
     t0, skip, n = _span(r, chans, fs)
     sizes = [int(r.get_signal_size(0, 0, stream_index=c)) for c in chans]
     if len(set(sizes)) > 1 or any(skip):
         warn(f"Spike2: the {port_name(fs)} channels do not cover the same time; they are cut to the "
              f"{n / fs:.3f} s they all have")
-    data = np.empty((len(chans), n), np.float32)
-    for row, (c, k) in enumerate(zip(chans, skip)):
-        gain = float(sig[c]["gain"])
-        for a in range(0, n, CHUNK):
-            b = min(a + CHUNK, n)
-            data[row, a:b] = r.get_analogsignal_chunk(0, 0, k + a, k + b, stream_index=c).ravel() * gain
+    data = FileArray(path, smr_read_part, shape=(len(chans), n),
+                     args={"chans": list(chans), "skip": list(skip), "gains": [float(sig[c]["gain"]) for c in chans]})
     ids = [c + 1 for c in chans]
     return SignalData(
         data=data, fs=fs, t0=t0, channels=ids, electrodes=electrodes_from(ids, unit=[str(sig[c]["units"]) for c in chans]),

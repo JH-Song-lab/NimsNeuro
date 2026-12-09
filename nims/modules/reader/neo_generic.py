@@ -1,9 +1,9 @@
 """Readers: other electrophysiology formats through neo.rawio (Open Ephys, Neuralynx, Plexon, Axon,
 Intan RHD, SpikeGLX, Micromed, NeuroExplorer, CED .smrx, Biocam, WinEDR/WinWCP). Needs neo.
 
-The signal stream with the most channels x rate is read (block 0, segment 0), scaled to µV from
-the channel units; the other streams / segments are listed in the header. The probe only calls
-parse_header() (no samples are read, though some formats scan their file index to build it).
+The signal stream with the most channels x rate is the main output (block 0, segment 0; its samples stay in the
+file and are read in parts when it does not fit in memory), scaled to µV from the channel units; the other
+streams / segments are listed in the header. The probe only calls parse_header() (no samples are read, though some formats scan their file index to build it).
 The file's event / epoch channels (Open Ephys TTL / messages, Neuralynx Events.nev, Plexon events, …) become the
 recording's events: kind = the channel's name, label = the event's text (the channel's name when it has none).
 The other signal streams (Intan RHD ADC / supply voltage, SpikeGLX nidq / LF, Open Ephys's other sources, …) are
@@ -70,7 +70,7 @@ def _register(name: str, cls_name: str, exts: list[str], folder: bool, descripti
     def read(path: str):
         target = path if not folder or os.path.isdir(path) else os.path.dirname(path)
         r = open_rawio(cls_name, path, folder)
-        x = neo_read(r, target, fmt)
+        x = neo_read(r, target, fmt, folder=folder)
         if cls_name == "IntanRawIO":
             x = _intan_din(x, r)
             x.recording = dict(x.recording, **from_intan(getattr(r, "_global_info", None) or {}, "Intan RHD"))

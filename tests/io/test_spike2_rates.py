@@ -9,6 +9,7 @@ import numpy as np
 import nims.modules.reader.spike2_smr as smr
 from nims.framework.core import load_plugins
 from nims.framework.datatype import SignalData
+from nims.framework.datatype.lazy import close_files
 from nims.framework.graph import memory
 from nims.framework.graph import model as M
 from nims.framework.graph.engine import Engine
@@ -61,7 +62,15 @@ def _file(folder) -> str:
 
 
 def test_one_signal_per_sampling_rate():
-    out = _with(MIXED, lambda: smr.read_smr("rec.smr"))
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            _one_signal_per_sampling_rate(_file(tmp))
+        finally:
+            close_files()
+
+
+def _one_signal_per_sampling_rate(path):
+    out = _with(MIXED, lambda: smr.read_smr(path))
     assert list(out) == ["5000 Hz", "1000 Hz"]
     emg, lfp = out["5000 Hz"], out["1000 Hz"]
     assert emg.fs == 5000.0 and emg.channels == [1] and emg.channel_names == ["EMG"] and emg.n_samples == 50_000
@@ -69,7 +78,7 @@ def test_one_signal_per_sampling_rate():
     # the 1 kHz channels are cut to the 0.5–9.5 s they all cover
     assert lfp.fs == 1000.0 and lfp.channels == [2, 3, 4] and lfp.t0 == 0.5 and lfp.n_samples == 9_000
     assert np.allclose(lfp.data[:, 0], [(1000 + 500) * 2.0, 2000 + 500, 3000 + 0])
-    single = _with([c for c in MIXED if c[1] == 1000.0][:2], lambda: smr.read_smr("rec.smr"))
+    single = _with([c for c in MIXED if c[1] == 1000.0][:2], lambda: smr.read_smr(path))
     assert isinstance(single, SignalData) and single.channels == [1, 2] and single.n_samples == 10_000
 
 

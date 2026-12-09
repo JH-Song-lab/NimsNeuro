@@ -175,7 +175,7 @@ def read_tdt(path: str) -> SignalData:
     except ImportError:
         r = _neo(folder)
         # neo labels TDT streams "uV" but the stored floats are volts (as with the tdt package)
-        x = neo_read(r, folder, "tdt", _neo_stream(r), scale=1e6)
+        x = neo_read(r, folder, "tdt", _neo_stream(r), scale=1e6, folder=True)
         return x.derive(x.data, events=neo_events(r))
     blk = read_block(folder)
     streams = blk.streams

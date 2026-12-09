@@ -281,19 +281,17 @@ def neo_probe(r, fmt: str, stream_index: int | None = None) -> dict:
                         **({"events": n_ev} if n_ev else {}))
 
 
-def neo_read(r, path: str, fmt: str, stream_index: int | None = None, scale=None) -> SignalData:
-    """Read one stream (block 0, segment 0) in chunks. `scale` overrides the per-channel µV factor."""
+def neo_read(r, path: str, fmt: str, stream_index: int | None = None, scale=None,
+             folder: bool = False) -> SignalData:
+    """One stream (block 0, segment 0), its samples left in the file (FileArray: read in parts when used; the
+    reader registry reads it at once when it fits in memory). `scale` overrides the per-channel µV factor.
+    `path` / `folder`: how a worker process opens the file again (open_rawio)."""
     si = pick_stream(r) if stream_index is None else stream_index
     lay = _stream_layout(r, si)
     n, n_ch = lay["n"], len(lay["names"])
-    k = unit_scale(lay["units"]) if scale is None else np.broadcast_to(np.float32(scale), (n_ch,))
-    data = np.empty((n_ch, n), np.float32)
-    step = max(1, 2 ** 23 // max(1, n_ch))
-    for a in range(0, n, step):
-        b = min(n, a + step)
-        raw = r.get_analogsignal_chunk(block_index=0, seg_index=0, i_start=a, i_stop=b, stream_index=si)
-        blk = r.rescale_signal_raw_to_float(raw, dtype="float32", stream_index=si)
-        data[:, a:b] = blk.T * k[:, None]
+    k = unit_scale(lay["units"]) if scale is None else np.full(n_ch, scale, np.float32)
+    data = FileArray(path, stream_read_part, shape=(n_ch, n),
+                     args={"cls_name": type(r).__name__, "folder": folder, "stream_index": si, "scale": k})
     ids = list(range(1, n_ch + 1))
     return SignalData(data=data, fs=lay["fs"], t0=lay["t0"], channels=ids, channel_names=lay["names"],
                       header=lay["header"], source=source_info(path, fmt), electrodes=electrodes_of(lay, ids),

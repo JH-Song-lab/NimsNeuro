@@ -175,19 +175,9 @@ def mne_probe(path: str, fmt: str | None = None) -> dict:
 
 
 def mne_read(path: str, fmt: str | None = None) -> SignalData:
-    raw = open_raw(path)
-    lay = _layout(raw, stim=True)
-    n, n_ch = lay["n"], lay["n_ch"]
-    data = np.empty((n_ch, n), np.float32)
-    step = max(1, 2 ** 23 // max(1, n_ch))
-    for a in range(0, n, step):
-        b = min(n, a + step)
-        data[:, a:b] = raw.get_data(start=a, stop=b) * lay["scale"][:, None]
-    return SignalData(data=data, fs=lay["fs"], t0=lay["t0"], channels=lay["ids"], channel_names=lay["names"],
-                      electrodes=lay["electrodes"],
-                      header=lay["header"], source=source_info(path, fmt or _fmt(path)), history=lay["history"],
-                      bad_intervals=lay["bad_iv"], bad_channels=lay["bad"], recording=lay["recording"],
-                      events=lay["events"])
+    """The file's signal, its samples left in the file (read in parts when used; the reader registry reads it at
+    once when it fits in memory), with the stim channels' steps as events."""
+    return mne_lazy(path, fmt, stim=True)
 
 
 def mne_read_part(path: str, rows, start: int, stop: int, scale) -> np.ndarray:
@@ -198,11 +188,11 @@ def mne_read_part(path: str, rows, start: int, stop: int, scale) -> np.ndarray:
     return (raw.get_data(picks=picks, start=start, stop=stop) * k[:, None]).astype(np.float32)
 
 
-def mne_lazy(path: str, fmt: str | None = None, events=None) -> SignalData:
-    """Like mne_read, but the samples stay in the file (read in parts when used). `events`: given (else the file's
-    annotations)."""
+def mne_lazy(path: str, fmt: str | None = None, events=None, stim: bool = False) -> SignalData:
+    """The samples stay in the file (read in parts when used). `events`: given (else the file's annotations, and
+    with `stim` the stim channels' steps)."""
     raw = open_file(path, open_raw)
-    lay = _layout(raw)
+    lay = _layout(raw, stim=stim)
     data = FileArray(path, mne_read_part, shape=(lay["n_ch"], lay["n"]), args={"scale": lay["scale"]})
     return SignalData(data=data, fs=lay["fs"], t0=lay["t0"], channels=lay["ids"], channel_names=lay["names"],
                       electrodes=lay["electrodes"], header=lay["header"], source=source_info(path, fmt or _fmt(path)),
