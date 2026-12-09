@@ -116,11 +116,16 @@ class _Ctx:
         """Context of the blocks inside a frame, evaluated on its preview file."""
         if frame.id not in self.sub:
             pv = os.path.normpath(frame.preview) if frame.preview else ""
+            targets = frame.sweep_targets()
+            sweeping = bool(targets) and all(targets)
+            own = tuple(getattr(n.params, f.name) for n, f in targets) if sweeping else None   # the blocks' values
             vars_ = None
-            if pv:
+            if frame.mode == ForEachNode.NONE:
+                vars_ = loop_vars(None, 1, own, sweeping=sweeping)
+            elif pv:
                 keys = [os.path.normcase(f) for f in frame.resolved_files()]
                 index = keys.index(os.path.normcase(pv)) + 1 if os.path.normcase(pv) in keys else 1
-                vars_ = loop_vars(pv, index)
+                vars_ = loop_vars(pv, index, own, sweeping=sweeping)
             self.sub[frame.id] = _Ctx(self.engine, frame.inner, loop_vars=vars_ if vars_ is not None else {})
         return self.sub[frame.id]
 

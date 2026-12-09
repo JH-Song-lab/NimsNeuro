@@ -251,9 +251,8 @@ def test_a_sweep_without_files_runs_the_combinations_alone():
         base = float(df["mean"].iloc[0])                     # k 1, +
         assert np.allclose(df["mean"], [base, -base, 2 * base, -2 * base], rtol=1e-5)
         assert sorted(os.listdir(tmp)) == ["run1_1_+.npz", "run2_1_-.npz", "run3_2_+.npz", "run4_2_-.npz"]
-        fr.inner.connect(fr.current_node(), "out", gain, "in")   # nothing to load: said
-        res = run_loop(fr, log=lambda m: None)
-        assert all(s["status"] == "error" and "Current file" in s["error"] for s in res["status"])
+        fr.inner.connect(fr.current_node(), "out", gain, "in")   # nothing to load: said before the run
+        assert any("Current file" in p for p in check_frame(fr))
 
 
 def test_the_sweep_form_builds_a_grid():
@@ -287,3 +286,57 @@ def test_the_sweep_form_builds_a_grid():
             dlg.close()
         finally:
             close_window(w)
+
+
+def test_grid_edges_names_saves_and_memory():
+    """Two blocks of one title swept: their own columns; a name with only {value1} still gets every value (no run
+    writes over another, and colliding names are refused before the run); a Save block run on its own inside a
+    swept frame or a frame without files works; the memory estimate takes the most demanding swept value."""
+    from nims.framework.graph.foreach_run import job_memory
+    with tempfile.TemporaryDirectory() as tmp:
+        write_recs(tmp, n=1)
+        g, fr, gain = _gain_frame(tmp)
+        gain2 = fr.inner.add_node(M.ProcessorNode("_SweepGain", pos=(300, 200)))
+        mean = next(n for n in fr.inner.nodes.values() if getattr(n, "processor", "") == "_MeanTable")
+        fr.inner.disconnect(fr.inner.input_link(mean, "in"))
+        fr.inner.connect(gain, "out", gain2, "in")
+        fr.inner.connect(gain2, "out", mean, "in")
+        fr.set_sweep([{"node": gain.id, "param": "k", "values": [1.0, 2.0]},
+                      {"node": gain2.id, "param": "k", "values": [10.0, 20.0]}])
+        assert fr.sweep_columns() == ["_SweepGain: Gain", "_SweepGain (2): Gain"]
+        save = fr.inner.add_node(M.SinkNode("save", path="{name}_{value1}.npz"))
+        fr.inner.connect(gain2, "out", save, "in")
+        res = run_loop(fr, log=lambda m: None)
+        df = res["outputs"]["table"].df
+        assert sorted(zip(df["_SweepGain: Gain"], df["_SweepGain (2): Gain"])) == \
+            [(1.0, 10.0), (1.0, 20.0), (2.0, 10.0), (2.0, 20.0)]
+        saved = sorted(f for f in os.listdir(tmp) if f.startswith("rec0_"))
+        assert len(saved) == 4, saved                           # one file per combination
+        save.path = os.path.join(tmp, "same.npz")
+        assert any("same file" in p or "again for every" in p for p in check_frame(fr))
+        write_recs(tmp, n=2)                                  # two recordings, a name without them: collides
+        save.path = os.path.join(tmp, "{value}.npz")
+        assert any("same file" in p for p in check_frame(fr))
+        write_recs(tmp, n=1)
+        for f in ("rec1.npz",):
+            os.remove(os.path.join(tmp, f))
+        # the Save block run by itself (Run on the block): the blocks' own values fill {value}
+        save.path = "{name}_{value1}_{value2}.npz"
+        assert Engine(log=lambda m: None).run(g, targets=[save]) == []
+        assert os.path.exists(os.path.join(tmp, "rec0_1_1.npz"))
+        # no files: the same, with a folder of its own
+        fr.set_source(mode=M.ForEachNode.NONE)
+        fr.inner.remove_node(fr.current_node())
+        gen = fr.inner.add_node(M.ProcessorNode("Signal generator", pos=(100, 120)))
+        fr.inner.connect(gen, "out", gain, "in")
+        save.path = os.path.join(tmp, "gen_{value}.npz")
+        assert Engine(log=lambda m: None).run(g, targets=[save]) == []
+        assert os.path.exists(os.path.join(tmp, "gen_1_1.npz"))
+    with tempfile.TemporaryDirectory() as tmp:           # memory: the most demanding swept value counts
+        write_recs(tmp, n=1, n_samp=20_000)
+        g, fr, _b = loop_graph(tmp)
+        gr = fr.inner.add_node(M.ProcessorNode("Granger causality", {"max_order": 5}))
+        fr.inner.connect(fr.current_node(), "out", gr, "in")
+        small = job_memory(fr)
+        fr.set_sweep(gr.id, "max_order", [5, 50])
+        assert job_memory(fr) > 3 * small and gr.params.max_order == 5   # the block keeps its own value

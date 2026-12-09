@@ -43,6 +43,7 @@ Memory (large recordings)
 from __future__ import annotations
 
 import concurrent.futures as cf
+import itertools
 from concurrent.futures.process import BrokenProcessPool
 import os
 import time
@@ -55,8 +56,8 @@ from nims.framework.core.workers import NimsWorker, install_prep_hook, spawn_con
 from . import disk_cache
 
 from .nodes.foreach_node import (STATUS_PORT, CurrentFileNode, ForEachNode, LoopOutputNode, display_names,
-                                 format_value, has_placeholder, inside_loop, loop_vars, stack_tables, status_table,
-                                 swept_params)
+                                 format_value, has_placeholder, inside_loop, loop_vars, resolve_template,
+                                 stack_tables, status_table, swept_params)
 
 POLL_S = 0.2
 STOP_GRACE_S = 3.0   # after Stop: how long the files being processed get to stop at their next check
@@ -176,14 +177,43 @@ def process_file(job: dict, should_cancel=None) -> dict:
 # memory -------------------------------------------------------------------------------------------------
 def job_memory(frame: ForEachNode, files: list[str] | None = None) -> int | None:
     """Bytes one file of the frame is expected to need (module docstring); None when it cannot be told."""
-    from .model import GroupNode, ProcessorNode
-    from .run_check import Est, block_estimate, file_est, signal_shape
+    from .run_check import file_est, signal_shape
     files = frame.resolved_files() if files is None else files
     cur = frame.current_node()
     shapes = [s for s in (signal_shape(f, cur.reader if cur is not None else None) for f in files) if s is not None]
     if not shapes:
         return None
     recording = file_est(max(shapes, key=lambda s: s[0] * s[1]))
+    targets = frame.sweep_targets()
+    if not targets or not all(targets):
+        return _one_job_memory(frame, recording)
+    # with a sweep: the most any combination needs (a swept order or window may change the need a lot)
+    combos = frame.sweep_combos()
+    if len(combos) > MAX_MEMORY_COMBOS:   # many: the ends of every parameter's values, combined
+        ends = [sorted({a["values"][0], a["values"][-1]}, key=repr) for a in frame.sweep]
+        combos = list(itertools.product(*ends))
+    nodes = [t[0] for t in targets]
+    before = [n.params for n in nodes]
+    worst = 0
+    try:
+        for combo in combos:
+            for n, axis, value in zip(nodes, frame.sweep, combo):
+                n.params = swept_params(n, axis["param"], value)
+            worst = max(worst, _one_job_memory(frame, recording) or 0)
+            for n, params in zip(nodes, before):
+                n.params = params
+    finally:
+        for n, params in zip(nodes, before):
+            n.params = params
+    return worst
+
+
+MAX_MEMORY_COMBOS = 64
+
+
+def _one_job_memory(frame: ForEachNode, recording) -> int:
+    from .model import GroupNode, ProcessorNode
+    from .run_check import Est, block_estimate
     g = frame.inner
     out: dict[str, Est] = {}
     held = peak = 0
@@ -266,7 +296,40 @@ def check_frame(frame: ForEachNode) -> list[str]:
             elif no_files and not os.path.isabs(n.path.split("{folder}")[0] or "."):
                 problems.append(f"Save block '{n.title}' saves next to each recording, but a run without files has "
                                 "none: double-click it and choose a folder")
+            elif _collides(frame, n.path):
+                problems.append(f"Save block '{n.title}' would write the same file for different runs: put "
+                                "{name} and {value} in its file name (double-click it)")
+    cur = frame.current_node()
+    if no_files and cur is not None and any(link.src == cur.id for link in frame.inner.links.values()):
+        problems.append("a run without files has no file for the 'Current file' block: remove it, or let a block "
+                        "such as Signal generator make the data")
     return problems
+
+
+MAX_CHECKED_RUNS = 2000
+
+
+def _collides(frame: ForEachNode, template: str) -> bool:
+    """Two runs of the frame would write the same file with this Save template."""
+    no_files = frame.mode == ForEachNode.NONE
+    combos = frame.sweep_combos() or [None]
+    files = [None] if no_files else frame.resolved_files()
+    seen = set()
+    k = 0
+    for i, f in enumerate(files):
+        for v in combos:
+            k += 1
+            if k > MAX_CHECKED_RUNS:
+                return False
+            try:
+                path = resolve_template(template, loop_vars(f, k if no_files else i + 1, v, sweeping=v is not None))
+            except ValueError:
+                return False
+            key = os.path.normcase(path)
+            if key in seen:
+                return True
+            seen.add(key)
+    return False
 
 
 # the loop -----------------------------------------------------------------------------------------------

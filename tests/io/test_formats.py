@@ -530,3 +530,22 @@ def test_a_save_that_stops_half_way_leaves_the_old_file_and_nothing_half_written
             assert sorted(os.listdir(tmp)) == ["rec.half", "x.dat", "x.json"] and os.path.basename(dat) == "x.dat"
     finally:
         del W.WRITERS["_Half"]
+
+
+def test_a_folder_target_with_a_trailing_separator_is_that_folder():
+    import tempfile
+    from nims.framework.io import writer_registry as W
+
+    def folder_writer(obj, path):
+        os.makedirs(path)
+        with open(os.path.join(path, "inside.txt"), "w") as f:
+            f.write("x")
+
+    W.WRITERS["_Folder"] = W.WriterSpec(name="_Folder", func=folder_writer, extension="fold")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = os.path.join(tmp, "out.fold") + os.sep
+            W.write(SignalData(data=np.zeros((1, 3), np.float32), fs=1.0, channels=[1]), target, format="_Folder")
+            assert os.listdir(tmp) == ["out.fold"] and os.listdir(os.path.join(tmp, "out.fold")) == ["inside.txt"]
+    finally:
+        del W.WRITERS["_Folder"]

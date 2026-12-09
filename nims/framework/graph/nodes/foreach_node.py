@@ -174,10 +174,11 @@ def sweep_fields(node) -> list:
     return out
 
 
-def with_value(template: str) -> str:
-    """`template` with "_{value}" before its extension unless it already has a {value} / {value<k>}."""
-    if {f.split(":")[0].split("!")[0] for f in template_fields(template)} & {p for p in PLACEHOLDERS
-                                                                             if p.startswith("value")}:
+def with_value(template: str, n_values: int = 1) -> str:
+    """`template` with "_{value}" before its extension unless every swept value is in it already: {value}, or
+    {value1} … {value<n_values>} (a name with only some of them would write the other combinations over it)."""
+    fields = {f.split(":")[0].split("!")[0] for f in template_fields(template)}
+    if "value" in fields or {f"value{k}" for k in range(1, n_values + 1)} <= fields:
         return template
     root, ext = os.path.splitext(template)
     return f"{root}_{{value}}{ext}"
@@ -198,7 +199,7 @@ def resolve_template(template: str, vars: dict) -> str:
     """Fill {name} / {folder} / {index} / {file} / {ext} (and {value} when sweeping); a relative result goes next
     to the recording."""
     if "value" in vars:
-        template = with_value(template)
+        template = with_value(template, sum(1 for k in vars if re.fullmatch(r"value\d+", k)))
     try:
         path = template.format_map(vars)
     except (KeyError, IndexError) as e:
@@ -207,6 +208,9 @@ def resolve_template(template: str, vars: dict) -> str:
     except ValueError as e:
         raise ValueError(f"Invalid file name template '{template}': {e}") from None
     if not os.path.isabs(path):
+        if not vars.get("folder"):
+            raise ValueError(f"'{template}' is saved next to each recording, but a run without files has none: "
+                             "choose a folder for it")
         path = os.path.join(vars["folder"], path)
     return os.path.normpath(path)
 
@@ -461,8 +465,17 @@ class ForEachNode(Node):
         return list(self.sweep[0]["values"]) if len(self.sweep) == 1 else self.sweep_combos()
 
     def sweep_columns(self) -> list[str | None]:
-        """Column name of each swept parameter: "<block>: <parameter label>" (None where its block is gone)."""
-        return [f"{t[0].title}: {t[1].label}" if t else None for t in self.sweep_targets()]
+        """Column name of each swept parameter: "<block>: <parameter label>" (None where its block is gone); two
+        blocks of the same title get "<block> (2)" … so every column is its own."""
+        names = [f"{t[0].title}: {t[1].label}" if t else None for t in self.sweep_targets()]
+        out, seen = [], {}
+        for name, t in zip(names, self.sweep_targets()):
+            if name is not None and names.count(name) > 1:
+                seen[name] = seen.get(name, 0) + 1
+                if seen[name] > 1:
+                    name = f"{t[0].title} ({seen[name]}): {t[1].label}"
+            out.append(name)
+        return out
 
     def sweep_column(self) -> str | None:
         """The swept parameters' column names, joined (for messages); None when one is gone."""

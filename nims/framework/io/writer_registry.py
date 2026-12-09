@@ -79,7 +79,7 @@ class WriterSpec:
         unknown = set(options) - set(self.options)
         if unknown:
             raise TypeError(f"{self.name}: unknown option(s) {sorted(unknown)}; valid: {sorted(self.options)}")
-        path = self.with_extension(path)
+        path = self.with_extension(os.path.normpath(path))   # "…/out/" is "…/out" (a trailing separator: no name)
         folder = os.path.dirname(os.path.abspath(path))
         os.makedirs(folder, exist_ok=True)
         if not self.streams:
