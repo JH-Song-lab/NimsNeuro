@@ -5,7 +5,9 @@ Read-ahead. The part held for drawing ("buffer") is the view plus READ_AHEAD vie
 already hold everything (pyqtgraph clips and downsamples as for any curve); when it comes within one view width
 of the buffer's edge, or the zoom changes the detail needed, the next buffer is read in a background thread.
 Only what the old buffer does not already hold is read (scrolling reads only the newly reached part), and a
-request is dropped only when a newer one is somewhere else (a jump), never while scrolling on.
+request is dropped only when a newer one is somewhere else (a jump), never while scrolling on. After a jump (or
+a new zoom) the view itself is read first and drawn at once, then the parts around it. The curves are never
+emptied while reading: they keep what they show until the new points replace them in one go.
 Zoomed in (at most RAW_PER_PIXEL samples per pixel) the buffer holds the samples. Zoomed out it holds the
 minimum and maximum of every half pixel (an envelope, bins on fixed sample positions), so a wide view never
 holds its samples, only about four values per pixel and channel.
@@ -17,10 +19,12 @@ low priority: on Windows the thread is in background mode (low CPU and disk prio
 read-ahead is reading, and it rests between pieces. Where the buffer does not cover the view yet, the
 overview's coarse picture is drawn and the exact one replaces it when it arrives; where the overview is not
 ready either, that part stays blank until the read-ahead brings it. Zoomed out beyond the overview's own detail,
-the overview is the exact picture and nothing is read.
+the overview is the exact picture and nothing is read. Windows drawing the same signal (and the same rows) share
+one overview: the recording is scanned once.
 
-    feeder = FileTraceFeeder(signal, deliver, on_progress)
-        deliver(t, y)       on the GUI thread: the points to draw (t shared, y one row per channel; NaN = blank)
+    feeder = FileTraceFeeder(signal, deliver, on_progress, rows=None)
+        rows                the data rows to read (None: all)
+        deliver(t, y)       on the GUI thread: the points to draw (t shared, y one row per read row; NaN = blank)
         on_progress()       while the overview grows
     feeder.view_changed(t_a, t_b, pixels)         # on every view change; draws at once what is known
     feeder.progress()                             # fraction of the overview done
@@ -84,6 +88,8 @@ def _background_mode():
             pass
 
 
+
+
 class _Buffer:
     """What the read-ahead holds: units ua..ub of `unit` samples each (1: samples, else bins).
     parts: [y] for samples, [lo, hi] for bins, each (channels, ub - ua)."""
@@ -93,13 +99,115 @@ class _Buffer:
         self.a, self.b = ua * unit, min(n, ub * unit)   # samples covered
 
 
+class _Overview:
+    """Min / max of the whole recording in bins (OVERVIEW_BYTES in all), built once per signal and set of rows
+    and shared by every feeder drawing it: two windows on one recording scan it once. A low-priority thread
+    fills it from where the last view is; what a read-ahead reads fills it too."""
+
+    _all: dict = {}
+    _lock = threading.Lock()
+
+    @classmethod
+    def attach(cls, source, rows, data) -> "_Overview":
+        key = (id(source), rows)
+        with cls._lock:
+            ov = cls._all.get(key)
+            if ov is None or ov.source is not source or ov.stop.is_set():
+                ov = cls._all[key] = cls(source, rows, data)
+            ov.users += 1
+            return ov
+
+    def detach(self):
+        with self._lock:
+            self.users -= 1
+            if self.users > 0:
+                return
+            self.stop.set()
+            if self._all.get((id(self.source), self.rows)) is self:
+                del self._all[(id(self.source), self.rows)]
+        if self._thread is not threading.current_thread():
+            self._thread.join(timeout=2.0)
+
+    def __init__(self, source, rows, data):
+        self.source, self.rows, self.data = source, rows, data
+        n_ch, n = data.shape
+        self.n, self.n_ch = n, n_ch
+        bins = max(1, OVERVIEW_BYTES // max(1, n_ch * 2 * 4))
+        self.bin = max(1, -(-n // bins))
+        n_bins = -(-n // self.bin) if n else 0
+        self.lo = np.full((n_ch, n_bins), np.nan, np.float32)
+        self.hi = np.full((n_ch, n_bins), np.nan, np.float32)
+        self.filled = np.zeros(n_bins, bool)
+        self.users = 0
+        self.here = 0                      # where the last view starts (sample): the scan goes on from there
+        self.reading = 0                   # read-aheads reading now: the scan waits
+        self.stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, daemon=True, name="nims-overview")
+        self._thread.start()
+
+    def reading_started(self):
+        with self._lock:
+            self.reading += 1
+
+    def reading_ended(self):
+        with self._lock:
+            self.reading -= 1
+
+    def range(self, a: int, b: int) -> slice:
+        return slice(a // self.bin, -(-b // self.bin))
+
+    def progress(self) -> float:
+        return float(self.filled.mean()) if self.filled.size else 1.0
+
+    def feed(self, start: int, chunk: np.ndarray):
+        """Bins lying wholly inside samples start.. of `chunk` (read for something else)."""
+        ov, end = self.bin, start + chunk.shape[1]
+        i = -(-start // ov)
+        j = (end // ov) if end < self.n else -(-end // ov)
+        if j > i and not self.filled[i:j].all():
+            lo, hi = minmax(chunk[:, i * ov - start:min(end, j * ov) - start], ov)
+            self.lo[:, i:j], self.hi[:, i:j] = lo, hi
+            self.filled[i:j] = True
+
+    def _loop(self):
+        _background_mode()
+        n_bins = self.filled.size
+        step = max(1, OVERVIEW_PIECE_BYTES // max(1, self.n_ch * 4 * self.bin))   # bins per piece
+        while not self.stop.is_set() and not self.filled.all():
+            while self.reading > 0 and not self.stop.is_set():
+                time.sleep(0.02)
+            # the first missing bin from where the view is, going on (then from the start)
+            here = min(n_bins - 1, self.here // self.bin)
+            ahead = np.flatnonzero(~self.filled[here:])
+            missing = ahead if ahead.size else np.flatnonzero(~self.filled)
+            if not missing.size:   # a read-ahead filled the last bins meanwhile
+                return
+            i = here + int(ahead[0]) if ahead.size else int(missing[0])
+            j = i + 1
+            while j < min(n_bins, i + step) and not self.filled[j]:
+                j += 1
+            started = time.perf_counter()
+            try:
+                chunk = self.data.read(None, i * self.bin, min(self.n, j * self.bin))
+            except Exception:
+                return
+            lo, hi = minmax(chunk, self.bin)
+            self.lo[:, i:j], self.hi[:, i:j] = lo, hi
+            self.filled[i:j] = True
+            time.sleep(OVERVIEW_REST * (time.perf_counter() - started))
+
+
 class FileTraceFeeder(QObject):
+    """Points around the view of a recording still in its file (module docstring). `rows`: the data rows to read
+    (None: all); deliver's y has one row per read row, in that order."""
+
     _delivered = Signal(object)
 
-    def __init__(self, signal, deliver, on_progress=lambda: None):
+    def __init__(self, signal, deliver, on_progress=lambda: None, rows=None):
         super().__init__()
         self.sig = signal
-        self.data = signal.data
+        self.rows = None if rows is None else tuple(int(r) for r in rows)
+        self.data = signal.data if self.rows is None else signal.data.view(rows=list(self.rows))
         self.deliver = deliver
         self.on_progress = on_progress
         n_ch, n = self.data.shape
@@ -110,41 +218,52 @@ class FileTraceFeeder(QObject):
         self._stop = self.stop_event = threading.Event()
         self._request = None
         self._wake = threading.Condition()
-        self._reading = threading.Event()     # the read-ahead is reading: the overview waits
-        # overview: whole recording, OVERVIEW_BYTES of min/max bins
-        bins = max(1, OVERVIEW_BYTES // max(1, n_ch * 2 * 4))
-        self.ov_bin = max(1, -(-n // bins))
-        n_bins = -(-n // self.ov_bin) if n else 0
-        self.ov_lo = np.full((n_ch, n_bins), np.nan, np.float32)
-        self.ov_hi = np.full((n_ch, n_bins), np.nan, np.float32)
-        self.ov_filled = np.zeros(n_bins, bool)
+        self.ov = _Overview.attach(signal.data, self.rows, self.data)
         self._coarse_shown = False
         self._delivered.connect(self._on_delivered)
         self._redraw = QTimer(self)
         self._redraw.setInterval(REDRAW_MS)
         self._redraw.timeout.connect(self._overview_grew)
-        self._threads = [threading.Thread(target=self._read_ahead_loop, daemon=True, name="nims-read-ahead"),
-                         threading.Thread(target=self._overview_loop, daemon=True, name="nims-overview")]
-        for th in self._threads:
-            th.start()
+        self._thread = threading.Thread(target=self._read_ahead_loop, daemon=True, name="nims-read-ahead")
+        self._thread.start()
         self._redraw.start()
+
+    # the overview (shared) ------------------------------------------------------------------------------
+    @property
+    def ov_bin(self) -> int:
+        return self.ov.bin
+
+    @property
+    def ov_lo(self) -> np.ndarray:
+        return self.ov.lo
+
+    @property
+    def ov_hi(self) -> np.ndarray:
+        return self.ov.hi
+
+    @property
+    def ov_filled(self) -> np.ndarray:
+        return self.ov.filled
 
     # GUI thread ------------------------------------------------------------------------------------------
     def stop(self):
-        """Stop reading; returns when the background threads are done (each finishes at most one short piece)."""
+        """Stop reading; returns when the read-ahead is done (it finishes at most one short piece). The overview
+        goes on while another feeder still draws the same signal."""
+        if self._stop.is_set():
+            return
         self._stop.set()
         with self._wake:
             self._wake.notify_all()
-        for th in self._threads:
-            if th is not threading.current_thread():
-                th.join(timeout=2.0)
+        if self._thread is not threading.current_thread():
+            self._thread.join(timeout=2.0)
+        self.ov.detach()
         try:
             self._redraw.stop()
         except RuntimeError:   # already deleted with the window
             pass
 
     def progress(self) -> float:
-        return float(self.ov_filled.mean()) if self.ov_filled.size else 1.0
+        return self.ov.progress()
 
     def view_changed(self, t_a: float, t_b: float, pixels: int):
         fs, t0 = self.sig.fs, self.sig.t0
@@ -156,6 +275,7 @@ class FileTraceFeeder(QObject):
         if a != self.view[0]:
             self._direction = 1 if a > self.view[0] else -1
         self.view = (a, b, pixels)
+        self.ov.here = a
         want = self._detail(b - a, pixels)
         if self._overview_exact(want, a, b):
             self.buffer = None
@@ -175,13 +295,13 @@ class FileTraceFeeder(QObject):
         return 1 if per_px <= RAW_PER_PIXEL else max(1, int(per_px / BINS_PER_PIXEL))
 
     def _ov_range(self, a: int, b: int) -> slice:
-        return slice(a // self.ov_bin, -(-b // self.ov_bin))
+        return self.ov.range(a, b)
 
     def _overview_exact(self, want: int, a: int, b: int) -> bool:
         """Zoomed out beyond the overview's detail, with the overview ready there: it is the picture."""
         width = b - a
-        return want >= self.ov_bin > 1 and bool(self.ov_filled[self._ov_range(max(0, a - width),
-                                                                              min(self.n, b + width))].all())
+        return want >= self.ov.bin > 1 and bool(self.ov.filled[self._ov_range(max(0, a - width),
+                                                                                min(self.n, b + width))].all())
 
     def _ask(self, a: int, b: int, want: int):
         width = b - a
@@ -193,7 +313,7 @@ class FileTraceFeeder(QObject):
             keep = BUFFER_BYTES / cost
             lo, hi = a - int((a - lo) * keep), b + int((hi - b) * keep)
         with self._wake:
-            self._request = (max(0, lo), min(self.n, hi), want)
+            self._request = (max(0, lo), min(self.n, hi), want, a, b)
             self._wake.notify_all()
 
     def _show(self):
@@ -203,12 +323,12 @@ class FileTraceFeeder(QObject):
         lo_s, hi_s = max(0, a - width), min(self.n, b + width)
         parts = []          # (t, y) pieces in time order
         buf = self.buffer
+        ov = self.ov
 
         def coarse(s, e):
-            if e > s and self.ov_lo.shape[1]:
-                r = self._ov_range(s, e)
-                parts.append(envelope_points(self.sig.t0, self.sig.fs, r.start, self.ov_bin, self.ov_lo[:, r],
-                                             self.ov_hi[:, r]))
+            if e > s and ov.lo.shape[1]:
+                r = ov.range(s, e)
+                parts.append(envelope_points(self.sig.t0, self.sig.fs, r.start, ov.bin, ov.lo[:, r], ov.hi[:, r]))
 
         if buf is None or buf.b <= lo_s or buf.a >= hi_s:
             coarse(lo_s, hi_s)
@@ -241,21 +361,11 @@ class FileTraceFeeder(QObject):
         self.on_progress()
         if self._coarse_shown:
             self._show()
-        if self.ov_filled.all():
+        if self.ov.filled.all():
             self._redraw.stop()
             self.on_progress()
 
-    # background threads --------------------------------------------------------------------------------
-    def _feed_overview(self, start: int, chunk: np.ndarray):
-        """Overview bins lying wholly inside samples start.. of `chunk` (read for something else)."""
-        ov, end = self.ov_bin, start + chunk.shape[1]
-        i = -(-start // ov)
-        j = (end // ov) if end < self.n else -(-end // ov)
-        if j > i and not self.ov_filled[i:j].all():
-            lo, hi = minmax(chunk[:, i * ov - start:min(end, j * ov) - start], ov)
-            self.ov_lo[:, i:j], self.ov_hi[:, i:j] = lo, hi
-            self.ov_filled[i:j] = True
-
+    # background thread ---------------------------------------------------------------------------------
     def _read_units(self, ua: int, ub: int, unit: int, cancelled) -> list | None:
         """Units ua..ub (samples, or bins of `unit` samples) read from the file in pieces."""
         step = max(1, PIECE_BYTES // max(1, self.n_ch * 4 * unit))   # units per piece
@@ -265,7 +375,7 @@ class FileTraceFeeder(QObject):
                 return None
             a, b = s * unit, min(self.n, min(ub, s + step) * unit)
             chunk = self.data.read(None, a, b)
-            self._feed_overview(a, chunk)
+            self.ov.feed(a, chunk)
             got.append([chunk] if unit == 1 else list(minmax(chunk, unit)))
         if not got:
             return [np.zeros((self.n_ch, 0), np.float32)] * (1 if unit == 1 else 2)
@@ -296,6 +406,13 @@ class FileTraceFeeder(QObject):
                 return None
         return _Buffer(ua, ub, unit, parts, self.n)
 
+    def _publish(self, buf: _Buffer | None) -> bool:
+        if buf is None or self._stop.is_set():
+            return False
+        self.buffer = buf          # the next request builds on it at once
+        self._delivered.emit(buf)
+        return True
+
     def _read_ahead_loop(self):
         while not self._stop.is_set():
             with self._wake:
@@ -304,38 +421,17 @@ class FileTraceFeeder(QObject):
                 req, self._request = self._request, None
             if req is None:
                 continue
-            self._reading.set()
+            lo, hi, unit, va, vb = req
+            self.ov.reading_started()
             try:
-                buf = self._fetch(*req)
-                if buf is not None and not self._stop.is_set():
-                    self.buffer = buf          # the next request builds on it at once
-                    self._delivered.emit(buf)
+                old = self.buffer
+                fresh = old is None or old.unit != unit or old.b <= va or old.a >= vb
+                if fresh and (va, vb) != (lo, hi):
+                    # a jump (or another zoom): the view itself first, drawn as soon as it is read; then around it
+                    if not self._publish(self._fetch(va, vb, unit)):
+                        continue
+                self._publish(self._fetch(lo, hi, unit))
             except Exception:   # e.g. the file went away: draw what is there
                 pass
             finally:
-                if self._request is None:
-                    self._reading.clear()
-
-    def _overview_loop(self):
-        _background_mode()
-        n_bins = self.ov_filled.size
-        step = max(1, OVERVIEW_PIECE_BYTES // max(1, self.n_ch * 4 * self.ov_bin))   # bins per piece
-        while not self._stop.is_set() and not self.ov_filled.all():
-            while self._reading.is_set() and not self._stop.is_set():
-                time.sleep(0.02)
-            # the first missing bin from where the view is, going on (then from the start)
-            here = min(n_bins - 1, self.view[0] // self.ov_bin)
-            ahead = np.flatnonzero(~self.ov_filled[here:])
-            i = here + int(ahead[0]) if ahead.size else int(np.flatnonzero(~self.ov_filled)[0])
-            j = i + 1
-            while j < min(n_bins, i + step) and not self.ov_filled[j]:
-                j += 1
-            started = time.perf_counter()
-            try:
-                chunk = self.data.read(None, i * self.ov_bin, min(self.n, j * self.ov_bin))
-            except Exception:
-                return
-            lo, hi = minmax(chunk, self.ov_bin)
-            self.ov_lo[:, i:j], self.ov_hi[:, i:j] = lo, hi
-            self.ov_filled[i:j] = True
-            time.sleep(OVERVIEW_REST * (time.perf_counter() - started))
+                self.ov.reading_ended()

@@ -36,6 +36,7 @@ from nims.modules.processor.spike.spike_detection import ALL_VIEW, BLOCK_NAME, S
 class SpikeDetectionWindow(ViewerWindow):
     shows_plot = True
     wants_inputs = True
+    accepts_lazy = True    # a recording still in its file: the traces read what is around the view
     wants_outputs = True
 
     def build(self, body: QWidget):

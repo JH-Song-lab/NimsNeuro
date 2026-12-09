@@ -18,8 +18,9 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QButtonGroup, QCheckBox, QCombo
                                QHBoxLayout, QLabel, QPushButton, QRadioButton, QScrollArea, QSpinBox, QToolButton,
                                QVBoxLayout, QWidget)
 
-from nims.api import collect_warnings as collect
+from nims.api import LazyArray, collect_warnings as collect
 from nims.api.gui import ViewerWindow, channel_color, link_time_axis, register_window
+from nims.modlib.internal.widgets.trace_feed import TraceFeed
 from nims.modules.editor.time_editor import (BLOCK_NAME, MAX_PARTS, fmt_time, format_ranges, parse_range,
                                              range_texts, segments)
 
@@ -81,6 +82,7 @@ class _Row:
 @register_window(BLOCK_NAME)
 class TimeEditorWindow(ViewerWindow):
     wants_inputs = True
+    accepts_lazy = True    # a recording still in its file: the plot reads what is around the view
     wants_outputs = False  # previews are computed here from the input length
 
     # UI ---------------------------------------------------------------------------------
@@ -170,6 +172,8 @@ class TimeEditorWindow(ViewerWindow):
         self.plot.hideAxis("left")
         self.curve = pg.PlotCurveItem(pen=pg.mkPen((120, 144, 156)))
         self.plot.addItem(self.curve)
+        self.feed = TraceFeed(self.plot.plotItem.getViewBox())   # a recording still in its file: around the view
+        self._from_zero = None   # (input, the same signal with its time from 0: this plot's time axis)
         self.message = QLabel()
         self.message.setWordWrap(True)
         plot_head = QHBoxLayout()
@@ -221,8 +225,13 @@ class TimeEditorWindow(ViewerWindow):
         x = self.input
         row = self.channel_combo.currentData()
         if x is None or row is None or not x.n_samples:
+            self.feed.set_signal(None)
             self.curve.setData([], [])
             return
+        if isinstance(x.data, LazyArray):
+            self._draw_from_file(x, row)
+            return
+        self.feed.set_signal(None)
         y = np.asarray(x.data[row], dtype=np.float64)
         step = max(1, len(y) // MAX_POINTS)
         n = len(y) // step * step
@@ -238,6 +247,20 @@ class TimeEditorWindow(ViewerWindow):
         self.plot.setYRange(-0.05, 1.05, padding=0)
         link_time_axis(self.plot, offset=float(getattr(x, "t0", 0.0)))   # Link time: this axis starts at 0
         self.plot.setXRange(0, x.duration, padding=0.01)
+
+    def _draw_from_file(self, x, row: int):
+        """A recording still in its file: the channel around the view (min / max of the whole recording when
+        zoomed out), squeezed into 0..1 from a sample of it."""
+        if self._from_zero is None or self._from_zero[0] is not x:
+            self._from_zero = (x, x.derive(x.data, t0=0.0))
+        self.feed.set_signal(self._from_zero[1])
+        s = self.feed.sample(rows=[row])[0]
+        lo, hi = (float(v) for v in np.nanpercentile(s, [0.5, 99.5])) if len(s) else (0.0, 1.0)
+        span = (hi - lo) or 1.0
+        self.plot.setYRange(-0.05, 1.05, padding=0)
+        link_time_axis(self.plot, offset=float(getattr(x, "t0", 0.0)))   # Link time: this axis starts at 0
+        self.plot.setXRange(0, x.duration, padding=0.01)
+        self.feed.show({row: self.curve}, map_y={row: lambda v: (np.clip(v, lo, hi) - lo) / span})
 
     # params -> widgets ---------------------------------------------------------------------
     def ranges(self) -> list[tuple[float, float | None]]:

@@ -28,11 +28,10 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QScrollBar, QVBoxLayout, QWidget
 
-from nims.api import ClusterData, LazyArray, SignalData, SpikeData
+from nims.api import ClusterData, SignalData, SpikeData
 from nims.api.gui import link_time_axis, plot_theme
 from nims.modlib.internal.plots.plot_helpers import controls_row, fast_plot
 from nims.modlib.internal.widgets.auto_spacing import auto_spacing
-from nims.modlib.internal.widgets.file_traces import FileTraceFeeder
 from nims.modlib.internal.widgets.lazy_curve import LazyCurve
 from nims.modlib.internal.widgets.measure import MeasureTool
 from nims.modlib.internal.widgets.scrollbars import bar_range, show_range
@@ -40,6 +39,7 @@ from nims.modlib.internal.widgets.spacing_spin import SpacingSpinBox, next_spaci
 from nims.modlib.internal.widgets.spike_marks import SpikeMarks
 from nims.modlib.internal.widgets.stack_scale import StackScale
 from nims.modlib.internal.widgets.time_nav import TimeNav
+from nims.modlib.internal.widgets.trace_feed import TraceFeed
 
 LEGACY_VIEW_S = 10.0                       # nPlotWidget initial x range
 BAND_BRUSH = QColor(0, 0, 0, 1)            # ChannelRegionItem.unselect
@@ -94,13 +94,11 @@ class StackedTraces(QWidget):
         self.selected_row: int | None = None
         self.single_row: int | None = None   # one channel in detail
         self.curves: list[LazyCurve] = []
-        self._filled: set = set()             # rows whose curve holds the current signal's data
+        self._pens = None                     # (signal, bad channels) the pens were set for
         self.bands: list[ChannelBand] = []
         self.bad_regions: list[pg.LinearRegionItem] = []
         self._stacked_y = None                # y range to go back to after the single view
         self.y_min, self.y_max = -1.0, 1.0
-        self.feeder: FileTraceFeeder | None = None   # a recording still in its file: draws around the view
-        self._points = None                   # its last (t, y), for curves shown later (one channel -> all)
 
         self.plot = pg.PlotWidget()
         fast_plot(self.plot)
@@ -146,6 +144,8 @@ class StackedTraces(QWidget):
         self.setFocusPolicy(Qt.StrongFocus)
         self.plot.installEventFilter(self)
         self.nav = TimeNav(self.plot, y_step=lambda: self.spacing or 1.0)
+        # the curves' samples: from memory, or around the view for a recording still in its file
+        self.feed = TraceFeed(self.plot.plotItem.getViewBox(), on_progress=self._file_progress)
 
     # data ---------------------------------------------------------------------------
     def set_data(self, x: SignalData, spikes: SpikeData | None = None):
@@ -155,16 +155,9 @@ class StackedTraces(QWidget):
         new_signal = x is not self.data
         self.data = x
         if new_signal:
-            self._stop_feeder()
-            if isinstance(x.data, LazyArray):   # never x.time(): it alone may be hundreds of MB
-                self.t = np.array([x.t0, x.t0 + max(0, x.n_samples - 1) / x.fs]) if x.n_samples else np.zeros(0)
-                self.feeder = FileTraceFeeder(x, self._deliver, on_progress=self._file_progress)
-                stop = self.feeder.stop_event
-                self.destroyed.connect(lambda *_: stop.set())   # window closed: stop reading
-            else:
-                self.t = x.time()
-            self._filled = set()
-            self._points = None
+            self.feed.set_signal(x)
+            self.t = self.feed.t
+            self._pens = None
         n = x.n_channels
         if self.spacing is None:
             self.spacing = auto_spacing(x.data)
@@ -227,7 +220,6 @@ class StackedTraces(QWidget):
             self._single_y()
         else:
             self.plot.setYRange(*view[1], padding=0)
-        self._feed_view()
 
     # measuring (nims/modlib/internal/widgets/measure.py) ----------------------------------------
     def _row_at(self, y: float):
@@ -251,53 +243,31 @@ class StackedTraces(QWidget):
         return -(self.spacing or 1.0) * row
 
     def _fill_curves(self):
-        """Show the rows of the current mode (all, or the single row). Hidden rows keep their data and
-        skip all work; a row gets new data only when the signal changed."""
+        """Show the rows of the current mode (all, or the single row). Hidden rows keep their data and skip all
+        work; a row gets its samples once per signal (in memory) or the points around the view (in its file)."""
         x = self.data
         bad = set(x.bad_channels)
         n = x.n_channels
+        pens = (id(x), tuple(sorted(bad)))
+        shown = {}
         for i in range(n):
             c = self.curves[i]
             if self.single_row is not None and i != self.single_row:
                 c.hide_curve()
                 continue
-            if i not in self._filled:
+            if pens != self._pens:
                 c.setPen(BAD_PEN if x.channels[i] in bad else pg.mkPen(plot_theme.channel_color(i, n)))
-                c.setVisible(True)
-                if self.feeder is None:
-                    c.setData(self.t, x.data[i])
-                    self._filled.add(i)
-                elif self._points is not None:   # in its file: what the feeder gave last
-                    c.setData(self._points[0], self._points[1][i], connect="finite")
-                    self._filled.add(i)
-            else:
-                c.show_curve()
+            c.show_curve()
+            shown[i] = c
+        self._pens = pens if self.single_row is None else None
+        self.feed.show(shown)
 
     # a recording still in its file (nims/modlib/internal/widgets/file_traces.py) ----------------------------
-    def _stop_feeder(self):
-        if self.feeder is not None:
-            self.feeder.stop()
-            self.feeder = None
-
-    def _feed_view(self):
-        if self.feeder is not None:
-            (xa, xb), _ = self.plot.viewRange()
-            self.feeder.view_changed(xa, xb, int(self.plot.plotItem.getViewBox().width()))
-
-    def _deliver(self, t, y):
-        """New points around the view: every shown curve gets them; hidden ones when they are shown."""
-        self._points = (t, y)
-        self._filled = set()
-        for i in range(min(self.data.n_channels, y.shape[0], len(self.curves))):   # curves made later get it then
-            if self.single_row is None or i == self.single_row:
-                self.curves[i].setData(t, y[i], connect="finite")
-                self._filled.add(i)
-
     def _file_progress(self):
-        if self.feeder is None:
+        if not self.feed.lazy:
             self.file_info.setText("")
             return
-        p = self.feeder.progress()
+        p = self.feed.progress()
         self.file_info.setText("in the file · overview " + ("ready" if p >= 1 else f"{p:.0%}"))
         self.file_info.setToolTip("The recording stays in its file: what is around the view is read as you move. "
                                   "A coarse picture of the whole recording is built in the background at low "
@@ -331,12 +301,7 @@ class StackedTraces(QWidget):
         return -s * rows - s / 2, np.full(len(rows), s)
 
     def _data_range(self, row: int) -> tuple[float, float]:
-        d = self.data.data
-        if isinstance(d, LazyArray):   # short parts spread over the recording, not all of it
-            y = d.sample(total=200_000, rows=[row])[0]
-        else:
-            y = d[row]
-            y = y[::max(1, len(y) // 200_000)]
+        y = self.feed.sample(rows=[row])[0]   # short parts spread over a recording in its file, not all of it
         lo, hi = (float(v) for v in np.percentile(y, [0.01, 99.99])) if len(y) else (-1.0, 1.0)
         pad = 0.1 * (hi - lo or 1.0)
         return lo - pad, hi + pad
@@ -463,7 +428,6 @@ class StackedTraces(QWidget):
     # scrollbars (legacy nPlotWidget) ----------------------------------------------------
     def _x_changed(self, _vb, rng):
         show_range(self.scroll_h, *rng, *self._t_span(), self.SCALE)
-        self._feed_view()
 
     def _y_changed(self, _vb, rng):
         show_range(self.scroll_v, *rng, self.y_min, self.y_max)

@@ -39,12 +39,13 @@ from PySide6.QtGui import QBrush, QColor, QFont
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QMenu, QPushButton, QSplitter, QToolButton, QVBoxLayout, QWidget)
 
-from nims.api import SignalData, describe_params, merge_intervals
+from nims.api import LazyArray, SignalData, describe_params, merge_intervals
 from nims.api.gui import (ViewerWindow, channel_color, editor_value_equals, link_time_axis, make_editor,
                           on_editor_change, plot_theme, read_editor, register_window, set_editor)
 from nims.modlib.internal.widgets.auto_spacing import auto_spacing
 from nims.modlib.internal.widgets.lazy_curve import LazyCurve
 from nims.modlib.internal.widgets.measure import MeasureTool
+from nims.modlib.internal.widgets.trace_feed import TraceFeed
 from nims.modlib.internal.widgets.spacing_spin import SpacingSpinBox, next_spacing
 from nims.modlib.internal.widgets.time_nav import TimeNav
 from nims.modules.processor.preprocess.artifact_rejection import (AUTO_FIELDS, BLOCK_NAME, format_channels,
@@ -175,6 +176,7 @@ class _Region(pg.LinearRegionItem):
 class ArtifactRejectionWindow(ViewerWindow):
     shows_plot = True
     wants_inputs = True
+    accepts_lazy = True   # a recording still in its file: the traces read what is around the view
     wants_outputs = True  # the automatic marks are read from the output
 
     # UI ---------------------------------------------------------------------------------
@@ -208,6 +210,8 @@ class ArtifactRejectionWindow(ViewerWindow):
         self.plot.showGrid(x=True, y=False, alpha=0.15)
         self.plot.setMenuEnabled(False)
         self.vb.sigXRangeChanged.connect(self._x_changed)
+        # the curves' samples: from memory, or around the view for a recording still in its file
+        self.feed = TraceFeed(self.vb)
         self.vb.sigYRangeChanged.connect(lambda *_: self._schedule_redraw())
         self.plot.installEventFilter(self)
         self.plot.viewport().installEventFilter(self)
@@ -432,7 +436,8 @@ class ArtifactRejectionWindow(ViewerWindow):
                 self.single_row = None
             self._fill_channel_list()
         if old is None:
-            self.spacing = auto_spacing(np.asarray(x.data[:, : int(min(x.n_samples, 60 * x.fs))]))
+            first = x.data if isinstance(x.data, LazyArray) else x.data[:, : int(min(x.n_samples, 60 * x.fs))]
+            self.spacing = auto_spacing(first)   # in its file: short parts spread over it
             self.spacing_spin.blockSignals(True)
             self.spacing_spin.setValue(self.spacing)
             self.spacing_spin.blockSignals(False)
@@ -444,9 +449,8 @@ class ArtifactRejectionWindow(ViewerWindow):
             span = min(DEFAULT_WINDOW, t1 - t0) if t1 > t0 else 1.0
             self.vb.setXRange(t0, t0 + span, padding=0)
         # the view first: the curves get the data afterwards and are downsampled for the visible window only
-        self._t = x.time()
-        for i, c in enumerate(self._curves):
-            c.setData(self._t, x.data[i])
+        self.feed.set_signal(x)
+        self._t = self.feed.t
         for item in list(self._own_items.values()):
             item.setBounds([t0, t1])
         self._redraw()
@@ -866,12 +870,15 @@ class ArtifactRejectionWindow(ViewerWindow):
         else:
             ylo, yhi = self.vb.viewRange()[1]
             rows = {r for r in range(x.n_channels) if ylo - 2 * s <= -s * r <= yhi + 2 * s}
+        shown = {}
         for r, c in enumerate(self._curves):
             if r in rows:
                 c.setPos(0, 0.0 if self.single_row is not None else -s * r)
                 c.show_curve()
+                shown[r] = c
             else:
                 c.hide_curve()
+        self.feed.show(shown)
         self._update_channel_pens()
         self._refresh_regions()
 
@@ -917,9 +924,8 @@ class ArtifactRejectionWindow(ViewerWindow):
             self.select_channel(self.sig.channels[row])
 
     def _data_range(self, row: int) -> tuple[float, float]:
-        y = self.sig.data[row]
-        step = max(1, len(y) // 200_000)
-        lo, hi = (float(v) for v in np.percentile(y[::step], [0.01, 99.99])) if len(y) else (-1.0, 1.0)
+        y = self.feed.sample(rows=[row])[0]   # in its file: short parts spread over it
+        lo, hi = (float(v) for v in np.percentile(y, [0.01, 99.99])) if len(y) else (-1.0, 1.0)
         pad = 0.1 * (hi - lo or 1.0)
         return lo - pad, hi + pad
 

@@ -22,8 +22,9 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel,
                                QVBoxLayout, QWidget)
 
-from nims.api import EpochedData, collect_warnings as collect
+from nims.api import EpochedData, LazyArray, collect_warnings as collect
 from nims.api.gui import TIME_EVENT, TIME_RECORDING, ViewerWindow, link_time_axis, register_window
+from nims.modlib.internal.widgets.trace_feed import TraceFeed
 from nims.modules.processor.events.measure import BLOCK_NAME, MEASURES, POLARITIES, ROWS, measure_waves
 
 
@@ -50,6 +51,7 @@ def _spin() -> QDoubleSpinBox:
 class MeasureWindow(ViewerWindow):
     shows_plot = True
     wants_inputs = True
+    accepts_lazy = True    # a signal still in its file: the plot reads what is around the view, the preview its window
     wants_outputs = False  # the preview is computed here from the input
 
     def build(self, body: QWidget):
@@ -126,6 +128,9 @@ class MeasureWindow(ViewerWindow):
         self.plot.addLine(x=0, pen=pg.mkPen((120, 120, 120), style=pg.QtCore.Qt.DashLine))
         self.curve = pg.PlotCurveItem(pen=pg.mkPen((30, 136, 229), width=1.5))
         self.plot.addItem(self.curve)
+        self.feed = TraceFeed(self.plot.plotItem.getViewBox())   # a signal still in its file: around the view
+        self._file_row = None    # that signal's channel shown (its samples are read where needed)
+        self._from_zero = None   # (input, the same signal with its time from 0: this plot's time axis)
         self.region = pg.LinearRegionItem(values=(0.0, 0.1), brush=pg.mkBrush(255, 167, 38, 50),
                                           pen=pg.mkPen((239, 108, 0), width=2),
                                           hoverBrush=pg.mkBrush(255, 167, 38, 90))
@@ -195,6 +200,9 @@ class MeasureWindow(ViewerWindow):
 
     def _draw_wave(self):
         x, row = self.input, self.channel_combo.currentData()
+        self._file_row = None
+        if x is None or row is None or self.is_epochs or not isinstance(x.data, LazyArray):
+            self.feed.set_signal(None)
         if x is None or row is None:
             self.t, self.wave = np.zeros(0), np.zeros(0)
             self.curve.setData([], [])
@@ -210,6 +218,14 @@ class MeasureWindow(ViewerWindow):
             self.t = x.epoch_time()
             self.wave = np.asarray(x.data[rows, row, :], np.float64).mean(axis=0) if rows else np.zeros(len(self.t))
             self.curve.setData(self.t, self.wave)
+        elif isinstance(x.data, LazyArray):
+            # a signal still in its file: drawn around the view; the preview reads the window only
+            if self._from_zero is None or self._from_zero[0] is not x:
+                self._from_zero = (x, x.derive(x.data, t0=0.0))
+            self.feed.set_signal(self._from_zero[1])
+            self._file_row = row
+            self.t, self.wave = self.feed.t, np.zeros(0)
+            self.feed.show({row: self.curve})
         else:
             self.t = np.arange(x.n_samples) / x.fs
             self.wave = np.asarray(x.data[row], np.float64)
@@ -289,14 +305,22 @@ class MeasureWindow(ViewerWindow):
         QTimer.singleShot(0, lambda: self.set_window(a, b))
 
     # preview ----------------------------------------------------------------------------
+    def _waveform(self, start: float, end: float) -> tuple[np.ndarray, np.ndarray]:
+        """(t, wave) the measurements look at for a window: the whole waveform in memory; a signal still in its
+        file: the window's samples only."""
+        if self._file_row is None:
+            return self.t, self.wave
+        return self.feed.part(self._file_row, float(start), float(end))
+
     def preview_values(self, start: float | None = None, end: float | None = None) -> dict[str, float]:
         """Measurements of the waveform shown, for the given window (default: the block's)."""
         p = self.params
         if start is not None:
             p = dataclasses.replace(p, start=float(start), end=float(end))
-        if not len(self.wave):
+        t, wave = self._waveform(p.start, p.end)
+        if not len(wave):
             return {}
-        vals = measure_waves(self.t, self.wave[None, :], p)
+        vals = measure_waves(t, wave[None, :], p)
         return {k: float(v[0]) for k, v in vals.items()}
 
     def _update_preview(self, start: float | None = None, end: float | None = None):
@@ -313,7 +337,8 @@ class MeasureWindow(ViewerWindow):
         try:
             with collect() as w:
                 q = dataclasses.replace(p, m_peak=True, m_latency=True, **window)
-                found = measure_waves(self.t, self.wave[None, :], q) if len(self.wave) else {}
+                t, wave = self._waveform(q.start, q.end)
+                found = measure_waves(t, wave[None, :], q) if len(wave) else {}
         except ValueError as e:
             self.preview.setText(f"<span style='color:#e65100'>{str(e).split(': ', 1)[-1]}</span>")
             self.peak_mark.setData([], [])

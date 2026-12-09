@@ -34,6 +34,7 @@ from nims.modlib.internal.widgets.spacing_spin import SpacingSpinBox, next_spaci
 from nims.modlib.internal.widgets.spike_marks import SpikeMarks
 from nims.modlib.internal.widgets.stack_scale import StackScale
 from nims.modlib.internal.widgets.time_nav import TimeNav
+from nims.modlib.internal.widgets.trace_feed import TraceFeed
 from nims.modlib.internal.windows.signal_viewer_traces import BAD_PEN, ChannelBand
 
 DEFAULT_VIEW_S = 10.0
@@ -81,7 +82,7 @@ class DetectionTraces(QWidget):
         self.spacing: float | None = None
         self.curves: list[pg.PlotDataItem] = []      # the shown rows, top to bottom
         self._curve_of: dict = {}                     # channel -> curve (one per channel, kept)
-        self._filled: set = set()                     # channels whose curve holds the current signal's data
+        self._pen_for: dict = {}                      # channel -> id of the signal its pen was set for
         self.bands: list[ChannelBand] = []
         self.lines: dict = {}                 # (channel, "high"/"low") -> ThresholdLine
         self._levels: dict = {}               # channel -> (mode, high µV, low µV)
@@ -106,6 +107,8 @@ class DetectionTraces(QWidget):
         self.scroll_h.valueChanged.connect(self._scroll_h)
         self.plot.plotItem.sigXRangeChanged.connect(self._x_changed)
         self.nav = TimeNav(self.plot, y_step=lambda: self.spacing or 1.0)
+        # the curves' samples: from memory, or around the view (shown channels only) for a recording in its file
+        self.feed = TraceFeed(self.plot.plotItem.getViewBox(), read="shown")
         self.plot.installEventFilter(self)
         self.measure = MeasureTool(self.plot, signal=lambda: self.x, row_at=self._row_at, offset_of=self._offset_of)
 
@@ -126,13 +129,13 @@ class DetectionTraces(QWidget):
         was_single = self.single()
         self.x, self.shown, self.current = x, list(shown), current
         if new_signal:
-            self._t = x.time()
-            self._filled = set()
+            self.feed.set_signal(x)
+            self._t = self.feed.t
         n_all = x.n_channels
         bad = set(x.bad_channels)
         if self.spacing is None:
             rows = [x.row_of(c) for c in self.shown] or [0]
-            self.spacing = auto_spacing(x.data[rows])
+            self.spacing = auto_spacing(x.data.view(rows=rows) if self.feed.lazy else x.data[rows])
         self._levels = {ch: lv for ch, lv in levels.items() if ch in set(self.shown) and ch not in bad}
         # the view first: curves added afterwards are downsampled for the visible window only
         t0, t1 = self._t_span()
@@ -155,20 +158,20 @@ class DetectionTraces(QWidget):
                 if ch not in shown:
                     c.hide_curve()
             self.curves = []
+            feed = {}
             for ch in self.shown:
                 c = self._curve_of.get(ch)
                 if c is None:
                     c = self._curve_of[ch] = LazyCurve()
                     self.plot.addItem(c, ignoreBounds=True)   # bounds of every sample are never needed
-                if ch not in self._filled:
-                    r = x.row_of(ch)
+                r = x.row_of(ch)
+                if self._pen_for.get(ch) != id(x):
                     c.setPen(BAD_PEN if ch in bad else pg.mkPen(plot_theme.channel_color(r, n_all)))
-                    c.setVisible(True)
-                    c.setData(self._t, x.data[r])
-                    self._filled.add(ch)
-                else:
-                    c.show_curve()
+                    self._pen_for[ch] = id(x)
+                c.show_curve()
+                feed[r] = c
                 self.curves.append(c)
+            self.feed.show(feed)
             while len(self.bands) > len(self.shown):
                 self.plot.removeItem(self.bands.pop())
             for i, ch in enumerate(self.shown):
@@ -321,9 +324,8 @@ class DetectionTraces(QWidget):
         x = self.x
         if x is None or not self.shown:
             return -1.0, 1.0
-        y = x.data[x.row_of(self.shown[0])]
-        step = max(1, len(y) // 200_000)
-        lo, hi = (float(v) for v in np.percentile(y[::step], [0.01, 99.99])) if len(y) else (-1.0, 1.0)
+        y = self.feed.sample(rows=[x.row_of(self.shown[0])])[0]   # in its file: short parts spread over it
+        lo, hi = (float(v) for v in np.percentile(y, [0.01, 99.99])) if len(y) else (-1.0, 1.0)
         mode, h, l = self._levels.get(self.shown[0], (None, np.nan, np.nan))
         for v in (h, l):
             if v is not None and np.isfinite(v):
