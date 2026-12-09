@@ -39,6 +39,26 @@ def test_widths_are_in_time_not_samples():
     assert run(step(1000.0), method="Gaussian", sigma_ms=2.0).history[-1]["sigma_samples"] == 2.0
 
 
+def test_wide_gaussian_is_the_same_sum_without_hanging():
+    """A wide sigma goes through a DCT: the same numbers as the direct sum, NaN reach included; a sigma far over the
+    length is the channel's mean (it used to build an 8-sigma kernel: hang / MemoryError)."""
+    from scipy.ndimage import gaussian_filter1d
+    from nims.modules.processor.filter.smooth import _gaussian_dct
+    rng = np.random.default_rng(0)
+    d = rng.standard_normal(20000).cumsum()
+    for sigma in (600.0, 3000.0, 30000.0):                       # radius 2400 .. > length
+        assert np.allclose(_gaussian_dct(d, sigma), gaussian_filter1d(d, sigma), rtol=0, atol=1e-9 * np.ptp(d))
+    e = d.copy()
+    e[7000] = np.nan
+    a, b = gaussian_filter1d(e, 700.0), _gaussian_dct(e, 700.0)
+    assert np.array_equal(np.isnan(a), np.isnan(b)) and np.allclose(a[~np.isnan(a)], b[~np.isnan(b)])
+    x = SignalData(data=rng.standard_normal((2, 5000)).astype(np.float32), fs=1000.0, channels=[1, 2])
+    y = run(x, method="Gaussian", sigma_ms=1e9)                  # used to hang
+    assert np.allclose(y.data, x.data.mean(axis=1, keepdims=True), atol=1e-6)
+    long = SignalData(data=np.zeros((1, 30000 * 60), np.float32), fs=30000.0, channels=[1])
+    assert run(long, method="Gaussian", sigma_ms=2000.0).data.shape == long.data.shape   # radius 240000 samples
+
+
 def test_each_setting_shows_for_its_methods():
     fields = {f.name: f for f in P.describe(SPEC.params_cls)}
     seen = {m: {n for n, f in fields.items() if f.shown(from_dict(SPEC.params_cls, {"method": m}))}
