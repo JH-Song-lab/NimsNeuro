@@ -100,19 +100,27 @@ def ratio(p: DownsampleParams, fs: float) -> tuple[int, int, str, float]:
     return up, down, (p.method if up == 1 else POLYPHASE), requested
 
 
+def output(p: DownsampleParams, inputs) -> tuple[int, int, float]:
+    """(bytes, channels, rate) of the result."""
+    x = inputs.get("in")
+    up, down, _, _ = ratio(p, x.fs)
+    return x.n_channels * (-(-x.n_samples * up // down)) * 4, x.n_channels, x.fs * up / down
+
+
 def memory(p: DownsampleParams, inputs) -> int:
-    """Bytes needed: the result (twice while its rows are stacked), plus the whole recording for Decimate on a
-    recording still in its file, else one piece of it."""
+    """Bytes needed: the result (twice while its rows are stacked) and one row's float64 work (more for Decimate's
+    IIR filter), plus the whole recording for Decimate on a recording still in its file, else one piece of it."""
     x = inputs.get("in")
     try:
         up, down, method, _ = ratio(p, x.fs)
     except Exception:
         return 0
     out = x.n_channels * (-(-x.n_samples * up // down)) * 4
+    row = (40 if method == DECIMATE else 20) * x.n_samples
     if not isinstance(x.data, LazyArray):
-        return 2 * out
+        return 2 * out + row
     if method == DECIMATE or up == down:
-        return x.data.nbytes + 2 * out
+        return x.data.nbytes + 2 * out + row
     a, b = x.data.blocks()[0] if x.n_samples else (0, 0)
     return 2 * out + 3 * x.n_channels * (b - a) * 8   # a piece read and worked on in float64
 
@@ -174,7 +182,7 @@ def _polyphase_pieces(data: LazyArray, up: int, down: int) -> np.ndarray:
 
 
 @processor("Downsample", inputs={"in": SignalData}, outputs={"out": SignalData},
-           params=DownsampleParams, lazy=True, memory=memory)
+           params=DownsampleParams, lazy=True, memory=memory, output=output)
 def downsample(p: DownsampleParams, **inputs) -> SignalData:
     """Reduce the sampling rate (by a factor or to a target rate), with anti-alias filtering by default."""
     x: SignalData = inputs["in"]

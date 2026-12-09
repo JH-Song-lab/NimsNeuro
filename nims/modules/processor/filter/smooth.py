@@ -12,6 +12,7 @@ import numpy as np
 from scipy import signal
 from scipy.ndimage import gaussian_filter1d
 
+from nims.api import signal_bytes
 from nims.api import SignalData, param, processor, progress, to_dict
 
 MEDIAN, GAUSSIAN, SAVGOL = "Median", "Gaussian", "Savitzky-Golay"
@@ -110,8 +111,13 @@ def smooth_1d(d: np.ndarray, p: SmoothParams, fs: float) -> np.ndarray:
     return d
 
 
+def memory(p: SmoothParams, inputs) -> int:
+    """Bytes needed: every channel in float64, the stacked result, and one channel's smoothing work."""
+    return int(6.5 * signal_bytes(inputs.get("in")))
+
+
 @processor("Smooth", inputs={"in": SignalData}, outputs={"out": SignalData},
-           params=SmoothParams)
+           params=SmoothParams, memory=memory)
 def smooth(p: SmoothParams, **inputs) -> SignalData:
     """Per-channel smoothing: median, Gaussian or Savitzky-Golay (widths in ms)."""
     x: SignalData = inputs["in"]

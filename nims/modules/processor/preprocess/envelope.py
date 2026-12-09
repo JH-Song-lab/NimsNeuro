@@ -17,6 +17,7 @@ import numpy as np
 from scipy import signal
 from scipy.ndimage import uniform_filter1d
 
+from nims.api import signal_bytes
 from nims.api import SignalData, param, processor, to_dict, warn
 from nims.modlib.internal.common import per_channel
 
@@ -39,7 +40,15 @@ class EnvelopeParams:
     remove_mean: bool = param(True, label="Remove mean first", help="Subtract each channel's mean before rectifying")
 
 
-@processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData}, params=EnvelopeParams)
+def memory(p: EnvelopeParams, inputs) -> int:
+    """Bytes needed: the result and one channel's float64 work (more with the low-pass filter)."""
+    x = inputs.get("in")
+    if p.method == "Rectify + low-pass":
+        return int(1.2 * signal_bytes(x)) + 40 * x.n_samples
+    return 2 * signal_bytes(x) + 10 * x.n_samples
+
+
+@processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData}, params=EnvelopeParams, memory=memory)
 def envelope(p: EnvelopeParams, **inputs) -> SignalData:
     """Amplitude envelope per channel: rectified, moving RMS, or rectified and low-pass filtered."""
     x: SignalData = inputs["in"]

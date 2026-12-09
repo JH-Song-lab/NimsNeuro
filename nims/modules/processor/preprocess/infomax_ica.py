@@ -60,7 +60,7 @@ def fit_infomax(X: np.ndarray, k: int, max_iter: int):
 def memory(p: InfomaxParams, inputs) -> int:
     x = inputs.get("in")
     size = x.n_channels * x.n_samples * 4
-    return 4 * size * 2 + 3 * size        # the fit in float64 (data, centred, whitened, Infomax), out, sources
+    return 4 * size * 2 + 4 * size        # the fit in float64 (data, centred, whitened, Infomax), out, sources
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData, "sources": SignalData},

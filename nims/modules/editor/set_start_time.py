@@ -23,8 +23,13 @@ class SetStartTimeParams:
                          help="Time of the first sample in the output (0 = count from the start of the file)")
 
 
+def memory(p: SetStartTimeParams, inputs) -> int:
+    """Bytes needed: none to speak of (the samples are not copied)."""
+    return 0
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData},
-           params=SetStartTimeParams)
+           params=SetStartTimeParams, memory=memory)
 def set_start_time(p: SetStartTimeParams, **inputs) -> SignalData:
     """Shift the recording so its first sample is at the new start time (0 s by default). Events and
     artifact intervals move with it; the samples are unchanged."""

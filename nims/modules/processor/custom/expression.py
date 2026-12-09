@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from nims.api import signal_bytes
 from nims.api import SignalData, merge_intervals, param, processor, to_dict, warn
 from nims.modlib.internal.channels.channel_expr import Lookup, id_range_text
 
@@ -240,8 +241,15 @@ def bad_refs(f: Formula, x: SignalData) -> list:
     return [x.channels[r] for r in rows if r is not None and x.channels[r] in bad]
 
 
+def memory(p: ExpressionParams, inputs) -> int:
+    """Bytes needed: float64 copies of the inputs and one temporary array per operation of the formula."""
+    size = signal_bytes(inputs.get("x")) + signal_bytes(inputs.get("y"))
+    ops = len(re.findall(r"[-+*/%<>=!&|^]+|\w+\s*\(", p.formula or ""))
+    return int(size * (4 + 0.75 * ops))
+
+
 @processor(BLOCK_NAME, inputs={"x": SignalData, "y?": SignalData}, outputs={"out": SignalData},
-           params=ExpressionParams, window=BLOCK_NAME, describe=describe)
+           params=ExpressionParams, window=BLOCK_NAME, describe=describe, memory=memory)
 def expression(p: ExpressionParams, **inputs) -> SignalData:
     """Apply a formula to every channel: "x * 2", "abs(x)", "x - mean(x)", "x - chmean(x)", "x - y" (two
     signals). Open the block (Edit…) to write it with buttons and a preview."""

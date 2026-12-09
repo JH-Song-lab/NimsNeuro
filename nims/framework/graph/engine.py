@@ -30,6 +30,7 @@ import os
 from nims.framework.core import memory_guard
 from nims.framework.core import params as P
 from nims.framework.core.memory_guard import format_bytes
+from nims.framework.datatype import lazy as lazy_module
 from nims.framework.core.run_control import Cancelled, RunControl, control
 from nims.framework.core.warnings import collect
 from nims.framework.datatype.lazy import ComputedArray, files_exist, has_lazy, lazy_bytes, materialize
@@ -469,11 +470,14 @@ class Engine:
     # samples still in files (nims/framework/datatype/lazy.py) -----------------------------------------------
     @staticmethod
     def _need(spec, params, inputs: dict) -> int:
-        """Bytes the block needs: its own estimate (memory=), else 3 × its inputs + the part still in files."""
+        """Bytes the block needs: its own estimate (memory=), else 3 × its inputs; + the part still in files when
+        the engine reads it first (a block that is not lazy)."""
+        in_files = lazy_bytes(inputs)
+        # reading: the samples, and one piece of the file at a time on its way in (lazy.read)
+        read = 0 if spec.lazy else in_files + min(in_files, lazy_module.BLOCK_BYTES)
         if spec.memory is not None:
-            return int(spec.memory(params, inputs) or 0)
-        held, in_files = estimate_bytes(inputs), lazy_bytes(inputs)
-        return 3 * (held + in_files) + in_files
+            return int(spec.memory(params, inputs) or 0) + read
+        return 3 * (estimate_bytes(inputs) + in_files) + read
 
     def _read_inputs(self, ctx: _Ctx, node: Node, inputs: dict) -> dict:
         out = {}

@@ -82,12 +82,12 @@ def memory(p: IcaParams, inputs) -> int:
     x = inputs.get("in")
     size = x.n_channels * x.n_samples * 4
     if not isinstance(x.data, LazyArray):
-        return 3 * size
+        return 10 * size   # the fit in float64 (data, centred, whitened), sources, out
     fit = x.n_channels * min(x.n_samples, MAX_FIT_SAMPLES) * 8 * 4
     if p.classify != OFF:   # every component over the whole recording, and the output, in memory
         k = int(p.n_components) or x.n_channels
         return fit + 2 * size + k * x.n_samples * 4
-    return fit + 4 * x.n_channels * CHUNK * 8
+    return fit + 4 * x.n_channels * min(CHUNK, x.n_samples) * 8
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData, "sources": SignalData},

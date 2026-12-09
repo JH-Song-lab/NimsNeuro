@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
+from nims.api import signal_bytes
 from nims.api import (EventData, Pick, SignalData, TableData, attach_plot, channel_options, good_segments, param,
                       processor, split_list, to_dict, warn)
 from nims.modlib.internal.spectral.band_phase import band_analytic, check_band, edge_samples
@@ -110,8 +111,13 @@ def _shown(t: np.ndarray, env: np.ndarray):
     return t[:n:k].astype(np.float64), e.astype(np.float32)
 
 
+def memory(p: OscillationEventsParams, inputs) -> int:
+    """Bytes needed: band-passed signal, envelope and its smoothing for every channel (float64)."""
+    return int(16.5 * signal_bytes(inputs.get("in")))
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"events": EventData, "table": TableData},
-           params=OscillationEventsParams, window=BLOCK_NAME, describe=describe)
+           params=OscillationEventsParams, window=BLOCK_NAME, describe=describe, memory=memory)
 def oscillation_events(p: OscillationEventsParams, **inputs) -> dict:
     """Events where a band's amplitude rises above its usual level (ripples, spindles, bursts)."""
     x: SignalData = inputs["in"]

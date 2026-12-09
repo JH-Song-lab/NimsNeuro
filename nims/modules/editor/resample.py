@@ -30,6 +30,7 @@ from fractions import Fraction
 import numpy as np
 from scipy import signal
 
+from nims.api import signal_bytes
 from nims.api import SignalData, param, processor, to_dict, warn
 from nims.modlib.internal.common import per_channel
 
@@ -59,8 +60,27 @@ def ratio(fs: float, target_fs: float) -> tuple[int, int]:
     return best.numerator, best.denominator
 
 
+def _target(p: ResampleParams, inputs) -> float:
+    match = inputs.get("match")
+    return float(match.fs) if match is not None else float(p.target_fs)
+
+
+def output(p: ResampleParams, inputs) -> tuple[int, int, float]:
+    x = inputs.get("in")
+    fs = _target(p, inputs)
+    return x.n_channels * int(round(x.n_samples * fs / x.fs)) * 4, x.n_channels, fs
+
+
+def memory(p: ResampleParams, inputs) -> int:
+    """Bytes needed: the result (twice while it is made) and a part of the input; nothing at the same rate."""
+    x = inputs.get("in")
+    if abs(_target(p, inputs) - x.fs) < 1e-9 * x.fs:
+        return 0
+    return int(2.2 * output(p, inputs)[0] + 0.3 * signal_bytes(x))
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData, "match?": SignalData}, outputs={"out": SignalData},
-           params=ResampleParams)
+           params=ResampleParams, memory=memory, output=output)
 def resample(p: ResampleParams, **inputs) -> SignalData:
     """Change the sampling rate to any value (up or down, anti-aliased), or to the rate of the signal on the
     'match' input. Keeps t0, events and artifact intervals."""

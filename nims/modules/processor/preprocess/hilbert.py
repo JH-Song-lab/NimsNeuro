@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import fft, signal
 
+from nims.api import signal_bytes
 from nims.api import SignalData, param, processor, to_dict
 from nims.modlib.internal.filters import butter_sos
 
@@ -31,8 +32,14 @@ class HilbertParams:
     order: int = param(4, label="Filter order", min=1, max=10)
 
 
+def memory(p: HilbertParams, inputs) -> int:
+    """Bytes needed: amplitude and phase (float32) and one channel's analytic signal (complex) at a time."""
+    x = inputs.get("in")
+    return int(2.2 * signal_bytes(x)) + 60 * x.n_samples
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"amplitude": SignalData, "phase": SignalData},
-           params=HilbertParams)
+           params=HilbertParams, memory=memory)
 def hilbert(p: HilbertParams, **inputs) -> dict:
     """Band-pass (optional) and Hilbert transform: instantaneous amplitude and phase (radians)."""
     x: SignalData = inputs["in"]

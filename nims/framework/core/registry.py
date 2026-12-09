@@ -37,9 +37,15 @@ Large recordings (nims/framework/datatype/lazy.py)
   * lazy=True: the block also takes signals whose samples are still in the file (SignalData.data is a
     FileArray) and reads only what it needs. Without it (every block by default) the engine reads such inputs
     first, so the block gets numpy arrays as always. View blocks are lazy (they only pass their input on).
-  * memory=fn(params, inputs) -> bytes: how much memory the block needs for these inputs. The engine checks it
-    fits before the block runs (nims/framework/core/memory_guard.py); without it the estimate is 3 × the inputs
-    (+ 1 × the part still in files, which is read first).
+  * memory=fn(params, inputs) -> bytes: how much memory the block needs for these inputs, at most at any moment of
+    its run (what it allocates: copies, float64 work, the outputs). The engine checks it fits before the block
+    runs (nims/framework/core/memory_guard.py) and adds the part still in files when the block is not lazy (it
+    reads that first); a lazy block counts its own reads. Without it the estimate is 3 × the inputs (+ 1 × the
+    part still in files). tests/contract/test_block_memory.py runs every signal block and checks the number
+    against what it really allocates.
+  * output=fn(params, inputs) -> bytes: how big the result is (for the Run check and For each, which count what
+    each block's result keeps in memory). Without it: nothing for blocks giving only tables / events, else the
+    input's size (or the need, when smaller).
   * stream=: how the block handles a long signal still in its file (implies lazy=True):
       "chunk"     each piece of the output from a piece of the input (with a margin): returns a ComputedArray,
                   nothing is computed until someone reads a part (Save, a RAM block on disk, a view, the next block)
@@ -79,6 +85,7 @@ class ProcessorSpec:
     icon: str = ""                           # view blocks: what the monitor on the canvas shows ("traces", …)
     lazy: bool = False                       # takes signals still in their file (module docstring)
     memory: Callable | None = None           # (params, inputs) -> bytes the block needs
+    output: Callable | None = None           # (params, inputs) -> bytes its result keeps
     stream: str = "whole"                    # "chunk" / "two_pass" / "reduce" / "whole" (module docstring)
 
     def describe(self, params) -> list[tuple[str, str]]:
@@ -173,7 +180,7 @@ def processor(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | 
               params: type = NoParams, category: str | None = None, shape: str = "triangle",
               outputs_fn: Callable | None = None, window: str | None = None,
               describe: Callable | None = None, lazy: bool = False, memory: Callable | None = None,
-              stream: str = "whole"):
+              stream: str = "whole", output: Callable | None = None):
     _check_stream(stream)
     def deco(func):
         PROCESSORS[name] = ProcessorSpec(name=name, func=func, params_cls=params, inputs=dict(inputs),
@@ -181,7 +188,7 @@ def processor(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | 
                                          category=category_of(func.__module__, category),
                                          doc=(func.__doc__ or "").strip(), shape=shape, outputs_fn=outputs_fn,
                                          window=window, describe_fn=describe, lazy=lazy or stream != "whole",
-                                         memory=memory, stream=stream)
+                                         memory=memory, stream=stream, output=output)
         return func
     return deco
 
@@ -189,7 +196,7 @@ def processor(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | 
 def viewer(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | None = None,
            params: type = NoParams, category: str | None = None, window: str | None = None,
            outputs_fn: Callable | None = None, doc: str = "", lazy: bool = False,
-           memory: Callable | None = None, stream: str = "whole"):
+           memory: Callable | None = None, stream: str = "whole", output: Callable | None = None):
     """A computing block with its own window (window = the block name unless given): the same as
     @processor(..., window=name). Drawn like every computing block; display-only blocks use view()."""
     def deco(func):
@@ -198,7 +205,8 @@ def viewer(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | Non
                                          category=category_of(func.__module__, category),
                                          doc=doc or ((func.__doc__ or "").strip() if func else ""),
                                          window=window or name, outputs_fn=outputs_fn,
-                                         lazy=lazy or stream != "whole", memory=memory, stream=stream)
+                                         lazy=lazy or stream != "whole", memory=memory, stream=stream,
+                                         output=output)
         return func
     return deco
 

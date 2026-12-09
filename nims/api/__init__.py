@@ -48,7 +48,7 @@ LAYOUTS, ProbeLayout, auto_layout, PROBE_AUTO = MAPS, ChannelMap, auto_map, MAP_
 # --- large recordings: samples left in the file (nims/framework/datatype/lazy.py) ---------------------------
 from nims.framework.datatype.lazy import ComputedArray, FileArray, LazyArray, has_lazy, materialize, open_file
 from nims.framework.core.memory_guard import NotEnoughMemory, require as require_memory
-from nims.framework.core.memory_guard import FIXES as MEMORY_FIXES, format_bytes, usable as usable_memory
+from nims.framework.core.memory_guard import FIXES as MEMORY_FIXES, format_bytes, signal_bytes, usable as usable_memory
 
 __all__ = [
     "processor", "reader", "view", "viewer", "view_block", "writer", "register_data_type", "DATA_TYPES",
@@ -62,5 +62,5 @@ __all__ = [
     "MAP_PROBE", "MAP_FLAT", "MAP_AXES", "map_from_recording",
     "LAYOUTS", "ProbeLayout", "auto_layout", "PROBE_AUTO",
     "FileArray", "LazyArray", "ComputedArray", "has_lazy", "materialize", "open_file", "NotEnoughMemory",
-    "require_memory", "MEMORY_FIXES", "format_bytes", "usable_memory",
+    "require_memory", "MEMORY_FIXES", "format_bytes", "usable_memory", "signal_bytes",
 ]

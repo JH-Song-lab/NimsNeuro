@@ -115,3 +115,17 @@ def require(nbytes: int, what: str, fixes: str = FIXES):
     can = max(0, room + cached)
     raise NotEnoughMemory(f"{what} needs about {format_bytes(nbytes)} of memory, but only {format_bytes(can)} "
                           f"can be used now ({format_bytes(reserve())} is kept free for the computer). {fixes}")
+
+
+def signal_bytes(x, per_value: int = 4) -> int:
+    """Bytes of a signal's samples: channels × samples × per_value (4: float32; 8 for float64 work, 16 complex);
+    0 for None. For @processor(memory=…) estimates."""
+    if x is None:
+        return 0
+    shape = getattr(getattr(x, "data", None), "shape", None)
+    if not shape:
+        return 0
+    n = 1
+    for k in shape:
+        n *= int(k)
+    return n * per_value

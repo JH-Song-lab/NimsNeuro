@@ -177,17 +177,17 @@ def fir_apply(h: np.ndarray, data: np.ndarray, zero_phase: bool) -> np.ndarray:
 
 
 def memory(p: FrequencyFilterParams, inputs) -> int:
-    """Bytes needed. In memory: 3 × the input (the float64 work of scipy). Still in its file: IIR keeps states and
-    one read of the input at a time; FIR reads the whole signal first."""
+    """Bytes needed. In memory: 5.5 × the input (the float64 work of scipy, the result). Still in its file: IIR keeps
+    states and one read of the input at a time; FIR reads the whole signal first."""
     x = inputs.get("in")
     size = x.n_channels * x.n_samples * 4
     if not isinstance(x.data, LazyArray):
-        return 3 * size
+        return int(5.5 * size)
     if p.design == FIR:
-        return 4 * size
+        return int(6.5 * size)
     sections = 2 * p.order if p.mode == BAND else p.order
     return (filter_stream.state_bytes(x.n_channels, x.n_samples, sections, p.zero_phase)
-            + 6 * filter_stream.READ_BYTES)
+            + 8 * min(filter_stream.READ_BYTES, size))
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData},

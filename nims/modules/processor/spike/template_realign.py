@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from nims.api import signal_bytes
 from nims.api import ClusterData, SignalData, TableData, attach_plot, param, processor, to_dict, warn
 from nims.modlib.internal.spike.curation import (UNSORTED, _cluster_rows, channel_index, duration_s,
                                                  incoming_groups, unit_metrics)
@@ -85,9 +86,15 @@ def _ms(samples, fs):
     return float(samples) / fs * 1000.0
 
 
+def memory(p: TemplateRealignParams, inputs) -> int:
+    """Bytes needed: snippets of the units' spikes (float64) and a copy of the signal part they need."""
+    sig, cl = inputs.get("signal"), inputs.get("clusters")
+    return int(1.5 * signal_bytes(sig)) + 4 * int(getattr(getattr(cl, "waveforms", None), "nbytes", 0))
+
+
 @processor(BLOCK_NAME, inputs={"clusters": ClusterData, "signal": SignalData},
            outputs={"clusters": ClusterData, "table": TableData}, params=TemplateRealignParams,
-           window=BLOCK_NAME, describe=describe)
+           window=BLOCK_NAME, describe=describe, memory=memory)
 def template_realign(p: TemplateRealignParams, **inputs) -> dict:
     """Align each unit's spikes to the unit's template (whole-waveform correlation) instead of the peak sample."""
     c = inputs.get("clusters")

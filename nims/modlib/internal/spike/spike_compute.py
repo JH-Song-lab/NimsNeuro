@@ -247,7 +247,7 @@ def detection_memory(x) -> int:
         return 0
     row = x.n_samples * 4
     if not isinstance(x.data, LazyArray):
-        return 3 * x.n_channels * row
+        return x.n_channels * row // 2   # crossings and snippets: the signal is not copied
     return (1 + WORK_ROWS) * row     # at least one channel at a time (more when they fit: channel_groups)
 
 

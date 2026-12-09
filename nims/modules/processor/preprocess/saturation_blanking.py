@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from nims.api import signal_bytes
 from nims.api import SignalData, annotate, good_rows, param, processor, to_dict, warn
 from nims.modlib.internal.preprocess.blanking import CUBIC, LINEAR, MEAN, ZERO, merge_windows, remove_windows
 
@@ -105,8 +106,13 @@ def stretches(mask: np.ndarray, before: int, after: int) -> tuple[np.ndarray, np
     return merge_windows(np.clip(s - before, 0, n), np.clip(e + after, 0, n))
 
 
+def memory(p: SaturationBlankingParams, inputs) -> int:
+    """Bytes needed: the result and the masks."""
+    return int(1.5 * signal_bytes(inputs.get("in")))
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData},
-           params=SaturationBlankingParams)
+           params=SaturationBlankingParams, memory=memory)
 def saturation_blanking(p: SaturationBlankingParams, **inputs) -> SignalData:
     """Replace the stretches where the signal saturates (interpolation, mean of the surroundings or zero)."""
     x: SignalData = inputs["in"]

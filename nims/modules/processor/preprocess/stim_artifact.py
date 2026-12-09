@@ -24,6 +24,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from nims.api import signal_bytes
 from nims.api import EventData, SignalData, labels_pick, param, processor, split_list, to_dict, warn
 from nims.modlib.internal.preprocess.blanking import CUBIC, LINEAR, MEAN, METHODS, merge_windows, remove_windows
 
@@ -66,8 +67,13 @@ def pulse_samples(x: SignalData, ev: EventData | None, labels_text: str) -> np.n
     return np.round((times - x.t0) * x.fs).astype(np.int64)
 
 
+def memory(p: StimArtifactParams, inputs) -> int:
+    """Bytes needed: the result."""
+    return int(1.2 * signal_bytes(inputs.get("in")))
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData, "events?": EventData}, outputs={"out": SignalData},
-           params=StimArtifactParams, window="Settings form")
+           params=StimArtifactParams, window="Settings form", memory=memory)
 def stim_artifact(p: StimArtifactParams, **inputs) -> SignalData:
     """Replace the samples around each stimulation pulse (interpolation, mean of the surroundings or zero)."""
     x: SignalData = inputs["in"]

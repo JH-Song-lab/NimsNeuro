@@ -68,8 +68,27 @@ def describe(p: GrangerParams) -> list[tuple[str, str]]:
             ("bands", bands_text(p) if p.rows == PER_BAND else p.rows)]
 
 
+def _pairs(x, p, name) -> tuple[int, int]:
+    """(rows, pairs) the block computes (all pairs of every channel when the choice cannot be resolved here)."""
+    try:
+        rows, pairs, _ = resolve_pairs(x, p, name)
+        return len(set(rows)), len(pairs)
+    except Exception:
+        return x.n_channels, x.n_channels * (x.n_channels - 1) // 2
+
+
+def memory(p: GrangerParams, inputs) -> int:
+    """Bytes needed: the clean stretches of every chosen channel in float64, and for one pair at a time the lagged
+    design matrix (2·order + 2 columns of float64 per sample) and its QR / least-squares copies."""
+    x = inputs.get("in")
+    rows, _ = _pairs(x, p, BLOCK_NAME)
+    cols = 2 * (p.order if p.order_mode == FIXED else p.max_order) + 2
+    per = 22 if p.order_mode == FIXED else 34
+    return x.n_samples * (per * cols + 60 + 9 * rows)
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"table": TableData}, params=GrangerParams,
-           window=BLOCK_NAME, describe=describe)
+           window=BLOCK_NAME, describe=describe, memory=memory)
 def granger(p: GrangerParams, **inputs) -> TableData:
     """Time-domain and spectral Granger causality between channel pairs, both directions."""
     x: SignalData = inputs["in"]

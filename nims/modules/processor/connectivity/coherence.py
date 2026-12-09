@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from nims.api import signal_bytes
 from nims.api import SignalData, TableData, attach_plot, param, processor, to_dict, warn
 from nims.modlib.internal.connectivity.pairs import PairFields, pairs_text, resolve_pairs
 from nims.modlib.internal.spectral.band_fields import BandFields, bands_text, chosen_bands
@@ -109,8 +110,13 @@ def _freq_rows(labels, ids, freqs, msc, phase, imag) -> dict:
             "phase_rad": phase.ravel().astype(float), "imag_coherence": imag.ravel().astype(float)}
 
 
+def memory(p: CoherenceParams, inputs) -> int:
+    """Bytes needed: the channels' short-time spectra (complex) and their cross terms."""
+    return 18 * signal_bytes(inputs.get("in"))
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"table": TableData},
-           params=CoherenceParams, window=BLOCK_NAME, describe=describe)
+           params=CoherenceParams, window=BLOCK_NAME, describe=describe, memory=memory)
 def coherence(p: CoherenceParams, **inputs) -> TableData:
     """Coherence between channel pairs per frequency, as a table of the mean per band (or of every frequency).
     Double-click to choose the pairs and the bands and to see the spectra."""

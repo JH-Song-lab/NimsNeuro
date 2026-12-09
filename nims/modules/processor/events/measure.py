@@ -24,6 +24,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from nims.api import signal_bytes
 from nims.api import EpochedData, SignalData, TableData, param, processor, to_dict, warn
 
 BLOCK_NAME = "Measure"
@@ -167,8 +168,16 @@ def pick_input(inputs: dict):
     return e if e is not None else s
 
 
+def memory(p: MeasureParams, inputs) -> int:
+    """Bytes needed: the waves in float64 and their window."""
+    x = inputs.get("epochs") if inputs.get("epochs") is not None else inputs.get("signal")
+    if x is None:
+        return 0
+    return int(3.3 * signal_bytes(x)) + 10 * x.data.shape[-1]
+
+
 @processor(BLOCK_NAME, inputs={"epochs?": EpochedData, "signal?": SignalData}, outputs={"out": TableData},
-           params=MeasureParams, window=BLOCK_NAME, describe=describe)
+           params=MeasureParams, window=BLOCK_NAME, describe=describe, memory=memory)
 def measure(p: MeasureParams, **inputs) -> TableData:
     """Peak amplitude / latency, mean, area and RMS in a time window, per channel and epoch (or label
     average). Open the block to drag the window over the waveform and choose the measurements."""

@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from nims.api import signal_bytes
 from nims.api import (MAP_HEAD, MAP_PROBE, ChannelMap, Contact, SignalData, attach_plot, data_rows,
                       map_from_recording, param, processor, to_dict, top_view, warn)
 
@@ -146,8 +147,15 @@ class InterpView:
     labels: dict = field(default_factory=dict)         # row -> channel label
 
 
+def memory(p: BadChannelInterpParams, inputs) -> int:
+    """Bytes needed: a copy of the signal and the float64 work of each bad channel (nothing when none is bad)."""
+    x = inputs.get("in")
+    n_bad = len(set(x.bad_channels) & set(x.channels))
+    return int(1.1 * signal_bytes(x)) + 32 * x.n_samples * n_bad if n_bad else int(0.05 * signal_bytes(x))
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData},
-           params=BadChannelInterpParams, window=BLOCK_NAME)
+           params=BadChannelInterpParams, window=BLOCK_NAME, memory=memory)
 def bad_channel_interp(p: BadChannelInterpParams, **inputs) -> SignalData:
     """Replace bad channels by the mean of their good neighbours (electrode positions or adjacent channel ids)."""
     x: SignalData = inputs["in"]

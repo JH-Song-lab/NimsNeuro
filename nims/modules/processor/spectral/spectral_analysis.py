@@ -51,7 +51,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from nims.api import (Pick, SignalData, SpectrogramData, SpectrumData, TableData, channel_options, param,
-                      processor, split_list, warn)
+                      processor, signal_bytes, split_list, warn)
 from nims.modlib.internal.spectral.band_fields import BandFields
 from nims.modlib.internal.spectral.band_power import INTEGRATIONS, INTEGRATION_HELP, TRAPEZOID
 from nims.modlib.internal.spectral.band_table import BandTableOptions, band_columns, options_dict, usable_bands
@@ -293,9 +293,27 @@ def spectral_bands(s: SpectrumData, p: SpectralViewerParams) -> TableData:
     return _memo.get(s, ("bands",) + band_key(p), make)
 
 
+def memory(p: SpectralViewerParams, inputs) -> int:
+    """Bytes needed: the PSD's segments in float64 for every channel, and the spectrogram (one channel's work at a
+    time, its result for every spectrogram channel, at most SG_BUDGET_MB)."""
+    x = inputs.get("in")
+    n = x.n_samples
+    try:
+        rows = len(spectrogram_rows(x, p))
+    except Exception:
+        rows = x.n_channels
+    if p.spec_method == WAVELET:
+        frames, freqs = n / max(1.0, p.wl_step_ms * x.fs / 1000.0), int(p.wl_n_freqs)
+    else:
+        frames, freqs = n / max(1.0, p.window * (1 - p.overlap / 100.0)), int(p.window) // 2 + 1
+    sg = min(SG_BUDGET_MB * 1e6, rows * frames * freqs * 4)
+    extra = 90 * n if p.spec_method == MULTITAPER else 0
+    return int(7 * signal_bytes(x) + 40 * n + extra + 2 * sg)
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData},
            outputs={"psd": SpectrumData, "spectrogram": SpectrogramData, "bands": TableData},
-           params=SpectralViewerParams, window=BLOCK_NAME)
+           params=SpectralViewerParams, window=BLOCK_NAME, memory=memory)
 def spectral_viewer(p: SpectralViewerParams, **inputs) -> dict:
     """Live PSD + band power + spectrogram (legacy Frequency analysis tab), plus a band power table
     of every channel ('bands')."""

@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from nims.api import signal_bytes
 from nims.api import EventData, SignalData, merge_intervals, param, processor, to_dict, warn
 from nims.modlib.internal.editor.stitch import check_same_rate, input_label
 
@@ -54,8 +55,13 @@ def _rows_in_order(x: SignalData, ids: list, k: int, ref_label: str) -> list[int
     return [index[c] for c in ids]
 
 
+def memory(p: StitchTimeParams, inputs) -> int:
+    """Bytes needed: the joined result."""
+    return int(1.2 * sum(signal_bytes(x) for x in inputs.get("in") or []))
+
+
 @processor("Stitch (time)", inputs={"in*": SignalData}, outputs={"out": SignalData},
-           params=StitchTimeParams)
+           params=StitchTimeParams, memory=memory)
 def stitch_time(p: StitchTimeParams, **inputs) -> SignalData:
     """Join recordings with the same channels one after another in time (port order)."""
     xs: list[SignalData] = list(inputs["in"])

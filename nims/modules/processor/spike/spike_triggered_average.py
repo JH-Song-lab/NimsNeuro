@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from nims.api import signal_bytes
 from nims.api import (ClusterData, Pick, SignalData, SpikeData, TableData, attach_plot, channel_options, param,
                       processor, split_list, to_dict, warn)
 from nims.modlib.internal.spike.train_units import UNIT_MODES, get_units, units_pick
@@ -141,8 +142,18 @@ def _subset(idx: np.ndarray, name: str, p) -> np.ndarray:
     return np.sort(rng.choice(idx, int(p.max_spikes), replace=False))
 
 
+def memory(p: SpikeTriggeredAverageParams, inputs) -> int:
+    """Bytes needed: the snippets around the spikes (float64) for the channels used, and their average."""
+    sig, spikes = inputs.get("signal"), inputs.get("spikes")
+    n_sp = spikes.n_spikes if spikes is not None else 0
+    if p.limit:
+        n_sp = min(n_sp, int(p.max_spikes) * max(1, len(np.unique(spikes.spike_channel)) if n_sp else 1))
+    width = int(round((p.before + p.after) * sig.fs)) + 1
+    return 16 * n_sp * sig.n_channels * width + int(0.2 * signal_bytes(sig))
+
+
 @processor(BLOCK_NAME, inputs={"spikes": SpikeData, "signal": SignalData}, outputs={"table": TableData},
-           params=SpikeTriggeredAverageParams, window=BLOCK_NAME)
+           params=SpikeTriggeredAverageParams, window=BLOCK_NAME, memory=memory)
 def spike_triggered_average(p: SpikeTriggeredAverageParams, **inputs) -> TableData:
     """Average the signal around the spikes of each unit (mean ± SEM, time 0 = spike)."""
     x: SpikeData = inputs.get("spikes")

@@ -88,6 +88,7 @@ def block_estimate(node, ins: list[tuple[str, Est]]) -> tuple[int, Est]:
     in_bytes = sum(e.bytes for _p, e in ins)
     first = ins[0][1] if ins else Est(0)
     need = 3 * in_bytes
+    inputs = None
     if spec is not None:
         try:
             inputs = {}
@@ -100,12 +101,13 @@ def block_estimate(node, ins: list[tuple[str, Est]]) -> tuple[int, Est]:
                     inputs[port] = x
             for port in spec.optional_inputs():
                 inputs.setdefault(port, None)
-            need = Engine._need(spec, node.params, inputs)
-            if not spec.lazy:   # the engine reads what is still in a file first
-                need = max(need, sum(e.bytes for _p, e in ins if e.lazy))
+            need = Engine._need(spec, node.params, inputs)   # + what the engine reads first
         except Exception:
-            pass
+            inputs = None
     stream = getattr(spec, "stream", "whole") if spec is not None else "whole"
+    told = _told_output(spec, node.params, inputs)
+    if told is not None and not (ins and all(e.lazy for _p, e in ins) and stream in ("chunk", "two_pass")):
+        return need, Est(told[0], False, told[1] or first.n_ch, told[2] or first.fs)
     if ins and all(e.lazy for _p, e in ins) and stream in ("chunk", "two_pass"):
         out = Est(in_bytes, True, first.n_ch, first.fs)          # computed when read: nothing held
     elif need == 0:
@@ -113,6 +115,27 @@ def block_estimate(node, ins: list[tuple[str, Est]]) -> tuple[int, Est]:
     else:
         out = Est(min(in_bytes, need) if ins else need, False, first.n_ch, first.fs)
     return need, out
+
+
+def _told_output(spec, params, inputs) -> tuple[int, int, float] | None:
+    """(bytes, channels, fs) of the block's result when known: as the block says (@processor(output=…)), or nothing
+    for a block giving only tables / events (small next to signals). None: not known (module docstring rule)."""
+    from nims.framework.datatype import EventData, TableData
+    if spec is None:
+        return None
+    if spec.output is not None and inputs is not None:
+        try:
+            told = spec.output(params, inputs)
+            return (int(told), 0, 0.0) if np.isscalar(told) else (int(told[0]), int(told[1]), float(told[2]))
+        except Exception:
+            return None
+    try:
+        types = list((spec.outputs_fn(params) if spec.outputs_fn else spec.outputs).values())
+    except Exception:
+        return None
+    if types and all(isinstance(t, type) and issubclass(t, (TableData, EventData)) for t in types):
+        return 0, 1, 1.0
+    return None
 
 
 # the Run check -----------------------------------------------------------------------------------------------

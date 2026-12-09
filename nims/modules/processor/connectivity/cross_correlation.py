@@ -81,8 +81,24 @@ def describe(p: CrossCorrelationParams) -> list[tuple[str, str]]:
     return [("pairs", pairs_text(p)), ("lags", f"±{p.max_lag_ms:g} ms{rate}")]
 
 
+def _pairs(x, p, name) -> tuple[int, int]:
+    """(rows, pairs) the block computes (all pairs of every channel when the choice cannot be resolved here)."""
+    try:
+        rows, pairs, _ = resolve_pairs(x, p, name)
+        return len(set(rows)), len(pairs)
+    except Exception:
+        return x.n_channels, x.n_channels * (x.n_channels - 1) // 2
+
+
+def memory(p: CrossCorrelationParams, inputs) -> int:
+    """Bytes needed per sample: each channel's float64 work and each pair's correlation over the whole signal."""
+    x = inputs.get("in")
+    rows, pairs = _pairs(x, p, BLOCK_NAME)
+    return x.n_samples * (15 * rows + 30 * pairs)
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"table": TableData},
-           params=CrossCorrelationParams, window=BLOCK_NAME, describe=describe)
+           params=CrossCorrelationParams, window=BLOCK_NAME, describe=describe, memory=memory)
 def cross_correlation_block(p: CrossCorrelationParams, **inputs) -> TableData:
     """Normalised cross-correlation of channel pairs within ± max lag, as a table of the peak of each pair (or
     of every lag). Double-click to choose the pairs and to see the curves."""

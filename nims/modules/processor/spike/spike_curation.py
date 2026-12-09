@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from nims.api import signal_bytes
 from nims.api import ClusterData, SignalData, param, processor, warn
 from nims.modlib.internal.spike.curation import apply_curation
 
@@ -49,8 +50,13 @@ class SpikeCurationParams:
     correlogram_ms: int = param(0, label="Correlogram window", view=True, hidden=True)   # ms, 0 = automatic
 
 
+def memory(p: SpikeCurationParams, inputs) -> int:
+    """Bytes needed: the units' measures (small next to the signal)."""
+    return int(0.2 * signal_bytes(inputs.get("signal"))) + 4 * int(getattr(getattr(inputs.get("clusters"), "waveforms", None), "nbytes", 0))
+
+
 @processor(BLOCK_NAME, inputs={"clusters": ClusterData, "signal?": SignalData}, outputs={"clusters": ClusterData},
-           params=SpikeCurationParams, window=BLOCK_NAME)
+           params=SpikeCurationParams, window=BLOCK_NAME, memory=memory)
 def spike_curation(p: SpikeCurationParams, **inputs) -> dict:
     """Spike sorting step 3: label units (good / MUA / noise), merge / split units, delete or move single
     spikes, check ISI / correlograms. Every edit is listed and can be undone one by one."""

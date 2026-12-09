@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from nims.api import signal_bytes
 from nims.api import EpochedData, EventData, SignalData, labels_pick, param, processor, split_list, to_dict, warn
 
 BLOCK_NAME = "Epochs"
@@ -50,8 +51,29 @@ class EpochsParams:
                         show=_without_events)
 
 
+def _epoch_count(p: EpochsParams, inputs) -> tuple[int, int]:
+    """(epochs at most, samples per epoch)."""
+    x, ev = inputs.get("in"), inputs.get("events")
+    if ev is not None:
+        return ev.n_events, int(round(p.before * x.fs)) + int(round(p.after * x.fs))
+    width = max(1, int(round(p.length * x.fs)))
+    step = max(1, int(round((p.step or p.length) * x.fs)))
+    return max(0, (x.n_samples - width) // step + 1), width
+
+
+def output(p: EpochsParams, inputs) -> int:
+    x = inputs.get("in")
+    n_ep, width = _epoch_count(p, inputs)
+    return n_ep * x.n_channels * width * 4
+
+
+def memory(p: EpochsParams, inputs) -> int:
+    """Bytes needed: the epochs (float32) and their cutting."""
+    return int(1.5 * output(p, inputs)) + int(0.05 * signal_bytes(inputs.get("in")))
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData, "events?": EventData}, outputs={"out": EpochedData},
-           params=EpochsParams, window="Settings form")
+           params=EpochsParams, window="Settings form", memory=memory, output=output)
 def epochs(p: EpochsParams, **inputs) -> EpochedData:
     """Cut epochs around events (before / after the onset), or fixed windows when no events are connected."""
     x: SignalData = inputs["in"]

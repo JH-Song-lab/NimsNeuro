@@ -23,6 +23,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import signal
 
+from nims.api import signal_bytes
 from nims.api import SignalData, good_mask, nonfinite_samples, param, processor, progress, to_dict, warn
 from nims.modlib.internal.common import per_channel
 
@@ -125,8 +126,16 @@ def fit_line_noise(data: np.ndarray, fs: float, freqs: list[float], window: int,
     return acc
 
 
+def memory(p: LineNoiseParams, inputs) -> int:
+    """Bytes needed: the result and one channel's float64 work (the notch filters more than the regression)."""
+    x = inputs.get("in")
+    if p.method.startswith("Notch"):
+        return int(2.1 * signal_bytes(x)) + 30 * x.n_samples
+    return int(2.6 * signal_bytes(x)) + 8 * x.n_samples
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData},
-           params=LineNoiseParams)
+           params=LineNoiseParams, memory=memory)
 def line_noise(p: LineNoiseParams, **inputs) -> SignalData:
     """Remove 50/60 Hz mains hum and its harmonics (notch filter bank or sliding sinusoid regression)."""
     x: SignalData = inputs["in"]

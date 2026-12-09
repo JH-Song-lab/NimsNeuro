@@ -169,8 +169,22 @@ def _collect(x: SignalData, rows: list[int], bands: list[tuple[float, float]], e
     return [np.concatenate(ps, axis=1) for ps in parts]
 
 
+def memory(p: PacParams, inputs) -> int:
+    """Bytes needed: the analytic signal of every channel in every band for the whole recording (complex), more
+    with the comodulogram's bands."""
+    x = inputs.get("in")
+    extra = 0
+    if p.comodulogram:
+        try:
+            extra = len(_grid(p.como_phase_from, p.como_phase_to, p.como_phase_step)) \
+                + len(_grid(p.como_amp_from, p.como_amp_to, p.como_amp_step))
+        except ValueError:
+            extra = 0
+    return x.n_channels * x.n_samples * (75 + 24 * extra)
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"table": TableData}, params=PacParams,
-           window=BLOCK_NAME, describe=describe)
+           window=BLOCK_NAME, describe=describe, memory=memory)
 def pac(p: PacParams, **inputs) -> TableData:
     """Tort modulation index between the phase of a slow band and the amplitude of a fast band."""
     x: SignalData = inputs["in"]

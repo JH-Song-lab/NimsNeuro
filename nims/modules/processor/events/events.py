@@ -194,8 +194,14 @@ def _recording_events(p: EventsParams, x: SignalData | None) -> EventData:
                      channels=part.event_channels)
 
 
+def memory(p: EventsParams, inputs) -> int:
+    """Bytes needed: the trigger channel in float64 for a threshold, else nothing to speak of."""
+    x = inputs.get("in")
+    return 24 * x.n_samples if (x is not None and p.source == "Threshold") else 0
+
+
 @processor(BLOCK_NAME, inputs={"in?": SignalData}, outputs={"out": EventData},
-           params=EventsParams, window="Settings form")
+           params=EventsParams, window="Settings form", memory=memory)
 def events(p: EventsParams, **inputs) -> EventData:
     """Event times for epoching: typed, periodic, from a trigger channel, from a CSV/TXT file, or the
     events stored in the recording (file annotations, digital inputs, …)."""

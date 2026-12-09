@@ -28,6 +28,7 @@ import numbers
 import re
 from dataclasses import dataclass
 
+from nims.api import signal_bytes
 from nims.api import SignalData, annotate, merge_intervals, param, processor, to_dict, warn
 from nims.modlib.internal.preprocess.artifact_detect import SCOPE_ANY, SCOPE_CHANNEL, auto_marks
 
@@ -188,8 +189,14 @@ AUTO_FIELDS = ["auto", "channels", "amplitude", "amp_abs_uv", "amp_k", "jump", "
                "flat_std_uv", "padding_ms", "min_gap_ms", "scope", "bad_channel_fraction"]
 
 
+def memory(p: ArtifactParams, inputs) -> int:
+    """Bytes needed: the marks only; the automatic detection works on every channel (float64)."""
+    x = inputs.get("in")
+    return int((4.5 if p.auto else 0.1) * signal_bytes(x))
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData}, params=ArtifactParams,
-           window=BLOCK_NAME)
+           window=BLOCK_NAME, memory=memory)
 def artifact_rejection(p: ArtifactParams, **inputs) -> SignalData:
     """Mark bad time intervals and bad channels by hand (open the block to scroll and mark) and / or
     automatically (amplitude, jump, flat line). The data is not cut: the marks travel with it as

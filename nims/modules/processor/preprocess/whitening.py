@@ -65,9 +65,9 @@ def memory(p: WhiteningParams, inputs) -> int:
     x = inputs.get("in")
     size = x.n_channels * x.n_samples * 4
     if not isinstance(x.data, LazyArray):
-        return 3 * size
+        return 8 * size   # float64 copies, the whitened result
     fit = x.n_channels * min(x.n_samples, MAX_FIT_SAMPLES) * 8
-    return 3 * fit + 3 * x.n_channels * CHUNK * 8
+    return 2 * fit + 2 * x.n_channels * min(CHUNK, x.n_samples) * 8
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData}, params=WhiteningParams,

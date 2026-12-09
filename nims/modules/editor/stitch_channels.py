@@ -34,6 +34,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from nims.api import signal_bytes
 from nims.api import EventData, SignalData, merge_intervals, param, processor, to_dict, warn
 from nims.modlib.internal.editor.stitch import check_same_rate, input_label
 
@@ -95,8 +96,13 @@ def _new_ids(xs: list[SignalData], mode: str) -> tuple[list, bool]:
     return old, False
 
 
+def memory(p: StitchChannelsParams, inputs) -> int:
+    """Bytes needed: the joined result."""
+    return int(1.2 * sum(signal_bytes(x) for x in inputs.get("in") or []))
+
+
 @processor("Stitch (channels)", inputs={"in*": SignalData}, outputs={"out": SignalData},
-           params=StitchChannelsParams)
+           params=StitchChannelsParams, memory=memory)
 def stitch_channels(p: StitchChannelsParams, **inputs) -> SignalData:
     """Append the channels of several recordings (port order) into one recording."""
     xs: list[SignalData] = list(inputs["in"])

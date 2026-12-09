@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from nims.api import signal_bytes
 from nims.api import (Pick, SignalData, TableData, attach_plot, channel_options, good_mask, good_segments, param,
                       processor, progress, split_list, to_dict, warn)
 from nims.modlib.internal.complexity import (hjorth, lempel_ziv, permutation_entropy, sample_entropy,
@@ -107,8 +108,20 @@ def _weighted(parts: list[tuple[int, dict]]) -> dict:
     return out
 
 
+def memory(p: EntropyParams, inputs) -> int:
+    """Bytes needed: the signal in float64 and, per channel (one at a time), the sample-entropy work on at most
+    `max_samples` samples (or one window)."""
+    x = inputs.get("in")
+    span = x.n_samples
+    if p.window_s and p.window_s > 0:
+        span = min(span, int(round(p.window_s * x.fs)))
+    if p.max_samples:
+        span = min(span, int(p.max_samples))
+    return int(0.6 * signal_bytes(x)) + 750 * span
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"table": TableData}, params=EntropyParams,
-           window=BLOCK_NAME)
+           window=BLOCK_NAME, memory=memory)
 def entropy_complexity(p: EntropyParams, **inputs) -> TableData:
     """Sample, permutation and spectral entropy, Lempel-Ziv complexity and Hjorth parameters per channel."""
     x: SignalData = inputs["in"]

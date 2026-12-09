@@ -56,8 +56,25 @@ def describe(p: PlvParams) -> list[tuple[str, str]]:
     return [("pairs", pairs_text(p)), ("bands", bands_text(p))]
 
 
+def _pairs(x, p, name) -> tuple[int, int]:
+    """(rows, pairs) the block computes (all pairs of every channel when the choice cannot be resolved here)."""
+    try:
+        rows, pairs, _ = resolve_pairs(x, p, name)
+        return len(set(rows)), len(pairs)
+    except Exception:
+        return x.n_channels, x.n_channels * (x.n_channels - 1) // 2
+
+
+def memory(p: PlvParams, inputs) -> int:
+    """Bytes needed per sample of the longest clean stretch (one band at a time): each channel's analytic signal
+    and each pair's cross product, its magnitude, unit vectors and phase."""
+    x = inputs.get("in")
+    rows, pairs = _pairs(x, p, BLOCK_NAME)
+    return x.n_samples * (20 * rows + 115 * pairs)
+
+
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"table": TableData}, params=PlvParams,
-           window=BLOCK_NAME, describe=describe)
+           window=BLOCK_NAME, describe=describe, memory=memory)
 def plv(p: PlvParams, **inputs) -> TableData:
     """Phase-locking value, phase lag index and weighted PLI between channel pairs, per frequency band."""
     x: SignalData = inputs["in"]
