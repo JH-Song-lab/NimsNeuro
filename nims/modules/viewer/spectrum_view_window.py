@@ -70,11 +70,11 @@ def peak_index(f: np.ndarray, y: np.ndarray) -> int:
     return int(local[np.argmax(yy[local])]) if len(local) else int(np.argmax(yy))
 
 
-def unit_of(power: str, norm: str) -> tuple[str, str]:
-    """(left-axis label, units) of the drawn values."""
+def unit_of(power: str, norm: str, density: str = "µV²/Hz") -> tuple[str, str]:
+    """(left-axis label, units) of the drawn values; density: the spectrum's own unit (SpectrumData.unit)."""
     if norm == NORM_REL:
         return ("Relative power (dB)", None) if power == DB else ("Relative power", "%/Hz")
-    return ("Power", "dB/Hz") if power == DB else ("Power", "µV²/Hz")
+    return ("Power", "dB/Hz") if power == DB else ("Power", density)
 
 
 class SpectrumScope(QWidget):
@@ -202,7 +202,8 @@ class SpectrumScope(QWidget):
         log_x = self.faxis.currentText() == "Log"
         log_y = self.power.currentText() == LOG
         plot.setLogMode(x=log_x, y=log_y)
-        label, units = unit_of(DB if self.power.currentText() == DB else LINEAR, self.norm.currentText())
+        label, units = unit_of(DB if self.power.currentText() == DB else LINEAR, self.norm.currentText(),
+                               getattr(self.data, "unit", None) or "µV²/Hz")
         plot.setLabel("left", label, units=units)
         lo, hi = self.f_lo.value(), self.f_hi.value()
         if log_x:
@@ -399,7 +400,8 @@ class SpectrumScope(QWidget):
             return
         if self.power.currentText() == LOG:
             y = 10 ** y
-        label, units = unit_of(DB if self.power.currentText() == DB else LINEAR, self.norm.currentText())
+        label, units = unit_of(DB if self.power.currentText() == DB else LINEAR, self.norm.currentText(),
+                               getattr(self.data, "unit", None) or "µV²/Hz")
         self.readout.setText(f"{x:.3g} Hz · {label.lower()} {y:.3g} {units or ''}".rstrip())
 
 

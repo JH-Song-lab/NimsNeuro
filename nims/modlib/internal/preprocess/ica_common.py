@@ -338,7 +338,8 @@ def run_ica(p, x: SignalData, fit, block_name: str, max_fit_samples: int | None,
     if labels is not None:
         step["classes"] = labels["summary"]
     sources = SignalData(data=S, t0=x.t0, events=x.events.without_channels()[0],  # components are no electrodes
-                         **dict(x.inherit(), channels=list(range(1, k + 1)), electrodes={},
+                         **dict(x.inherit(), channels=list(range(1, k + 1)), electrodes={}, unit="a.u.",
+                                channel_units={},
                                 channel_names=[f"IC{j}" for j in range(1, k + 1)], bad_channels=[],
                                 history=list(x.history) + [dict(step, output="sources")]))
     out = {"out": x.derive(y, step), "sources": sources}

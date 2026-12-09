@@ -16,12 +16,31 @@ recording: what the file says about the recording as a whole (only what it has),
      "session": {"description", "id", "experimenter", "institution", "lab", "experiment"}}
 It follows the data through every block (derive, inherit) and is saved with it. Personal names of a patient
 (EDF / MNE subject_info first / last name) are not read.
+
+unit: what the values are in — "µV" (every voltage is read as µV), or e.g. "a.u." (Whitening, ICA components), "rad"
+(a phase), "µV²/Hz" (a power spectrum; power_unit). channel_units: channels whose unit is not `unit`, by channel id
+(as text), e.g. {"33": "V", "34": "g"} for the auxiliary inputs of a recording; like electrodes it follows the
+channels through every block (renumber_units for new ids). unit_of(channel) is the one to use. Both are saved with
+the data; data saved before units existed is µV.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
 from .base import DataObject, to_jsonable
+
+MICROVOLT = "µV"
+VOLTAGE_UNITS = {"v", "mv", "uv", "µv", "μv", "nv"}   # every one is read as µV
+
+
+def not_microvolt(x, channels=None) -> list:
+    """Channel ids (of `channels`, default all) whose values are not in µV."""
+    return [c for c in (x.channels if channels is None else channels) if x.unit_of(c) != MICROVOLT]
+
+
+def power_unit(unit: str) -> str:
+    """The unit of a power spectral density of values in `unit` ("µV" -> "µV²/Hz")."""
+    return f"{unit}²/Hz" if unit else "1/Hz"
 
 
 def electrode_summary(electrodes: dict) -> str:
@@ -48,10 +67,29 @@ class ChannelData(DataObject):
     bad_channels: list = field(default_factory=list)   # channel ids excluded from analysis
     electrodes: dict = field(default_factory=dict)     # per channel id (text): electrode facts from the file
     recording: dict = field(default_factory=dict)      # start, subject, filters, device, session (module docstring)
+    unit: str = MICROVOLT                              # the values' unit (module docstring)
+    channel_units: dict = field(default_factory=dict)  # channel id (text) -> unit, where it is not `unit`
 
     @property
     def n_channels(self) -> int:
         return len(self.channels)
+
+    def unit_of(self, channel_id) -> str:
+        """The unit of one channel's values."""
+        return self.channel_units.get(str(channel_id), self.unit)
+
+    def units(self) -> list[str]:
+        """The unit of every channel, in row order."""
+        return [self.unit_of(c) for c in self.channels]
+
+    def power_units(self, per_hz: bool = True) -> dict:
+        """unit / channel_units of this data's power: "µV" -> "µV²/Hz" (a density) or "µV²" (per_hz=False)."""
+        f = power_unit if per_hz else (lambda u: f"{u}²")
+        return dict(unit=f(self.unit), channel_units={k: f(v) for k, v in self.channel_units.items()})
+
+    def mixed_units(self) -> bool:
+        """Channels in more than one unit."""
+        return len(set(self.units())) > 1
 
     def channel_label(self, i: int) -> str:
         name = self.channel_names[i] if i < len(self.channel_names) else ""
@@ -73,7 +111,8 @@ class ChannelData(DataObject):
         return dict(fs=self.fs, channels=list(self.channels), channel_names=list(self.channel_names),
                     header=self.header, source=self.source, history=list(self.history),
                     bad_intervals=[list(iv) for iv in self.bad_intervals], bad_channels=list(self.bad_channels),
-                    electrodes=dict(self.electrodes), recording=dict(self.recording))
+                    electrodes=dict(self.electrodes), recording=dict(self.recording), unit=self.unit,
+                    channel_units=dict(self.channel_units))
 
     def electrode(self, channel_id) -> dict:
         """What the file says about this channel's electrode ({} when nothing)."""
@@ -84,6 +123,11 @@ class ChannelData(DataObject):
         (a channel copied twice gets both new ids); channels not in it are dropped."""
         pairs = old_to_new.items() if isinstance(old_to_new, dict) else old_to_new
         return {str(new): dict(self.electrodes[str(old)]) for old, new in pairs if str(old) in self.electrodes}
+
+    def renumber_units(self, old_to_new) -> dict:
+        """channel_units for channels given new ids (as renumber_electrodes)."""
+        pairs = old_to_new.items() if isinstance(old_to_new, dict) else old_to_new
+        return {str(new): self.channel_units[str(old)] for old, new in pairs if str(old) in self.channel_units}
 
     def annotation_summary(self) -> dict:
         """Brief artifact info for block faces (empty when there are no annotations)."""
@@ -103,11 +147,17 @@ class ChannelData(DataObject):
             out["electrodes"] = self.electrodes
         if self.recording:
             out["recording"] = self.recording
+        if self.unit != MICROVOLT:
+            out["unit"] = self.unit
+        if self.channel_units:
+            out["channel_units"] = dict(self.channel_units)
         return out
 
     def _common_details(self) -> dict:
         d = {"name": self.source.get("name", "-"), "path": self.source.get("path", "-"), **self.summary(),
-             "channel ids": list(self.channels)}
+             "channel ids": list(self.channels), "unit": self.unit}
+        if self.channel_units:
+            d["channel units"] = dict(self.channel_units)
         if self.channel_names:
             d["channel names"] = list(self.channel_names)
         if self.recording:

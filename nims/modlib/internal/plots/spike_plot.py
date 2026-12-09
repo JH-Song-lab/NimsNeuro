@@ -26,13 +26,13 @@ def unit_waves(s: ClusterData, channel_id, hide: set = frozenset()) -> list[tupl
     return [(k, waves[labels == k]) for k in ks if k not in hide]
 
 
-def unit_text(means: dict, compact: bool) -> str:
+def unit_text(means: dict, compact: bool, unit: str = "µV") -> str:
     clustered = [k for k in means if k >= 0]
     big = max(float(v.max() - v.min()) for v in means.values())
     if not clustered:
-        return f"{round(big, 1)} µV"
+        return f"{round(big, 1)} {unit}"
     n = f"{len(clustered)} unit{'s' if len(clustered) != 1 else ''}"
-    return f"{n} · {round(big, 1)} µV" if compact else f"{n}, largest peak to peak {round(big, 1)} µV"
+    return f"{n} · {round(big, 1)} {unit}" if compact else f"{n}, largest peak to peak {round(big, 1)} {unit}"
 
 
 class SpikePlot(pg.PlotWidget):
@@ -70,6 +70,9 @@ class SpikePlot(pg.PlotWidget):
         if unit_means and isinstance(s, ClusterData):
             return self._show_units(s, channel_id, max_spikes, title, n_units, hide or set())
         self.plotItem.clear()
+        unit = s.unit_of(channel_id)
+        if not self.compact:
+            self.setLabel("left", f"Amplitude ({unit})")
         m = s.mask(channel_id)
         waves = s.waveforms[m]
         t = s.waveform_time()
@@ -97,7 +100,7 @@ class SpikePlot(pg.PlotWidget):
         mean = waves.mean(axis=0)
         self.plot(t, mean, pen=pg.mkPen(plot_theme.DARK, width=2))
         p2p = round(float(mean.max() - mean.min()), 2)
-        self.text.setText(f"{p2p} µV" if self.compact else f"Peak to peak: {p2p} µV")
+        self.text.setText(f"{p2p} {unit}" if self.compact else f"Peak to peak: {p2p} {unit}")
         return mean
 
     def _show_units(self, s: ClusterData, channel_id, max_spikes, title, n_units, hide):
@@ -121,7 +124,7 @@ class SpikePlot(pg.PlotWidget):
             means[k] = waves.mean(axis=0)
         for k, mean in means.items():
             self.plot(t, mean, pen=pg.mkPen(unit_color(k, n_k), width=2.2 if not self.compact else 1.8))
-        self.text.setText(unit_text(means, self.compact))
+        self.text.setText(unit_text(means, self.compact, s.unit_of(channel_id)))
         return means
 
     def add_mean(self, t, mean, color, width=3):

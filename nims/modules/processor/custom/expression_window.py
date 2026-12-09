@@ -33,6 +33,9 @@ OK_STYLE = "color:#2e7d32;"
 ERR_STYLE = "color:#c62828;"
 
 
+SAME_UNIT = "same as x"
+
+
 @register_window(BLOCK_NAME)
 class ExpressionWindow(ResultEditorWindow):
     shows_plot = True
@@ -60,6 +63,14 @@ class ExpressionWindow(ResultEditorWindow):
         out_label.setFont(font)
         top.addWidget(out_label)
         top.addWidget(self.edit, 1)
+        top.addWidget(QLabel("Unit"))
+        self.unit_combo = QComboBox()
+        self.unit_combo.setEditable(True)            # a unit not in the list can be typed
+        self.unit_combo.addItems([SAME_UNIT, "µV", "a.u.", "µV²", "rad", "%", "V"])
+        self.unit_combo.setCurrentText(self.params.unit or SAME_UNIT)
+        self.unit_combo.setToolTip("The unit of the result: the same as x, or another (e.g. µV² for x ** 2)")
+        self.unit_combo.currentTextChanged.connect(self._unit_changed)
+        top.addWidget(self.unit_combo)
 
         tools = QHBoxLayout()
         for text, insert, tip in OPERATORS:
@@ -146,6 +157,11 @@ class ExpressionWindow(ResultEditorWindow):
         self.examples.setCurrentIndex(0)
         if formula:
             self.set_formula(formula)
+
+    def _unit_changed(self, text: str):
+        unit = "" if text.strip() in ("", SAME_UNIT) else text.strip()
+        if unit != self.params.unit:
+            self.set_params(unit=unit)
 
     def set_formula(self, text: str):
         """Type a formula (tests / examples) and write it when it is valid."""

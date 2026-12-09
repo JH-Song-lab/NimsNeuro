@@ -235,7 +235,7 @@ class SpikeWaveformsScope(QWidget):
             item = self.plot.plotItem
             item.clear()
             item.setTitle(None)
-            self.plot.text.setText(self._draw(item, groups, t, how, self.max_spikes.value()))
+            self.plot.text.setText(self._draw(item, groups, t, how, self.max_spikes.value(), self._unit()))
         self._amplitudes(d, m, waves, labels, n_colors)
 
     def _draw_panels(self, groups, t, how):
@@ -252,11 +252,11 @@ class SpikeWaveformsScope(QWidget):
             item.showGrid(x=False, y=True, alpha=0.15)
             item.setLabel("bottom", "Time", units="s")
             if i % cols == 0:
-                item.setLabel("left", "Amplitude (µV)")
+                item.setLabel("left", f"Amplitude ({self._unit()})")
             if self.panels:
                 item.setYLink(self.panels[0])
                 item.setXLink(self.panels[0])
-            note = self._draw(item, [group], t, how, per)
+            note = self._draw(item, [group], t, how, per, self._unit())
             k, _, w = group
             item.setTitle(f"{self._unit_text(k, len(w))}  ·  {note}", size="9pt")
             self.panels.append(item)
@@ -269,7 +269,7 @@ class SpikeWaveformsScope(QWidget):
             self.panels[0].setXRange(min(x[0] for x in xs), max(x[1] for x in xs), padding=0.02)
 
     @staticmethod
-    def _draw(item: pg.PlotItem, groups, t, how, max_spikes: int) -> str:
+    def _draw(item: pg.PlotItem, groups, t, how, max_spikes: int, unit: str = "µV") -> str:
         """Draw the groups [(unit or None, colour, waveforms)] in one plot; returns the note for its corner."""
         everything = [w for _, _, w in groups if len(w)]
         if not everything:
@@ -328,11 +328,17 @@ class SpikeWaveformsScope(QWidget):
             p2p = float(np.nanmax(mean) - np.nanmin(mean)) if np.isfinite(mean).any() else float("nan")
             notes.append(p2p)
         if single:
-            return f"Peak to peak: {round(notes[0], 2)} µV" if notes else "no spikes"
+            return f"Peak to peak: {round(notes[0], 2)} {unit}" if notes else "no spikes"
         return f"{len(groups)} units"
+
+    def _unit(self) -> str:
+        """The unit of the spikes' samples (µV for spikes of a signal in µV)."""
+        return getattr(self.data, "unit", "µV") or "µV"
 
     def _amplitudes(self, d: SpikeData, m: np.ndarray, waves: np.ndarray, labels, n_colors: int):
         h, s = self.amp_hist.plotItem, self.amp_time.plotItem
+        self.amp_hist.setLabel("bottom", "Peak to peak", units=self._unit())
+        self.amp_time.setLabel("left", "Peak to peak", units=self._unit())
         h.clear()
         s.clear()
         if not len(waves):
@@ -356,7 +362,7 @@ class SpikeWaveformsScope(QWidget):
             s.addItem(pg.ScatterPlotItem(times, amp, size=3, pen=None, brush=pg.mkBrush(30, 136, 229, 140)))
         span = float(times.max() - times.min()) if len(times) > 1 else 0.0
         rate = f", {len(times) / span:.2f} Hz" if span > 0 else ""
-        self.info.setText(f"{len(waves)} spikes{rate} · mean peak to peak {np.nanmean(amp):.1f} µV "
+        self.info.setText(f"{len(waves)} spikes{rate} · mean peak to peak {np.nanmean(amp):.1f} {self._unit()} "
                           f"(SD {np.nanstd(amp):.1f})")
 
 

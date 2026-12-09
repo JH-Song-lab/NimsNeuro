@@ -17,7 +17,6 @@ import numpy as np
 from .base import register_data_type
 from .channel_data import ChannelData
 
-UNITS = {"none": "power", "percent change": "%", "dB": "dB"}
 
 
 @register_data_type
@@ -32,10 +31,7 @@ class EpochTfrData(ChannelData):
     baseline: str = "none"
     n_epochs: int = 0
     method: str = "Morlet wavelet"
-
-    @property
-    def unit(self) -> str:
-        return UNITS.get(self.baseline, "")
+    # unit (ChannelData): the ERSP's — the signal's unit² (power), "%" or "dB" after a baseline (Epoch TFR sets it)
 
     def summary(self) -> dict:
         f, t = self.freqs, self.times

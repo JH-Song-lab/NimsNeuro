@@ -59,4 +59,4 @@ def hilbert(p: HilbertParams, **inputs) -> dict:
         phase[i] = np.angle(z)
     step = {"op": BLOCK_NAME, **to_dict(p)}
     return {"amplitude": x.derive(amp, dict(step, output="amplitude")),
-            "phase": x.derive(phase, dict(step, output="phase (rad)"))}
+            "phase": x.derive(phase, dict(step, output="phase (rad)"), unit="rad", channel_units={})}

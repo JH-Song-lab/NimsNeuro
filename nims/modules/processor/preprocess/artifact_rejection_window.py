@@ -807,6 +807,7 @@ class ArtifactRejectionWindow(ViewerWindow):
             self.vb.setLimits(yMin=-(n + 2) * s, yMax=3 * s)
             if reset_y:
                 self.vb.setYRange(-(n - 1) * s - s, s, padding=0)
+        self.spacing_spin.set_unit("" if self.sig.mixed_units() else self.sig.unit)
         if self.spacing_spin.value() != s:
             self.spacing_spin.blockSignals(True)
             self.spacing_spin.setValue(s)
@@ -824,7 +825,8 @@ class ArtifactRejectionWindow(ViewerWindow):
             return
         if self.single_row is not None:
             self.axis.setTicks(None)
-            self.axis.setLabel(f"{self.sig.channel_label(self.single_row)} (µV)")
+            self.axis.setLabel(f"{self.sig.channel_label(self.single_row)} "
+                               f"({self.sig.unit_of(self.sig.channels[self.single_row])})")
             return
         self.axis.setLabel("")
         ticks = []

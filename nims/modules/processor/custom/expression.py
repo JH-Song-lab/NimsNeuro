@@ -87,6 +87,8 @@ class Formula:
 class ExpressionParams:
     formula: str = param("x", label="Formula", hidden=True,
                          help='e.g. "x * 2", "abs(x)", "x - mean(x)", "x - y", "x - ch1"')
+    unit: str = param("", label="Result unit", hidden=True,
+                      help="The unit of the result (empty: the same as x), e.g. µV² for x ** 2, a.u. for a ratio")
 
 
 def describe(p: ExpressionParams) -> list[tuple[str, str]]:
@@ -278,5 +280,6 @@ def expression(p: ExpressionParams, **inputs) -> SignalData:
     if not np.all(np.isfinite(values)):
         warn(f"{BLOCK_NAME}: the result has invalid values (e.g. log or sqrt of a negative number, division by 0)")
     dtype = x.data.dtype if x.data.dtype.kind == "f" else np.dtype(np.float32)
+    units = dict(unit=p.unit.strip(), channel_units={}) if p.unit.strip() else {}
     return x.derive(values.astype(dtype, copy=False), {"op": BLOCK_NAME, **to_dict(p)},
-                    bad_channels=bad, bad_intervals=intervals)
+                    bad_channels=bad, bad_intervals=intervals, **units)

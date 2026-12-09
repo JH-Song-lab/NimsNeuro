@@ -29,7 +29,7 @@ import re
 from dataclasses import dataclass
 
 from nims.api import signal_bytes
-from nims.api import SignalData, annotate, merge_intervals, param, processor, to_dict, warn
+from nims.api import SignalData, annotate, merge_intervals, param, processor, to_dict, warn, warn_not_microvolt
 from nims.modlib.internal.preprocess.artifact_detect import SCOPE_ANY, SCOPE_CHANNEL, auto_marks
 
 BLOCK_NAME = "Artifact rejection"
@@ -203,6 +203,8 @@ def artifact_rejection(p: ArtifactParams, **inputs) -> SignalData:
     annotations that every block respects."""
     x: SignalData = inputs["in"]
     replace = p.mode == "replace"
+    if p.auto and (p.amp_abs_uv > 0 or p.flat):
+        warn_not_microvolt(x, BLOCK_NAME, "the absolute amplitude and flat-line levels")
     auto_iv, auto_ch, report = auto_marks(x, p, replace) if p.auto else ([], [], None)
     intervals = parse_intervals(p.intervals)
     wanted = parse_channels(p.bad_channels)

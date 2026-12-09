@@ -105,7 +105,8 @@ class SpectrumElectrodeMap(QWidget):
         name, lo, hi = self.band_range()
         how = self.how.currentText()
         values = band_values(d, lo, hi, how)
-        unit = {ABSOLUTE: "µV²", RELATIVE: "%", DB: "dB"}[how]
+        power = str(getattr(d, "unit", "") or "µV²/Hz").removesuffix("/Hz")   # band power: the density × Hz
+        unit = {ABSOLUTE: power, RELATIVE: "%", DB: "dB"}[how]
         self.view.set_values(list(d.channels)[:len(values)], values, f"{name} power", unit, electrodes=d.electrodes,
                              names=list(d.channel_names or [])[:len(values)])
 

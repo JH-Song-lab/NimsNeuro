@@ -68,4 +68,4 @@ def compute_psd(x: SignalData, segment: float, channels: str = "all", average: b
     step = history or {"op": "PSD", "segment": segment, "channels": channels, "average": average}
     return SpectrumData(freqs=freqs, psd=pxx, averaged=average,
                         **dict(x.inherit(), channels=chans, channel_names=names,
-                               history=list(x.history) + [step]))
+                               history=list(x.history) + [step], **x.power_units()))

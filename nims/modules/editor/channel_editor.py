@@ -242,6 +242,7 @@ def channel_editor(p: ChannelEditorParams, **inputs) -> dict:
         data = made[gi]
         new_ids, names, bad_out, listed = [], [], [], []
         moved = []   # (input channel id, its id in this output): electrode facts follow real channels only
+        made_units = {}   # a made channel (A - B, a mean) in the unit of its first channel, where not x.unit
         for k, col in enumerate(cols):
             if col[0] == "real":
                 r = col[1]
@@ -262,6 +263,8 @@ def channel_editor(p: ChannelEditorParams, **inputs) -> dict:
                 name = item.name or item.text
                 is_bad = any(ids[r] in bad for r in rows)
                 listed.append(name)
+                if rows and x.unit_of(ids[rows[0]]) != x.unit:
+                    made_units[str(new_id)] = x.unit_of(ids[rows[0]])
             new_ids.append(new_id)
             names.append(name)
             if is_bad:
@@ -270,6 +273,7 @@ def channel_editor(p: ChannelEditorParams, **inputs) -> dict:
         kept.update(old for old, _ in moved)
         out[port] = x.derive(data, step, channels=new_ids, channel_names=names if has_names else [],
                              electrodes=x.renumber_electrodes(moved), events=x.events.renumbered(moved)[0],
+                             channel_units={**x.renumber_units(moved), **made_units},
                              bad_channels=list(dict.fromkeys(bad_out)),
                              bad_intervals=[list(iv) for iv in x.bad_intervals])
     lost = x.events.renumbered([(c, c) for c in kept])[1]

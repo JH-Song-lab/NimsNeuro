@@ -238,6 +238,31 @@ def _check_stream(stream: str):
         raise ValueError(f"stream={stream!r}: use one of {', '.join(STREAM_KINDS)}")
 
 
+def units_from_electrodes(value):
+    """A reader's result with each channel's unit (ChannelData.unit / channel_units) taken from what the file says
+    of its electrodes ("unit"), where the reader left them unset: voltages are µV once read, so a channel in another
+    unit (an aux input in V, a stim line with none, an accelerometer in g) gets that unit. When every channel has the
+    same such unit it becomes the data's unit. Dicts of outputs: each one."""
+    from nims.framework.datatype import ChannelData
+    from nims.framework.datatype.channel_data import MICROVOLT, VOLTAGE_UNITS
+    if isinstance(value, dict):
+        return {k: units_from_electrodes(v) for k, v in value.items()}
+    if not isinstance(value, ChannelData) or value.channel_units or value.unit != MICROVOLT or not value.electrodes:
+        return value
+    other = {}
+    for cid in value.channels:
+        u = str(value.electrode(cid).get("unit") or "").strip()
+        if u and u.lower() not in VOLTAGE_UNITS:
+            other[str(cid)] = "a.u." if u.lower() in ("none", "unitless", "1") else u
+    if not other:
+        return value
+    if len(other) == value.n_channels and len(set(other.values())) == 1:
+        value.unit = next(iter(other.values()))
+    else:
+        value.channel_units = other
+    return value
+
+
 def reader(name: str, *, extensions: list[str] = (), folder: bool = False, description: str = "",
            matcher: Callable | None = None, probe: Callable | None = None, auto: bool = True):
     """auto=False: the reader is only used when chosen on the data block (Read as), never picked by itself.
@@ -249,7 +274,7 @@ def reader(name: str, *, extensions: list[str] = (), folder: bool = False, descr
         @functools.wraps(func)
         def read(path, *args, **kwargs):
             from nims.framework.datatype.lazy import settle
-            return settle(func(path, *args, **kwargs))
+            return settle(units_from_electrodes(func(path, *args, **kwargs)))
         READERS[name] = ReaderSpec(name=name, func=read, extensions=[e.lower() for e in extensions],
                                    folder=folder, description=description, matcher=matcher, probe=probe, auto=auto)
         return read

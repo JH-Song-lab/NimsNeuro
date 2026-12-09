@@ -199,4 +199,4 @@ def wavelet_signal_spectrogram(x, rows: list[int], freqs: np.ndarray, cycles, st
     return SpectrogramData(freqs=freqs, times=x.t0 + times, sxx=np.stack(out).astype(np.float32),
                            method="Morlet wavelet",
                            **dict(x.inherit(), channels=[x.channels[r] for r in rows], channel_names=names,
-                                  history=list(x.history) + [step]))
+                                  history=list(x.history) + [step], **x.power_units(per_hz=False)))

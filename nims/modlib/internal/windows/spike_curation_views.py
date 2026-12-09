@@ -81,6 +81,7 @@ class _PickView(QWidget):
 
     def show_units(self, c, ch, units: list[int], picked: np.ndarray):
         self.c, self.ch, self.units, self.picked = c, ch, list(units), np.asarray(picked, np.int64)
+        self.plot.setLabel("left", f"Amplitude ({c.unit_of(ch) if c is not None else 'µV'})")
         self.redraw()
 
     def _gesture(self, kind, p0, p1, additive):

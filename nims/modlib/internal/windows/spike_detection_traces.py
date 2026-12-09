@@ -183,6 +183,7 @@ class DetectionTraces(QWidget):
         for i, ch in enumerate(self.shown):
             self.bands[i].set_state(selected=ch == current and len(self.shown) > 1, bad=ch in bad)
         self._draw_lines()
+        self.spin.set_unit("" if x.mixed_units() else x.unit)
         self.set_spacing(self.spacing, keep_view=True)
         self._draw_spikes(spikes)
         self.set_names()
@@ -255,7 +256,7 @@ class DetectionTraces(QWidget):
         ax = self.plot.getAxis("left")
         if self.single():
             ax.setTicks(None)
-            ax.setLabel("µV")
+            ax.setLabel(x.unit_of(self.shown[0]))
             return
         ax.setLabel("")
         bad = set(x.bad_channels)

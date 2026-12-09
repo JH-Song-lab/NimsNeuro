@@ -145,6 +145,15 @@ def apply_baseline(power: np.ndarray, t: np.ndarray, mode: str, length: float) -
     return (power - base) / base * 100.0
 
 
+def _ersp_units(x, baseline: str) -> dict:
+    """The ERSP's unit: the signal's unit² (power), or "%" / "dB" after a baseline."""
+    if baseline == "percent change":
+        return dict(unit="%", channel_units={})
+    if baseline == "dB":
+        return dict(unit="dB", channel_units={})
+    return x.power_units(per_hz=False)
+
+
 @processor(BLOCK_NAME, inputs={"in": EpochedData}, outputs={"out": EpochTfrData},
            params=EpochTfrParams, window="Settings form")
 def epoch_tfr(p: EpochTfrParams, **inputs) -> EpochTfrData:
@@ -203,4 +212,5 @@ def epoch_tfr(p: EpochTfrParams, **inputs) -> EpochTfrData:
         itc[c] = phase
     info = {"op": BLOCK_NAME, "epochs": len(rows), **to_dict(p)}
     return EpochTfrData(freqs=freqs, times=t[keep], ersp=ersp, itc=itc, baseline=p.baseline, n_epochs=len(rows),
-                        method=p.method, **dict(x.inherit(), history=list(x.history) + [info]))
+                        method=p.method, **dict(x.inherit(), history=list(x.history) + [info],
+                                                **_ersp_units(x, p.baseline)))

@@ -19,7 +19,7 @@ channel's name for plain events. Every output gets the same events.
 import numpy as np
 
 from nims.api import FileArray, SignalData, open_file, reader, warn
-from nims.modlib.internal.io.neo_io import neo_event_count, neo_events
+from nims.modlib.internal.io.neo_io import UNIT_TO_UV, neo_event_count, neo_events
 from nims.modlib.internal.io.recording_info import from_neo, share_recording
 from nims.modlib.internal.io.sorted_units import neo_unit_count, neo_units, probe_with_units, with_units
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
@@ -103,10 +103,14 @@ def _signal(r, path: str, fs: float, chans: list[int], events) -> SignalData:
         warn(f"Spike2: the {port_name(fs)} channels do not cover the same time; they are cut to the "
              f"{n / fs:.3f} s they all have")
     data = FileArray(path, smr_read_part, shape=(len(chans), n),
-                     args={"chans": list(chans), "skip": list(skip), "gains": [float(sig[c]["gain"]) for c in chans]})
+                     args={"chans": list(chans), "skip": list(skip),
+                           "gains": [float(sig[c]["gain"]) * UNIT_TO_UV.get(str(sig[c]["units"]).strip().lower(), 1.0)
+                                     for c in chans]})   # voltages in µV, like every reader
     ids = [c + 1 for c in chans]
     return SignalData(
-        data=data, fs=fs, t0=t0, channels=ids, electrodes=electrodes_from(ids, unit=[str(sig[c]["units"]) for c in chans]),
+        data=data, fs=fs, t0=t0, channels=ids,
+        electrodes=electrodes_from(ids, unit=["uV" if str(sig[c]["units"]).strip().lower() in UNIT_TO_UV
+                                              else str(sig[c]["units"]) for c in chans]),
         channel_names=[str(sig[c]["name"]) for c in chans],
         header={"signal_channels": [dict(zip(sig.dtype.names, map(str, sig[c]))) for c in chans]},
         source=source_info(path, "smr"), events=events, recording=from_neo(r),

@@ -82,6 +82,8 @@ def stitch_time(p: StitchTimeParams, **inputs) -> SignalData:
             names = [names[i] for i in r]
         if names and names0 and names != names0:
             warn(f"in{k}: channel names differ from in1; in1's names are kept")
+        if [x.unit_of(c) for c in ids] != [first.unit_of(c) for c in ids]:
+            warn(f"in{k}: the channels' units differ from in1 ({', '.join(sorted(set(x.units())))}); in1's are kept")
 
     total = sum(x.n_samples for x in xs)
     out = np.empty((len(ids), total), np.float32)

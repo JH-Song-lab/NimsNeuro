@@ -7,8 +7,9 @@
 A point is a real sample of the nearest trace, not the mouse position: the row under the mouse gives the
 channel, and of the samples within a few pixels of the mouse the one drawn closest to it is taken, so
 clicking the tip of a spike gives its peak even when the view is zoomed out. Two pinned points (A, B) also
-show their difference (Δ time, Δ µV); a third click starts again from A. The values are in a 3 × 3 table
-(rows A, B, Δ; columns channel, time, µV) floating at the top right of the plot; in measure mode the point
+show their difference (Δ time, Δ value in the channel's unit); a third click starts again from A. The values are
+in a 3 × 3 table (rows A, B, Δ; columns channel, time, value) floating at the top right of the plot; in measure
+mode the point
 under the mouse is previewed (grey) in the row the next click fills, so Δ follows the mouse once A is pinned.
 
 The owner tells the tool where its traces are:
@@ -159,8 +160,10 @@ class MeasureTool(QObject):
         if a is not None and b is not None:
             (ta, va), (tb, vb) = self.value(a), self.value(b)
             same = a.channel == b.channel
+            ua, ub = self._unit(a), self._unit(b)
+            dv = f"{vb - va:+.2f} {ua}" if ua == ub else f"{vb - va:+.2f} ({ua} → {ub})"
             out.append((["Δ" + ("" if same else f"   {self._channel(a)} → {self._channel(b)}"),
-                         _format_dt(tb - ta), f"{vb - va:+.2f} µV"], preview_b))
+                         _format_dt(tb - ta), dv], preview_b))
         else:
             out.append((["Δ", "", ""], False))
         return out
@@ -169,9 +172,13 @@ class MeasureTool(QObject):
         x = self.signal()
         return f"ch {x.channel_label(x.row_of(p.channel))}"
 
+    def _unit(self, p: Point) -> str:
+        x = self.signal()
+        return x.unit_of(p.channel) if hasattr(x, "unit_of") else "µV"
+
     def _time_value(self, p: Point) -> list[str]:
         t, v = self.value(p)
-        return [f"{t:.5f} s", f"{v:.2f} µV"]
+        return [f"{t:.5f} s", f"{v:.2f} {self._unit(p)}"]
 
     # events ------------------------------------------------------------------------------
     def _moved(self, scene_pos):

@@ -45,4 +45,4 @@ def compute_spectrogram(x: SignalData, rows: list[int], window: int, overlap: fl
     names = [x.channel_names[r] for r in rows] if x.channel_names else []
     return SpectrogramData(freqs=f, times=t, sxx=sxx,
                            **dict(x.inherit(), channels=[x.channels[r] for r in rows], channel_names=names,
-                                  history=list(x.history) + [step]))
+                                  history=list(x.history) + [step], **x.power_units()))

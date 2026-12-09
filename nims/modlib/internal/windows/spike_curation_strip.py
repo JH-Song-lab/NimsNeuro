@@ -148,6 +148,8 @@ class ChannelStrip(QWidget):
         self.picked = np.asarray(picked if picked is not None else [], np.int64)
         same_trace = x is self.x and ch == self.ch and self.row is not None
         self.x, self.c, self.ch = x, c, ch
+        ref = x if x is not None else c
+        self.plot.setLabel("left", ref.unit_of(ch) if ref is not None else "µV")
         if not same_trace:
             self._load_trace()
         if self.row is None:

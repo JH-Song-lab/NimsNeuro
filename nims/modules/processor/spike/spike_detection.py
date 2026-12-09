@@ -17,7 +17,7 @@ from __future__ import annotations
 import dataclasses
 from dataclasses import dataclass, fields
 
-from nims.api import SignalData, SpikeData, param, processor
+from nims.api import SignalData, SpikeData, param, processor, warn_not_microvolt
 from nims.modlib.internal.spike.detect import ALIGNS, AS_DETECTED
 from nims.modlib.internal.spike.spike_compute import detect_only, detection_memory
 from nims.modlib.internal.spike.spike_settings import MAD, METHODS, UV, settings_from_sorting, sorting_signature
@@ -77,6 +77,8 @@ def spike_detection(p: SpikeDetectionParams, **inputs) -> dict:
     threshold if you like. Connect saved spikes to "sorting" to see them again as saved."""
     x: SignalData | None = inputs.get("in")
     s: SpikeData | None = inputs.get("sorting")
+    if x is not None and p.method == UV:
+        warn_not_microvolt(x, BLOCK_NAME, "the thresholds")
     if s is not None and p.sorting_id != sorting_signature(s):
         p = dataclasses.replace(p, **from_sorting(p, s))   # the window stores these in the block
     return {"spikes": detect_only(p, x, s)}

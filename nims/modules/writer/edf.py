@@ -1,6 +1,6 @@
 """Writer: EDF+ (.edf), written natively (mne.export needs the optional edfio package).
 
-16-bit samples scaled per channel between its min and max (physical unit uV), so the round trip
+16-bit samples scaled per channel between its min and max (physical unit: the channel's unit, uV for µV), so the round trip
 error is at most half a step (range / 65535 / 2). Bad intervals become EDF+ annotations
 "BAD_artifact" (MNE treats BAD_* as bad segments). Recording events (SignalData.events) become EDF+
 annotations (TALs) with the label as text and onset = event - t0 (seconds from the file start, 1 µs
@@ -95,6 +95,12 @@ def _event_tals(obj: SignalData, end: float) -> list[tuple[float, bytes]]:
     return out
 
 
+def _edf_unit(unit: str) -> str:
+    """A channel's unit as EDF's 8 ASCII characters ("µV" -> "uV")."""
+    text = str(unit).replace("µ", "u").replace("μ", "u").replace("²", "^2")
+    return text.encode("ascii", "replace").decode("ascii")[:8]
+
+
 @writer("EDF+", extension="edf", data_types=(SignalData,), description="European Data Format EDF+ (.edf, 16 bit)")
 def write_edf(obj: SignalData, path: str):
     data = np.asarray(obj.data)
@@ -133,7 +139,7 @@ def write_edf(obj: SignalData, path: str):
     sig = [
         [_field(lb, 16) for lb in labels] + [_field("EDF Annotations", 16)],
         [_field("", 80)] * ns,
-        [_field("uV", 8)] * n_ch + [_field("", 8)],
+        [_field(_edf_unit(u), 8) for u in obj.units()] + [_field("", 8)],
         [_field(_num(v, up=False), 8) for v in pmin] + [_field("-1", 8)],
         [_field(_num(v, up=True), 8) for v in pmax] + [_field("1", 8)],
         [_field(DMIN, 8)] * ns,

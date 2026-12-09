@@ -205,7 +205,7 @@ class SpikeGeometryScope(QWidget):
             scope.addItem(down)
             scope.addItem(pg.FillBetweenItem(up, down, brush=pg.mkBrush(30, 136, 229, 70)))
         scope.plot(t, mean, pen=pg.mkPen(plot_theme.DARK, width=1.8))
-        scope.text.setText(f"{round(float(mean.max() - mean.min()), 1)} µV")
+        scope.text.setText(f"{round(float(mean.max() - mean.min()), 1)} {self.data.unit_of(ch)}")
 
     def _draw_units(self, scope: SpikePlot, ch, mode: str):
         n = self.n_units()
@@ -234,7 +234,7 @@ class SpikeGeometryScope(QWidget):
             means[k] = mean
         for k, mean in means.items():
             scope.plot(t, mean, pen=pg.mkPen(unit_color(k, n), width=1.8))
-        scope.text.setText(unit_text(means, True))
+        scope.text.setText(unit_text(means, True, self.data.unit_of(ch)))
 
     def build(self):
         self._show_unit_controls()

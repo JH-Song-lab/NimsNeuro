@@ -265,13 +265,16 @@ def _series_info(f, path: str) -> dict:
         ts = g["timestamps"]
         t0 = float(ts[0]) if n else 0.0
         fs = (n - 1) / float(ts[n - 1] - ts[0]) if n > 1 else 1.0
-    scale = float(d.attrs.get("conversion", 1.0)) * 1e6 * np.ones(n_ch)
+    unit = _text(d.attrs.get("unit", "volts")).strip()
+    volts = unit.lower() in ("volts", "volt", "v")
+    to_uv = 1e6 if volts else 1.0          # volts are read as µV; another unit (a TimeSeries in °, g …) as it is
+    scale = float(d.attrs.get("conversion", 1.0)) * to_uv * np.ones(n_ch)
     if "channel_conversion" in g:
         scale = scale * np.asarray(g["channel_conversion"][()], float)
-    offset = float(d.attrs.get("offset", 0.0)) * 1e6
+    offset = float(d.attrs.get("offset", 0.0)) * to_uv
     ids, names, bad, electrodes = _electrodes(f, g, n_ch)
     return dict(path=path, n=n, n_ch=n_ch, fs=fs, t0=t0, scale=scale, offset=offset, ids=ids, names=names,
-                bad=bad, electrodes=electrodes, dtype=str(d.dtype), unit=_text(d.attrs.get("unit", "volts")))
+                bad=bad, electrodes=electrodes, dtype=str(d.dtype), unit=unit, read_unit="µV" if volts else unit)
 
 
 def _pick_series(f) -> dict | None:
@@ -372,6 +375,8 @@ def _read_signal(f, info: dict, meta: dict, path: str, events=None) -> SignalDat
         events=_events(f, ids) if events is None else events,
         recording=dict(from_nwb(f, info["path"]), **(meta.get("recording") or {} if ours else {})),
         electrodes=dict(meta.get("electrodes") or {}) if ours and meta.get("electrodes") else info["electrodes"],
+        unit=str(meta.get("unit") or info.get("read_unit") or "µV") if ours else info.get("read_unit", "µV"),
+        channel_units=dict(meta.get("channel_units") or {}) if ours else {},
     )
 
 

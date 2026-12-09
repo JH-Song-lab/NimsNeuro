@@ -22,7 +22,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from nims.api import signal_bytes
-from nims.api import SignalData, annotate, good_rows, param, processor, to_dict, warn
+from nims.api import SignalData, annotate, good_rows, param, processor, to_dict, warn, warn_not_microvolt
 from nims.modlib.internal.preprocess.blanking import CUBIC, LINEAR, MEAN, ZERO, merge_windows, remove_windows
 
 BLOCK_NAME = "Saturation blanking"
@@ -120,6 +120,8 @@ def saturation_blanking(p: SaturationBlankingParams, **inputs) -> SignalData:
     n = x.n_samples
     if n == 0 or x.n_channels == 0:
         raise ValueError("Empty signal.")
+    if p.mode == LEVEL:
+        warn_not_microvolt(x, "Saturation blanking", "the level")
     before = int(round(p.before_ms * x.fs / 1000.0))
     after = int(round(p.after_ms * x.fs / 1000.0))
     ctx = int(round(p.context_ms * x.fs / 1000.0))

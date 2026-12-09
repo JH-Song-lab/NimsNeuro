@@ -95,8 +95,9 @@ def whitening(p: WhiteningParams, **inputs) -> SignalData:
     step = {"op": BLOCK_NAME, **to_dict(p), "fit_samples": int(len(idx)), "channels_used": [x.channels[r] for r in rows]}
     if isinstance(x.data, LazyArray):   # long signal: parts whitened when read
         params = {"rows": list(rows), "W": W, "mean": mean}
-        return x.derive(ComputedArray(x.data, whiten_part, x.data.shape, params, chunk=CHUNK, name=BLOCK_NAME), step)
+        return x.derive(ComputedArray(x.data, whiten_part, x.data.shape, params, chunk=CHUNK, name=BLOCK_NAME), step,
+                        unit="a.u.", channel_units={})
     y = np.array(x.data, dtype=np.float32, copy=True)
     for a in range(0, x.n_samples, CHUNK):
         y[rows, a:a + CHUNK] = (W @ (np.asarray(x.data[rows, a:a + CHUNK], np.float64) - mean[:, None]))
-    return x.derive(y, step)
+    return x.derive(y, step, unit="a.u.", channel_units={})   # whitened: no unit left

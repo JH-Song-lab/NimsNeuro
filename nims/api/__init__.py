@@ -34,7 +34,7 @@ from nims.framework.core.workers import POOL as compute_pool
 # --- data types and their helpers --------------------------------------------------------------------------
 from nims.framework.datatype import (ChannelData, ClusterData, DataObject, EpochedData, EpochTfrData, EventData,
                                      SignalData, SpectrogramData, SpectrumData, SpikeData, TableData,
-                                     format_duration, to_jsonable)
+                                     MICROVOLT, format_duration, not_microvolt, power_unit, to_jsonable)
 from nims.framework.datatype.annotations import (NOT_NUMBERS, annotate, good_mask, good_rows, good_segments,
                                                  in_bad_intervals, nonfinite_samples,
                                                  merge_intervals)
@@ -50,12 +50,23 @@ from nims.framework.datatype.lazy import ComputedArray, FileArray, LazyArray, ha
 from nims.framework.core.memory_guard import NotEnoughMemory, require as require_memory
 from nims.framework.core.memory_guard import FIXES as MEMORY_FIXES, format_bytes, signal_bytes, usable as usable_memory
 
+
+def warn_not_microvolt(x, block: str, what: str, channels=None):
+    """One warning when a block whose settings are in µV (`what`, e.g. "the thresholds") gets channels in another
+    unit: the numbers are then taken in that unit."""
+    other = not_microvolt(x, channels)
+    if other:
+        shown = ", ".join(f"{c} ({x.unit_of(c)})" for c in other[:6]) + (" …" if len(other) > 6 else "")
+        warn(f"{block}: {what} are in µV, but channel(s) {shown} are not: the numbers are taken in their unit")
+
+
 __all__ = [
     "processor", "reader", "view", "viewer", "view_block", "writer", "register_data_type", "DATA_TYPES",
     "Pick", "from_dict", "param", "parse_id_list", "result_dict", "split_list", "to_dict", "describe_params",
     "channel_options", "channel_pick", "label_options", "labels_pick",
     "warn", "collect_warnings", "progress", "check_cancel", "attach_plot", "plot_of", "on_clear_cache", "thread_map", "compute_pool",
     "ChannelData", "ClusterData", "DataObject", "EpochedData", "EpochTfrData", "EventData", "SignalData",
+    "MICROVOLT", "power_unit", "not_microvolt", "warn_not_microvolt",
     "SpectrogramData", "SpectrumData", "SpikeData", "TableData", "format_duration", "to_jsonable",
     "annotate", "good_mask", "good_rows", "good_segments", "in_bad_intervals", "nonfinite_samples", "NOT_NUMBERS", "merge_intervals",
     "MAPS", "ChannelMap", "Contact", "auto_map", "data_rows", "row_grid", "top_view", "MAP_AUTO", "MAP_HEAD",

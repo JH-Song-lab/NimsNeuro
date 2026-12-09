@@ -45,6 +45,10 @@ class SpacingSpinBox(QDoubleSpinBox):
         self.setSuffix(" µV")
         self.setKeyboardTracking(False)
 
+    def set_unit(self, unit: str):
+        """The signal's unit after the number ("" when its channels are in several units)."""
+        self.setSuffix(f" {unit}" if unit else "")
+
     def stepBy(self, steps: int):
         value = self.value()
         for _ in range(abs(steps)):

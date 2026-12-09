@@ -325,7 +325,7 @@ class StackedTraces(QWidget):
         t0, t1 = self._t_span()
         if single:
             ax.setTicks(None)
-            ax.setLabel(f"{x.channel_label(self.single_row)} (µV)")
+            ax.setLabel(f"{x.channel_label(self.single_row)} ({x.unit_of(x.channels[self.single_row])})")
             lo, hi = self._data_range(self.single_row)
             pad = 2 * (hi - lo)
             self.y_min, self.y_max = lo - pad, hi + pad
@@ -335,6 +335,9 @@ class StackedTraces(QWidget):
                           for i in range(n)]])
             self.y_min, self.y_max = (-n - 2) * s, s * 3
         self.plot.setLimits(xMin=t0, xMax=t1, yMin=self.y_min, yMax=self.y_max)
+        unit = "" if x.mixed_units() else x.unit   # several units: each row's numbers are in its channel's unit
+        self.spin.set_unit(unit)
+        self.scale_box.setText(f"{unit} scale" if unit else "Scale")
         self.scale.update([-s * i for i in range(n)], s, t0, t1, visible=not single)
         for w in (self.spin, self.spin_label, self.scroll_v, self.scale_box):
             w.setVisible(not single)
