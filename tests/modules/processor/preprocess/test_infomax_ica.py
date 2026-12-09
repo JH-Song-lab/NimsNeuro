@@ -107,3 +107,10 @@ def test_after_an_average_reference():
             raise AssertionError(name)
         except ValueError as e:
             assert "at least 2 independent signals" in str(e), (name, e)
+    # mV of DC before a high-pass (per channel, or common): float32 rounding leaves a rest in the channels' sum
+    # after the reference — still one fewer
+    from nims.modlib.internal.preprocess.ica_common import signal_count
+    for dc in (rng.uniform(-20000, 20000, (8, 1)), np.full((8, 1), 5000.0)):
+        raw = SignalData(data=(np.asarray(x.data, np.float64) + dc).astype(np.float32), fs=FS, channels=x.channels)
+        ref = car.run(from_dict(car.params_cls, {}), {"in": raw})["out"]
+        assert signal_count(ref) == 7 and signal_count(raw) == 8

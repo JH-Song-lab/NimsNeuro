@@ -52,6 +52,7 @@ def components_text(value) -> str:
 
 
 RANK_TOL = 1e-10     # a direction with less than this × the largest eigenvalue is a sum of the others, not a signal
+SUM_TOL = 1e-6       # channels whose sum varies less than this × their variances' total: average-referenced
 RANK_SAMPLES = 20000  # clean samples (spread evenly) the independent signals are counted on
 
 
@@ -59,15 +60,20 @@ def independent_signals(X: np.ndarray) -> int:
     """How many independent signals the channels of X (n_samples, n_channels) hold: after an average reference
     one fewer than the channels (their sum is zero; that direction keeps ~1e-15 of the largest, from rounding).
     Counted on the correlations, so a channel far larger than the others (a TTL, an aux in V) does not hide them.
-    Constant channels hold none."""
+    Constant channels hold none. float32 channels with large offsets (mV of DC before a high-pass) keep a rounding
+    rest in their sum after the reference (~1e-10 of the variance, at the edge of RANK_TOL), so a sum that varies
+    less than SUM_TOL × the channels' variances counts as zero too — no recording sums to that by itself."""
     X = np.asarray(X, np.float64)
     sd = X.std(axis=0)
     live = sd > 0
     if live.sum() < 2:
         return int(live.sum())
-    Z = (X[:, live] - X[:, live].mean(axis=0)) / sd[live]
-    ev = np.linalg.eigvalsh(Z.T @ Z / len(Z))
-    return int(np.sum(ev > ev.max() * RANK_TOL))
+    C = X[:, live] - X[:, live].mean(axis=0)
+    ev = np.linalg.eigvalsh((C / sd[live]).T @ (C / sd[live]) / len(C))
+    n = int(np.sum(ev > ev.max() * RANK_TOL))
+    if C.sum(axis=1).var() < SUM_TOL * float(np.sum(sd[live] ** 2)):
+        n = min(n, int(live.sum()) - 1)
+    return n
 
 
 _SIGNALS = ChannelMemo(1024 ** 2)   # independent signals per input array and clean samples
