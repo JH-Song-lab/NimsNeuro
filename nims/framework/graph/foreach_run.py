@@ -15,9 +15,10 @@ How it works
   * In a worker the "Current file" block is pointed at the file, Save blocks fill their path template
     ({name}, {folder}, {index}, {file}, {ext}; relative paths go next to the recording), and the tables
     reaching the Loop output blocks are sent back. Each worker holds one recording at a time.
-  * With a parameter sweep (frame.sweep) the jobs are files × values: each job also names the block and the value
-    its parameter gets in the worker; results and status rows carry the value in a column after "file", and
-    Save blocks fill {value} ("_{value}" is added to a name without it).
+  * With a parameter sweep (frame.sweep: one or more parameters, a grid) the jobs are files × combinations: each
+    job also names the blocks and the values their parameters get in the worker; results and status rows carry
+    one column per parameter after "file", and Save blocks fill {value} (the values joined; "_{value}" is added to
+    a name without it) and {value1} … Without files (mode "none") the jobs are the combinations alone ("run").
   * One failing file does not stop the others: its row in the status table says why, and its tables
     are left out of the stacked result. Stop drops the waiting files; the files being processed get Stop too (a
     shared multiprocessing Event, the engine's stop flag in each worker) and stop at their blocks' next progress /
@@ -102,23 +103,28 @@ def process_file(job: dict, should_cancel=None) -> dict:
             disk_cache.set_workspace_source(lambda ws=job["cache_ws"]: ws)
         g = Graph.from_dict(job["inner"])
         cur = next((n for n in g.nodes.values() if isinstance(n, CurrentFileNode)), None)
-        if cur is None:
-            raise ValueError("the frame has no 'Current file' block")
-        cur.path = job["path"]
-        sweep = job.get("sweep")
-        if sweep:   # this run's value of the swept parameter
-            node = next((n for n in g.iter_all() if n.id == sweep["node"]), None)
+        if job["path"] is not None:
+            if cur is None:
+                raise ValueError("the frame has no 'Current file' block")
+            cur.path = job["path"]
+        elif cur is not None and any(link.src == cur.id for link in g.links.values()):
+            raise ValueError("a run without files has no file for the 'Current file' block: remove it, or let a "
+                             "block such as Signal generator make the data")
+        sweep = job.get("sweep") or []
+        for axis in sweep:   # this run's value of each swept parameter
+            node = next((n for n in g.iter_all() if n.id == axis["node"]), None)
             if node is None:
-                raise ValueError("the swept block is no longer in the frame")
-            node.params = swept_params(node, sweep["param"], sweep["value"])
+                raise ValueError("a swept block is no longer in the frame")
+            node.params = swept_params(node, axis["param"], axis["value"])
         log = out["log"]
         eng = Engine(log=log.append, cache=None, commit=True)
         if should_cancel is None and _STOP is not None:
             should_cancel = _STOP.is_set
         if should_cancel is not None:
             eng.should_cancel = should_cancel
-        ctx = _Ctx(eng, g, loop_vars=loop_vars(job["path"], job.get("file_index", job["index"]),
-                                               sweep["value"] if sweep else None, sweeping=bool(sweep)))
+        index = job.get("file_index", job["index"]) if job["path"] is not None else job["index"]
+        ctx = _Ctx(eng, g, loop_vars=loop_vars(job["path"], index, tuple(a["value"] for a in sweep),
+                                               sweeping=bool(sweep)))
         errors = []
         for c, node in eng._targets(ctx, None):
             if isinstance(node, _FE):
@@ -230,18 +236,22 @@ def check_frame(frame: ForEachNode) -> list[str]:
     """Problems that stop a run before any file is processed (empty list = ok)."""
     from .model import ProcessorNode, SinkNode
     problems = []
-    if not frame.resolved_files():
+    no_files = frame.mode == ForEachNode.NONE
+    if no_files:
+        if not frame.sweep:
+            problems.append("a run without files repeats the sweep only: set a parameter sweep (Sweep…)")
+    elif not frame.resolved_files():
         problems.append("no files: choose a folder (pattern) or files in the frame header")
-    if frame.current_node() is None:
+    if frame.current_node() is None and not no_files:
         problems.append("the frame has no 'Current file' block")
     names = [o.name for o in frame.output_nodes()]
     if len(set(names)) != len(names):
         problems.append("two Loop outputs have the same name")
     if frame.sweep:
-        if frame.sweep_target() is None:
-            problems.append("the parameter sweep's block is no longer in the frame: set the sweep again (Sweep…)")
-        elif not frame.sweep_values():
-            problems.append("the parameter sweep has no values: add some (Sweep…)")
+        if not all(frame.sweep_targets()):
+            problems.append("a block of the parameter sweep is no longer in the frame: set the sweep again (Sweep…)")
+        elif not frame.sweep_combos():
+            problems.append("a swept parameter has no values: add some (Sweep…)")
     for n in frame.inner.iter_all():
         if isinstance(n, ForEachNode):
             problems.append("For-each frames cannot be nested")
@@ -253,6 +263,9 @@ def check_frame(frame: ForEachNode) -> list[str]:
             elif not has_placeholder(n.path):
                 problems.append(f"Save block '{n.title}' would write '{os.path.basename(n.path)}' again for every "
                                 "file: double-click it and choose how each recording's file is named")
+            elif no_files and not os.path.isabs(n.path.split("{folder}")[0] or "."):
+                problems.append(f"Save block '{n.title}' saves next to each recording, but a run without files has "
+                                "none: double-click it and choose a folder")
     return problems
 
 
@@ -331,16 +344,25 @@ def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_c
     problems = check_frame(frame)
     if problems:
         raise ValueError("; ".join(problems))
-    files = frame.resolved_files()
-    file_names = display_names(files)
+    no_files = frame.mode == ForEachNode.NONE
+    combos = frame.sweep_combos()
+    files = [None] if no_files else frame.resolved_files()
+    columns = [c for c in frame.sweep_columns() if c]
+    if no_files:   # one run per combination, named run1, run2 …
+        runs = [(0, v) for v in combos]
+        run_names = [f"run{k + 1}" for k in range(len(runs))]
+    else:
+        file_names = display_names(files)
+        runs = [(i, v) for i in range(len(files)) for v in (combos or [None])]   # files × combinations
+        run_names = [file_names[i] for i, _ in runs]
+    key = "run" if no_files else "file"
+    names = [nm + (" · " + ", ".join(f"{c} = {format_value(x)}" for c, x in zip(columns, v)) if columns else "")
+             for nm, (_i, v) in zip(run_names, runs)]
     inner = frame.inner.to_dict()
-    column = frame.sweep_column()
-    values = frame.sweep_values() if frame.sweep else [None]
-    runs = [(i, v) for i in range(len(files)) for v in values]          # files × values
-    names = [file_names[i] + (f" · {column} = {format_value(v)}" if column else "") for i, v in runs]
     cache_ws = disk_cache._ws_path() if keeps_on_disk(frame) else None
     jobs = [{"inner": inner, "path": files[i], "index": k + 1, "file_index": i + 1, "name": names[k],
-             "sweep": {"node": frame.sweep["node"], "param": frame.sweep["param"], "value": v} if column else None,
+             "sweep": [{"node": a["node"], "param": a["param"], "value": x} for a, x in zip(frame.sweep, v)]
+             if columns else None,
              "cache_ws": cache_ws, "parent_pid": os.getpid()}
             for k, (i, v) in enumerate(runs)]
     n = len(jobs)
@@ -349,10 +371,9 @@ def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_c
         log(f"For each file: {why}")
     status = []
     for k, (i, v) in enumerate(runs):
-        row = {"file": file_names[i], "status": "waiting", "error": "", "seconds": float("nan"), "saved": "",
-               "path": files[i]}
-        if column:
-            row[column] = v
+        row = {"file": run_names[k], "status": "waiting", "error": "", "seconds": float("nan"), "saved": "",
+               "path": files[i] or ""}
+        row.update(zip(columns, v or ()))
         status.append(row)
     results: dict[int, dict] = {}
 
@@ -372,7 +393,7 @@ def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_c
         log(f"{names[i]}: {res['status']}" + (f" — {res['error']}" if res["error"] else "")
             + f" ({res['seconds']:.1f} s)")
 
-    log(f"For each file: {frame.runs_text(len(files)) if column else f'{n} file(s)'} on {n_workers} core(s)")
+    log(f"For each file: {frame.runs_text(len(files)) if columns else f'{n} file(s)'} on {n_workers} core(s)")
     frame.running = True
     cancelled = False
     progress()
@@ -418,15 +439,15 @@ def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_c
     order = sorted(results)
     outputs = {}
     for o in frame.output_nodes():
-        ok = [(file_names[runs[k][0]], runs[k][1], results[k]["tables"][o.name]) for k in order
+        ok = [(run_names[k], runs[k][1], results[k]["tables"][o.name]) for k in order
               if results[k]["status"] == "done" and o.name in results[k]["tables"]]
-        outputs[o.name] = stack_tables([t for _, _, t in ok], [nm for nm, _, _ in ok], o.name, column,
-                                       [v for _, v, _ in ok])
-    outputs[STATUS_PORT] = status_table(status, column)
+        outputs[o.name] = stack_tables([t for _, _, t in ok], [nm for nm, _, _ in ok], o.name, columns,
+                                       [v for _, v, _ in ok], key=key)
+    outputs[STATUS_PORT] = status_table(status, columns, key=key)
     progress()
     n_err = sum(1 for s in status if s["status"] == "error")
     if not cancelled:
-        log(f"For each file: {n - n_err} {'run' if column else 'file'}(s) done, {n_err} failed")
+        log(f"For each file: {n - n_err} {'run' if columns else 'file'}(s) done, {n_err} failed")
     return {"outputs": outputs, "status": status, "cancelled": cancelled, "results": results}
 
 

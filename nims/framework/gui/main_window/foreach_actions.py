@@ -112,6 +112,18 @@ class ForEachActions:
             self.edit_frame_pattern(frame)
         elif action == "sweep":
             self.edit_frame_sweep(frame)
+        elif action == "no files":
+            self.set_frame_without_files(frame)
+
+    def set_frame_without_files(self, frame: M.ForEachNode):
+        """The frame runs the sweep's combinations only (no recordings); the Sweep form opens when there is none."""
+        if not self._guard():
+            return
+        frame.set_source(mode=M.ForEachNode.NONE)
+        self.log(f"'{frame.title}': no files — {frame.runs_text()}")
+        self.scene.sync_frames()
+        if not frame.sweep:
+            self.edit_frame_sweep(frame)
 
     def edit_frame_sweep(self, frame: M.ForEachNode):
         """The Sweep form: which block / parameter / values (or remove the sweep)."""
@@ -125,7 +137,7 @@ class ForEachActions:
             frame.clear_sweep()
             self.log("removed the parameter sweep")
         elif res:
-            frame.set_sweep(res[1], res[2], res[3])
+            frame.set_sweep(res[1])
             self.log(f"parameter sweep: {frame.sweep_column()} — {frame.runs_text()}")
         self.scene.sync_frames()
 
@@ -138,7 +150,7 @@ class ForEachActions:
     def _check_sweeps(self):
         self._sweep_check_queued = False
         for n in list(self.ws.graph.iter_all()):
-            if isinstance(n, M.ForEachNode) and n.sweep and n.sweep_target() is None:
+            if isinstance(n, M.ForEachNode) and n.sweep and not all(n.sweep_targets()):
                 n.clear_sweep()
                 self.log(f"'{n.title}': the parameter sweep was removed (its block is no longer in the frame)")
 

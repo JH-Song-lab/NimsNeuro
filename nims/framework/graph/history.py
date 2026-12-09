@@ -181,7 +181,8 @@ def _update_foreach(node, d: dict) -> bool:
     sweep = d.get("sweep")
     swept = sweep != node.sweep
     if swept:
-        node.sweep = dict(sweep, values=list(sweep.get("values") or [])) if sweep else None
+        from .nodes.foreach_node import _clean_sweep
+        node.sweep = _clean_sweep(sweep)
     target = (d.get("mode", node.mode), d.get("pattern", node.pattern), list(d.get("files") or []),
               d.get("preview", node.preview))
     size = tuple(d.get("size") or node.size)

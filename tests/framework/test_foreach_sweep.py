@@ -130,7 +130,7 @@ def test_sweep_is_saved_changes_the_fingerprint_and_is_undone():
         assert Engine(log=lambda m: None).loop_signature(fr) != before
         again = Graph.from_dict(g.to_dict())
         fr2 = next(n for n in again.nodes.values() if isinstance(n, M.ForEachNode))
-        assert fr2.sweep == {"node": gain.id, "param": "k", "values": [2.0, 3.0]}
+        assert fr2.sweep == [{"node": gain.id, "param": "k", "values": [2.0, 3.0]}]
         assert fr2.sweep_column() == "_SweepGain: Gain"
         snap = fr.to_dict()
         fr.clear_sweep()
@@ -171,12 +171,119 @@ def test_sweep_form_and_auto_removal_in_the_app():
             assert dlg.values == [1.0, 1.5, 2.0, 4.0] and dlg.ok.isEnabled()
             assert "2 files × 4 = 8 runs" in dlg.summary.text()
             dlg._accept()
-            assert dlg.result_value() == ("set", gain.id, "k", [1.0, 1.5, 2.0, 4.0])
+            assert dlg.result_value() == ("set", [{"node": gain.id, "param": "k", "values": [1.0, 1.5, 2.0, 4.0]}])
             fr.set_sweep(*dlg.result_value()[1:])
             dlg.close()
             assert fr.sweep_column() == "_SweepGain: Gain"
             fr.inner.remove_node(gain)                             # the swept block leaves: the sweep goes
             assert pump(lambda: fr.sweep is None)
             assert "parameter sweep was removed" in w.log_view.toPlainText()
+        finally:
+            close_window(w)
+
+
+def test_a_grid_runs_every_combination_with_its_values():
+    """Two swept parameters: runs = files × every combination; each run computed with its two values (known answer:
+    mean × k × sign × n), one column per parameter in the tables; Save blocks write one file per combination."""
+    with tempfile.TemporaryDirectory() as tmp:
+        paths = write_recs(tmp, n=2)
+        g, fr, gain = _gain_frame(tmp)
+        save = fr.inner.add_node(M.SinkNode("save", path="{name}_k{value1}_n{value2}.npz"))
+        both = fr.inner.add_node(M.SinkNode("save", path="{name}_all.npz"))
+        fr.inner.connect(gain, "out", save, "in")
+        fr.inner.connect(gain, "out", both, "in")
+        fr.set_sweep([{"node": gain.id, "param": "k", "values": [2.0, 3.0]},
+                      {"node": gain.id, "param": "n", "values": [1, 4, 5]}])
+        assert fr.sweep_combos() == [(2.0, 1), (2.0, 4), (2.0, 5), (3.0, 1), (3.0, 4), (3.0, 5)]
+        assert fr.runs_text(2) == "2 files × 2 × 3 = 12 runs"
+        res = run_loop(fr, log=lambda m: None)
+        assert [s["status"] for s in res["status"]] == ["done"] * 12
+        df = res["outputs"]["table"].df
+        assert list(df.columns[:3]) == ["file", "_SweepGain: Gain", "_SweepGain: Repeats"]
+        means = dict(zip(["rec0", "rec1"], _file_means(paths)))
+        for _, row in df.iterrows():
+            want = means[row["file"]] * row["_SweepGain: Gain"] * row["_SweepGain: Repeats"]
+            assert np.isclose(row["mean"], want, rtol=1e-5), row.to_dict()
+        status = res["outputs"]["status"].df
+        assert list(status.columns[:3]) == ["file", "_SweepGain: Gain", "_SweepGain: Repeats"] and len(status) == 12
+        for name in ("rec0", "rec1"):
+            for k in ("2", "3"):
+                for n in ("1", "4", "5"):
+                    assert os.path.exists(os.path.join(tmp, f"{name}_k{k}_n{n}.npz"))
+                    assert os.path.exists(os.path.join(tmp, f"{name}_all_{k}_{n}.npz"))   # "_{value}": all values
+        # a workspace saved before grids existed: its one sweep reads as one parameter
+        old = fr.to_dict()
+        old["sweep"] = {"node": gain.id, "param": "k", "values": [2.0]}
+        assert M.ForEachNode.from_dict(old).sweep == [{"node": gain.id, "param": "k", "values": [2.0]}]
+        # the same parameter twice counts once
+        fr.set_sweep([{"node": gain.id, "param": "k", "values": [2.0]}, {"node": gain.id, "param": "k", "values": [3.0]}])
+        assert fr.sweep == [{"node": gain.id, "param": "k", "values": [2.0]}]
+
+
+def test_a_sweep_without_files_runs_the_combinations_alone():
+    """No recordings: a Signal generator inside makes the data; the runs are the combinations (run1, run2 …), the
+    tables start with "run"; a Current file block that feeds blocks, a missing sweep or a Save block next to the
+    recordings is refused with a reason."""
+    with tempfile.TemporaryDirectory() as tmp:
+        g = M.Graph()
+        fr = F.new_frame(g, pos=(0, 0), pattern="")
+        fr.set_source(mode=M.ForEachNode.NONE)
+        gen = fr.inner.add_node(M.ProcessorNode("Signal generator", pos=(220, 120)))
+        gain = fr.inner.add_node(M.ProcessorNode("_SweepGain", pos=(330, 120)))
+        mean = fr.inner.add_node(M.ProcessorNode("_MeanTable", pos=(440, 120)))
+        fr.inner.connect(gen, "out", gain, "in")
+        fr.inner.connect(gain, "out", mean, "in")
+        fr.inner.connect(mean, "out", fr.output_nodes()[0], "in")
+        fr.workers = 1
+        assert any("sweep" in p for p in check_frame(fr))
+        fr.set_sweep([{"node": gain.id, "param": "k", "values": [1.0, 2.0]},
+                      {"node": gain.id, "param": "sign", "values": ["+", "-"]}])
+        assert fr.runs_text() == "2 × 2 = 4 runs" and not check_frame(fr)
+        save = fr.inner.add_node(M.SinkNode("save", path="{name}.npz"))
+        fr.inner.connect(gain, "out", save, "in")
+        assert any("choose a folder" in p for p in check_frame(fr))
+        save.path = os.path.join(tmp, "{name}_{value}.npz")
+        res = run_loop(fr, log=lambda m: None)
+        assert [s["status"] for s in res["status"]] == ["done"] * 4
+        df = res["outputs"]["table"].df
+        assert list(df["run"]) == ["run1", "run2", "run3", "run4"] and list(df.columns[:3]) == \
+            ["run", "_SweepGain: Gain", "_SweepGain: Sign"]
+        base = float(df["mean"].iloc[0])                     # k 1, +
+        assert np.allclose(df["mean"], [base, -base, 2 * base, -2 * base], rtol=1e-5)
+        assert sorted(os.listdir(tmp)) == ["run1_1_+.npz", "run2_1_-.npz", "run3_2_+.npz", "run4_2_-.npz"]
+        fr.inner.connect(fr.current_node(), "out", gain, "in")   # nothing to load: said
+        res = run_loop(fr, log=lambda m: None)
+        assert all(s["status"] == "error" and "Current file" in s["error"] for s in res["status"])
+
+
+def test_the_sweep_form_builds_a_grid():
+    from helpers.qt import close_window, main_window
+    from nims.framework.gui.dialogs.sweep_dialog import LARGE_RUNS, SweepDialog
+    with tempfile.TemporaryDirectory() as tmp:
+        write_recs(tmp, n=2)
+        w = main_window()
+        try:
+            fr = F.new_frame(w.ws.graph, pos=(0, 0), pattern=os.path.join(tmp, "*.npz"))
+            gain = fr.inner.add_node(M.ProcessorNode("_SweepGain", pos=(220, 120)))
+            fr.inner.connect(fr.current_node(), "out", gain, "in")
+            dlg = SweepDialog(fr, w)
+            dlg._add([1.0, 2.0])
+            dlg.add_axis()                                        # the next parameter: Repeats
+            assert dlg.field().name == "n" and not dlg.ok.isEnabled()   # no values yet
+            dlg._add([1, 2, 3])
+            assert dlg.ok.isEnabled() and "2 files × 2 × 3 = 12 runs" in dlg.summary.text()
+            dlg.param.setCurrentIndex(0)                          # Gain again: chosen twice
+            assert not dlg.ok.isEnabled() and "twice" in dlg.summary.text()
+            dlg.param.setCurrentIndex(1)
+            dlg._add([1, 2, 3])
+            dlg.axis_list.setCurrentRow(0)
+            assert dlg.field().name == "k" and dlg.values == [1.0, 2.0]
+            dlg._add([float(v) for v in range(3, 3 + LARGE_RUNS)])  # many runs: said
+            assert "many runs" in dlg.summary.text()
+            dlg.remove_axis(0)
+            assert len(dlg.axes) == 1 and dlg.field().name == "n"
+            dlg._accept()
+            assert dlg.result_value() == ("set", [{"node": gain.id, "param": "n", "values": [1, 2, 3]}])
+            dlg.close()
         finally:
             close_window(w)

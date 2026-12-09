@@ -45,8 +45,8 @@ def test_changed_tables_keep_the_roles_of_the_columns_they_keep():
 
 
 def test_for_each_stacking_adds_the_file_and_sweep_as_ids():
-    out = stack_tables([bands(), bands((5.0, 6.0, 7.0, 8.0))], ["rec1", "rec2"], sweep_column="gain",
-                       values=[1, 2])
+    out = stack_tables([bands(), bands((5.0, 6.0, 7.0, 8.0))], ["rec1", "rec2"], sweep_columns=["gain"],
+                       values=[(1,), (2,)])
     assert set(out.ids) == {"file", "channel", "band", "gain"} and out.ids[0] == "file"
     assert not out.df.duplicated(subset=out.ids).any()
     # rows of tables that do not say what they are: the file only describes them

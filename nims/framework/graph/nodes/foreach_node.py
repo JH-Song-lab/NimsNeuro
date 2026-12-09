@@ -13,18 +13,20 @@ Blocks
                    tables of every file are stacked into one. Only tables can leave a loop; other
                    results are written per file by Save blocks inside the frame.
 
-Parameter sweep (optional): the frame also repeats for each value of one parameter of one block inside it
-(frame.sweep = {"node": block id, "param": parameter name, "values": [...]}). The runs are files × values; the
-stacked tables and the status table get a column named "<block>: <parameter label>" after "file". While editing,
-the block keeps its own value (Live and windows show that); only a run sweeps.
+Parameter sweep (optional): the frame also repeats for each combination of the values of one or more parameters
+of blocks inside it (frame.sweep = [{"node": block id, "param": parameter name, "values": [...]}, …], one entry per
+parameter: a grid). The runs are files × combinations; the stacked tables and the status table get one column per
+parameter, "<block>: <parameter label>", after "file". While editing, the blocks keep their own values (Live and
+windows show those); only a run sweeps. Without files (mode "none") the runs are the combinations alone (a Signal
+generator inside makes the data): the first column is "run" (run1, run2 …) instead of "file".
 
 Save blocks inside a frame write one file per recording. The Save dialog builds the name from choices (results
 folder / next to each recording / another folder, the recording's name + an ending; nims/framework/graph/per_file_names.py);
 it is stored as a path template with placeholders, filled per recording:
   {name} file name without extension   {folder} folder of the recording   {index} 1, 2, 3 ...
   {file} file name with extension      {ext} extension without the dot
-  {value} the swept value (with a sweep; a name without it gets "_{value}" before its extension, so the
-          values do not overwrite each other)
+  {value} the swept values (with a sweep; joined by "_"; a name without it gets "_{value}" before its extension,
+          so the runs do not overwrite each other); {value1}, {value2} … one parameter's value
 A relative template (e.g. "{name}_filt.nwb") is written next to the recording.
 
 The loop itself runs in worker processes (nims/framework/graph/foreach_run.py); model operations such as
@@ -34,6 +36,7 @@ from __future__ import annotations
 
 import dataclasses
 import glob
+import itertools
 import math
 import os
 import re
@@ -49,7 +52,8 @@ from .data_node import DataNode
 if TYPE_CHECKING:
     from ..graph import Graph
 
-PLACEHOLDERS = ("name", "folder", "index", "file", "ext", "value")
+MAX_AXES = 9
+PLACEHOLDERS = ("name", "folder", "index", "file", "ext", "value") + tuple(f"value{k}" for k in range(1, MAX_AXES + 1))
 STATUS_PORT = "status"
 STATUS_COLUMNS = ["file", "status", "error", "seconds", "saved", "path"]   # saved: files its Save blocks wrote
 
@@ -119,15 +123,21 @@ def display_names(paths: list[str]) -> list[str]:
     return out
 
 
-def loop_vars(path: str, index: int, value=None, sweeping: bool = False) -> dict:
-    """Placeholder values of one recording (index starts at 1); `value` / sweeping: the swept value of this run."""
-    p = os.path.normpath(path)
-    base = os.path.basename(p)
-    stem, ext = os.path.splitext(base)
-    out = {"name": stem, "folder": os.path.dirname(os.path.abspath(p)), "index": index, "file": base,
-           "ext": ext.lstrip(".")}
+def loop_vars(path: str | None, index: int, value=None, sweeping: bool = False) -> dict:
+    """Placeholder values of one run (index starts at 1): its recording (none in a run without files: name "run<k>");
+    `value` / sweeping: the swept value(s) of this run (a tuple of one value per parameter, or one value)."""
+    if path:
+        p = os.path.normpath(path)
+        base = os.path.basename(p)
+        stem, ext = os.path.splitext(base)
+        out = {"name": stem, "folder": os.path.dirname(os.path.abspath(p)), "index": index, "file": base,
+               "ext": ext.lstrip(".")}
+    else:
+        out = {"name": f"run{index}", "folder": "", "index": index, "file": f"run{index}", "ext": ""}
     if sweeping:
-        out["value"] = file_value(value)
+        values = list(value) if isinstance(value, (list, tuple)) else [value]
+        out["value"] = file_value(values)
+        out.update({f"value{k}": file_value(v) for k, v in enumerate(values, start=1)})
     return out
 
 
@@ -142,7 +152,9 @@ def format_value(v) -> str:
 
 
 def file_value(v) -> str:
-    """format_value() made safe for a file name."""
+    """format_value() made safe for a file name (several values: joined by "_")."""
+    if isinstance(v, (list, tuple)):
+        return "_".join(file_value(x) for x in v) or "value"
     return re.sub(r'[\\/:*?"<>|\s]+', "_", format_value(v)).strip("._") or "value"
 
 
@@ -163,8 +175,9 @@ def sweep_fields(node) -> list:
 
 
 def with_value(template: str) -> str:
-    """`template` with "_{value}" before its extension unless it already has {value}."""
-    if "value" in {f.split(":")[0].split("!")[0] for f in template_fields(template)}:
+    """`template` with "_{value}" before its extension unless it already has a {value} / {value<k>}."""
+    if {f.split(":")[0].split("!")[0] for f in template_fields(template)} & {p for p in PLACEHOLDERS
+                                                                             if p.startswith("value")}:
         return template
     root, ext = os.path.splitext(template)
     return f"{root}_{{value}}{ext}"
@@ -198,26 +211,45 @@ def resolve_template(template: str, vars: dict) -> str:
     return os.path.normpath(path)
 
 
-def status_table(rows: list[dict], sweep_column: str | None = None) -> TableData:
-    cols = STATUS_COLUMNS[:1] + ([sweep_column] if sweep_column else []) + STATUS_COLUMNS[1:]
-    return TableData.from_records([{c: r.get(c, "") for c in cols} for r in rows], columns=cols,
-                                  ids=cols[:2 if sweep_column else 1], info=cols[2 if sweep_column else 1:],
+def _columns(sweep_columns) -> list[str]:
+    if not sweep_columns:
+        return []
+    return [sweep_columns] if isinstance(sweep_columns, str) else [c for c in sweep_columns if c]
+
+
+def _values(value, n: int) -> list:
+    return list(value) if isinstance(value, (list, tuple)) else [value] * n
+
+
+def status_table(rows: list[dict], sweep_columns=None, key: str = "file") -> TableData:
+    """The status of every run; `sweep_columns`: one column per swept parameter after the first (`key`)."""
+    sweep = _columns(sweep_columns)
+    cols = [key] + sweep + STATUS_COLUMNS[1:]
+    return TableData.from_records([{c: r.get(c if c != key else "file", "") for c in cols} for r in rows],
+                                  columns=cols, ids=cols[:1 + len(sweep)], info=cols[1 + len(sweep):],
                                   source={"name": "For each file: status"})
 
 
-def stack_tables(tables: list[TableData], names: list[str], name: str = "", sweep_column: str | None = None,
-                 values: list | None = None) -> TableData:
-    """Stack per-file tables with a first column "file" ("loop_file" if a table already has "file"); with a sweep,
-    the swept value of each table follows in a column `sweep_column`. Both are id columns (see TableData.concat)."""
-    if sweep_column:
-        tables = [TableData(df=_with_column(t.df, sweep_column, v), source=t.source, history=t.history,
-                            roles=dict(t.roles, **{sweep_column: "id" if t.ids or t.n_rows <= 1 else "info"}))
-                  for t, v in zip(tables, values)]
-    key = "file" if not any("file" in t.columns for t in tables) else "loop_file"
+def stack_tables(tables: list[TableData], names: list[str], name: str = "", sweep_columns=None,
+                 values: list | None = None, key: str = "file") -> TableData:
+    """Stack per-run tables with a first column `key` ("file"; "loop_file" if a table already has it); with a
+    sweep, the swept values of each table follow, one column per parameter (values: one tuple per table). The first
+    columns are id columns (see TableData.concat)."""
+    sweep = _columns(sweep_columns)
+    if sweep:
+        out = []
+        for tb, v in zip(tables, values):
+            df, roles = tb.df, dict(tb.roles)
+            for col, x in reversed(list(zip(sweep, _values(v, len(sweep))))):   # in order, after the key
+                df = _with_column(df, col, x)
+                roles[col] = "id" if tb.ids or tb.n_rows <= 1 else "info"
+            out.append(TableData(df=df, source=tb.source, history=tb.history, roles=roles))
+        tables = out
+    if any(key in t.columns for t in tables):
+        key = "loop_" + key
     out = TableData.concat(tables, key=key, keys=names, source={"name": name or "For each file"})
     if not tables:
-        cols = [key] + ([sweep_column] if sweep_column else [])
-        out = TableData.from_records([], columns=cols, source={"name": name or "For each file"})
+        out = TableData.from_records([], columns=[key] + sweep, source={"name": name or "For each file"})
     return out
 
 
@@ -325,7 +357,7 @@ class ForEachNode(Node):
     """The loop frame: file list + inner pipeline; outputs stacked tables and a per-file status table."""
 
     type_name = "foreach"
-    PATTERN, FILES = "pattern", "files"
+    PATTERN, FILES, NONE = "pattern", "files", "none"   # NONE: no recordings, the sweep's runs only
     DEFAULT_SIZE = (760.0, 340.0)
     MIN_SIZE = (580.0, 200.0)
 
@@ -339,7 +371,7 @@ class ForEachNode(Node):
             inner = Graph()
         self.inner = inner
         self.inner.parent = self
-        self.mode = mode if mode in (self.PATTERN, self.FILES) else self.PATTERN
+        self.mode = mode if mode in (self.PATTERN, self.FILES, self.NONE) else self.PATTERN
         self.pattern = pattern or ""
         self.files = [str(f) for f in (files or [])]
         self.workers = int(workers or 0)
@@ -402,31 +434,59 @@ class ForEachNode(Node):
         return (self.pos[0], self.pos[1], self.size[0], self.size[1])
 
     # parameter sweep ----------------------------------------------------------------------------
+    def sweep_targets(self) -> list:
+        """(block, its ParamField) of every swept parameter, in order; None where the block / parameter is gone."""
+        out = []
+        for axis in self.sweep or []:
+            node = next((n for n in self.inner.iter_all() if n.id == axis["node"]), None)
+            field = next((f for f in sweep_fields(node) if f.name == axis["param"]), None) if node else None
+            out.append((node, field) if field is not None else None)
+        return out
+
     def sweep_target(self):
-        """(block, its ParamField) the sweep changes; None without a sweep or when the block / parameter is gone."""
+        """(block, ParamField) of the first swept parameter; None without a sweep or when any of them is gone."""
+        targets = self.sweep_targets()
+        return targets[0] if targets and all(targets) else None
+
+    def sweep_combos(self) -> list[tuple]:
+        """Every combination of the swept values (one tuple per run of a file), in order: the grid."""
         if not self.sweep:
-            return None
-        node = next((n for n in self.inner.iter_all() if n.id == self.sweep["node"]), None)
-        field = next((f for f in sweep_fields(node) if f.name == self.sweep["param"]), None) if node else None
-        return (node, field) if field is not None else None
+            return []
+        return list(itertools.product(*[axis["values"] for axis in self.sweep]))
 
     def sweep_values(self) -> list:
-        return list(self.sweep["values"]) if self.sweep else []
+        """The values of a one-parameter sweep; with several parameters, their combinations (tuples)."""
+        if not self.sweep:
+            return []
+        return list(self.sweep[0]["values"]) if len(self.sweep) == 1 else self.sweep_combos()
+
+    def sweep_columns(self) -> list[str | None]:
+        """Column name of each swept parameter: "<block>: <parameter label>" (None where its block is gone)."""
+        return [f"{t[0].title}: {t[1].label}" if t else None for t in self.sweep_targets()]
 
     def sweep_column(self) -> str | None:
-        """Column name of the swept value: "<block>: <parameter label>"."""
-        t = self.sweep_target()
-        return f"{t[0].title}: {t[1].label}" if t else None
+        """The swept parameters' column names, joined (for messages); None when one is gone."""
+        cols = self.sweep_columns()
+        return ", ".join(cols) if cols and all(cols) else None
 
     def runs_text(self, n_files: int | None = None) -> str:
+        sizes = [len(axis["values"]) for axis in self.sweep or []]
+        combos = math.prod(sizes) if sizes else 1
+        grid = " × ".join(str(k) for k in sizes)
+        if self.mode == self.NONE:
+            return f"{grid} = {combos} run{'s' if combos != 1 else ''}" if sizes else "no runs (add a sweep)"
         n = len(self.listed_files()) if n_files is None else n_files
-        if not self.sweep:
-            return f"{n} file{'s' if n != 1 else ''}"
-        k = len(self.sweep_values())
-        return f"{n} file{'s' if n != 1 else ''} × {k} value{'s' if k != 1 else ''} = {n * k} runs"
+        files = f"{n} file{'s' if n != 1 else ''}"
+        if not sizes:
+            return files
+        what = f"{grid} value{'s' if combos != 1 else ''}" if len(sizes) == 1 else grid
+        return f"{files} × {what} = {n * combos} runs"
 
-    def set_sweep(self, node_id: str, param: str, values: list):
-        new = _clean_sweep({"node": node_id, "param": param, "values": values})
+    def set_sweep(self, node_id, param: str | None = None, values: list | None = None):
+        """One swept parameter: set_sweep(block id, parameter, values); several (a grid): set_sweep([{"node", "param",
+        "values"}, …])."""
+        axes = node_id if isinstance(node_id, list) else [{"node": node_id, "param": param, "values": values}]
+        new = _clean_sweep(axes)
         if new != self.sweep:
             self.sweep = new
             self.changed()
@@ -440,6 +500,8 @@ class ForEachNode(Node):
     def resolved_files(self) -> list[str]:
         """The recordings to process. A pattern never picks up files that the frame's own Save blocks
         write (e.g. "*.npz" with a Save block "{name}_filt.npz" next to the recordings)."""
+        if self.mode == self.NONE:
+            return []
         if self.mode == self.FILES:
             return [os.path.normpath(f) for f in self.files if f]
         files = expand_pattern(self.pattern)
@@ -449,7 +511,7 @@ class ForEachNode(Node):
         if not templates or not files:
             return files
         produced = set()
-        values = self.sweep_values() if self.sweep else [None]
+        values = self.sweep_combos() if self.sweep else [None]
         for i, f in enumerate(files):
             for value in values:
                 v = loop_vars(f, i + 1, value, sweeping=bool(self.sweep))
@@ -482,6 +544,8 @@ class ForEachNode(Node):
         return sig
 
     def source_text(self) -> str:
+        if self.mode == self.NONE:
+            return "(no files: the sweep's runs only)"
         if self.mode == self.FILES:
             n = len(self.files)
             if n == 0:
@@ -521,7 +585,7 @@ class ForEachNode(Node):
         """Change the file list (pattern or explicit files). The preview stays if it is still listed."""
         old = (self.mode, self.pattern, list(self.files), self.preview)
         if mode is not None:
-            self.mode = mode if mode in (self.PATTERN, self.FILES) else self.PATTERN
+            self.mode = mode if mode in (self.PATTERN, self.FILES, self.NONE) else self.PATTERN
         if pattern is not None:
             self.pattern = str(pattern)
         if files is not None:
@@ -607,8 +671,8 @@ class ForEachNode(Node):
         out = {"files": len(files), "preview": os.path.basename(self.preview) if self.preview else "-",
                "cores": self.n_workers}
         if self.sweep:
-            out["sweep"] = f"{self.sweep_column() or '(block gone)'}: " + ", ".join(
-                format_value(v) for v in self.sweep_values())
+            out["sweep"] = " · ".join(f"{col or '(block gone)'}: " + ", ".join(format_value(v) for v in axis["values"])
+                                      for col, axis in zip(self.sweep_columns(), self.sweep))
             out["runs"] = self.runs_text(len(files))
         if self.file_status:
             c = self.status_counts()
@@ -629,7 +693,7 @@ class ForEachNode(Node):
     def to_dict(self):
         return dict(super().to_dict(), inner=self.inner.to_dict(), mode=self.mode, pattern=self.pattern,
                     files=list(self.files), workers=self.workers, preview=self.preview, size=list(self.size),
-                    sweep=dict(self.sweep, values=list(self.sweep["values"])) if self.sweep else None)
+                    sweep=[dict(axis, values=list(axis["values"])) for axis in self.sweep] if self.sweep else None)
 
     @classmethod
     def from_dict(cls, d):
@@ -641,10 +705,20 @@ class ForEachNode(Node):
         return n
 
 
-def _clean_sweep(sweep) -> dict | None:
-    if not sweep or not sweep.get("node") or not sweep.get("param"):
-        return None
-    return {"node": str(sweep["node"]), "param": str(sweep["param"]), "values": list(sweep.get("values") or [])}
+def _clean_sweep(sweep) -> list | None:
+    """The sweep as a list of parameters ({"node", "param", "values"}); a single dict (a workspace saved before grids
+    existed) is one parameter. None: no sweep."""
+    axes = [sweep] if isinstance(sweep, dict) else list(sweep or [])
+    out, seen = [], set()
+    for axis in axes:
+        if not isinstance(axis, dict) or not axis.get("node") or not axis.get("param"):
+            continue
+        key = (str(axis["node"]), str(axis["param"]))
+        if key in seen:          # the same parameter twice: the first one counts
+            continue
+        seen.add(key)
+        out.append({"node": key[0], "param": key[1], "values": list(axis.get("values") or [])})
+    return out[:MAX_AXES] or None
 
 
 def swept_params(node, param: str, value):

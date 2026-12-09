@@ -69,6 +69,10 @@ class FrameHeader(QWidget):
         menu.addAction("Pick files…", lambda: self._action("files"))
         menu.addAction("Use loaded files…", lambda: self._action("loaded"))
         menu.addAction("Edit pattern…", lambda: self._action("pattern"))
+        menu.addSeparator()
+        none = menu.addAction("No files (the sweep's runs only)", lambda: self._action("no files"))
+        none.setToolTip("Run the frame once per combination of the swept values, without recordings: a block such "
+                        "as Signal generator inside makes the data")
         self.source.setMenu(menu)
         lay.addWidget(self.source)
         self.count = QLabel()
@@ -114,21 +118,27 @@ class FrameHeader(QWidget):
         self.source.setToolTip(f"{text}\n{len(files)} file(s). Click to choose a folder / files, use the files "
                                "loaded on the canvas, or edit the pattern (** searches sub-folders). You can also "
                                "drop files onto the frame.")
-        k = len(n.sweep_values())
-        self.count.setText(f"{len(files)} file{'s' if len(files) != 1 else ''}" if not n.sweep
-                           else f"{len(files)} file{'s' if len(files) != 1 else ''} × {k} = {len(files) * k} runs")
-        self.count.setToolTip(n.runs_text(len(files)))
+        runs = n.runs_text(len(files))
+        self.count.setText(runs if n.sweep or n.mode == n.NONE
+                           else f"{len(files)} file{'s' if len(files) != 1 else ''}")
+        self.count.setToolTip(runs)
         if n.sweep:
-            t = n.sweep_target()
-            self._sweep_text = f"Sweep: {t[1].label if t else '(block gone)'} ×{k}"
-            self.sweep.setToolTip(f"Parameter sweep: {n.sweep_column() or '(its block is gone)'} = "
-                                  + ", ".join(format_value(v) for v in n.sweep_values()[:20])
-                                  + ("…" if k > 20 else "")
-                                  + "\nThe blocks run again for each value. Click to change or remove it.")
+            targets = n.sweep_targets()
+            sizes = [len(a["values"]) for a in n.sweep]
+            if len(sizes) == 1:
+                t = targets[0]
+                self._sweep_text = f"Sweep: {t[1].label if t else '(block gone)'} ×{sizes[0]}"
+            else:
+                self._sweep_text = f"Sweep: {len(sizes)} parameters ({' × '.join(map(str, sizes))})"
+            lines = [f"{col or '(its block is gone)'} = " + ", ".join(format_value(v) for v in a["values"][:20])
+                     + ("…" if len(a["values"]) > 20 else "") for col, a in zip(n.sweep_columns(), n.sweep)]
+            self.sweep.setToolTip("Parameter sweep:\n" + "\n".join(lines)
+                                  + "\nThe blocks run again for each combination. Click to change or remove it.")
         else:
             self._sweep_text = "+ Sweep"
-            self.sweep.setToolTip("Parameter sweep: run the frame again for each value of one parameter of a block "
-                                  "inside it (e.g. a cut-off of 100, 200, 300 Hz); the tables get a column for it")
+            self.sweep.setToolTip("Parameter sweep: run the frame again for each value of parameters of blocks inside "
+                                  "it (e.g. a cut-off of 100, 200, 300 Hz; with two parameters, every combination); "
+                                  "the tables get a column for each")
         self.sweep.setText(self._sweep_text)
         self.sweep.setProperty("on", "true" if n.sweep else "false")
         self.sweep.style().unpolish(self.sweep)
