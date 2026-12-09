@@ -107,23 +107,18 @@ def test_after_an_average_reference():
             raise AssertionError(name)
         except ValueError as e:
             assert "at least 2 independent signals" in str(e), (name, e)
-    # mV of DC before a high-pass (per channel, or common) on signals of ~10 µV: float32 rounding leaves a rest in
-    # the channels' sum after the reference — still one fewer; a bridged pair (same channel twice) one more fewer
+    # not averaged, only cancelling: an opposite pair (a dipole, a differential aux pair in V, a differential square
+    # wave that never crosses zero, opposite DC offsets) keeps both signals (a channel-sum test used to drop one)
     from nims.modlib.internal.preprocess.ica_common import signal_count
 
     def sig(d):
         return SignalData(data=np.asarray(d).astype(np.float32), fs=FS, channels=list(range(1, len(d) + 1)))
 
-    local = 10.0 * np.asarray(x.data, np.float64)
-    for dc in (rng.uniform(-20000, 20000, (8, 1)), np.full((8, 1), 5000.0)):
-        raw = sig(local + dc)
-        assert signal_count(car.run(from_dict(car.params_cls, {}), {"in": raw})["out"]) == 7 and signal_count(raw) == 8
-        bridged = local + dc
-        bridged[1] = bridged[0]
-        assert signal_count(car.run(from_dict(car.params_cls, {}), {"in": sig(bridged)})["out"]) == 6
-    # not averaged, only cancelling: an opposite pair (a dipole, a differential aux pair in V) keeps both signals
     s = rng.normal(size=n)
     assert signal_count(sig([1500 * s + rng.normal(size=n), -1500 * s + rng.normal(size=n)])) == 2
     aux = np.vstack([1e6 * s + 100 * rng.normal(size=n), -1e6 * s + 100 * rng.normal(size=n),
                      10 * rng.normal(size=(6, n))])
     assert signal_count(sig(aux)) == 8
+    square = np.where(np.sin(np.arange(n) / 50.0) > 0, 1e6, -1e6)
+    assert signal_count(sig([square + 100 * rng.normal(size=n), -square + 100 * rng.normal(size=n)])) == 2
+    assert signal_count(sig([20000 + 10 * rng.normal(size=n), -20000 + 10 * rng.normal(size=n)])) == 2

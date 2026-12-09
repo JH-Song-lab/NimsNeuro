@@ -105,3 +105,24 @@ def test_mne_formats_and_blackrock_left_in_file_read_the_same_samples():
 def test_spike2_rate_groups_left_in_file_read_the_same_samples():
     for rel in SMR:
         _check(rel, _smr_whole(rel))
+
+
+def test_a_blackrock_file_mne_cannot_read_falls_back_to_brpylib():
+    """MNE opens the header of a .ns2 whose last data block is cut but fails on its samples: the reader still falls
+    back to brpylib (it reads both ends of the file at once instead of leaving the failure for later)."""
+    import importlib.util
+    import tempfile
+    if importlib.util.find_spec("brpylib") is None:
+        return
+    from nims.modules.reader.blackrock_nsx import _read_brpylib
+    src = _path("blackrock/version_2_3/time_structure/three_data_blocks/three_data_blocks.ns2")
+    with tempfile.TemporaryDirectory() as tmp:
+        cut = os.path.join(tmp, "cut.ns2")
+        with open(src, "rb") as f, open(cut, "wb") as g:
+            g.write(f.read()[:-500])
+        try:
+            got = find_reader(cut).func(cut)
+            x = got["out"] if isinstance(got, dict) else got
+            np.testing.assert_array_equal(np.asarray(x.data), np.asarray(_read_brpylib(cut).data))
+        finally:
+            close_files()

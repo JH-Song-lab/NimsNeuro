@@ -127,3 +127,26 @@ def test_two_windows_on_one_recording_share_its_overview():
             assert a.traces.feed.feeder.ov is b.feed.feeder.ov
         finally:
             close_window(mw)
+
+
+def test_measure_preview_on_a_signal_in_its_file_is_the_one_in_memory():
+    """Values, errors (window outside the data, end before start) and the clipping warning (with the recording's
+    span) are the same whether the signal is in memory or still in its file."""
+    x = recording()
+    with in_file(x, piece_bytes=1 << 20) as y:
+        mw = main_window()
+        try:
+            wm, wf = _open(mw, "Measure", {}, "signal", x), _open(mw, "Measure", {}, "signal", y)
+            assert pump(lambda: wm.input is not None and wf.input is not None and wf._file_row is not None, 15)
+            for start, end in ((10.0, 10.5), (-0.5, 0.5), (399.5, 405.0), (500.0, 510.0), (2.0, 1.0)):
+                got = []
+                for w in (wm, wf):
+                    try:
+                        got.append(w.preview_values(start, end))
+                    except ValueError as e:
+                        got.append(str(e))
+                    w._update_preview(start, end)
+                    got.append(w.preview.text())
+                assert got[0] == got[2] and got[1] == got[3], (start, end, got)
+        finally:
+            close_window(mw)

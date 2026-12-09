@@ -120,6 +120,9 @@ def _read_brpylib(path: str) -> SignalData:
 def read_nsx(path: str):
     try:
         x = mne_read(path, _fmt(path))
+        if x.n_samples:   # the samples stay in the file: read both ends now, so a file MNE cannot read falls back
+            x.data.read(None, 0, 1)
+            x.data.read(None, x.n_samples - 1, x.n_samples)
     except Exception:
         if importlib.util.find_spec("brpylib") is None:
             raise
