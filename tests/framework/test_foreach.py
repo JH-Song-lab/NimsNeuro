@@ -169,6 +169,24 @@ def test_save_blocks_write_one_file_per_recording():
             assert "each recording's file" in str(e)
 
 
+def test_stop_reaches_the_blocks_of_an_in_process_file():
+    """One core (or Keep on disk): the loop runs in the app; Stop stops the file being processed, not only
+    between files (it used to finish the current file first)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        write_recs(tmp)
+        g, fr, _ = loop_graph(tmp)
+        fr.workers = 1
+        calls = []
+
+        def stop_after_the_first_check():          # the loop asks once before file 1, then the blocks ask
+            calls.append(1)
+            return len(calls) > 1
+
+        res = run_loop(fr, log=lambda m: None, should_cancel=stop_after_the_first_check)
+        assert res["cancelled"] and len(calls) > 1
+        assert [s["status"] for s in res["status"]] == ["cancelled"] * 3 and not res["results"]
+
+
 def test_failing_file_is_reported_while_others_succeed():
     with tempfile.TemporaryDirectory() as tmp:
         write_recs(tmp)

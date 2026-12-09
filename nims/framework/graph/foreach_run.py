@@ -66,13 +66,16 @@ def _init_worker(project_modules: str | None = None):
     user_modules.load_project(project_modules)   # the open project's own modules, as in the app
 
 
-def process_file(job: dict) -> dict:
+def process_file(job: dict, should_cancel=None) -> dict:
     """Run the inner pipeline on one file (worker entry point; also usable in-process).
 
     job: {"inner": graph dict, "path": file, "index": 1-based run number, "name": display name,
           "file_index": 1-based file number (default: index), "sweep": {"node", "param", "value"} or None}
+    should_cancel: in-process only, the run's Stop flag — the blocks stop at their next progress / stop check
+    and the file is reported "cancelled".
     """
     from nims.framework.core.registry import load_plugins
+    from nims.framework.core.run_control import Cancelled
     from nims.framework.datatype import TableData
 
     from .engine import Engine, EvalError, _Ctx
@@ -100,6 +103,8 @@ def process_file(job: dict) -> dict:
             node.params = swept_params(node, sweep["param"], sweep["value"])
         log = out["log"]
         eng = Engine(log=log.append, cache=None, commit=True)
+        if should_cancel is not None:
+            eng.should_cancel = should_cancel
         ctx = _Ctx(eng, g, loop_vars=loop_vars(job["path"], job.get("file_index", job["index"]),
                                                sweep["value"] if sweep else None, sweeping=bool(sweep)))
         errors = []
@@ -134,6 +139,8 @@ def process_file(job: dict) -> dict:
             out["tables"] = {}
         else:
             out["status"] = "done"
+    except Cancelled:
+        out["status"], out["tables"] = "cancelled", {}
     except Exception as e:  # never raise out of a worker: report the file as failed
         out["error"] = f"{type(e).__name__}: {e}"
         out["traceback"] = traceback.format_exc()
@@ -306,7 +313,11 @@ def run_loop(frame: ForEachNode, workers: int | None = None, log=print, should_c
                     break
                 status[i]["status"] = "running"
                 progress()
-                finish(process_file(job))
+                res = process_file(job, should_cancel)
+                if res["status"] == "cancelled":
+                    cancelled = True
+                    break
+                finish(res)
                 progress()
         else:
             install_prep_hook()
