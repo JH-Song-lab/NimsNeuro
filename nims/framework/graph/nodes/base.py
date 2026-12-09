@@ -69,7 +69,9 @@ class Node:
             self.graph.emit("node_progress", node=self)
 
     def invalidate(self):
-        """Called when something upstream (or this node's settings) changed."""
+        """Called when something upstream (or this node's settings) changed. The types its outputs had are no longer
+        known (a link coloured by them would keep a stale colour or mismatch until the next run)."""
+        self.out_types = None
         if self.state in (DONE, ERROR):
             self.set_state(IDLE)
 

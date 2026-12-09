@@ -6,12 +6,13 @@ history records the samples they came to. Each setting shows only for the method
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 from scipy import signal
 from scipy.ndimage import gaussian_filter1d
 
-from nims.api import SignalData, param, processor, to_dict
+from nims.api import SignalData, param, processor, progress, to_dict
 
 MEDIAN, GAUSSIAN, SAVGOL = "Median", "Gaussian", "Savitzky-Golay"
 
@@ -43,6 +44,32 @@ def window_samples(p: SmoothParams, fs: float) -> int:
 _DIRECT_RADIUS = 2000      # kernels up to this radius: scipy's direct sum; wider: the same sum through a DCT
 
 
+@lru_cache(maxsize=4)
+def _gaussian_response(n: int, sigma: float) -> np.ndarray:
+    """DCT-domain response of scipy's truncated, normalised Gaussian kernel folded onto the 2n period (the same
+    for every channel of a signal: computed once). Each of the 2r + 1 lags is evaluated once."""
+    r, period = int(4.0 * sigma + 0.5), 2 * n
+    folded = np.zeros(period)
+    for q in range(-(r // period) - 1, r // period + 1):     # lags m = j + q·2n with |m| ≤ r, j in [0, 2n)
+        lo, hi = max(0, -r - q * period), min(period, r - q * period + 1)
+        if lo < hi:
+            m = np.arange(lo + q * period, hi + q * period, dtype=np.float64)
+            folded[lo:hi] += np.exp(-0.5 * (m / sigma) ** 2)
+    response = np.fft.rfft(folded / folded.sum()).real[:n]
+    response.flags.writeable = False
+    return response
+
+
+def _reach(mask: np.ndarray, r: int) -> np.ndarray:
+    """Samples with a `mask` sample within ±r, reflected copies included."""
+    if not mask.any():
+        return mask
+    if r >= len(mask) - 1:
+        return np.ones_like(mask)
+    c = np.concatenate([[0], np.cumsum(np.pad(mask, r, mode="symmetric"))])
+    return (c[2 * r + 1:] - c[:-2 * r - 1]) > 0
+
+
 def _gaussian_dct(d: np.ndarray, sigma: float) -> np.ndarray:
     """gaussian_filter1d(d, sigma) (mode 'reflect', truncate 4) in O(n log n) time and O(n) memory.
 
@@ -50,33 +77,22 @@ def _gaussian_dct(d: np.ndarray, sigma: float) -> np.ndarray:
     (symmetric) kernel is a product in the DCT domain; the kernel's response comes from the same truncated,
     normalised kernel scipy uses, folded onto the 2n period. Equal to the direct sum up to rounding. A sigma over
     4 × the length flattens the channel to its mean (every response above k=0 is < 1e-34; the direct sum differs
-    from it only by its cut at 4 sigma, < 1e-4 of the swing). A NaN / inf spoils the samples within the kernel's
-    reach, as in the direct sum (reflected copies included).
+    from it only by its cut at 4 sigma, < 1e-4 of the swing). Samples within the kernel's reach of a NaN are NaN,
+    of +inf +inf, of -inf -inf, of both infs NaN, as in the direct sum (reflected copies included).
     """
+    from scipy import fft
     n = len(d)
     bad = ~np.isfinite(d)
     if sigma > 4.0 * n:
         y = np.full(n, np.mean(d[~bad]) if (~bad).any() else np.nan)
     else:
-        from scipy import fft
-        r = int(4.0 * sigma + 0.5)
-        period = 2 * n
-        folded = np.zeros(period)
-        total = 0.0
-        for start in range(-r, r + 1, 1 << 20):          # chunks keep the memory O(n)
-            m = np.arange(start, min(start + (1 << 20), r + 1))
-            w = np.exp(-0.5 * (m / sigma) ** 2)
-            total += w.sum()
-            folded += np.bincount(m % period, weights=w, minlength=period)
-        response = np.fft.rfft(folded / total).real[:n]
-        y = fft.idct(fft.dct(np.where(bad, 0.0, d), type=2) * response, type=2)
+        y = fft.idct(fft.dct(np.where(bad, 0.0, d), type=2) * _gaussian_response(n, float(sigma)), type=2)
     if bad.any():
         r = int(4.0 * sigma + 0.5)
-        if r >= n - 1:
-            y[:] = np.nan
-        else:                                            # bad within ±r, reflected copies included
-            c = np.concatenate([[0], np.cumsum(np.pad(bad, r, mode="symmetric"))])
-            y[(c[2 * r + 1:] - c[:-2 * r - 1]) > 0] = np.nan
+        pos, neg = _reach(d == np.inf, r), _reach(d == -np.inf, r)
+        y[pos] = np.inf
+        y[neg] = -np.inf
+        y[(pos & neg) | _reach(np.isnan(d), r)] = np.nan
     return y
 
 
@@ -99,7 +115,11 @@ def smooth_1d(d: np.ndarray, p: SmoothParams, fs: float) -> np.ndarray:
 def smooth(p: SmoothParams, **inputs) -> SignalData:
     """Per-channel smoothing: median, Gaussian or Savitzky-Golay (widths in ms)."""
     x: SignalData = inputs["in"]
-    y = np.stack([smooth_1d(np.asarray(row, np.float64), p, x.fs) for row in x.data]) if x.n_channels else x.data
+    rows = []
+    for i in range(x.n_channels):                  # progress per channel; stops here on Stop
+        progress(i, x.n_channels, "channels")
+        rows.append(smooth_1d(np.asarray(x.data[i], np.float64), p, x.fs))
+    y = np.stack(rows) if x.n_channels else x.data
     used = ({"sigma_samples": round(p.sigma_ms * x.fs / 1000.0, 3)} if p.method == GAUSSIAN else
             {"window_samples": _odd_window(window_samples(p, x.fs), max(1, x.n_samples))})
     return x.derive(y.astype(np.float32, copy=False), {"op": "Smooth", **to_dict(p), **used})

@@ -52,6 +52,11 @@ def test_wide_gaussian_is_the_same_sum_without_hanging():
     e[7000] = np.nan
     a, b = gaussian_filter1d(e, 700.0), _gaussian_dct(e, 700.0)
     assert np.array_equal(np.isnan(a), np.isnan(b)) and np.allclose(a[~np.isnan(a)], b[~np.isnan(b)])
+    e[12000], e[16000] = np.inf, -np.inf                         # +inf / -inf reach as in the direct sum
+    for sigma in (700.0, 30000.0):
+        a, b = gaussian_filter1d(e, sigma), _gaussian_dct(e, sigma)
+        for kind in (np.isnan, np.isposinf, np.isneginf):
+            assert np.array_equal(kind(a), kind(b)), (sigma, kind)
     x = SignalData(data=rng.standard_normal((2, 5000)).astype(np.float32), fs=1000.0, channels=[1, 2])
     y = run(x, method="Gaussian", sigma_ms=1e9)                  # used to hang
     assert np.allclose(y.data, x.data.mean(axis=1, keepdims=True), atol=1e-6)

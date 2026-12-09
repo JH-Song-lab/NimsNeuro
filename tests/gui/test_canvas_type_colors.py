@@ -130,9 +130,16 @@ def test_a_link_the_input_cannot_take_is_red_and_dashed():
     app, sc = _scene(g)
     wrong, right = _link(sc, det, cur), _link(sc, det, fr)
     assert wrong.mismatch() is None                                   # not run yet: nothing known
+    seen = []                    # the canvas gets an event once the types are known (its "done" event went out before)
+    g.listeners.append(lambda ev, **kw: ev == "node_types" and kw["node"] is det and seen.append(wrong.mismatch()))
     Engine(log=lambda *a: None).evaluate(g, det)
-    sc.on_graph_event("node_state", {"node": det, "graph": g})
+    assert seen and "Clusters" in seen[0]
+    sc.on_graph_event("node_types", {"node": det, "graph": g})
     assert "Clusters" in wrong.mismatch() and right.mismatch() is None
+    det.params.high = 41.0                                            # changed: the types are not known any more
+    det.changed()
+    assert wrong.mismatch() is None and det.out_types is None
+    Engine(log=lambda *a: None).evaluate(g, det)
 
     pens = []
 

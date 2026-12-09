@@ -264,7 +264,7 @@ class GraphScene(QGraphicsScene):
                         self.removeItem(item)
             if self.node_items.get(n.id) is not None and self.node_items[n.id].node is n:
                 self._remove_node_item(n.id)
-        elif event == "foreach_progress":
+        elif event in ("foreach_progress", "node_types"):
             self._refresh_ids([kw["node"].id])
         elif event == "link_added":
             if kw["link"].id not in self.link_items:

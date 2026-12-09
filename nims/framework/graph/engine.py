@@ -301,7 +301,11 @@ class Engine:
         except Exception as e:  # error raised by this node itself
             node.set_state(ERROR, f"{type(e).__name__}: {e}")
             raise EvalError(node, f"{type(e).__name__}: {e}") from e
-        node.out_types = {k: type(v) for k, v in (outs or {}).items() if v is not None}
+        types = {k: type(v) for k, v in (outs or {}).items() if v is not None}
+        if types != getattr(node, "out_types", None):
+            node.out_types = types    # known only now (its "done" went out before): the canvas recolours its links
+            if node.graph is not None:
+                node.graph.emit("node_types", node=node)
         return outs
 
     def _dispatch(self, ctx: _Ctx, node: Node, target: bool) -> dict:

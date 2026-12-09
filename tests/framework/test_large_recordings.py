@@ -226,3 +226,7 @@ def test_a_filter_on_a_recording_left_in_its_file_counts_its_states():
         assert isinstance(y.data, ComputedArray)
         held = estimate_bytes(y.data.params)
         assert held > 0 and estimate_bytes(y) == held and estimate_bytes(x) == 0
+        # a block after it keeps it (its states) in memory: counted with it too
+        ref = PROCESSORS["Re-reference"]
+        z = ref.run(from_dict(ref.params_cls, {}), {"in": y})["out"]
+        assert isinstance(z.data, ComputedArray) and estimate_bytes(z) >= held

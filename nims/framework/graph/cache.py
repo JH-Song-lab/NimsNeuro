@@ -23,9 +23,11 @@ DEFAULT_BUDGET = 2 * 1024 ** 3  # bytes
 
 def estimate_bytes(obj, _depth=0) -> int:
     """Rough size of a DataObject in memory (sum of its numpy arrays; samples still in their file and results kept
-    on disk count 0; a ComputedArray counts what it holds itself, e.g. the filter states of a long recording)."""
+    on disk count 0; a ComputedArray counts what it holds itself, e.g. the filter states of a long recording, and
+    what its source holds — the blocks above it stay in memory with it, even when their own cached results go; that
+    may count them twice, on the safe side)."""
     if isinstance(obj, ComputedArray):
-        return estimate_bytes(obj.params)
+        return estimate_bytes(obj.params) + estimate_bytes(obj.source, _depth)
     if isinstance(obj, (LazyArray, np.memmap)):   # still in its file / kept on disk: not in memory
         return 0
     if isinstance(obj, np.ndarray):
