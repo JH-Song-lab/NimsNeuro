@@ -31,6 +31,9 @@ SMALL = 256 * 1024                           # allocations this small never deci
 TOO_MUCH = 2.0
 # reads as many channels at once as the free memory allows: its need is the least it can work with
 ADAPTS_IN_FILE = {"Spike Detection"}
+# the need depends on the data (threshold crossings, saturated stretches): it covers the worst case, so it may be
+# far above what a quiet test signal uses (only "never less" is checked)
+WORST_CASE = {"Spike Detection", "Saturation blanking"}
 
 # settings every run of a block starts from (fewer iterations: the memory does not depend on them)
 BASE = {"Extended Infomax ICA": {"max_iter": 30}, "FastICA artifact removal": {"max_iter": 30}}
@@ -160,7 +163,7 @@ def test_every_signal_block_needs_at_least_what_it_uses_and_not_much_more():
                         report.append(line)
                         if need + SMALL < peak and not (where == "file" and name in ADAPTS_IN_FILE):
                             wrong.append("needs more than it says: " + line)
-                        elif need > TOO_MUCH * peak + SLACK + 0.25 * size:
+                        elif need > TOO_MUCH * peak + SLACK + 0.25 * size and name not in WORST_CASE:
                             wrong.append("says far more than it needs: " + line)
     if os.environ.get("NIMS_MEMORY_REPORT"):
         print("\n".join(report))

@@ -18,7 +18,7 @@ import os
 
 import numpy as np
 
-from nims.api import SignalData, TableData, writer
+from nims.api import SignalData, TableData, after_saved, final_path, writer
 from nims.modlib.internal.io.csv_events import events_path, read_events_sidecar, write_events_sidecar
 from nims.modlib.internal.io.writer_meta import recording_events
 
@@ -26,8 +26,12 @@ from nims.modlib.internal.io.writer_meta import recording_events
 def _write_events(obj: SignalData, path: str):
     ev = recording_events(obj, "CSV")
     if not ev.n_events:
-        if read_events_sidecar(path) is not None:  # stale NIMS sidecar from an earlier save
-            os.remove(events_path(path))
+        target = final_path(path)
+
+        def drop_stale():   # a NIMS sidecar of the file saved before (another user's file is left alone)
+            if read_events_sidecar(target) is not None:
+                os.remove(events_path(target))
+        after_saved(drop_stale)
         return
     write_events_sidecar(ev, path)
 

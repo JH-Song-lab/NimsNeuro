@@ -19,7 +19,10 @@ How it works
     its parameter gets in the worker; results and status rows carry the value in a column after "file", and
     Save blocks fill {value} ("_{value}" is added to a name without it).
   * One failing file does not stop the others: its row in the status table says why, and its tables
-    are left out of the stacked result. Cancelling drops the waiting files and stops the workers.
+    are left out of the stacked result. Stop drops the waiting files; the files being processed get Stop too (a
+    shared multiprocessing Event, the engine's stop flag in each worker) and stop at their blocks' next progress /
+    stop check, reported "cancelled"; a worker still busy after STOP_GRACE_S is ended. A file a Save block was
+    writing leaves no half-written file (writers write in a staging folder and move the files in at the end).
   * A worker process that dies (e.g. out of memory) breaks the whole pool: the unfinished runs then go again
     one at a time in a new pool, so only a run that stops its process again is reported failed.
   * The child processes never re-run the launching script (nims/framework/core/workers.py strips the "main module"
@@ -55,6 +58,8 @@ from .nodes.foreach_node import (STATUS_PORT, CurrentFileNode, ForEachNode, Loop
                                  swept_params)
 
 POLL_S = 0.2
+STOP_GRACE_S = 3.0   # after Stop: how long the files being processed get to stop at their next check
+_STOP = None         # in a worker process: the run's Stop (a multiprocessing Event), set by _init_worker
 
 
 # worker processes ----------------------------------------------------------------------------------
@@ -62,9 +67,11 @@ class NimsLoopWorker(NimsWorker):
     """Spawned worker process of a For-each run (child start-up skips the launching script)."""
 
 
-def _init_worker(project_modules: str | None = None):
+def _init_worker(project_modules: str | None = None, stop=None):
+    global _STOP
     from nims.framework.core import user_modules
     from nims.framework.core.registry import load_plugins
+    _STOP = stop
     load_plugins()
     user_modules.load_project(project_modules)   # the open project's own modules, as in the app
 
@@ -74,8 +81,8 @@ def process_file(job: dict, should_cancel=None) -> dict:
 
     job: {"inner": graph dict, "path": file, "index": 1-based run number, "name": display name,
           "file_index": 1-based file number (default: index), "sweep": {"node", "param", "value"} or None}
-    should_cancel: in-process only, the run's Stop flag — the blocks stop at their next progress / stop check
-    and the file is reported "cancelled".
+    should_cancel: the run's Stop flag (in a worker process: the run's shared Stop) — the blocks stop at their next
+    progress / stop check and the file is reported "cancelled".
     """
     from nims.framework.core.registry import load_plugins
     from nims.framework.core.run_control import Cancelled
@@ -106,6 +113,8 @@ def process_file(job: dict, should_cancel=None) -> dict:
             node.params = swept_params(node, sweep["param"], sweep["value"])
         log = out["log"]
         eng = Engine(log=log.append, cache=None, commit=True)
+        if should_cancel is None and _STOP is not None:
+            should_cancel = _STOP.is_set
         if should_cancel is not None:
             eng.should_cancel = should_cancel
         ctx = _Ctx(eng, g, loop_vars=loop_vars(job["path"], job.get("file_index", job["index"]),
@@ -260,8 +269,10 @@ def _terminate(executor):
 def _pool_pass(jobs, left: list[int], at_once: int, status, finish, progress, should_cancel) -> tuple[bool, bool]:
     """Run the jobs `left` (indices, removed as they finish) in a new pool of `at_once` workers.
     Returns (cancelled, broken): broken = a worker process died, so the pool stopped (its other runs are lost too)."""
-    executor = cf.ProcessPoolExecutor(max_workers=at_once, mp_context=spawn_context(NimsLoopWorker),
-                                      initializer=_init_worker, initargs=(user_modules.project_dir(),))
+    context = spawn_context(NimsLoopWorker)
+    stop = context.Event()   # Stop reaches the blocks in the workers (they stop at their next check)
+    executor = cf.ProcessPoolExecutor(max_workers=at_once, mp_context=context,
+                                      initializer=_init_worker, initargs=(user_modules.project_dir(), stop))
     cancelled = broken = False
     try:
         futures = {executor.submit(process_file, jobs[k]): k for k in left}
@@ -294,9 +305,20 @@ def _pool_pass(jobs, left: list[int], at_once: int, status, finish, progress, sh
                 progress()
             if pending and not broken and should_cancel():
                 cancelled = True
+                stop.set()
                 for fut in pending:
-                    fut.cancel()
-                _terminate(executor)
+                    fut.cancel()                      # not started yet: dropped
+                busy = {f for f in pending if not f.cancelled()}
+                done, busy = cf.wait(busy, timeout=STOP_GRACE_S)   # started: they stop at their next check …
+                for fut in done:
+                    try:
+                        res = fut.result()
+                    except Exception:
+                        continue
+                    finish(res)                       # (a file that finished meanwhile keeps its result)
+                    left.remove(futures[fut])
+                if busy:
+                    _terminate(executor)              # … else (no check for that long) they are ended
                 break
     finally:
         executor.shutdown(wait=True, cancel_futures=True)

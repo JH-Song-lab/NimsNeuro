@@ -205,6 +205,68 @@ def run(p, **inputs):
 '''
 
 
+SLOW_BLOCKS = '''
+import time
+from dataclasses import dataclass
+from nims.api import SignalData, param, processor, progress
+
+@dataclass
+class P:
+    seconds: float = param(30.0, label="Seconds")
+
+@processor("FE slow, checks Stop", inputs={"in": SignalData}, outputs={"out": SignalData}, params=P)
+def slow(p, **inputs):
+    """Works for `seconds`, reporting its progress (where Stop is seen)."""
+    for i in range(int(p.seconds * 20)):
+        progress(i, p.seconds * 20)
+        time.sleep(0.05)
+    return inputs["in"]
+
+@processor("FE slow, never checks", inputs={"in": SignalData}, outputs={"out": SignalData}, params=P)
+def deaf(p, **inputs):
+    """Works for `seconds` without ever reporting its progress."""
+    time.sleep(p.seconds)
+    return inputs["in"]
+'''
+
+
+def test_stop_reaches_the_blocks_in_the_worker_processes():
+    """Stop on a run of 2 workers: the files being processed stop at their blocks' next check (status cancelled)
+    within a few seconds; a block that never checks is ended after the grace time; nothing is saved half way."""
+    from nims.framework.core import user_modules
+    from nims.framework.graph import foreach_run
+    proj = tempfile.mkdtemp()
+    os.makedirs(os.path.join(proj, "processor", "filter"))
+    with open(os.path.join(proj, "processor", "filter", "fe_slow.py"), "w", encoding="utf-8") as f:
+        f.write(SLOW_BLOCKS)
+    try:
+        user_modules.load_project(proj)
+        for block in ("FE slow, checks Stop", "FE slow, never checks"):
+            with tempfile.TemporaryDirectory() as tmp:
+                write_recs(tmp, n=4)
+                g, fr, b = loop_graph(tmp, save=os.path.join("{folder}", "out", "{name}.npz"))
+                slow = fr.inner.add_node(M.ProcessorNode(block, {"seconds": 30.0}))
+                fr.inner.disconnect(fr.inner.input_link(b["bp"], "in"))
+                fr.inner.connect(b["cur"], "out", slow, "in")
+                fr.inner.connect(slow, "out", b["bp"], "in")
+                started = time.time()
+                stop_at = started + 6.0   # the workers have started (spawned, modules loaded) and are working
+                res = run_loop(fr, workers=2, log=lambda m: None, should_cancel=lambda: time.time() > stop_at)
+                took = time.time() - stop_at
+                assert res["cancelled"] and took < foreach_run.STOP_GRACE_S + 5, (block, took)
+                assert [s["status"] for s in res["status"]] == ["cancelled"] * 4, (block, res["status"])
+                out = os.path.join(tmp, "out")
+                assert not os.path.exists(out) or not os.listdir(out), os.listdir(out)
+                returned = [r["status"] for r in res["results"].values()]
+                if block == "FE slow, checks Stop":   # stopped at the next check: the workers said so themselves
+                    assert took < 2.5 and len(returned) >= 2 and set(returned) == {"cancelled"}, (took, returned)
+                else:                                  # never checked: ended after the grace time
+                    assert returned == [] and took >= foreach_run.STOP_GRACE_S - 0.5, (took, returned)
+    finally:
+        user_modules.load_project(None)
+        user_modules.take_messages()
+
+
 def test_a_dying_worker_fails_only_its_own_file():
     """A worker process that dies breaks the pool; the unfinished files go again one at a time, so only the file
     that kills its process is failed (all the others used to fail with "worker failed")."""

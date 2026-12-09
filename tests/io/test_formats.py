@@ -496,3 +496,37 @@ def test_streaming_writers_write_a_signal_in_its_file_part_by_part_with_the_same
             LazyArray.__array__ = never_whole
             from nims.framework.datatype.lazy import close_files
             close_files()
+
+
+def test_a_save_that_stops_half_way_leaves_the_old_file_and_nothing_half_written():
+    """Writers write in a staging folder next to the target and the files are moved in only at the end: a writer
+    that fails half way leaves the file saved before as it was, no staging folder, nothing under the target name."""
+    import tempfile
+    from nims.framework.io import writer_registry as W
+    calls = []
+
+    def half(obj, path):
+        with open(path, "wb") as f:
+            f.write(b"half")
+        calls.append(path)
+        raise RuntimeError("stopped")
+
+    W.WRITERS["_Half"] = W.WriterSpec(name="_Half", func=half, extension="half")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = os.path.join(tmp, "rec.half")
+            with open(target, "wb") as f:
+                f.write(b"saved before")
+            try:
+                W.write(SignalData(data=np.zeros((1, 3), np.float32), fs=1.0, channels=[1]), target, format="_Half")
+                raise AssertionError("expected the error")
+            except RuntimeError:
+                pass
+            assert open(target, "rb").read() == b"saved before" and calls and calls[0] != target
+            assert os.listdir(tmp) == ["rec.half"]
+            # a writer that writes a file beside the main one: both arrive
+            dat = W.write(SignalData(data=np.ones((2, 50), np.float32), fs=100.0, channels=[1, 2]),
+                          os.path.join(tmp, "x.dat"))
+            assert sorted(os.listdir(tmp)) == ["rec.half", "x.dat", "x.json"] and os.path.basename(dat) == "x.dat"
+    finally:
+        del W.WRITERS["_Half"]

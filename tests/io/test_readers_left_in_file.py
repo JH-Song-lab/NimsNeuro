@@ -51,6 +51,7 @@ def _mne_whole(rel):
 
 def _smr_whole(rel):
     """Every rate group: each channel from its own stream, cut to the common span, × gain (as _signal used to)."""
+    from nims.modlib.internal.io.neo_io import UNIT_TO_UV
     from nims.modules.reader.spike2_smr import _open, _span, rate_groups
     r = _open(_path(rel))
     sig = r.header["signal_channels"]
@@ -59,7 +60,8 @@ def _smr_whole(rel):
         _t0, skip, n = _span(r, chans, fs)
         d = np.empty((len(chans), n), np.float32)
         for row, (c, k) in enumerate(zip(chans, skip)):
-            d[row] = r.get_analogsignal_chunk(0, 0, k, k + n, stream_index=c).ravel() * float(sig[c]["gain"])
+            to_uv = UNIT_TO_UV.get(str(sig[c]["units"]).strip().lower(), 1.0)   # voltages in µV
+            d[row] = r.get_analogsignal_chunk(0, 0, k, k + n, stream_index=c).ravel() * (float(sig[c]["gain"]) * to_uv)
         out.append(d)
     return out
 

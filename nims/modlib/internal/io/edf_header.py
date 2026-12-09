@@ -37,6 +37,19 @@ def _parse_tals(raw: bytes) -> list[tuple[float, float, str]]:
     return out
 
 
+def edf_dimensions(path: str) -> dict[str, str]:
+    """{channel label: physical dimension} of an EDF / BDF file, from its header only (MNE gives "n/a" for a unit it
+    does not know, e.g. g or a.u.)."""
+    with open(path, "rb") as fh:
+        h = fh.read(256)
+        ns = int(h[252:256])
+        sig = fh.read(256 * ns)
+
+    def field(offset, width):
+        return [sig[offset + i * width: offset + (i + 1) * width].decode("latin-1").strip() for i in range(ns)]
+    return dict(zip(field(0, 16), field(ns * (16 + 80), 8)))
+
+
 def read_edf_header(path: str) -> dict:
     """n_channels, n_samples, fs (highest channel rate, as MNE), labels, bad intervals."""
     with open(path, "rb") as fh:

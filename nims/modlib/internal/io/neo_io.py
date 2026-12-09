@@ -16,7 +16,7 @@ from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.recording_info import from_neo
 from nims.modlib.internal.io.reader_probe import signal_probe
 
-UNIT_TO_UV = {"v": 1e6, "mv": 1e3, "uv": 1.0, "µv": 1.0, "μv": 1.0, "nv": 1e-3}
+from nims.api import TO_MICROVOLT as UNIT_TO_UV  # noqa: E402  (v / volts / mV / µV …: their value in µV)
 
 
 

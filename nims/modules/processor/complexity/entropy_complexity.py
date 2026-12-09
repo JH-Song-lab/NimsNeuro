@@ -119,7 +119,7 @@ def memory(p: EntropyParams, inputs) -> int:
         span = min(span, int(p.max_samples))
     windowed = bool(p.window_s and p.window_s > 0)
     work = 750 * span if windowed else max(750 * span, 70 * x.n_samples)   # whole channels: one in float64
-    return int(0.6 * signal_bytes(x)) + work
+    return int((1.6 if windowed else 0.6) * signal_bytes(x)) + work   # windows: their measures too
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"table": TableData}, params=EntropyParams,

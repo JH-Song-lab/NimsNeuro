@@ -16,10 +16,19 @@ keyword options and their defaults (the Save block uses the defaults; `convert()
 A signal still in its file (LazyArray, large recordings) is read whole before the writer gets it (memory checked),
 unless the writer says it writes in pieces (streams=True): it then gets the LazyArray and reads part by part
 (x.data[rows, a:b], x.data.blocks()), and the file must be the same as written from the whole signal.
+
+Saving is all or nothing: the writer gets a path in a staging folder (".nims-saving-…") next to the target, and only
+when it returns are its files (the main file and any it writes beside it: .json, .events.csv …) moved into place; an
+error, Stop or a crash half way leaves the files saved before untouched and nothing half written. A writer that
+needs the final name uses final_path(path); one that removes an old file beside the target registers it with
+after_saved(fn) (run once the new files are in place).
 """
 from __future__ import annotations
 
+import contextvars
 import os
+import shutil
+import tempfile
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -71,12 +80,70 @@ class WriterSpec:
         if unknown:
             raise TypeError(f"{self.name}: unknown option(s) {sorted(unknown)}; valid: {sorted(self.options)}")
         path = self.with_extension(path)
-        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        folder = os.path.dirname(os.path.abspath(path))
+        os.makedirs(folder, exist_ok=True)
         if not self.streams:
             obj = materialize(obj)     # samples still in a file are read first (memory checked): writers get arrays
-        close_files(path)          # a file open for reading cannot be written over (Windows)
-        self.func(obj, path, **{**self.options, **options})
+        # written in a folder of its own next to the target, then moved in: a write that stops half way (an error,
+        # Stop, a crash) never leaves a half-written file under the result's name (module docstring)
+        _drop_old_staging(folder)
+        staging = tempfile.mkdtemp(prefix=STAGING_PREFIX, dir=folder)
+        cleanups: list = []
+        token = _saving.set((staging, folder, cleanups))
+        try:
+            self.func(obj, os.path.join(staging, os.path.basename(path)), **{**self.options, **options})
+            for name in os.listdir(staging):
+                target = os.path.join(folder, name)
+                close_files(target)          # a file open for reading cannot be written over (Windows)
+                if os.path.isdir(target) and not os.path.islink(target):
+                    shutil.rmtree(target)
+                os.replace(os.path.join(staging, name), target)
+            for fn in cleanups:
+                fn()
+        finally:
+            _saving.reset(token)
+            shutil.rmtree(staging, ignore_errors=True)
         return path
+
+
+_saving: contextvars.ContextVar = contextvars.ContextVar("nims_saving", default=None)
+STAGING_PREFIX = ".nims-saving-"
+STALE_STAGING_S = 3600   # a staging folder this old was left by a save that was ended (process killed)
+
+
+def _drop_old_staging(folder: str):
+    import time
+    try:
+        names = [n for n in os.listdir(folder) if n.startswith(STAGING_PREFIX)]
+    except OSError:
+        return
+    for name in names:
+        full = os.path.join(folder, name)
+        try:
+            if time.time() - os.path.getmtime(full) > STALE_STAGING_S:
+                shutil.rmtree(full, ignore_errors=True)
+        except OSError:
+            pass
+
+
+def final_path(path: str) -> str:
+    """Where a file a writer is writing now ends up (writers write in a staging folder first)."""
+    now = _saving.get()
+    if now is None:
+        return path
+    staging, folder, _ = now
+    full = os.path.abspath(path)
+    return os.path.join(folder, os.path.relpath(full, staging)) if full.startswith(os.path.abspath(staging)) else path
+
+
+def after_saved(fn: Callable[[], None]):
+    """Run `fn` once the files are in place (e.g. remove a stale sidecar of the final file); at once when not
+    saving through a writer."""
+    now = _saving.get()
+    if now is None:
+        fn()
+    else:
+        now[2].append(fn)
 
 
 WRITERS: dict[str, WriterSpec] = {}

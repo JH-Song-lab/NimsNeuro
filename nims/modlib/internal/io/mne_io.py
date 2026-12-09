@@ -7,7 +7,7 @@ import re
 
 import numpy as np
 
-from nims.api import EventData, FileArray, SignalData, open_file
+from nims.api import EventData, FileArray, SignalData, microvolt_factor, open_file
 from nims.modlib.internal.io.reader_common import electrodes_from, source_info
 from nims.modlib.internal.io.recording_info import from_mne
 from nims.modlib.internal.io.reader_probe import parse_meta, signal_probe
@@ -23,15 +23,47 @@ def open_raw(path: str):
         return mne.io.read_raw(path, preload=False, verbose="error")
 
 
+FIFF_NAMES = {"NONE": "a.u.", "UNITLESS": "a.u.", "T": "T", "T_M": "T/m", "AM": "A·m", "CEL": "°C", "MOL": "mol",
+              "V": "V", "A": "A", "OHM": "Ω", "S": "S", "PA": "Pa", "M": "m", "S_": "s"}
+
+
+def channel_units(raw) -> list[str]:
+    """Each channel's unit as NIMS reads it: "µV" for a voltage (MNE gives V; the file's own unit, kept by MNE for
+    EDF / BDF / BrainVision, says when a channel MNE calls a voltage is not one), else the unit's name."""
+    from mne.io.constants import FIFF
+    orig = getattr(raw, "_orig_units", None) or {}
+    dims = {}
+    if any(str(u) == "n/a" for u in orig.values()) and type(raw).__name__ in ("RawEDF", "RawBDF", "RawGDF"):
+        try:
+            from nims.modlib.internal.io.edf_header import edf_dimensions
+            dims = edf_dimensions(raw.filenames[0])
+        except Exception:
+            dims = {}
+    out = []
+    for name, ch in zip(raw.ch_names, raw.info["chs"]):
+        file_unit = str(orig.get(name) or "").strip()
+        if file_unit == "n/a":
+            file_unit = dims.get(name, "") or "a.u."
+        if ch["unit"] == FIFF.FIFF_UNIT_V and (not file_unit or microvolt_factor(file_unit) is not None):
+            out.append("µV")
+        elif file_unit and microvolt_factor(file_unit) is None:
+            out.append(file_unit)
+        else:
+            text = str(getattr(ch["unit"], "_name", None) or ch["unit"])
+            key = re.sub(r".*FIFF_UNIT_", "", text).rstrip(")").strip().upper()
+            out.append(FIFF_NAMES.get(key, key.lower() or "a.u."))
+    return out
+
+
 def _layout(raw, stim: bool = False) -> dict:
     """Everything but the samples: channels, scaling, time base, marks (no data read; with `stim`, the stim
     channels are read for their events)."""
-    from mne.io.constants import FIFF
     info = raw.info
     meta = parse_meta(info.get("description", "")[len(NIMS_PREFIX):]) \
         if str(info.get("description") or "").startswith(NIMS_PREFIX) else {}
     n_ch = len(raw.ch_names)
-    scale = np.array([1e6 if ch["unit"] == FIFF.FIFF_UNIT_V else 1.0 for ch in info["chs"]], np.float64)
+    units = channel_units(raw)
+    scale = np.array([1e6 if u == "µV" else 1.0 for u in units], np.float64)   # MNE gives voltages in V
     ours = len(meta.get("channels") or []) == n_ch
     ids = list(meta["channels"]) if ours else list(range(1, n_ch + 1))
     names = list(meta.get("channel_names") or []) if ours else list(raw.ch_names)
@@ -67,8 +99,11 @@ def _layout(raw, stim: bool = False) -> dict:
     if stim and not ours:
         events = sorted(events + stim_events(raw, ids), key=lambda e: (e[0], e[1]))
     recording = dict(from_mne(info), **(meta.get("recording") or {} if ours else {}))  # NIMS's own copy is exact
+    unit = str(meta.get("unit") or "µV") if ours else "µV"
+    per_channel = dict(meta.get("channel_units") or {}) if ours else \
+        {str(i): u for i, u in zip(ids, units) if u != "µV"}
     return dict(n_ch=n_ch, n=int(raw.n_times), fs=float(info["sfreq"]), t0=t0, scale=scale, ids=ids, names=names,
-                recording=recording,
+                recording=recording, unit=unit, channel_units=per_channel,
                 electrodes=electrodes,
                 bad=bad, bad_iv=bad_iv, header=header, history=list(meta.get("history") or []) if ours else [],
                 events=EventData([e[0] for e in events], labels=[e[1] for e in events],
@@ -110,11 +145,9 @@ def stim_events(raw, ids: list) -> list[tuple]:
 def _electrodes(raw, ids: list) -> dict:
     """SignalData.electrodes: channel type (eeg, eog, ecg, stim …), unit (µV once scaled) and, when a montage gives
     them, the electrode positions on the head (mm, frame "head")."""
-    from mne.io.constants import FIFF
     try:
         types = raw.get_channel_types()
-        units = ["uV" if ch["unit"] == FIFF.FIFF_UNIT_V else str(ch["unit"]).replace("FIFF_UNIT_", "").lower()
-                 for ch in raw.info["chs"]]
+        units = ["uV" if u == "µV" else u for u in channel_units(raw)]
         locs = [np.asarray(ch["loc"][:3], float) for ch in raw.info["chs"]]
         has = [bool(np.all(np.isfinite(p)) and np.any(p != 0)) for p in locs]
         pos = [p * 1000 if h else [None, None, None] for p, h in zip(locs, has)]
@@ -197,7 +230,8 @@ def mne_lazy(path: str, fmt: str | None = None, events=None, stim: bool = False)
     return SignalData(data=data, fs=lay["fs"], t0=lay["t0"], channels=lay["ids"], channel_names=lay["names"],
                       electrodes=lay["electrodes"], header=lay["header"], source=source_info(path, fmt or _fmt(path)),
                       history=lay["history"], bad_intervals=lay["bad_iv"], bad_channels=lay["bad"],
-                      recording=lay["recording"], events=lay["events"] if events is None else events)
+                      recording=lay["recording"], events=lay["events"] if events is None else events,
+                      unit=lay["unit"], channel_units=lay["channel_units"])
 
 
 def _fmt(path: str) -> str:

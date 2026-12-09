@@ -203,7 +203,7 @@ class SpectrumScope(QWidget):
         log_y = self.power.currentText() == LOG
         plot.setLogMode(x=log_x, y=log_y)
         label, units = unit_of(DB if self.power.currentText() == DB else LINEAR, self.norm.currentText(),
-                               getattr(self.data, "unit", None) or "µV²/Hz")
+                               self.data.common_unit() if hasattr(self.data, "common_unit") else "µV²/Hz")
         plot.setLabel("left", label, units=units)
         lo, hi = self.f_lo.value(), self.f_hi.value()
         if log_x:
@@ -401,7 +401,7 @@ class SpectrumScope(QWidget):
         if self.power.currentText() == LOG:
             y = 10 ** y
         label, units = unit_of(DB if self.power.currentText() == DB else LINEAR, self.norm.currentText(),
-                               getattr(self.data, "unit", None) or "µV²/Hz")
+                               self.data.common_unit() if hasattr(self.data, "common_unit") else "µV²/Hz")
         self.readout.setText(f"{x:.3g} Hz · {label.lower()} {y:.3g} {units or ''}".rstrip())
 
 

@@ -807,7 +807,7 @@ class ArtifactRejectionWindow(ViewerWindow):
             self.vb.setLimits(yMin=-(n + 2) * s, yMax=3 * s)
             if reset_y:
                 self.vb.setYRange(-(n - 1) * s - s, s, padding=0)
-        self.spacing_spin.set_unit("" if self.sig.mixed_units() else self.sig.unit)
+        self.spacing_spin.set_unit(self.sig.common_unit())
         if self.spacing_spin.value() != s:
             self.spacing_spin.blockSignals(True)
             self.spacing_spin.setValue(s)

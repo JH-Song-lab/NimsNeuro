@@ -148,3 +148,42 @@ def test_windows_show_the_unit_of_the_channel():
         assert tr.measure._time_value(Point(2, 500))[1].endswith(" V")
     finally:
         close_window(mw)
+
+
+def test_units_survive_the_file_formats_that_can_hold_them():
+    """FIF and NWB keep a signal's units exactly; EDF keeps each channel's unit and does not scale a channel that is
+    not a voltage (it used to read g / a.u. / rad as V: a million times too large); a channel subset in one other
+    unit is labelled with it."""
+    from nims.framework.core.registry import find_reader
+    from nims.framework.datatype.lazy import close_files
+    from nims.framework.io.writer_registry import write
+    x = sig(channel_units={"2": "g", "3": "a.u.", "4": "rad"})
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            for ext in ("fif", "edf"):
+                path = write(x, os.path.join(tmp, f"x.{ext}"))
+                back = find_reader(path).func(path)
+                back = back["out"] if isinstance(back, dict) else back
+                assert back.units() == x.units(), (ext, back.units())
+                np.testing.assert_allclose(np.asarray(back.data).max(axis=1), np.asarray(x.data).max(axis=1),
+                                           rtol=1e-3, atol=1e-2)
+        finally:
+            close_files()
+    picked = next(iter(run("Channel editor", {"in": sig(channel_units={"2": "V"})}, groups="2")[0].values()))
+    assert picked.common_unit() == "V"
+    assert run("Spectral analysis", {"in": picked})[0]["psd"].common_unit() == "V²/Hz"
+
+
+def test_voltage_units_in_every_spelling_are_read_in_microvolts():
+    from nims.framework.datatype import microvolt_factor
+    assert [microvolt_factor(u) for u in ("Volts", "volt", "mV", "millivolts", "uV", "µV", "nanovolts")] ==         [1e6, 1e6, 1e3, 1e3, 1.0, 1.0, 1e-3]
+    assert microvolt_factor("g") is None and microvolt_factor("") is None
+    from nims.framework.core.registry import find_reader
+    from nims.framework.datatype.lazy import close_files
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "testdata", "spike2", "File_spike2_1.smr")
+    try:
+        x = find_reader(path).func(path)
+        x = x if isinstance(x, SignalData) else next(v for v in x.values() if isinstance(v, SignalData))
+        assert x.common_unit() == "µV" and float(np.abs(np.asarray(x.data)).max()) > 1000   # file in volts
+    finally:
+        close_files()

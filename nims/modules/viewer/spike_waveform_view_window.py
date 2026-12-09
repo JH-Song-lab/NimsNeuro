@@ -332,8 +332,11 @@ class SpikeWaveformsScope(QWidget):
         return f"{len(groups)} units"
 
     def _unit(self) -> str:
-        """The unit of the spikes' samples (µV for spikes of a signal in µV)."""
-        return getattr(self.data, "unit", "µV") or "µV"
+        """The unit of the shown channel's spikes (µV for spikes of a signal in µV)."""
+        d, row = self.data, self.picker.current_row()
+        if d is None or not hasattr(d, "unit_of"):
+            return "µV"
+        return d.unit_of(d.channels[row]) if 0 <= row < d.n_channels else d.common_unit() or d.unit
 
     def _amplitudes(self, d: SpikeData, m: np.ndarray, waves: np.ndarray, labels, n_colors: int):
         h, s = self.amp_hist.plotItem, self.amp_time.plotItem

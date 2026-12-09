@@ -76,7 +76,7 @@ def memory(p: ResampleParams, inputs) -> int:
     x = inputs.get("in")
     if abs(_target(p, inputs) - x.fs) < 1e-9 * x.fs:
         return 0
-    return int(2.2 * output(p, inputs)[0] + 0.3 * signal_bytes(x)) + 8 * x.n_samples   # + one channel's work
+    return int(3 * output(p, inputs)[0] + 0.3 * signal_bytes(x)) + 8 * x.n_samples   # + one channel's work
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData, "match?": SignalData}, outputs={"out": SignalData},

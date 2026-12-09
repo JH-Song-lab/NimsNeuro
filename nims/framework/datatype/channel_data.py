@@ -30,7 +30,16 @@ from dataclasses import dataclass, field
 from .base import DataObject, to_jsonable
 
 MICROVOLT = "µV"
-VOLTAGE_UNITS = {"v", "mv", "uv", "µv", "μv", "nv"}   # every one is read as µV
+# a voltage unit as files write it -> its value in µV (every voltage is read as µV)
+TO_MICROVOLT = {name: factor for names, factor in (
+    (("v", "volt", "volts"), 1e6), (("mv", "millivolt", "millivolts"), 1e3),
+    (("uv", "µv", "μv", "microvolt", "microvolts"), 1.0), (("nv", "nanovolt", "nanovolts"), 1e-3)) for name in names}
+VOLTAGE_UNITS = set(TO_MICROVOLT)
+
+
+def microvolt_factor(unit) -> float | None:
+    """How many µV one `unit` is (None: not a voltage)."""
+    return TO_MICROVOLT.get(str(unit or "").strip().lower())
 
 
 def not_microvolt(x, channels=None) -> list:
@@ -86,6 +95,11 @@ class ChannelData(DataObject):
         """unit / channel_units of this data's power: "µV" -> "µV²/Hz" (a density) or "µV²" (per_hz=False)."""
         f = power_unit if per_hz else (lambda u: f"{u}²")
         return dict(unit=f(self.unit), channel_units={k: f(v) for k, v in self.channel_units.items()})
+
+    def common_unit(self) -> str:
+        """The unit every channel is in ("" when they are in several): what a window labels its axis with."""
+        units = set(self.units())
+        return next(iter(units)) if len(units) == 1 else ("" if units else self.unit)
 
     def mixed_units(self) -> bool:
         """Channels in more than one unit."""

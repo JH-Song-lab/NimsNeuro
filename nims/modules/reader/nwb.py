@@ -33,7 +33,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from nims.api import ClusterData, DATA_TYPES, DataObject, EventData, FileArray, SignalData, open_file, reader, warn
+from nims.api import (ClusterData, DATA_TYPES, DataObject, EventData, FileArray, SignalData, microvolt_factor,
+                      open_file, reader, warn)
 from nims.modlib.internal.io.nwb_names import NIMS_EVENTS_DESCRIPTION, NIMS_EVENTS_TABLE_DESCRIPTION
 from nims.modlib.internal.io.recording_info import from_nwb, share_recording
 from nims.modlib.internal.io.sorted_units import probe_with_units, with_units
@@ -266,8 +267,9 @@ def _series_info(f, path: str) -> dict:
         t0 = float(ts[0]) if n else 0.0
         fs = (n - 1) / float(ts[n - 1] - ts[0]) if n > 1 else 1.0
     unit = _text(d.attrs.get("unit", "volts")).strip()
-    volts = unit.lower() in ("volts", "volt", "v")
-    to_uv = 1e6 if volts else 1.0          # volts are read as µV; another unit (a TimeSeries in °, g …) as it is
+    factor = microvolt_factor(unit)
+    volts = factor is not None
+    to_uv = factor if volts else 1.0       # voltages are read as µV; another unit (a TimeSeries in °, g …) as it is
     scale = float(d.attrs.get("conversion", 1.0)) * to_uv * np.ones(n_ch)
     if "channel_conversion" in g:
         scale = scale * np.asarray(g["channel_conversion"][()], float)
