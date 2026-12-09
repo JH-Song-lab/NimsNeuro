@@ -147,6 +147,25 @@ def test_default_threshold_is_mad_minus_4_5_sigma():
     assert s.counts()[1] == s.counts()[2] == 19 and 19 <= s.counts()[3] <= 21
 
 
+def test_noise_sigma_leaves_out_bad_intervals():
+    """σ (and so the MAD threshold) comes from the clean time only: a loud artifact in a bad interval does not raise
+    it. Known answer: σ of the noise outside the interval."""
+    from nims.framework.datatype import SignalData
+    from nims.modlib.internal.spike.threshold import noise_sigma
+    rng = np.random.default_rng(5)
+    fs, n = 20000.0, 40000
+    data = rng.normal(0, 5.0, size=(1, n))
+    data[0, 10000:30000] = rng.normal(0, 200.0, size=20000)          # half the time: a huge artifact
+    x = annotate(SignalData(data=data.astype(np.float32), fs=fs, channels=[1]), intervals=[[0.5, 1.5]])
+    spec = PROCESSORS["Spike Detection"]
+    per = spec.run(spec.params_cls(), {"in": x})["spikes"].detection["per_channel"]["1"]
+    clean = np.r_[data[0, :10000], data[0, 30000:]].astype(np.float32)
+    assert abs(per["sigma"] - noise_sigma(clean)) < 1e-6 * per["sigma"]
+    assert 4.8 < per["sigma"] < 5.2 and abs(per["low_uv"] + 4.5 * per["sigma"]) < 1e-6
+    whole = spec.run(spec.params_cls(), {"in": SignalData(data=data.astype(np.float32), fs=fs, channels=[1])})
+    assert whole["spikes"].detection["per_channel"]["1"]["sigma"] > 2.5 * per["sigma"]   # ~15 with the artifact in
+
+
 def _biphasic(fs=20000.0, seconds=2.0, seed=3):
     """Spikes with a trough and, 0.4 ms later, a peak; every 2nd one has the larger peak (Both mode marks it
     there). Returns (signal, trough samples)."""
