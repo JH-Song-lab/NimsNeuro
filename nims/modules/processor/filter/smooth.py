@@ -112,8 +112,11 @@ def smooth_1d(d: np.ndarray, p: SmoothParams, fs: float) -> np.ndarray:
 
 
 def memory(p: SmoothParams, inputs) -> int:
-    """Bytes needed: every channel in float64, the stacked result, and one channel's smoothing work."""
-    return int(6.5 * signal_bytes(inputs.get("in")))
+    """Bytes needed: every channel in float64, the stacked result, and one channel's smoothing work (the DCT of a
+    wide Gaussian more)."""
+    x = inputs.get("in")
+    wide = p.method == GAUSSIAN and int(4.0 * p.sigma_ms * x.fs / 1000.0 + 0.5) > _DIRECT_RADIUS
+    return int(6.5 * signal_bytes(x)) + (64 * x.n_samples if wide else 0)
 
 
 @processor("Smooth", inputs={"in": SignalData}, outputs={"out": SignalData},

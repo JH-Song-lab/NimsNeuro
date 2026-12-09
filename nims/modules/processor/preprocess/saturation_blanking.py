@@ -107,8 +107,9 @@ def stretches(mask: np.ndarray, before: int, after: int) -> tuple[np.ndarray, np
 
 
 def memory(p: SaturationBlankingParams, inputs) -> int:
-    """Bytes needed: the result and the masks."""
-    return int(1.5 * signal_bytes(inputs.get("in")))
+    """Bytes needed: the result, the masks and one channel's work."""
+    x = inputs.get("in")
+    return int(0.6 * signal_bytes(x)) + 20 * x.n_samples
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData},

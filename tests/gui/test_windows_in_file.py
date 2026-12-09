@@ -138,7 +138,8 @@ def test_measure_preview_on_a_signal_in_its_file_is_the_one_in_memory():
         try:
             wm, wf = _open(mw, "Measure", {}, "signal", x), _open(mw, "Measure", {}, "signal", y)
             assert pump(lambda: wm.input is not None and wf.input is not None and wf._file_row is not None, 15)
-            for start, end in ((10.0, 10.5), (-0.5, 0.5), (399.5, 405.0), (500.0, 510.0), (2.0, 1.0)):
+            for start, end in ((10.0, 10.5), (-0.5, 0.5), (399.5, 405.0), (500.0, 510.0), (2.0, 1.0), (-0.5, 0.0),
+                               (399.999, 405.0)):   # (the last two touch an end of the data only)
                 got = []
                 for w in (wm, wf):
                     try:

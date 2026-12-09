@@ -111,8 +111,16 @@ def _freq_rows(labels, ids, freqs, msc, phase, imag) -> dict:
 
 
 def memory(p: CoherenceParams, inputs) -> int:
-    """Bytes needed: the channels' short-time spectra (complex) and their cross terms."""
-    return 18 * signal_bytes(inputs.get("in"))
+    """Bytes needed: the channels' short-time spectra (complex), and for every pair its cross spectrum and the
+    window's cross terms (complex, one value per frequency of the window)."""
+    x = inputs.get("in")
+    try:
+        _rows, pairs, _ = resolve_pairs(x, p, BLOCK_NAME)
+        n_pairs = len(pairs)
+    except Exception:
+        n_pairs = x.n_channels * (x.n_channels - 1) // 2
+    freqs = int(round(p.segment * x.fs)) // 2 + 1
+    return 18 * signal_bytes(x) + 64 * n_pairs * freqs
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"table": TableData},

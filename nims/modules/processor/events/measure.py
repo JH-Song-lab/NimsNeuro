@@ -173,7 +173,9 @@ def memory(p: MeasureParams, inputs) -> int:
     x = inputs.get("epochs") if inputs.get("epochs") is not None else inputs.get("signal")
     if x is None:
         return 0
-    return int(3.3 * signal_bytes(x)) + 10 * x.data.shape[-1]
+    n = x.data.shape[-1]
+    window = min(n, max(0.0, (p.end - p.start)) * x.fs + 1) / max(1, n)   # part of the waves in the window
+    return int((3.3 + 6.0 * window) * signal_bytes(x)) + 10 * n
 
 
 @processor(BLOCK_NAME, inputs={"epochs?": EpochedData, "signal?": SignalData}, outputs={"out": TableData},

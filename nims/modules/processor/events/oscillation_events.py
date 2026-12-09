@@ -113,7 +113,7 @@ def _shown(t: np.ndarray, env: np.ndarray):
 
 def memory(p: OscillationEventsParams, inputs) -> int:
     """Bytes needed: band-passed signal, envelope and its smoothing for every channel (float64)."""
-    return int(16.5 * signal_bytes(inputs.get("in")))
+    return 19 * signal_bytes(inputs.get("in"))
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"events": EventData, "table": TableData},

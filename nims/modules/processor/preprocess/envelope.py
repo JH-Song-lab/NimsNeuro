@@ -45,7 +45,7 @@ def memory(p: EnvelopeParams, inputs) -> int:
     x = inputs.get("in")
     if p.method == "Rectify + low-pass":
         return int(1.2 * signal_bytes(x)) + 40 * x.n_samples
-    return 2 * signal_bytes(x) + 10 * x.n_samples
+    return 2 * signal_bytes(x) + 35 * x.n_samples
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData}, params=EnvelopeParams, memory=memory)

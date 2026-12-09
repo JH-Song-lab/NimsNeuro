@@ -181,13 +181,14 @@ def memory(p: FrequencyFilterParams, inputs) -> int:
     states and one read of the input at a time; FIR reads the whole signal first."""
     x = inputs.get("in")
     size = x.n_channels * x.n_samples * 4
+    row = 32 * x.n_samples if p.design == FIR else 0   # FIR: one channel's float64 convolution
     if not isinstance(x.data, LazyArray):
-        return int(5.5 * size)
+        return int(5.5 * size) + row
     if p.design == FIR:
-        return int(6.5 * size)
+        return int(6.5 * size) + row
     sections = 2 * p.order if p.mode == BAND else p.order
     return (filter_stream.state_bytes(x.n_channels, x.n_samples, sections, p.zero_phase)
-            + 8 * min(filter_stream.READ_BYTES, size))
+            + int(7.5 * min(filter_stream.READ_BYTES, size)))
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData},

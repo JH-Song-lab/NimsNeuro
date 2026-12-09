@@ -245,7 +245,7 @@ def memory(p: ExpressionParams, inputs) -> int:
     """Bytes needed: float64 copies of the inputs and one temporary array per operation of the formula."""
     size = signal_bytes(inputs.get("x")) + signal_bytes(inputs.get("y"))
     ops = len(re.findall(r"[-+*/%<>=!&|^]+|\w+\s*\(", p.formula or ""))
-    return int(size * (4 + 0.75 * ops))
+    return int(size * (6 + 1.0 * ops))
 
 
 @processor(BLOCK_NAME, inputs={"x": SignalData, "y?": SignalData}, outputs={"out": SignalData},

@@ -52,10 +52,14 @@ class EpochsParams:
 
 
 def _epoch_count(p: EpochsParams, inputs) -> tuple[int, int]:
-    """(epochs at most, samples per epoch)."""
+    """(epochs at most, samples per epoch). Events not known yet (the Run check sizes the blocks before any event
+    exists): epochs as long as the window, two per window length (overlapping) over the whole signal."""
     x, ev = inputs.get("in"), inputs.get("events")
     if ev is not None:
-        return ev.n_events, int(round(p.before * x.fs)) + int(round(p.after * x.fs))
+        width = max(1, int(round(p.before * x.fs)) + int(round(p.after * x.fs)))
+        if isinstance(ev, EventData):
+            return ev.n_events, width
+        return 2 * max(1, x.n_samples // width), width
     width = max(1, int(round(p.length * x.fs)))
     step = max(1, int(round((p.step or p.length) * x.fs)))
     return max(0, (x.n_samples - width) // step + 1), width
@@ -69,7 +73,7 @@ def output(p: EpochsParams, inputs) -> int:
 
 def memory(p: EpochsParams, inputs) -> int:
     """Bytes needed: the epochs (float32) and their cutting."""
-    return int(1.5 * output(p, inputs)) + int(0.05 * signal_bytes(inputs.get("in")))
+    return int(2.2 * output(p, inputs)) + int(0.05 * signal_bytes(inputs.get("in")))   # baseline: two copies
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData, "events?": EventData}, outputs={"out": EpochedData},

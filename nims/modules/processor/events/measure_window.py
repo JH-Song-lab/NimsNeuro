@@ -22,7 +22,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel,
                                QVBoxLayout, QWidget)
 
-from nims.api import EpochedData, LazyArray, collect_warnings as collect
+from nims.api import EpochedData, LazyArray, collect_warnings as collect, warn
 from nims.api.gui import TIME_EVENT, TIME_RECORDING, ViewerWindow, link_time_axis, register_window
 from nims.modlib.internal.widgets.trace_feed import TraceFeed
 from nims.modules.processor.events.measure import (BLOCK_NAME, MEASURES, POLARITIES, ROWS, measure_waves,
@@ -306,33 +306,34 @@ class MeasureWindow(ViewerWindow):
         QTimer.singleShot(0, lambda: self.set_window(a, b))
 
     # preview ----------------------------------------------------------------------------
-    def _waveform(self, p) -> tuple[np.ndarray, np.ndarray, object]:
-        """(t, wave, params) the measurements look at for p's window: the whole waveform in memory; a signal still
-        in its file: the window's samples only, with the same errors and clipping warning as in memory (the
+    def _measure(self, p) -> dict:
+        """measure_waves of the waveform shown for p's window: the whole waveform in memory; a signal still in its
+        file: the window's samples only, with the same values, errors and clipping warning as in memory (the
         recording's span, not the part's)."""
         if self._file_row is None:
-            return self.t, self.wave, p
+            return measure_waves(self.t, self.wave[None, :], p) if len(self.wave) else {}
         start, end = float(p.start), float(p.end)
         t0, t1 = self.feed.t_span()
         ends = np.array([t0, t1])
         if end <= start or end < t0 - 1e-12 or start > t1 + 1e-12:
-            return ends, np.zeros(2), p          # measure_waves raises as it does in memory
-        if start < t0 - 1e-9 or end > t1 + 1e-9:
-            window_index(ends, start, end)        # the clipping warning
-            start, end = max(start, t0), min(end, t1)
-        t, wave = self.feed.part(self._file_row, start, end)
-        return t, wave, dataclasses.replace(p, start=start, end=end)
+            return measure_waves(ends, np.zeros((1, 2)), p)   # raises as it does in memory
+        clipped = start < t0 - 1e-9 or end > t1 + 1e-9
+        if clipped:
+            window_index(ends, start, end)                    # the clipping warning
+        t, wave = self.feed.part(self._file_row, max(start, t0), min(end, t1))
+        with collect() as inner:                              # the part's own clipping warning: not shown
+            found = measure_waves(t, wave[None, :], p)
+        for msg in inner.messages:
+            if not (clipped and "was clipped" in msg):
+                warn(msg)
+        return found
 
     def preview_values(self, start: float | None = None, end: float | None = None) -> dict[str, float]:
         """Measurements of the waveform shown, for the given window (default: the block's)."""
         p = self.params
         if start is not None:
             p = dataclasses.replace(p, start=float(start), end=float(end))
-        t, wave, p = self._waveform(p)
-        if not len(wave):
-            return {}
-        vals = measure_waves(t, wave[None, :], p)
-        return {k: float(v[0]) for k, v in vals.items()}
+        return {k: float(v[0]) for k, v in self._measure(p).items()}
 
     def _update_preview(self, start: float | None = None, end: float | None = None):
         p = self.params
@@ -348,8 +349,7 @@ class MeasureWindow(ViewerWindow):
         try:
             with collect() as w:
                 q = dataclasses.replace(p, m_peak=True, m_latency=True, **window)
-                t, wave, q = self._waveform(q)
-                found = measure_waves(t, wave[None, :], q) if len(wave) else {}
+                found = self._measure(q)
         except ValueError as e:
             self.preview.setText(f"<span style='color:#e65100'>{str(e).split(': ', 1)[-1]}</span>")
             self.peak_mark.setData([], [])

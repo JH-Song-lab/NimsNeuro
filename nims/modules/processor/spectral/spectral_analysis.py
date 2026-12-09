@@ -307,7 +307,8 @@ def memory(p: SpectralViewerParams, inputs) -> int:
     else:
         frames, freqs = n / max(1.0, p.window * (1 - p.overlap / 100.0)), int(p.window) // 2 + 1
     sg = min(SG_BUDGET_MB * 1e6, rows * frames * freqs * 4)
-    extra = 90 * n if p.spec_method == MULTITAPER else 0
+    tapers = int(p.mt_tapers) or max(1, int(2 * p.mt_nw) - 1)
+    extra = 25 * tapers * n if p.spec_method == MULTITAPER else 0
     return int(7 * signal_bytes(x) + 40 * n + extra + 2 * sg)
 
 

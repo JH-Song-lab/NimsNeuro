@@ -476,7 +476,10 @@ class Engine:
         # reading: the samples, and one piece of the file at a time on its way in (lazy.read)
         read = 0 if spec.lazy else in_files + min(in_files, lazy_module.BLOCK_BYTES)
         if spec.memory is not None:
-            return int(spec.memory(params, inputs) or 0) + read
+            try:
+                return int(spec.memory(params, inputs) or 0) + read
+            except Exception:   # inputs it cannot size (wrong type, empty, fs 0): the block says what is wrong
+                pass
         return 3 * (estimate_bytes(inputs) + in_files) + read
 
     def _read_inputs(self, ctx: _Ctx, node: Node, inputs: dict) -> dict:
