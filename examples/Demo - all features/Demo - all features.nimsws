@@ -6,7 +6,7 @@
     "nodes": [
       {
         "type": "processor",
-        "id": "b00ddb86",
+        "id": "8f2275f3",
         "title": "Signal generator",
         "pos": [
           480.0,
@@ -25,7 +25,7 @@
       },
       {
         "type": "processor",
-        "id": "2975e098",
+        "id": "240f0e09",
         "title": "Signal view",
         "pos": [
           980.0,
@@ -37,7 +37,7 @@
       },
       {
         "type": "processor",
-        "id": "3a387182",
+        "id": "06dc1f2b",
         "title": "Saturation blanking",
         "pos": [
           1230.0,
@@ -61,7 +61,7 @@
       },
       {
         "type": "processor",
-        "id": "a736e2b0",
+        "id": "085f02a9",
         "title": "Line noise removal",
         "pos": [
           480.0,
@@ -79,7 +79,7 @@
       },
       {
         "type": "processor",
-        "id": "97236dbc",
+        "id": "7f362c92",
         "title": "Artifact rejection",
         "pos": [
           730.0,
@@ -108,7 +108,7 @@
       },
       {
         "type": "processor",
-        "id": "b55c74f4",
+        "id": "255f5d90",
         "title": "Bad channel interpolation",
         "pos": [
           980.0,
@@ -124,7 +124,7 @@
       },
       {
         "type": "processor",
-        "id": "45b1c4d3",
+        "id": "42c80b70",
         "title": "Re-reference",
         "pos": [
           1230.0,
@@ -138,7 +138,7 @@
       },
       {
         "type": "sink",
-        "id": "53d97507",
+        "id": "5317d533",
         "title": "RAM",
         "pos": [
           1480.0,
@@ -155,7 +155,7 @@
       },
       {
         "type": "processor",
-        "id": "c556f110",
+        "id": "27a6913d",
         "title": "Signal view",
         "pos": [
           1730.0,
@@ -167,7 +167,7 @@
       },
       {
         "type": "processor",
-        "id": "67286ec7",
+        "id": "3a26cb9e",
         "title": "Downsample",
         "pos": [
           480.0,
@@ -184,7 +184,7 @@
       },
       {
         "type": "processor",
-        "id": "8f7f9b06",
+        "id": "5e4978a2",
         "title": "Frequency filter",
         "pos": [
           730.0,
@@ -209,7 +209,7 @@
       },
       {
         "type": "sink",
-        "id": "0533b503",
+        "id": "62637580",
         "title": "RAM",
         "pos": [
           980.0,
@@ -226,7 +226,7 @@
       },
       {
         "type": "processor",
-        "id": "8cac56fd",
+        "id": "45f6b116",
         "title": "Spectral analysis",
         "pos": [
           1230.0,
@@ -292,7 +292,7 @@
       },
       {
         "type": "processor",
-        "id": "d26f5b06",
+        "id": "29bca60c",
         "title": "Spectrum view",
         "pos": [
           1480.0,
@@ -304,7 +304,7 @@
       },
       {
         "type": "processor",
-        "id": "788d36fe",
+        "id": "4be5f1dd",
         "title": "Spectrogram view",
         "pos": [
           1480.0,
@@ -316,7 +316,7 @@
       },
       {
         "type": "processor",
-        "id": "3041e589",
+        "id": "0cd7852c",
         "title": "Spectrum map view",
         "pos": [
           1480.0,
@@ -328,7 +328,7 @@
       },
       {
         "type": "processor",
-        "id": "67a2e379",
+        "id": "4067b351",
         "title": "Table view",
         "pos": [
           1730.0,
@@ -340,7 +340,7 @@
       },
       {
         "type": "processor",
-        "id": "84510b14",
+        "id": "4cd7625c",
         "title": "Electrode map view",
         "pos": [
           1730.0,
@@ -352,7 +352,7 @@
       },
       {
         "type": "processor",
-        "id": "d7da104e",
+        "id": "d14edfa4",
         "title": "FOOOF (specparam)",
         "pos": [
           1730.0,
@@ -375,7 +375,7 @@
       },
       {
         "type": "processor",
-        "id": "33362e70",
+        "id": "ce4d55e4",
         "title": "Table view",
         "pos": [
           1980.0,
@@ -387,7 +387,7 @@
       },
       {
         "type": "processor",
-        "id": "7fafed4e",
+        "id": "ea4d544c",
         "title": "Oscillation events",
         "pos": [
           1980.0,
@@ -413,7 +413,7 @@
       },
       {
         "type": "processor",
-        "id": "22a28ead",
+        "id": "215b5888",
         "title": "Event view",
         "pos": [
           2230.0,
@@ -425,7 +425,7 @@
       },
       {
         "type": "processor",
-        "id": "f88a9e3e",
+        "id": "7f0ea40b",
         "title": "Channel editor",
         "pos": [
           2230.0,
@@ -442,7 +442,7 @@
       },
       {
         "type": "processor",
-        "id": "4094210f",
+        "id": "6edad71e",
         "title": "Coherence",
         "pos": [
           2480.0,
@@ -489,7 +489,7 @@
       },
       {
         "type": "processor",
-        "id": "048b358c",
+        "id": "345b8200",
         "title": "Phase locking (PLV)",
         "pos": [
           2730.0,
@@ -532,7 +532,7 @@
       },
       {
         "type": "processor",
-        "id": "31ba2087",
+        "id": "3eb3e93a",
         "title": "Granger causality",
         "pos": [
           2980.0,
@@ -579,7 +579,7 @@
       },
       {
         "type": "processor",
-        "id": "f5a103c5",
+        "id": "28a2572b",
         "title": "Cross-correlation",
         "pos": [
           2480.0,
@@ -600,7 +600,7 @@
       },
       {
         "type": "processor",
-        "id": "4469f851",
+        "id": "512c4f0b",
         "title": "Phase-amplitude coupling",
         "pos": [
           2730.0,
@@ -633,7 +633,7 @@
       },
       {
         "type": "processor",
-        "id": "22d693cc",
+        "id": "b5a452a3",
         "title": "Entropy & complexity",
         "pos": [
           2980.0,
@@ -661,7 +661,7 @@
       },
       {
         "type": "processor",
-        "id": "73df12b8",
+        "id": "7fe4340c",
         "title": "Table view",
         "pos": [
           3230.0,
@@ -673,7 +673,7 @@
       },
       {
         "type": "processor",
-        "id": "a32c95a2",
+        "id": "4cc8206c",
         "title": "Hilbert (amplitude & phase)",
         "pos": [
           2480.0,
@@ -689,7 +689,7 @@
       },
       {
         "type": "processor",
-        "id": "13acd2dd",
+        "id": "67067c32",
         "title": "Signal view",
         "pos": [
           2730.0,
@@ -701,7 +701,7 @@
       },
       {
         "type": "processor",
-        "id": "332d45b0",
+        "id": "35dee17b",
         "title": "Frequency filter",
         "pos": [
           480.0,
@@ -726,7 +726,7 @@
       },
       {
         "type": "sink",
-        "id": "ce47afc9",
+        "id": "ea1ca9f3",
         "title": "RAM",
         "pos": [
           730.0,
@@ -743,7 +743,7 @@
       },
       {
         "type": "processor",
-        "id": "8ab3a7a2",
+        "id": "bde50dd3",
         "title": "Signal view",
         "pos": [
           730.0,
@@ -755,7 +755,7 @@
       },
       {
         "type": "processor",
-        "id": "7c117ded",
+        "id": "873a8acf",
         "title": "Spike Detection",
         "pos": [
           980.0,
@@ -783,7 +783,7 @@
       },
       {
         "type": "processor",
-        "id": "2f34d764",
+        "id": "57357b67",
         "title": "Spike Clustering",
         "pos": [
           1230.0,
@@ -816,7 +816,7 @@
       },
       {
         "type": "processor",
-        "id": "32eec9a6",
+        "id": "dc357fb9",
         "title": "Spike Curation",
         "pos": [
           1480.0,
@@ -843,7 +843,7 @@
       },
       {
         "type": "processor",
-        "id": "c9d266e7",
+        "id": "41bb0f78",
         "title": "Unit Filter",
         "pos": [
           1730.0,
@@ -860,7 +860,7 @@
       },
       {
         "type": "processor",
-        "id": "0019fc69",
+        "id": "36f9e6e4",
         "title": "Cluster view",
         "pos": [
           1980.0,
@@ -872,7 +872,7 @@
       },
       {
         "type": "processor",
-        "id": "c9b069dd",
+        "id": "4acc32ff",
         "title": "Spike waveform view",
         "pos": [
           1980.0,
@@ -884,7 +884,7 @@
       },
       {
         "type": "processor",
-        "id": "b6584726",
+        "id": "f708993a",
         "title": "Probe spike view",
         "pos": [
           1980.0,
@@ -896,7 +896,7 @@
       },
       {
         "type": "processor",
-        "id": "986a9fb6",
+        "id": "cf9bfdc6",
         "title": "Waveform metrics",
         "pos": [
           2230.0,
@@ -912,7 +912,7 @@
       },
       {
         "type": "processor",
-        "id": "42693abe",
+        "id": "54c30a78",
         "title": "ISI Histogram",
         "pos": [
           2480.0,
@@ -932,7 +932,7 @@
       },
       {
         "type": "processor",
-        "id": "ecae996c",
+        "id": "12671a9e",
         "title": "Correlogram",
         "pos": [
           2730.0,
@@ -955,7 +955,7 @@
       },
       {
         "type": "processor",
-        "id": "db1c7077",
+        "id": "fa40fce3",
         "title": "Firing Rate",
         "pos": [
           2230.0,
@@ -978,7 +978,7 @@
       },
       {
         "type": "processor",
-        "id": "3d2ad8b1",
+        "id": "fcbc9070",
         "title": "Burst detection",
         "pos": [
           2480.0,
@@ -1002,7 +1002,7 @@
       },
       {
         "type": "processor",
-        "id": "1cb52c5b",
+        "id": "44857bc4",
         "title": "Table view",
         "pos": [
           2980.0,
@@ -1014,7 +1014,7 @@
       },
       {
         "type": "processor",
-        "id": "090cf3e4",
+        "id": "b299bf1c",
         "title": "Spike-triggered average",
         "pos": [
           2730.0,
@@ -1040,7 +1040,7 @@
       },
       {
         "type": "processor",
-        "id": "d058b7d4",
+        "id": "238b6f5f",
         "title": "Template realign",
         "pos": [
           2230.0,
@@ -1058,7 +1058,7 @@
       },
       {
         "type": "processor",
-        "id": "10006763",
+        "id": "8605029a",
         "title": "Spike Clustering",
         "pos": [
           2480.0,
@@ -1092,7 +1092,7 @@
       },
       {
         "type": "processor",
-        "id": "1643ed4f",
+        "id": "ee332c29",
         "title": "Unit comparison",
         "pos": [
           2730.0,
@@ -1109,7 +1109,7 @@
       },
       {
         "type": "processor",
-        "id": "efbcdbfa",
+        "id": "1e9de2f2",
         "title": "Signal generator",
         "pos": [
           480.0,
@@ -1128,7 +1128,7 @@
       },
       {
         "type": "processor",
-        "id": "4be01c9b",
+        "id": "f02ee0db",
         "title": "Events",
         "pos": [
           730.0,
@@ -1154,7 +1154,7 @@
       },
       {
         "type": "processor",
-        "id": "4932a886",
+        "id": "9b04ad09",
         "title": "Event view",
         "pos": [
           980.0,
@@ -1166,7 +1166,7 @@
       },
       {
         "type": "processor",
-        "id": "90e14f3f",
+        "id": "431038d4",
         "title": "Stim artifact removal",
         "pos": [
           730.0,
@@ -1183,7 +1183,7 @@
       },
       {
         "type": "processor",
-        "id": "1c8b6ce8",
+        "id": "a69a0fe4",
         "title": "Epochs",
         "pos": [
           980.0,
@@ -1202,7 +1202,7 @@
       },
       {
         "type": "processor",
-        "id": "64c1cd28",
+        "id": "45e39e41",
         "title": "Epochs view",
         "pos": [
           1230.0,
@@ -1214,7 +1214,7 @@
       },
       {
         "type": "processor",
-        "id": "78b9b64c",
+        "id": "523954d7",
         "title": "Epoch average",
         "pos": [
           1230.0,
@@ -1229,7 +1229,7 @@
       },
       {
         "type": "processor",
-        "id": "8a988a0f",
+        "id": "b8e10a24",
         "title": "Signal view",
         "pos": [
           1480.0,
@@ -1241,7 +1241,7 @@
       },
       {
         "type": "processor",
-        "id": "07ee4700",
+        "id": "51477ccd",
         "title": "Condition difference",
         "pos": [
           1230.0,
@@ -1257,7 +1257,7 @@
       },
       {
         "type": "processor",
-        "id": "f3a98b69",
+        "id": "03191d4c",
         "title": "Signal view",
         "pos": [
           1480.0,
@@ -1269,7 +1269,7 @@
       },
       {
         "type": "processor",
-        "id": "7f81ed94",
+        "id": "f158ee87",
         "title": "Epoch time-frequency",
         "pos": [
           1230.0,
@@ -1297,7 +1297,7 @@
       },
       {
         "type": "processor",
-        "id": "7b1a74ea",
+        "id": "59343ed0",
         "title": "Time-frequency view",
         "pos": [
           1480.0,
@@ -1309,7 +1309,7 @@
       },
       {
         "type": "processor",
-        "id": "f0da35fb",
+        "id": "fc2a08b3",
         "title": "Measure",
         "pos": [
           1730.0,
@@ -1331,7 +1331,7 @@
       },
       {
         "type": "processor",
-        "id": "e818188c",
+        "id": "9733b0b8",
         "title": "Table view",
         "pos": [
           1980.0,
@@ -1343,7 +1343,7 @@
       },
       {
         "type": "processor",
-        "id": "91e7f9a8",
+        "id": "b10cc68c",
         "title": "Bar / box plot view",
         "pos": [
           2230.0,
@@ -1355,7 +1355,7 @@
       },
       {
         "type": "processor",
-        "id": "95001995",
+        "id": "ddc8f2fd",
         "title": "Frequency filter",
         "pos": [
           1730.0,
@@ -1380,7 +1380,7 @@
       },
       {
         "type": "processor",
-        "id": "e50f6c08",
+        "id": "13f2bd30",
         "title": "Spike Detection",
         "pos": [
           1980.0,
@@ -1409,7 +1409,7 @@
       },
       {
         "type": "processor",
-        "id": "9ff48cb1",
+        "id": "ae150b48",
         "title": "PSTH",
         "pos": [
           2230.0,
@@ -1431,7 +1431,7 @@
       },
       {
         "type": "processor",
-        "id": "f4167bc8",
+        "id": "e2af30d5",
         "title": "Bar / box plot view",
         "pos": [
           2480.0,
@@ -1443,7 +1443,7 @@
       },
       {
         "type": "processor",
-        "id": "c7497231",
+        "id": "5f9d8035",
         "title": "Signal generator",
         "pos": [
           480.0,
@@ -1462,7 +1462,7 @@
       },
       {
         "type": "processor",
-        "id": "4592bb5a",
+        "id": "54410620",
         "title": "Channel editor",
         "pos": [
           805.0,
@@ -1478,7 +1478,7 @@
       },
       {
         "type": "processor",
-        "id": "7c8076df",
+        "id": "20423fbb",
         "title": "Time editor",
         "pos": [
           805.0,
@@ -1494,7 +1494,7 @@
       },
       {
         "type": "processor",
-        "id": "8288da9a",
+        "id": "adeb3659",
         "title": "Stitch (channels)",
         "pos": [
           1130.0,
@@ -1509,7 +1509,7 @@
       },
       {
         "type": "processor",
-        "id": "076c27b1",
+        "id": "e22aa765",
         "title": "Envelope",
         "pos": [
           1130.0,
@@ -1527,7 +1527,7 @@
       },
       {
         "type": "processor",
-        "id": "74004f98",
+        "id": "7858bbc7",
         "title": "Stitch (time)",
         "pos": [
           1130.0,
@@ -1542,7 +1542,7 @@
       },
       {
         "type": "processor",
-        "id": "8bdb187e",
+        "id": "2dbaec72",
         "title": "Smooth",
         "pos": [
           1380.0,
@@ -1559,7 +1559,7 @@
       },
       {
         "type": "processor",
-        "id": "e2f613b6",
+        "id": "de60f4f2",
         "title": "Signal view",
         "pos": [
           1380.0,
@@ -1571,7 +1571,7 @@
       },
       {
         "type": "processor",
-        "id": "411652c3",
+        "id": "06d543fb",
         "title": "Resample",
         "pos": [
           1380.0,
@@ -1585,7 +1585,7 @@
       },
       {
         "type": "processor",
-        "id": "aef7320c",
+        "id": "dd6504db",
         "title": "Set start time",
         "pos": [
           1630.0,
@@ -1599,7 +1599,7 @@
       },
       {
         "type": "sink",
-        "id": "09e1ad91",
+        "id": "0a11dc8f",
         "title": "RAM",
         "pos": [
           1930.0,
@@ -1616,7 +1616,7 @@
       },
       {
         "type": "foreach",
-        "id": "ea9d9ae5",
+        "id": "9bf43927",
         "title": "For each file",
         "pos": [
           480.0,
@@ -1626,7 +1626,7 @@
           "nodes": [
             {
               "type": "foreach_file",
-              "id": "b71ecc49",
+              "id": "8478a76e",
               "title": "Current file",
               "pos": [
                 520.0,
@@ -1637,7 +1637,7 @@
             },
             {
               "type": "foreach_output",
-              "id": "6937fefb",
+              "id": "e9e1c388",
               "title": "table",
               "pos": [
                 1350.0,
@@ -1647,7 +1647,7 @@
             },
             {
               "type": "processor",
-              "id": "8697b26a",
+              "id": "258492fc",
               "title": "Signal generator",
               "pos": [
                 680.0,
@@ -1667,7 +1667,7 @@
             },
             {
               "type": "processor",
-              "id": "528ccca5",
+              "id": "abe4f26d",
               "title": "Frequency filter",
               "pos": [
                 892.5,
@@ -1692,7 +1692,7 @@
             },
             {
               "type": "processor",
-              "id": "311ab596",
+              "id": "bc78ef70",
               "title": "Spike Detection",
               "pos": [
                 1105.0,
@@ -1721,7 +1721,7 @@
             },
             {
               "type": "processor",
-              "id": "f855f626",
+              "id": "4aefaef9",
               "title": "Firing Rate",
               "pos": [
                 1317.5,
@@ -1745,31 +1745,31 @@
           ],
           "links": [
             {
-              "id": "85770f2b",
-              "src": "8697b26a",
+              "id": "a040a3a2",
+              "src": "258492fc",
               "src_port": "out",
-              "dst": "528ccca5",
+              "dst": "abe4f26d",
               "dst_port": "in"
             },
             {
-              "id": "9589ab0b",
-              "src": "528ccca5",
+              "id": "d98208da",
+              "src": "abe4f26d",
               "src_port": "out",
-              "dst": "311ab596",
+              "dst": "bc78ef70",
               "dst_port": "in"
             },
             {
-              "id": "8e597f06",
-              "src": "311ab596",
+              "id": "60c9fe7f",
+              "src": "bc78ef70",
               "src_port": "spikes",
-              "dst": "f855f626",
+              "dst": "4aefaef9",
               "dst_port": "spikes"
             },
             {
-              "id": "8882e159",
-              "src": "f855f626",
+              "id": "2a3df7c5",
+              "src": "4aefaef9",
               "src_port": "table",
-              "dst": "6937fefb",
+              "dst": "e9e1c388",
               "dst_port": "in"
             }
           ]
@@ -1785,7 +1785,7 @@
         ],
         "sweep": [
           {
-            "node": "8697b26a",
+            "node": "258492fc",
             "param": "seed",
             "values": [
               1,
@@ -1794,7 +1794,7 @@
             ]
           },
           {
-            "node": "311ab596",
+            "node": "bc78ef70",
             "param": "low_sd",
             "values": [
               -3.5,
@@ -1806,7 +1806,7 @@
       },
       {
         "type": "processor",
-        "id": "2914185a",
+        "id": "befd9870",
         "title": "Table view",
         "pos": [
           1730.0,
@@ -1818,7 +1818,7 @@
       },
       {
         "type": "processor",
-        "id": "08653b1e",
+        "id": "dec036b9",
         "title": "Bar / box plot view",
         "pos": [
           1730.0,
@@ -1830,7 +1830,7 @@
       },
       {
         "type": "processor",
-        "id": "9bc6bd3c",
+        "id": "b749e1c8",
         "title": "Descriptive summary",
         "pos": [
           1980.0,
@@ -1845,7 +1845,7 @@
       },
       {
         "type": "processor",
-        "id": "700fa4e1",
+        "id": "e507915b",
         "title": "Compare 3+ groups",
         "pos": [
           1980.0,
@@ -1865,7 +1865,7 @@
       },
       {
         "type": "processor",
-        "id": "59873c45",
+        "id": "53e68426",
         "title": "Table view",
         "pos": [
           2230.0,
@@ -1877,7 +1877,7 @@
       },
       {
         "type": "processor",
-        "id": "96d346c6",
+        "id": "839cbf98",
         "title": "Table view",
         "pos": [
           2230.0,
@@ -1889,7 +1889,7 @@
       },
       {
         "type": "processor",
-        "id": "845b3ee7",
+        "id": "4ed1d3dc",
         "title": "Signal generator",
         "pos": [
           480.0,
@@ -1909,7 +1909,7 @@
       },
       {
         "type": "processor",
-        "id": "b72ef402",
+        "id": "4d7f4092",
         "title": "Expression",
         "pos": [
           730.0,
@@ -1923,7 +1923,7 @@
       },
       {
         "type": "processor",
-        "id": "d4e75464",
+        "id": "e90ada31",
         "title": "Signal view",
         "pos": [
           980.0,
@@ -1935,7 +1935,7 @@
       },
       {
         "type": "processor",
-        "id": "193949d6",
+        "id": "bcd53b74",
         "title": "Python",
         "pos": [
           1230.0,
@@ -1943,13 +1943,13 @@
         ],
         "processor": "Python",
         "params": {
-          "code": "# 직접 쓴 코드가 블록이 됩니다 (numpy, scipy 사용 가능)\nrms = np.sqrt(np.mean(x.data.astype(float) ** 2, axis=1))\nreturn {\"channel\": x.channels, \"rms (µV)\": rms}\n",
+          "code": "# your own code as a block (numpy, scipy available)\nrms = np.sqrt(np.mean(x.data.astype(float) ** 2, axis=1))\nreturn {\"channel\": x.channels, \"rms (µV)\": rms}\n",
           "returns": "Table"
         }
       },
       {
         "type": "processor",
-        "id": "0b5ede60",
+        "id": "e93f4fd2",
         "title": "Table view",
         "pos": [
           1480.0,
@@ -1961,7 +1961,7 @@
       },
       {
         "type": "processor",
-        "id": "7d964e83",
+        "id": "0b2a34f8",
         "title": "Signal view",
         "pos": [
           1230.0,
@@ -1973,7 +1973,7 @@
       },
       {
         "type": "group",
-        "id": "d6142bcb",
+        "id": "d520c7e7",
         "title": "Group",
         "pos": [
           805.0,
@@ -1983,7 +1983,25 @@
           "nodes": [
             {
               "type": "processor",
-              "id": "1aab627b",
+              "id": "a6acd349",
+              "title": "Envelope",
+              "pos": [
+                980.0,
+                3130.0
+              ],
+              "view": "min",
+              "processor": "Envelope",
+              "params": {
+                "method": "RMS (moving window)",
+                "window_ms": 50.0,
+                "cutoff_hz": 10.0,
+                "order": 4,
+                "remove_mean": true
+              }
+            },
+            {
+              "type": "processor",
+              "id": "5dfac3b5",
               "title": "Frequency filter",
               "pos": [
                 730.0,
@@ -2007,26 +2025,8 @@
               }
             },
             {
-              "type": "processor",
-              "id": "c5db4411",
-              "title": "Envelope",
-              "pos": [
-                980.0,
-                3130.0
-              ],
-              "view": "min",
-              "processor": "Envelope",
-              "params": {
-                "method": "RMS (moving window)",
-                "window_ms": 50.0,
-                "cutoff_hz": 10.0,
-                "order": 4,
-                "remove_mean": true
-              }
-            },
-            {
               "type": "group_input",
-              "id": "1c17476e",
+              "id": "3e6c2e34",
               "title": "in1",
               "pos": [
                 530.0,
@@ -2036,7 +2036,7 @@
             },
             {
               "type": "group_output",
-              "id": "cfcf8742",
+              "id": "977b38b3",
               "title": "out1",
               "pos": [
                 1230.0,
@@ -2047,24 +2047,24 @@
           ],
           "links": [
             {
-              "id": "fff6ad70",
-              "src": "1aab627b",
+              "id": "d4e7ac28",
+              "src": "5dfac3b5",
               "src_port": "out",
-              "dst": "c5db4411",
+              "dst": "a6acd349",
               "dst_port": "in"
             },
             {
-              "id": "7875025a",
-              "src": "1c17476e",
+              "id": "caaac324",
+              "src": "3e6c2e34",
               "src_port": "out",
-              "dst": "1aab627b",
+              "dst": "5dfac3b5",
               "dst_port": "in"
             },
             {
-              "id": "8b4f5ce8",
-              "src": "c5db4411",
+              "id": "9a76924d",
+              "src": "a6acd349",
               "src_port": "out",
-              "dst": "cfcf8742",
+              "dst": "977b38b3",
               "dst_port": "in"
             }
           ]
@@ -2073,716 +2073,716 @@
     ],
     "links": [
       {
-        "id": "2504901c",
-        "src": "b00ddb86",
+        "id": "f42cd5d8",
+        "src": "8f2275f3",
         "src_port": "out",
-        "dst": "2975e098",
+        "dst": "240f0e09",
         "dst_port": "in"
       },
       {
-        "id": "183607e8",
-        "src": "b00ddb86",
+        "id": "6e99c75f",
+        "src": "8f2275f3",
         "src_port": "out",
-        "dst": "3a387182",
+        "dst": "06dc1f2b",
         "dst_port": "in"
       },
       {
-        "id": "1550319d",
-        "src": "b00ddb86",
+        "id": "13cf0a0d",
+        "src": "8f2275f3",
         "src_port": "out",
-        "dst": "a736e2b0",
+        "dst": "085f02a9",
         "dst_port": "in"
       },
       {
-        "id": "d6609cf0",
-        "src": "a736e2b0",
+        "id": "f189984e",
+        "src": "085f02a9",
         "src_port": "out",
-        "dst": "97236dbc",
+        "dst": "7f362c92",
         "dst_port": "in"
       },
       {
-        "id": "f8cf99ce",
-        "src": "97236dbc",
+        "id": "6b4adcb5",
+        "src": "7f362c92",
         "src_port": "out",
-        "dst": "b55c74f4",
+        "dst": "255f5d90",
         "dst_port": "in"
       },
       {
-        "id": "5f69f36e",
-        "src": "b55c74f4",
+        "id": "b185bc6b",
+        "src": "255f5d90",
         "src_port": "out",
-        "dst": "45b1c4d3",
+        "dst": "42c80b70",
         "dst_port": "in"
       },
       {
-        "id": "72e135cb",
-        "src": "45b1c4d3",
+        "id": "febabb72",
+        "src": "42c80b70",
         "src_port": "out",
-        "dst": "53d97507",
+        "dst": "5317d533",
         "dst_port": "in"
       },
       {
-        "id": "4fdde225",
-        "src": "53d97507",
+        "id": "45d994f1",
+        "src": "5317d533",
         "src_port": "out",
-        "dst": "c556f110",
+        "dst": "27a6913d",
         "dst_port": "in"
       },
       {
-        "id": "9074b425",
-        "src": "53d97507",
+        "id": "8ab52a48",
+        "src": "5317d533",
         "src_port": "out",
-        "dst": "67286ec7",
+        "dst": "3a26cb9e",
         "dst_port": "in"
       },
       {
-        "id": "dfca7bcb",
-        "src": "67286ec7",
+        "id": "0becbf9f",
+        "src": "3a26cb9e",
         "src_port": "out",
-        "dst": "8f7f9b06",
+        "dst": "5e4978a2",
         "dst_port": "in"
       },
       {
-        "id": "a66e5210",
-        "src": "8f7f9b06",
+        "id": "d26186ed",
+        "src": "5e4978a2",
         "src_port": "out",
-        "dst": "0533b503",
+        "dst": "62637580",
         "dst_port": "in"
       },
       {
-        "id": "5fad6efa",
-        "src": "0533b503",
+        "id": "645c8a38",
+        "src": "62637580",
         "src_port": "out",
-        "dst": "8cac56fd",
+        "dst": "45f6b116",
         "dst_port": "in"
       },
       {
-        "id": "ebc9b441",
-        "src": "8cac56fd",
+        "id": "484f422f",
+        "src": "45f6b116",
         "src_port": "psd",
-        "dst": "d26f5b06",
+        "dst": "29bca60c",
         "dst_port": "in"
       },
       {
-        "id": "9df011ee",
-        "src": "8cac56fd",
+        "id": "bf8bfad9",
+        "src": "45f6b116",
         "src_port": "spectrogram",
-        "dst": "788d36fe",
+        "dst": "4be5f1dd",
         "dst_port": "in"
       },
       {
-        "id": "74f0e2af",
-        "src": "8cac56fd",
+        "id": "1b705c93",
+        "src": "45f6b116",
         "src_port": "psd",
-        "dst": "3041e589",
+        "dst": "0cd7852c",
         "dst_port": "in"
       },
       {
-        "id": "cdd3f58e",
-        "src": "8cac56fd",
+        "id": "1aa9cea7",
+        "src": "45f6b116",
         "src_port": "bands",
-        "dst": "67a2e379",
+        "dst": "4067b351",
         "dst_port": "in"
       },
       {
-        "id": "db59ee21",
-        "src": "8cac56fd",
+        "id": "bc96f0c7",
+        "src": "45f6b116",
         "src_port": "bands",
-        "dst": "84510b14",
+        "dst": "4cd7625c",
         "dst_port": "in"
       },
       {
-        "id": "4e6b1f15",
-        "src": "8cac56fd",
+        "id": "e9c35cb6",
+        "src": "45f6b116",
         "src_port": "psd",
-        "dst": "d7da104e",
+        "dst": "d14edfa4",
         "dst_port": "in"
       },
       {
-        "id": "61967d2d",
-        "src": "d7da104e",
+        "id": "9aa27664",
+        "src": "d14edfa4",
         "src_port": "table",
-        "dst": "33362e70",
+        "dst": "ce4d55e4",
         "dst_port": "in"
       },
       {
-        "id": "1f977807",
-        "src": "0533b503",
+        "id": "9e3857ea",
+        "src": "62637580",
         "src_port": "out",
-        "dst": "7fafed4e",
+        "dst": "ea4d544c",
         "dst_port": "in"
       },
       {
-        "id": "44b23e09",
-        "src": "7fafed4e",
+        "id": "b119e47b",
+        "src": "ea4d544c",
         "src_port": "events",
-        "dst": "22a28ead",
+        "dst": "215b5888",
         "dst_port": "in"
       },
       {
-        "id": "a31aefca",
-        "src": "0533b503",
+        "id": "8dda0d4e",
+        "src": "62637580",
         "src_port": "out",
-        "dst": "f88a9e3e",
+        "dst": "7f0ea40b",
         "dst_port": "in"
       },
       {
-        "id": "aae9cd41",
-        "src": "f88a9e3e",
+        "id": "fb775012",
+        "src": "7f0ea40b",
         "src_port": "out1",
-        "dst": "4094210f",
+        "dst": "6edad71e",
         "dst_port": "in"
       },
       {
-        "id": "1c48f849",
-        "src": "f88a9e3e",
+        "id": "5baac2e8",
+        "src": "7f0ea40b",
         "src_port": "out1",
-        "dst": "048b358c",
+        "dst": "345b8200",
         "dst_port": "in"
       },
       {
-        "id": "f59725bd",
-        "src": "f88a9e3e",
+        "id": "059638f1",
+        "src": "7f0ea40b",
         "src_port": "out1",
-        "dst": "31ba2087",
+        "dst": "3eb3e93a",
         "dst_port": "in"
       },
       {
-        "id": "8b21f3b1",
-        "src": "f88a9e3e",
+        "id": "a85f1c8a",
+        "src": "7f0ea40b",
         "src_port": "out1",
-        "dst": "f5a103c5",
+        "dst": "28a2572b",
         "dst_port": "in"
       },
       {
-        "id": "d73ae15a",
-        "src": "f88a9e3e",
+        "id": "a832e1e0",
+        "src": "7f0ea40b",
         "src_port": "out1",
-        "dst": "4469f851",
+        "dst": "512c4f0b",
         "dst_port": "in"
       },
       {
-        "id": "0d5d9d3e",
-        "src": "f88a9e3e",
+        "id": "e85b9a65",
+        "src": "7f0ea40b",
         "src_port": "out1",
-        "dst": "22d693cc",
+        "dst": "b5a452a3",
         "dst_port": "in"
       },
       {
-        "id": "3ce61223",
-        "src": "4094210f",
+        "id": "abdbac43",
+        "src": "6edad71e",
         "src_port": "table",
-        "dst": "73df12b8",
+        "dst": "7fe4340c",
         "dst_port": "in"
       },
       {
-        "id": "5a798ad1",
-        "src": "f88a9e3e",
+        "id": "d8ffdc46",
+        "src": "7f0ea40b",
         "src_port": "out1",
-        "dst": "a32c95a2",
+        "dst": "4cc8206c",
         "dst_port": "in"
       },
       {
-        "id": "9cc21188",
-        "src": "a32c95a2",
+        "id": "41ac47e6",
+        "src": "4cc8206c",
         "src_port": "amplitude",
-        "dst": "13acd2dd",
+        "dst": "67067c32",
         "dst_port": "in"
       },
       {
-        "id": "c91455b4",
-        "src": "53d97507",
+        "id": "62ff8853",
+        "src": "5317d533",
         "src_port": "out",
-        "dst": "332d45b0",
+        "dst": "35dee17b",
         "dst_port": "in"
       },
       {
-        "id": "58e23162",
-        "src": "332d45b0",
+        "id": "91c4547f",
+        "src": "35dee17b",
         "src_port": "out",
-        "dst": "ce47afc9",
+        "dst": "ea1ca9f3",
         "dst_port": "in"
       },
       {
-        "id": "23908808",
-        "src": "ce47afc9",
+        "id": "902f0dae",
+        "src": "ea1ca9f3",
         "src_port": "out",
-        "dst": "7c117ded",
+        "dst": "873a8acf",
         "dst_port": "in"
       },
       {
-        "id": "7989f585",
-        "src": "7c117ded",
+        "id": "f2f4ea43",
+        "src": "873a8acf",
         "src_port": "spikes",
-        "dst": "2f34d764",
+        "dst": "57357b67",
         "dst_port": "spikes"
       },
       {
-        "id": "791391e8",
-        "src": "2f34d764",
+        "id": "8334c9c7",
+        "src": "57357b67",
         "src_port": "clusters",
-        "dst": "32eec9a6",
+        "dst": "dc357fb9",
         "dst_port": "clusters"
       },
       {
-        "id": "8693f17b",
-        "src": "ce47afc9",
+        "id": "bc4a59bc",
+        "src": "ea1ca9f3",
         "src_port": "out",
-        "dst": "32eec9a6",
+        "dst": "dc357fb9",
         "dst_port": "signal"
       },
       {
-        "id": "2f83c356",
-        "src": "32eec9a6",
+        "id": "3697c93c",
+        "src": "dc357fb9",
         "src_port": "clusters",
-        "dst": "c9d266e7",
+        "dst": "41bb0f78",
         "dst_port": "clusters"
       },
       {
-        "id": "9b5c1a49",
-        "src": "ce47afc9",
+        "id": "1ef3f407",
+        "src": "ea1ca9f3",
         "src_port": "out",
-        "dst": "8ab3a7a2",
+        "dst": "bde50dd3",
         "dst_port": "in"
       },
       {
-        "id": "b8fd9b3b",
-        "src": "c9d266e7",
+        "id": "5581e3e7",
+        "src": "41bb0f78",
         "src_port": "clusters",
-        "dst": "8ab3a7a2",
+        "dst": "bde50dd3",
         "dst_port": "spikes"
       },
       {
-        "id": "d5ee3208",
-        "src": "c9d266e7",
+        "id": "c8f2f3f4",
+        "src": "41bb0f78",
         "src_port": "clusters",
-        "dst": "0019fc69",
+        "dst": "36f9e6e4",
         "dst_port": "in"
       },
       {
-        "id": "dfda6861",
-        "src": "c9d266e7",
+        "id": "31f29e57",
+        "src": "41bb0f78",
         "src_port": "clusters",
-        "dst": "c9b069dd",
+        "dst": "4acc32ff",
         "dst_port": "in"
       },
       {
-        "id": "f4096708",
-        "src": "c9d266e7",
+        "id": "e3fec720",
+        "src": "41bb0f78",
         "src_port": "clusters",
-        "dst": "b6584726",
+        "dst": "f708993a",
         "dst_port": "in"
       },
       {
-        "id": "d37a669f",
-        "src": "c9d266e7",
+        "id": "fe5673b7",
+        "src": "41bb0f78",
         "src_port": "clusters",
-        "dst": "986a9fb6",
+        "dst": "cf9bfdc6",
         "dst_port": "spikes"
       },
       {
-        "id": "727691a0",
-        "src": "c9d266e7",
+        "id": "ad0df5f1",
+        "src": "41bb0f78",
         "src_port": "clusters",
-        "dst": "42693abe",
+        "dst": "54c30a78",
         "dst_port": "spikes"
       },
       {
-        "id": "0d0e7d0e",
-        "src": "c9d266e7",
+        "id": "ea950864",
+        "src": "41bb0f78",
         "src_port": "clusters",
-        "dst": "ecae996c",
+        "dst": "12671a9e",
         "dst_port": "spikes"
       },
       {
-        "id": "77b4fede",
-        "src": "c9d266e7",
+        "id": "14128f1c",
+        "src": "41bb0f78",
         "src_port": "clusters",
-        "dst": "db1c7077",
+        "dst": "fa40fce3",
         "dst_port": "spikes"
       },
       {
-        "id": "d0e2378a",
-        "src": "c9d266e7",
+        "id": "40db39a6",
+        "src": "41bb0f78",
         "src_port": "clusters",
-        "dst": "3d2ad8b1",
+        "dst": "fcbc9070",
         "dst_port": "spikes"
       },
       {
-        "id": "59662a5c",
-        "src": "986a9fb6",
+        "id": "8bc95f24",
+        "src": "cf9bfdc6",
         "src_port": "table",
-        "dst": "1cb52c5b",
+        "dst": "44857bc4",
         "dst_port": "in"
       },
       {
-        "id": "4cd146f5",
-        "src": "c9d266e7",
+        "id": "f5b2260a",
+        "src": "41bb0f78",
         "src_port": "clusters",
-        "dst": "090cf3e4",
+        "dst": "b299bf1c",
         "dst_port": "spikes"
       },
       {
-        "id": "2cf59db2",
-        "src": "0533b503",
+        "id": "22a17e29",
+        "src": "62637580",
         "src_port": "out",
-        "dst": "090cf3e4",
+        "dst": "b299bf1c",
         "dst_port": "signal"
       },
       {
-        "id": "eb9f3245",
-        "src": "c9d266e7",
+        "id": "d6565e8e",
+        "src": "41bb0f78",
         "src_port": "clusters",
-        "dst": "d058b7d4",
+        "dst": "238b6f5f",
         "dst_port": "clusters"
       },
       {
-        "id": "3e2a5ea8",
-        "src": "ce47afc9",
+        "id": "cc467838",
+        "src": "ea1ca9f3",
         "src_port": "out",
-        "dst": "d058b7d4",
+        "dst": "238b6f5f",
         "dst_port": "signal"
       },
       {
-        "id": "7e617e7a",
-        "src": "7c117ded",
+        "id": "076ffc2a",
+        "src": "873a8acf",
         "src_port": "spikes",
-        "dst": "10006763",
+        "dst": "8605029a",
         "dst_port": "spikes"
       },
       {
-        "id": "17fdb1ac",
-        "src": "2f34d764",
+        "id": "0070d150",
+        "src": "57357b67",
         "src_port": "clusters",
-        "dst": "1643ed4f",
+        "dst": "ee332c29",
         "dst_port": "spikes1"
       },
       {
-        "id": "fa9cf4f0",
-        "src": "10006763",
+        "id": "d4852755",
+        "src": "8605029a",
         "src_port": "clusters",
-        "dst": "1643ed4f",
+        "dst": "ee332c29",
         "dst_port": "spikes2"
       },
       {
-        "id": "a87f02cd",
-        "src": "efbcdbfa",
+        "id": "456f4e35",
+        "src": "1e9de2f2",
         "src_port": "out",
-        "dst": "4be01c9b",
+        "dst": "f02ee0db",
         "dst_port": "in"
       },
       {
-        "id": "5711cf68",
-        "src": "4be01c9b",
+        "id": "83050e9e",
+        "src": "f02ee0db",
         "src_port": "out",
-        "dst": "4932a886",
+        "dst": "9b04ad09",
         "dst_port": "in"
       },
       {
-        "id": "f8267a76",
-        "src": "efbcdbfa",
+        "id": "d84c5066",
+        "src": "1e9de2f2",
         "src_port": "out",
-        "dst": "90e14f3f",
+        "dst": "431038d4",
         "dst_port": "in"
       },
       {
-        "id": "2c6510c6",
-        "src": "4be01c9b",
+        "id": "e8293871",
+        "src": "f02ee0db",
         "src_port": "out",
-        "dst": "90e14f3f",
+        "dst": "431038d4",
         "dst_port": "events"
       },
       {
-        "id": "088c3ee5",
-        "src": "90e14f3f",
+        "id": "784c857d",
+        "src": "431038d4",
         "src_port": "out",
-        "dst": "1c8b6ce8",
+        "dst": "a69a0fe4",
         "dst_port": "in"
       },
       {
-        "id": "b0f068ab",
-        "src": "4be01c9b",
+        "id": "45a60e6d",
+        "src": "f02ee0db",
         "src_port": "out",
-        "dst": "1c8b6ce8",
+        "dst": "a69a0fe4",
         "dst_port": "events"
       },
       {
-        "id": "edb389c1",
-        "src": "1c8b6ce8",
+        "id": "6cc52f65",
+        "src": "a69a0fe4",
         "src_port": "out",
-        "dst": "64c1cd28",
+        "dst": "45e39e41",
         "dst_port": "in"
       },
       {
-        "id": "7c96bee0",
-        "src": "1c8b6ce8",
+        "id": "1c91918b",
+        "src": "a69a0fe4",
         "src_port": "out",
-        "dst": "78b9b64c",
+        "dst": "523954d7",
         "dst_port": "in"
       },
       {
-        "id": "dbe93a93",
-        "src": "78b9b64c",
+        "id": "1e836624",
+        "src": "523954d7",
         "src_port": "out",
-        "dst": "8a988a0f",
+        "dst": "b8e10a24",
         "dst_port": "in"
       },
       {
-        "id": "0f066d5c",
-        "src": "1c8b6ce8",
+        "id": "67e32c0b",
+        "src": "a69a0fe4",
         "src_port": "out",
-        "dst": "07ee4700",
+        "dst": "51477ccd",
         "dst_port": "in"
       },
       {
-        "id": "02778c82",
-        "src": "07ee4700",
+        "id": "5477793e",
+        "src": "51477ccd",
         "src_port": "out",
-        "dst": "f3a98b69",
+        "dst": "03191d4c",
         "dst_port": "in"
       },
       {
-        "id": "7b0bf830",
-        "src": "1c8b6ce8",
+        "id": "87cacdea",
+        "src": "a69a0fe4",
         "src_port": "out",
-        "dst": "7f81ed94",
+        "dst": "f158ee87",
         "dst_port": "in"
       },
       {
-        "id": "fee6c67f",
-        "src": "7f81ed94",
+        "id": "a0a143c4",
+        "src": "f158ee87",
         "src_port": "out",
-        "dst": "7b1a74ea",
+        "dst": "59343ed0",
         "dst_port": "in"
       },
       {
-        "id": "fa5a3292",
-        "src": "1c8b6ce8",
+        "id": "13c5d73a",
+        "src": "a69a0fe4",
         "src_port": "out",
-        "dst": "f0da35fb",
+        "dst": "fc2a08b3",
         "dst_port": "epochs"
       },
       {
-        "id": "daed2cdb",
-        "src": "f0da35fb",
+        "id": "ccaecff6",
+        "src": "fc2a08b3",
         "src_port": "out",
-        "dst": "e818188c",
+        "dst": "9733b0b8",
         "dst_port": "in"
       },
       {
-        "id": "d1e07da9",
-        "src": "f0da35fb",
+        "id": "615a5e98",
+        "src": "fc2a08b3",
         "src_port": "out",
-        "dst": "91e7f9a8",
+        "dst": "b10cc68c",
         "dst_port": "in"
       },
       {
-        "id": "25d663f5",
-        "src": "90e14f3f",
+        "id": "169a248d",
+        "src": "431038d4",
         "src_port": "out",
-        "dst": "95001995",
+        "dst": "ddc8f2fd",
         "dst_port": "in"
       },
       {
-        "id": "f3d2a66b",
-        "src": "95001995",
+        "id": "102c2e4c",
+        "src": "ddc8f2fd",
         "src_port": "out",
-        "dst": "e50f6c08",
+        "dst": "13f2bd30",
         "dst_port": "in"
       },
       {
-        "id": "a872850e",
-        "src": "e50f6c08",
+        "id": "44802e16",
+        "src": "13f2bd30",
         "src_port": "spikes",
-        "dst": "9ff48cb1",
+        "dst": "ae150b48",
         "dst_port": "spikes"
       },
       {
-        "id": "24e35185",
-        "src": "4be01c9b",
+        "id": "568ef87f",
+        "src": "f02ee0db",
         "src_port": "out",
-        "dst": "9ff48cb1",
+        "dst": "ae150b48",
         "dst_port": "events"
       },
       {
-        "id": "d40d39fe",
-        "src": "9ff48cb1",
+        "id": "0fec00ba",
+        "src": "ae150b48",
         "src_port": "table",
-        "dst": "f4167bc8",
+        "dst": "e2af30d5",
         "dst_port": "in"
       },
       {
-        "id": "71faed83",
-        "src": "c7497231",
+        "id": "72cddf64",
+        "src": "5f9d8035",
         "src_port": "out",
-        "dst": "4592bb5a",
+        "dst": "54410620",
         "dst_port": "in"
       },
       {
-        "id": "3ba1e9ca",
-        "src": "c7497231",
+        "id": "1d153ef2",
+        "src": "5f9d8035",
         "src_port": "out",
-        "dst": "7c8076df",
+        "dst": "20423fbb",
         "dst_port": "in"
       },
       {
-        "id": "dd633a89",
-        "src": "4592bb5a",
+        "id": "9fd53824",
+        "src": "54410620",
         "src_port": "out1",
-        "dst": "8288da9a",
+        "dst": "adeb3659",
         "dst_port": "in1"
       },
       {
-        "id": "bf245d8e",
-        "src": "4592bb5a",
+        "id": "f42a6986",
+        "src": "54410620",
         "src_port": "out2",
-        "dst": "8288da9a",
+        "dst": "adeb3659",
         "dst_port": "in2"
       },
       {
-        "id": "10fadd35",
-        "src": "4592bb5a",
+        "id": "a8fdd8c2",
+        "src": "54410620",
         "src_port": "out3",
-        "dst": "076c27b1",
+        "dst": "e22aa765",
         "dst_port": "in"
       },
       {
-        "id": "44d476bc",
-        "src": "7c8076df",
+        "id": "0a673e22",
+        "src": "20423fbb",
         "src_port": "out1",
-        "dst": "74004f98",
+        "dst": "7858bbc7",
         "dst_port": "in1"
       },
       {
-        "id": "47acc622",
-        "src": "7c8076df",
+        "id": "8112ba90",
+        "src": "20423fbb",
         "src_port": "out2",
-        "dst": "74004f98",
+        "dst": "7858bbc7",
         "dst_port": "in2"
       },
       {
-        "id": "78810e14",
-        "src": "8288da9a",
+        "id": "f89db9ec",
+        "src": "adeb3659",
         "src_port": "out",
-        "dst": "8bdb187e",
+        "dst": "2dbaec72",
         "dst_port": "in"
       },
       {
-        "id": "2b08cc4f",
-        "src": "076c27b1",
+        "id": "1b511f3f",
+        "src": "e22aa765",
         "src_port": "out",
-        "dst": "e2f613b6",
+        "dst": "de60f4f2",
         "dst_port": "in"
       },
       {
-        "id": "58bb8fd9",
-        "src": "74004f98",
+        "id": "9d1325a9",
+        "src": "7858bbc7",
         "src_port": "out",
-        "dst": "411652c3",
+        "dst": "06d543fb",
         "dst_port": "in"
       },
       {
-        "id": "e2639902",
-        "src": "411652c3",
+        "id": "3f9d66aa",
+        "src": "06d543fb",
         "src_port": "out",
-        "dst": "aef7320c",
+        "dst": "dd6504db",
         "dst_port": "in"
       },
       {
-        "id": "626a81a2",
-        "src": "aef7320c",
+        "id": "afc4d17b",
+        "src": "dd6504db",
         "src_port": "out",
-        "dst": "09e1ad91",
+        "dst": "0a11dc8f",
         "dst_port": "in"
       },
       {
-        "id": "74fac91d",
-        "src": "ea9d9ae5",
+        "id": "f3bbc10c",
+        "src": "9bf43927",
         "src_port": "table",
-        "dst": "2914185a",
+        "dst": "befd9870",
         "dst_port": "in"
       },
       {
-        "id": "84a82d3e",
-        "src": "ea9d9ae5",
+        "id": "41822d69",
+        "src": "9bf43927",
         "src_port": "table",
-        "dst": "08653b1e",
+        "dst": "dec036b9",
         "dst_port": "in"
       },
       {
-        "id": "07e51f9a",
-        "src": "ea9d9ae5",
+        "id": "7b36dbe7",
+        "src": "9bf43927",
         "src_port": "table",
-        "dst": "9bc6bd3c",
+        "dst": "b749e1c8",
         "dst_port": "in"
       },
       {
-        "id": "c9cc55c4",
-        "src": "ea9d9ae5",
+        "id": "6fdc89c3",
+        "src": "9bf43927",
         "src_port": "table",
-        "dst": "700fa4e1",
+        "dst": "e507915b",
         "dst_port": "in"
       },
       {
-        "id": "812a19c0",
-        "src": "9bc6bd3c",
+        "id": "462132a8",
+        "src": "b749e1c8",
         "src_port": "out",
-        "dst": "59873c45",
+        "dst": "53e68426",
         "dst_port": "in"
       },
       {
-        "id": "f52a4fbf",
-        "src": "700fa4e1",
+        "id": "2bb94ce1",
+        "src": "e507915b",
         "src_port": "out",
-        "dst": "96d346c6",
+        "dst": "839cbf98",
         "dst_port": "in"
       },
       {
-        "id": "b5d160e6",
-        "src": "845b3ee7",
+        "id": "3d3f2e12",
+        "src": "4ed1d3dc",
         "src_port": "out",
-        "dst": "b72ef402",
+        "dst": "4d7f4092",
         "dst_port": "x"
       },
       {
-        "id": "620f3507",
-        "src": "b72ef402",
+        "id": "30f62be6",
+        "src": "4d7f4092",
         "src_port": "out",
-        "dst": "d4e75464",
+        "dst": "e90ada31",
         "dst_port": "in"
       },
       {
-        "id": "a802dbc8",
-        "src": "845b3ee7",
+        "id": "5fd64432",
+        "src": "4ed1d3dc",
         "src_port": "out",
-        "dst": "193949d6",
+        "dst": "bcd53b74",
         "dst_port": "in1"
       },
       {
-        "id": "b610cdb7",
-        "src": "193949d6",
+        "id": "1903f55c",
+        "src": "bcd53b74",
         "src_port": "out",
-        "dst": "0b5ede60",
+        "dst": "e93f4fd2",
         "dst_port": "in"
       },
       {
-        "id": "fdf55ecd",
-        "src": "845b3ee7",
+        "id": "bdbc414b",
+        "src": "4ed1d3dc",
         "src_port": "out",
-        "dst": "d6142bcb",
+        "dst": "d520c7e7",
         "dst_port": "in1"
       },
       {
-        "id": "b3b6cd98",
-        "src": "d6142bcb",
+        "id": "070cf158",
+        "src": "d520c7e7",
         "src_port": "out1",
-        "dst": "7d964e83",
+        "dst": "0b2a34f8",
         "dst_port": "in"
       }
     ],
     "notes": [
       {
-        "id": "1c6d555c",
+        "id": "a8884f8f",
         "text": "NIMS Neuro demo\n\nWhat you can do\nBuild a processing pipeline from blocks and see the results while you change parameters. All data here comes from the Signal generator, so no files are needed. One topic per row.\n\nHow\nDrag blocks from the palette and connect their ports. Double-click a view block (monitor icon) to open its window. Turn on Live to update open windows on every change.",
         "pos": [
           20.0,
@@ -2795,7 +2795,7 @@
         "color": "blue"
       },
       {
-        "id": "ae62bd2a",
+        "id": "107f657c",
         "text": "1. Synthetic recording\n\nWhat you can do\nGenerate a recording without a file: 32 channels on a linear probe through cortex and CA1, brain states that change over time, 48 neurons firing with them, heartbeat, breathing and movement artifacts, electrode and amplifier noise.\n\nHow\nDouble-click Signal generator to edit its list of signals. Channels, duration and seed are on the block.",
         "pos": [
           20.0,
@@ -2808,7 +2808,7 @@
         "color": "yellow"
       },
       {
-        "id": "da327e72",
+        "id": "3dca02d0",
         "text": "2. Preprocessing\n\nWhat you can do\nRemove line noise, mark artifacts, interpolate bad channels and re-reference (CAR). Marked parts are not cut out; later blocks skip them.\n\nHow\nSet the values on each block. Movement artifacts are found automatically; bad channels 25 and 27 are typed in Artifact rejection. With Live on, open a view, change a value and the view updates. Change it back and the earlier result comes back at once.",
         "pos": [
           20.0,
@@ -2821,7 +2821,7 @@
         "color": "green"
       },
       {
-        "id": "399fbad5",
+        "id": "5a2206cb",
         "text": "3. LFP, spectra, connectivity\n\nWhat you can do\nPSD, spectrogram, band power (table and electrode map), FOOOF, ripple detection, coherence, PLV, Granger causality, cross-correlation, phase-amplitude coupling, entropy, Hilbert amplitude.\n\nHow\nDownsample and Frequency filter make the LFP. Double-click Spectral analysis for the PSD, band and spectrogram tabs. Channel editor picks the 4 channels used for connectivity.",
         "pos": [
           20.0,
@@ -2834,7 +2834,7 @@
         "color": "yellow"
       },
       {
-        "id": "916d86a3",
+        "id": "d0e87304",
         "text": "4. Spike sorting\n\nWhat you can do\nDetect, cluster and curate spikes, then measure units: waveform metrics, ISI, correlograms, firing rate, bursts, spike-triggered average, template realignment, and a comparison of two sortings.\n\nHow\nIn Spike Detection, drag the threshold line of each channel. In Spike Curation, label, merge or split clusters. Unit Filter passes only the units you keep.",
         "pos": [
           20.0,
@@ -2847,7 +2847,7 @@
         "color": "pink"
       },
       {
-        "id": "74c4b135",
+        "id": "d26f8863",
         "text": "5. Events and epochs\n\nWhat you can do\nRead events from the recording, remove stimulus artifacts, cut epochs, average them (ERP), subtract conditions, compute time-frequency maps (ERSP), measure peaks, and make a PSTH.\n\nHow\nEvents reads the stim and sham events stored in the recording (every 0.5 s). Double-click Measure and drag the window over the response.",
         "pos": [
           20.0,
@@ -2860,7 +2860,7 @@
         "color": "green"
       },
       {
-        "id": "3fb9e206",
+        "id": "6369bc16",
         "text": "6. Edit and save\n\nWhat you can do\nSplit and join channels or time, add a virtual channel (ch1-ch16), take an envelope, resample, set the start time, smooth, and save in another format.\n\nHow\nDouble-click Channel editor or Time editor and pick channels or ranges. To write a file, right-click the RAM block, choose Output settings... and pick Save and a format: NWB, EDF+, MATLAB, FIF, Kilosort binary, Intan, CSV or Excel.",
         "pos": [
           20.0,
@@ -2873,7 +2873,7 @@
         "color": "yellow"
       },
       {
-        "id": "9ee17a93",
+        "id": "9ba7b746",
         "text": "7. Batch runs and statistics\n\nWhat you can do\nRun the blocks inside a For each frame once per file in a folder, or once per combination of parameter values. The results are collected into one table for statistics and plots.\n\nHow\nThis frame uses no files: 3 seeds x 3 detection thresholds = 9 runs. Press Run on the frame. Sweep sets the values.",
         "pos": [
           20.0,
@@ -2886,7 +2886,7 @@
         "color": "pink"
       },
       {
-        "id": "556c67b2",
+        "id": "5b88502f",
         "text": "8. Extending\n\nWhat you can do\nUse a formula without writing code, write your own Python, and group blocks into one.\n\nHow\nDouble-click Expression or Python to edit it. Right-click the group and choose Open group. A new block type is one .py file in the modules folder.",
         "pos": [
           20.0,

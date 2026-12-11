@@ -388,6 +388,9 @@ python tests/run_tests.py --slow          # 끝에 느린 파일 목록
 - **USB용 폴더 만들기**: 커밋한 뒤 `python tools/make_release.py` → `dist/NimsNeuro/`(USB에 그대로 복사)와 `dist/NimsNeuro-<버전>.zip`.
   커밋된 코드에서 사용자에게 필요한 파일(`nims/`, README, SETUP, bat, lock, `VERSION.txt`)만 담고, tests, tools, TODO, 개발 가이드, 커밋 안 한 변경은 뺍니다. `--ref main`으로 다른 브랜치를 씁니다.
 - **코드만 바뀌었으면 추가 작업 없이** 커밋 → `make_release.py`로 됩니다(`nims/` 전체가 담김). `nims/` 밖에 사용자에게 줄 파일을 새로 두면 `make_release.py`의 `INCLUDE`에 넣습니다.
+- **예제(Help ▸ Examples)**: `examples/<이름>/` 폴더 하나가 예제 하나이고, 커밋된 것만 릴리스에 담깁니다. 넣기·바꾸기는 앱의
+  Workspace ▸ Save ▾ ▸ Save as example…, 빼기는 폴더를 지우고 커밋. 시연용 "Demo - all features"는 `python tools/make_demo.py`로
+  다시 만듭니다(블록의 파라미터·포트가 바뀌었을 때).
 - **버전 올리기**: `nims/__init__.py`의 `__version__`. 창 제목, 패키지 버전, `VERSION.txt`가 이 값을 씁니다.
 - **GitHub로 받는 사람은 `main` 브랜치를 받습니다.** 작업 브랜치의 변경은 `main`에 합쳐 push해야 그들의 `update_nims.bat`에 잡힙니다.
 - **라이브러리를 바꿨을 때**(`pyproject.toml`에 추가 등): Python 3.12 환경에서 전체 테스트를 통과시킨 뒤 `python tools/lock_versions.py`로 `requirements-lock.txt`를 새로 만들어 같이 커밋합니다.
