@@ -20,6 +20,7 @@ from nims.modlib.internal.statistics.common import (Field, check_columns, get_ta
 
 BLOCK_NAME = "Descriptive summary"
 WHERE = BLOCK_NAME
+OUT_COLUMNS = ["variable", "n", "mean", "SD", "SEM", "median", "min", "max"]   # result columns after the groups
 
 
 @dataclass
@@ -62,6 +63,10 @@ def descriptive_summary(p: SummaryParams, **inputs) -> TableData:
     groups = load_list(p.group_by)
     values = load_list(p.values)
     check_columns(df, groups + values, WHERE)
+    taken = [g for g in groups if g in OUT_COLUMNS]
+    if taken:
+        raise ValueError(f"{WHERE}: the group column '{taken[0]}' has the name of a result column "
+                         f"({', '.join(OUT_COLUMNS)}). Rename it first (Select columns) or group by another column.")
     if not values:
         values = [c for c in numeric_columns(df) if c not in groups]
         if not values:
@@ -79,5 +84,5 @@ def descriptive_summary(p: SummaryParams, **inputs) -> TableData:
                 rows.append({**dict(zip(groups, key)), "variable": c, **stats_row(part[c])})
     else:
         rows = [{"variable": c, **stats_row(data[c])} for c in values]
-    out = pd.DataFrame(rows, columns=groups + ["variable", "n", "mean", "SD", "SEM", "median", "min", "max"])
+    out = pd.DataFrame(rows, columns=groups + OUT_COLUMNS)
     return result(t, out, {"op": BLOCK_NAME, **to_dict(p)}, ids=groups + ["variable"])

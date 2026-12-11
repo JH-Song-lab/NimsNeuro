@@ -116,3 +116,51 @@ def test_events_epochs_in_graph():
     assert Engine(log=lambda *_: None).run(g) == []
     assert ram.result.n_samples == 500 and ram.result.t0 == -0.2
     assert "events" in ep.inputs() and "in" in ev.inputs()
+
+
+def test_threshold_events_through_nan_samples():
+    """A NaN in the trigger channel neither hides every event ("auto") nor makes up edges inside a pulse."""
+    y = np.zeros(4000, np.float32)
+    y[500:1000] = 5.0
+    y[2000:2500] = 5.0
+    y[550] = np.nan
+    x = SignalData(data=y[None], fs=1000.0, channels=[1], t0=100.0)
+    spec = PROCESSORS["Events"]
+    for level in ("auto", "2.5"):
+        with collect():
+            ev = spec.run(spec.params_cls(source="Threshold", channel="1", threshold=level), {"in": x})["out"]
+        assert np.allclose(ev.times, [100.5, 102.0]), level
+
+
+def test_set_start_time_events_and_epochs_take_a_recording_left_in_its_file():
+    """They read only what they need (lazy): the same result as on the whole recording."""
+    from nims.framework.core import memory_guard
+    from nims.framework.datatype.lazy import close_files, has_lazy, materialize
+    from nims.framework.io.writer_registry import write
+    rng = np.random.default_rng(8)
+    d = rng.normal(size=(2, 20000)).astype(np.float32)
+    d[1, 5000:5100] = 50.0
+    d[1, 12000:12100] = 50.0
+    x = SignalData(data=d, fs=1000.0, channels=[1, 2], t0=3.0)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = write(x, os.path.join(tmp, "rec.nwb"), "NWB")
+        node = M.DataNode(path=path)
+        with memory_guard.pretend(free=0):
+            lazy = node.load()
+        assert has_lazy(lazy)
+        whole = materialize(lazy)
+        for name, kw, inputs in (("Set start time", {}, lambda s: {"in": s}),
+                                 ("Events", dict(source="Threshold", channel="2", threshold="25"), lambda s: {"in": s}),
+                                 ("Epochs", dict(before=0.1, after=0.2),
+                                  lambda s: {"in": s, "events": EventData(np.array([5.0, 9.0]), labels=["a", "a"])})):
+            spec = PROCESSORS[name]
+            assert spec.lazy, name
+            with collect():
+                a = spec.run(spec.params_cls(**kw), inputs(lazy))["out"]
+                b = spec.run(spec.params_cls(**kw), inputs(whole))["out"]
+            if hasattr(a, "times") and not hasattr(a, "fs"):
+                assert np.array_equal(a.times, b.times), name
+            else:
+                assert np.array_equal(np.asarray(materialize(a).data), np.asarray(b.data)), name
+        node.unload()
+        close_files()

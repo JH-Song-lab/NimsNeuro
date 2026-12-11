@@ -77,7 +77,8 @@ def memory(p: EpochsParams, inputs) -> int:
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData, "events?": EventData}, outputs={"out": EpochedData},
-           params=EpochsParams, window="Settings form", memory=memory, output=output)
+           params=EpochsParams, window="Settings form", memory=memory, output=output,
+           lazy=True)   # reads the epochs' windows only
 def epochs(p: EpochsParams, **inputs) -> EpochedData:
     """Cut epochs around events (before / after the onset), or fixed windows when no events are connected."""
     x: SignalData = inputs["in"]

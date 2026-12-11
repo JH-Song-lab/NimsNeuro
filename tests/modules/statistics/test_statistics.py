@@ -340,3 +340,28 @@ def test_select_columns_form_window():
             assert pump(lambda: win.scopes.get("out") is not None and win.scopes["out"].data.columns == ["Power", "cond"])
         finally:
             _close(w, win)
+
+
+def test_paired_rows_without_a_pairing_id_have_no_partner():
+    df = pd.DataFrame({"animal": ["M1", "M2", "M3", np.nan, "M1", "M2", "M3", np.nan],
+                       "group": ["A", "A", "A", "A", "B", "B", "B", "B"],
+                       "val": [1.0, 2.0, 3.0, 100.0, 2.0, 3.0, 4.0, 500.0]})
+    spec = PROCESSORS["Compare two groups"]
+    with collect() as w:
+        row = spec.run(spec.params_cls(values='["val"]', group="group", group_a="A", group_b="B",
+                                       test="Paired t-test", pair_by="animal"),
+                       {"in": TableData.from_columns(df)})["out"].df.iloc[0]
+    assert row["n A"] == 3 and row["difference (B - A)"] == 1.0 and any("no 'animal' value" in m for m in w.messages)
+
+
+def test_a_group_column_named_like_a_result_column_is_refused_with_a_reason():
+    t = TableData.from_columns(pd.DataFrame({"variable": ["a", "a", "b", "b", "a", "b"], "x": [1, 2, 3, 4, 5, 6],
+                                             "y": [2, 4, 6, 8, 10, 13]}))
+    for name, kw in (("Descriptive summary", dict(values='["x"]', group_by='["variable"]')),
+                     ("Correlation", dict(x="x", y="y", group_by='["x"]'))):
+        spec = PROCESSORS[name]
+        try:
+            spec.run(spec.params_cls(**kw), {"in": t})
+            raise AssertionError(name)
+        except ValueError as e:
+            assert "has the name of a result column" in str(e), name

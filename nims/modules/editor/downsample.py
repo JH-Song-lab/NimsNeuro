@@ -220,7 +220,26 @@ def downsample(p: DownsampleParams, **inputs) -> SignalData:
                                      "use Polyphase.")
                 row = signal.decimate(row, q, ftype="iir", zero_phase=True)
             return row
-        y = per_channel(data, fn)
+
+        def fn_runs(row):
+            """A row with samples that are not numbers: each clean stretch decimated on its own (the IIR filter
+            over one NaN would make the whole row NaN), placed on the output samples it covers; the rest NaN."""
+            ok = np.isfinite(row)
+            if ok.all():
+                return fn(row)
+            n_out = len(row)
+            for q in stages:
+                n_out = -(-n_out // q)
+            out = np.full(n_out, np.nan)
+            edges = np.flatnonzero(np.diff(np.concatenate([[0], ok.astype(np.int8), [0]])))
+            for a, b in zip(edges[::2], edges[1::2]):
+                k0 = -(-a // down)                     # first output sample inside the stretch (input k0 · down)
+                if b - k0 * down <= min_len:
+                    continue
+                res = fn(row[k0 * down:b])
+                out[k0:k0 + len(res)] = res[:n_out - k0]
+            return out
+        y = per_channel(data, fn_runs)
     elif in_file:
         y = _polyphase_pieces(data, up, down)
     else:

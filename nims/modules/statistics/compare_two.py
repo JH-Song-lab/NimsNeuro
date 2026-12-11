@@ -117,6 +117,10 @@ def pair_up(df, col, labels, a, b, pair_by):
     else:
         ids = as_text(df[pair_by])
         sa, sb = pd.Series(va.to_numpy(), index=ids[labels == a]), pd.Series(vb.to_numpy(), index=ids[labels == b])
+        no_id = int(pd.isna(sa.index).sum() + pd.isna(sb.index).sum())
+        if no_id:   # a row without a pairing id has no partner (two missing ids are not the same subject)
+            sa, sb = sa[~pd.isna(sa.index)], sb[~pd.isna(sb.index)]
+            warn(f"{WHERE}: {no_id} row(s) have no '{pair_by}' value and were left out")
         for g, s in ((a, sa), (b, sb)):
             dup = s.index[s.index.duplicated()].unique()
             if len(dup):

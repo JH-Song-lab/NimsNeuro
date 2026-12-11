@@ -29,7 +29,7 @@ def memory(p: SetStartTimeParams, inputs) -> int:
 
 
 @processor(BLOCK_NAME, inputs={"in": SignalData}, outputs={"out": SignalData},
-           params=SetStartTimeParams, memory=memory)
+           params=SetStartTimeParams, memory=memory, lazy=True)   # the samples pass through untouched
 def set_start_time(p: SetStartTimeParams, **inputs) -> SignalData:
     """Shift the recording so its first sample is at the new start time (0 s by default). Events and
     artifact intervals move with it; the samples are unchanged."""

@@ -30,6 +30,7 @@ from nims.modlib.internal.statistics.common import (CORRECTIONS, Field, NO_CORRE
 
 BLOCK_NAME = "Correlation"
 WHERE = BLOCK_NAME
+OUT_COLUMNS = ["x", "y", "method", "n", "r", "p", "strength", "direction", "significant"]   # result columns
 METHODS = ["Pearson", "Spearman"]
 
 
@@ -96,6 +97,10 @@ def correlation(p: CorrelationParams, **inputs) -> TableData:
     xn, yn = need(p.x, "X column", WHERE), need(p.y, "Y column", WHERE)
     groups = load_list(p.group_by)
     check_columns(df, [xn, yn] + groups, WHERE)
+    taken = [g for g in groups if g in OUT_COLUMNS]
+    if taken:
+        raise ValueError(f"{WHERE}: the group column '{taken[0]}' has the name of a result column "
+                         f"({', '.join(OUT_COLUMNS)}). Rename it first (Select columns) or group by another column.")
     data = df[groups].copy() if groups else pd.DataFrame(index=df.index)
     data["__x"], data["__y"] = numbers(df, xn, WHERE), numbers(df, yn, WHERE)
     data = data.dropna(subset=["__x", "__y"])

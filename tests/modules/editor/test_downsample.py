@@ -120,3 +120,14 @@ def test_downsample_of_a_recording_in_its_file_equals_downsampling_it_in_memory(
             pieces = run("Downsample", y, **params)
         assert isinstance(pieces.data, np.ndarray) and pieces.fs == whole.fs
         np.testing.assert_array_equal(pieces.data, whole.data, err_msg=str(params))
+
+
+def test_iir_decimation_keeps_the_samples_around_a_nan():
+    """One NaN in a channel: Decimate filters the clean stretches on their own (the rest of the channel stays)."""
+    rng = np.random.default_rng(7)
+    d = rng.normal(size=(2, 1000)).astype(np.float32)
+    d[0, 500] = np.nan
+    y = run("Downsample", SignalData(data=d, fs=1000.0, channels=[1, 2]), factor=2, method=DECIMATE)
+    assert np.isnan(y.data[0]).sum() <= 2 and not np.isnan(y.data[1]).any()
+    clean = run("Downsample", SignalData(data=d[1:], fs=1000.0, channels=[2]), factor=2, method=DECIMATE)
+    assert np.array_equal(y.data[1], clean.data[0])   # a channel without NaN: exactly as before

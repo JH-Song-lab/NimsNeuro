@@ -140,6 +140,15 @@ def _threshold_events(p: EventsParams, x: SignalData) -> list[float]:
     names = [str(n) for n in x.channel_names] if x.channel_names else []
     row = Lookup(list(x.channels), names).row(p.channel.strip(), "Events: ")
     y = np.asarray(x.data[row], dtype=np.float64)
+    bad = ~np.isfinite(y)
+    if bad.any():   # a sample that is not a number keeps the level before it: no made-up edge, no lost one
+        if bad.all():
+            raise ValueError(f"Events: channel {p.channel} has no numbers (NaN / inf only).")
+        idx = np.where(bad, 0, np.arange(len(y)))
+        np.maximum.accumulate(idx, out=idx)
+        first = int(np.argmax(~bad))
+        y = y[idx]
+        y[:first] = y[first]
     if p.threshold.strip().lower() in ("", "auto"):
         lo, hi = np.percentile(y, [1, 99]) if y.size else (0.0, 0.0)
         if hi <= lo:
@@ -201,7 +210,8 @@ def memory(p: EventsParams, inputs) -> int:
 
 
 @processor(BLOCK_NAME, inputs={"in?": SignalData}, outputs={"out": EventData},
-           params=EventsParams, window="Settings form", memory=memory)
+           params=EventsParams, window="Settings form", memory=memory,
+           lazy=True)   # reads the trigger channel only
 def events(p: EventsParams, **inputs) -> EventData:
     """Event times for epoching: typed, periodic, from a trigger channel, from a CSV/TXT file, or the
     events stored in the recording (file annotations, digital inputs, …)."""

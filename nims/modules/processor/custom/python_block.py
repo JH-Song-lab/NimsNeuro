@@ -182,8 +182,10 @@ def _array_to_signal(arr: np.ndarray, x, pre: str) -> DataObject:
     lost_text = f"; {lost} event(s) of single channels were left out" if lost else ""
     warn(f"{BLOCK_NAME} block: {arr.shape[0]} channels returned (input has {x.n_channels}): "
          f"numbered 1..{arr.shape[0]}{lost_text}")
+    # positions and per-channel units belonged to the input's channels; with mixed units the new ones are unknown
     return x.derive(arr, step, channels=list(range(1, arr.shape[0] + 1)), channel_names=[], bad_channels=[],
-                    events=events)
+                    events=events, electrodes={}, channel_units={},
+                    unit=x.unit if not x.channel_units else "a.u.")
 
 
 @processor(BLOCK_NAME, inputs={"in*": DataObject}, outputs={"out": DataObject}, params=PythonParams,

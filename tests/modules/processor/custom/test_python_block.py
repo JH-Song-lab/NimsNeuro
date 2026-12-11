@@ -158,3 +158,12 @@ def test_python_window():
             assert node.params.code == "return x"
         finally:
             _close(w)
+
+
+def test_an_array_with_other_channels_drops_the_input_channels_positions_and_units():
+    spec = PROCESSORS["Python"]
+    x = SignalData(data=np.ones((3, 100), np.float32), fs=1000.0, channels=[1, 2, 3],
+                   electrodes={"1": {"x": 0.0, "y": 0.0}, "2": {"x": 10.0, "y": 20.0}}, channel_units={"1": "g"})
+    with collect():
+        out = spec.run(spec.params_cls(code="return x.data[1:2] - x.data[2:3]\n"), {"in": [x]})["out"]
+    assert out.channels == [1] and out.electrodes == {} and out.channel_units == {} and out.unit_of(1) == "a.u."
