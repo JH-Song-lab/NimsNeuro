@@ -33,6 +33,7 @@ BLOCK_NAME = "Granger causality"
 FIXED, BIC = "Fixed", "Best by BIC"
 PER_DIRECTION, PER_BAND, PER_FREQ = "per direction", "per direction × band", "per frequency"
 N_FREQS = 256
+BAND_POINTS = 16      # points per band for band rows
 
 
 @dataclass
@@ -109,6 +110,10 @@ def granger(p: GrangerParams, **inputs) -> TableData:
             parts.append((v - v.mean()) / sd if sd > 0 else v * 0.0)
         data[r] = parts
     freqs = np.linspace(0, x.fs / 2, N_FREQS)
+    # band rows: each band on its own grid (the common grid has no point inside Delta at 5 kHz), below Nyquist
+    band_f = [np.linspace(lo, min(hi, x.fs / 2), BAND_POINTS) if lo < x.fs / 2 else np.zeros(0)
+              for _, lo, hi in bands] if p.rows == PER_BAND else []
+    band_gc = []                                   # per pair: (means A → B, means B → A) per band
     ab, ba, times, ends = [], [], [], []
     for n_done, (i, j) in enumerate(pairs):
         progress(n_done, len(pairs), "channel pairs")
@@ -123,6 +128,11 @@ def granger(p: GrangerParams, **inputs) -> TableData:
         sp = spectral(fit, freqs, x.fs)
         ab.append(sp["0→1"])
         ba.append(sp["1→0"])
+        if band_f:
+            means = []
+            for key in ("0→1", "1→0"):
+                means.append([float(np.nanmean(spectral(fit, f, x.fs)[key])) if len(f) else np.nan for f in band_f])
+            band_gc.append(means)
         times.append((td["0→1"][0], td["0→1"][2], td["1→0"][0], td["1→0"][2], order, td["0→1"][1], td["1→0"][1]))
         ends.append((x.channels[ra], x.channels[rb]))
     ab, ba = np.array(ab), np.array(ba)
@@ -145,8 +155,8 @@ def granger(p: GrangerParams, **inputs) -> TableData:
         cols = {k: [] for k in keys}
         for k, (a, b) in enumerate(ends):
             g_ab, p_ab, g_ba, p_ba, order, f_ab, f_ba = times[k]
-            for src, dst, gc, F, pv, curve in ((a, b, g_ab, f_ab, p_ab, ab[k]), (b, a, g_ba, f_ba, p_ba, ba[k])):
-                for name, lo, hi in (bands if p.rows == PER_BAND else [(None, 0, 0)]):
+            for d, (src, dst, gc, F, pv) in enumerate(((a, b, g_ab, f_ab, p_ab), (b, a, g_ba, f_ba, p_ba))):
+                for i_band, (name, lo, hi) in enumerate(bands if p.rows == PER_BAND else [(None, 0, 0)]):
                     cols["pair"].append(labels[k])
                     cols["source"].append(src)
                     cols["target"].append(dst)
@@ -155,11 +165,10 @@ def granger(p: GrangerParams, **inputs) -> TableData:
                     cols["f_stat"].append(float(F))
                     cols["p_value"].append(float(pv))
                     if p.rows == PER_BAND:
-                        sel = (freqs >= lo) & (freqs <= hi)
                         cols["band"].append(name)
                         cols["f_lo"].append(lo)
                         cols["f_hi"].append(hi)
-                        cols["spectral_gc"].append(float(np.nanmean(curve[sel])) if sel.any() else np.nan)
+                        cols["spectral_gc"].append(band_gc[k][d][i_band])
     options = {k: v for k, v in to_dict(p).items() if k not in BandFields.__dataclass_fields__}
     step = {"op": BLOCK_NAME, "pairs": len(pairs), "bands": [list(b) for b in bands], **options}
     table = TableData.from_columns(cols, ids=[c for c in ("source", "target", "band", "freq_hz") if c in cols],

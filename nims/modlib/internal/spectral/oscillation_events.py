@@ -30,8 +30,8 @@ def find_events(env_z: np.ndarray, fs: float, detect: float, edge: float, min_ms
             found.append([a, b])
     gap = gap_ms / 1000.0 * fs
     joined: list[list[int]] = []
-    for a, b in found:
-        if joined and a - joined[-1][1] < gap:
+    for a, b in found:   # joined only over clean samples: never across a bad interval / stretch edge (NaN)
+        if joined and a - joined[-1][1] < gap and np.isfinite(e[joined[-1][1]:a]).all():
             joined[-1][1] = b
         else:
             joined.append([a, b])

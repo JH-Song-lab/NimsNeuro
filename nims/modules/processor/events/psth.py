@@ -160,11 +160,13 @@ def unit_summary(view: PsthView, unit: int, labels, before: float, after: float)
     edges = view.bin_edges
     centers = (edges[:-1] + edges[1:]) / 2
     rate = counts / (n * view.bin_size) if n and view.bin_size else counts * 0.0
-    post = edges[:-1] >= -1e-9          # bins wholly after the onset (one across 0 holds baseline spikes too)
+    # bins wholly inside [0, after): one across 0 holds baseline spikes, a padded last bin reaches past `after`
+    post = (edges[:-1] >= -1e-9) & (edges[1:] <= after + 1e-9)
     peak_hz, latency = 0.0, float("nan")
-    if post.any() and n and (t >= 0).any():
+    if post.any() and n:
         k = int(np.argmax(np.where(post, rate, -np.inf)))
-        peak_hz, latency = float(rate[k]), round(1000.0 * float(centers[k]), 6)
+        if rate[k] > 0:                 # no spike after the onset: no peak, no latency
+            peak_hz, latency = float(rate[k]), round(1000.0 * float(centers[k]), 6)
     response = int(((t >= 0) & (t < after)).sum())   # the last bin may reach past `after`: not counted here
     return {"trials": n, "spikes": int(len(t)),
             "baseline_hz": float(((t < 0) & (t >= -before)).sum() / (n * before)) if n and before > 0

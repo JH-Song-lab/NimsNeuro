@@ -47,7 +47,7 @@ def multitaper_rows(x: SignalData, rows: list[int], window: int, overlap: float,
     noverlap = int(window * overlap * 0.01)
     step = max(1, window - noverlap)
     f, t, sxx = tapered_spectrogram(x.data[rows], x.fs, dpss_tapers(window, nw, tapers), step)
-    mask = bad_frames(x, sxx.shape[-1], window, step)
+    mask = bad_frames(x, sxx.shape[-1], window, step, rows)
     if mask.any():
         sxx[..., mask] = np.nan
     return f, x.t0 + t, sxx

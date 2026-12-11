@@ -89,7 +89,7 @@ def test_psth_windows_that_are_not_whole_bins():
     mix = np.sort(np.array([0.98, 1.98, 2.98, 3.98, 4.98, 1.08]))  # baseline at -20 ms, one spike at +80 ms
     sp = SpikeData(fs=10000.0, channels=[0], peak_index=np.round(mix * 10000).astype(np.int64),
                    spike_channel=np.zeros(len(mix), np.int64), waveforms=np.zeros((len(mix), 4), np.float32))
-    row = run("PSTH", {"spikes": sp, "events": ev}, before=0.05, after=0.10, bin_ms=100.0, rows="per unit")["table"].df.iloc[0]
+    row = run("PSTH", {"spikes": sp, "events": ev}, before=0.05, after=0.15, bin_ms=100.0, rows="per unit")["table"].df.iloc[0]
     assert row["peak_hz"] == 2.0 and row["peak_latency_ms"] == 100.0   # the bin across 0 is not "after"
 
 
@@ -120,3 +120,12 @@ def test_units_of_bad_channels_are_left_out_with_leave_out_artifacts():
         assert set(df["channel"]) == {1}, name
         df = run(name, inputs, reject_bad=False)["table"].df
         assert set(df["channel"]) == {1, 2}, name
+
+
+def test_psth_peak_is_never_from_spikes_past_the_window():
+    ev = EventData(np.array([1.0, 2.0, 3.0, 4.0, 5.0]), labels=["s"] * 5)
+    late = np.array([1.12, 2.12, 3.12, 4.12, 5.12])               # 120 ms after: past after = 100 ms
+    sp = SpikeData(fs=10000.0, channels=[0], peak_index=np.round(late * 10000).astype(np.int64),
+                   spike_channel=np.zeros(5, np.int64), waveforms=np.zeros((5, 4), np.float32))
+    row = run("PSTH", {"spikes": sp, "events": ev}, before=0.05, after=0.10, bin_ms=100.0, rows="per unit")["table"].df.iloc[0]
+    assert row["peak_hz"] == 0.0 and np.isnan(row["peak_latency_ms"]) and row["response_hz"] == 0.0

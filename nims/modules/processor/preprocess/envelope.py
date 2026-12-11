@@ -19,7 +19,7 @@ from scipy.ndimage import uniform_filter1d
 
 from nims.api import signal_bytes
 from nims.api import SignalData, param, processor, to_dict, warn
-from nims.modlib.internal.common import per_channel
+from nims.modlib.internal.common import on_finite_runs, per_channel
 
 
 BLOCK_NAME = "Envelope"
@@ -66,6 +66,6 @@ def envelope(p: EnvelopeParams, **inputs) -> SignalData:
         if p.cutoff_hz >= x.fs / 2:
             raise ValueError(f"Low-pass cutoff {p.cutoff_hz:g} Hz must be below Nyquist ({x.fs / 2:g} Hz).")
         sos = signal.butter(p.order, p.cutoff_hz, btype="lowpass", fs=x.fs, output="sos")
-        pad = min(x.n_samples - 1, 3 * (2 * len(sos) + 1))
-        fn = lambda r: np.maximum(signal.sosfiltfilt(sos, np.abs(pre(r)), padlen=pad), 0)  # noqa: E731
-    return x.derive(per_channel(x.data, fn), {"op": BLOCK_NAME, **to_dict(p)})
+        pad = 3 * (2 * len(sos) + 1)   # at most the stretch's length - 1 (stretches between non-numbers)
+        fn = lambda r: np.maximum(signal.sosfiltfilt(sos, np.abs(pre(r)), padlen=min(len(r) - 1, pad)), 0)  # noqa: E731
+    return x.derive(per_channel(x.data, lambda r: on_finite_runs(r, fn)), {"op": BLOCK_NAME, **to_dict(p)})

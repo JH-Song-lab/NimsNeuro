@@ -195,3 +195,27 @@ def test_convert_takes_the_main_output_and_folder_recordings():
             out = convert(tdt, os.path.join(tmp, "b.npz"))
             assert SignalData.load(out).n_samples > 0
         close_files()
+
+
+def test_an_example_keeps_save_templates_that_still_run():
+    """{name} subfolders survive the move next to the recordings; a frame without files keeps its template."""
+    with tempfile.TemporaryDirectory() as tmp:
+        recs = os.path.join(tmp, "recs")
+        os.makedirs(recs)
+        write_recs(recs, n=2)
+        g = M.Graph()
+        fr = F.new_frame(g, pattern=os.path.join(recs, "*.npz"))
+        sv = fr.inner.add_node(M.SinkNode("save", path=os.path.join(tmp, "out", "{name}", "result.npz")))
+        fr.inner.connect(fr.current_node(), "out", sv, "in")
+        none = F.new_frame(g, pos=(0, 500), pattern="")
+        none.set_source(mode=M.ForEachNode.NONE)
+        gen = none.inner.add_node(M.ProcessorNode("Signal generator", {"n_channels": 1, "duration": 0.1}))
+        sv2 = none.inner.add_node(M.SinkNode("save", path=os.path.join(tmp, "out", "run_{value}.npz")))
+        none.inner.connect(gen, "out", sv2, "in")
+        none.set_sweep(gen.id, "seed", [1, 2])
+        info = examples.save_as_example(Workspace(g), "T", folder=os.path.join(tmp, "ex"))
+        from nims.framework.graph.foreach_run import check_frame
+        for frame in (n for n in Workspace.load(info["path"]).graph.nodes.values() if isinstance(n, M.ForEachNode)):
+            assert not check_frame(frame)
+            save = next(n for n in frame.inner.nodes.values() if isinstance(n, M.SinkNode))
+            assert save.path == os.path.join("{folder}", "{name}", "result.npz") or save.path.endswith("run_{value}.npz")

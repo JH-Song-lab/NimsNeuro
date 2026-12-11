@@ -14,12 +14,13 @@ from scipy import signal
 from nims.api import SignalData, SpectrogramData, good_mask
 
 
-def bad_frames(x: SignalData, n_frames: int, window: int, step: int) -> np.ndarray:
-    """True for every frame [i*step, i*step + window) that touches a bad interval."""
+def bad_frames(x: SignalData, n_frames: int, window: int, step: int, rows=None) -> np.ndarray:
+    """True for every frame [i*step, i*step + window) that touches a bad interval (or a sample of `rows` that is
+    not a number; None = the channels not marked bad)."""
     out = np.zeros(n_frames, bool)
     if n_frames == 0:
         return out
-    clean = good_mask(x)
+    clean = good_mask(x, rows=rows)
     if clean.all():
         return out
     bad = np.concatenate([[0], np.cumsum(~clean)])  # bad samples before index k
@@ -34,7 +35,7 @@ def spectrogram_rows(x: SignalData, rows: list[int], window: int, overlap: float
     noverlap = int(window * overlap * 0.01)
     f, t, sxx = signal.spectrogram(x.data[rows], fs=x.fs, nperseg=window, noverlap=noverlap, axis=-1)
     sxx = sxx.astype(np.float32)
-    mask = bad_frames(x, sxx.shape[-1], window, window - noverlap)
+    mask = bad_frames(x, sxx.shape[-1], window, window - noverlap, rows)
     if mask.any():
         sxx[..., mask] = np.nan
     return f, x.t0 + t, sxx

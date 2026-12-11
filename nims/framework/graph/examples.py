@@ -145,18 +145,27 @@ def save_as_example(ws: Workspace, name: str, folder: str | None = None, modules
     return dict(info, path=os.path.join(target, name + WS_EXT))
 
 
+def _next_to_recordings(template: str) -> str:
+    """An author's absolute Save template moved next to each recording ({folder}, the dialog's option), keeping its
+    placeholder folders: …\\out\\{name}\\result.npz -> {folder}\\{name}\\result.npz. (A frame without files keeps
+    its template: it has no recording to save next to.)"""
+    parts = os.path.normpath(template).split(os.sep)
+    first = next(i for i, part in enumerate(parts) if "{" in part)
+    return os.path.join("{folder}", *parts[first:])
+
+
 def _write_example(ws: Workspace, name: str, stage: str, modules_dir: str | None) -> dict:
     cp = _Copier(stage)
     graph = ws.graph.to_dict()            # absolute paths
 
-    def walk(g):
+    def walk(g, frame_mode=None):
         for n in g.get("nodes", []):
             if n.get("type") == "data" and n.get("path"):
                 n["path"] = cp.copy(n["path"])
             elif n.get("type") == "sink" and n.get("path"):
-                if "{" in n["path"]:   # a Save template in a For each frame: an author's folder is not on other
-                    if os.path.isabs(n["path"]):   # PCs, so the files go next to each recording (the dialog's option)
-                        n["path"] = os.path.join("{folder}", os.path.basename(n["path"]))
+                if "{" in n["path"]:   # a Save template in a For each frame
+                    if os.path.isabs(n["path"]) and frame_mode != "none":
+                        n["path"] = _next_to_recordings(n["path"])
                 else:
                     n["path"] = cp.copy(n["path"], RESULTS) if os.path.exists(n["path"]) else os.path.join(
                         stage, RESULTS, os.path.basename(n["path"]))
@@ -174,7 +183,7 @@ def _write_example(ws: Workspace, name: str, stage: str, modules_dir: str | None
                 if n.get("preview"):
                     n["preview"] = cp.mapping.get(os.path.normpath(n["preview"]), n["preview"])
             if isinstance(n.get("inner"), dict):
-                walk(n["inner"])
+                walk(n["inner"], frame_mode if n.get("type") != "foreach" else (n.get("mode") or "pattern"))
 
     walk(graph)
     if modules_dir and os.path.isdir(modules_dir):

@@ -33,7 +33,7 @@ def welch_clean(x: SignalData, rows: list[int], segment_s: float) -> tuple[np.nd
     """
     if x.n_samples == 0:
         raise ValueError("No samples")
-    nperseg = min(int(x.fs * segment_s), x.n_samples)
+    nperseg = max(2, min(int(x.fs * segment_s), x.n_samples))
     segs = good_segments(x, rows=rows)
     if not segs:
         raise ValueError("The whole recording is marked bad")

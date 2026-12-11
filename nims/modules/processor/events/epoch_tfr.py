@@ -200,16 +200,28 @@ def epoch_tfr(p: EpochTfrParams, **inputs) -> EpochTfrData:
                  f"epoch ({x.epoch_length:g} s); the edges are unreliable (use longer epochs or fewer cycles)")
     ersp = np.empty((x.n_channels, len(freqs), len(keep)), np.float32)
     itc = np.empty_like(ersp)
+    left_out = 0
     for c in range(x.n_channels):
         progress(c, x.n_channels, "channels")
+        d = np.asarray(x.data[rows, c, :])
+        finite = np.isfinite(d).all(axis=1)   # an epoch with a sample that is not a number would make the average NaN
+        if not finite.all():
+            left_out += int((~finite).sum())
+            d = d[finite]
+        if not len(d):
+            ersp[c], itc[c] = np.nan, np.nan
+            continue
         if p.method == WAVELET:
-            power, phase = tfr(x.data[rows, c, :], fs, freqs, cycles)  # every sample: baseline as before
+            power, phase = tfr(d, fs, freqs, cycles)  # every sample: baseline as before
             ersp[c] = apply_baseline(power, t, p.baseline, float(p.baseline_len))[:, keep]
             phase = phase[:, keep]
         else:
-            power, phase = epoch_tapered_tfr(x.data[rows, c, :], fs, tapers, keep, freq_idx)
+            power, phase = epoch_tapered_tfr(d, fs, tapers, keep, freq_idx)
             ersp[c] = apply_baseline(power, t[keep], p.baseline, float(p.baseline_len))
         itc[c] = phase
+    if left_out:
+        warn(f"Epoch time-frequency: {left_out} epoch(s) of a channel with samples that are not numbers (NaN / inf) "
+             f"were left out of its average")
     info = {"op": BLOCK_NAME, "epochs": len(rows), **to_dict(p)}
     return EpochTfrData(freqs=freqs, times=t[keep], ersp=ersp, itc=itc, baseline=p.baseline, n_epochs=len(rows),
                         method=p.method, **dict(x.inherit(), history=list(x.history) + [info],

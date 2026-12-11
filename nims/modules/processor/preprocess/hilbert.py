@@ -19,6 +19,7 @@ from scipy import fft, signal
 
 from nims.api import signal_bytes
 from nims.api import SignalData, param, processor, to_dict
+from nims.modlib.internal.common import on_finite_runs
 from nims.modlib.internal.filters import butter_sos
 
 
@@ -47,14 +48,17 @@ def hilbert(p: HilbertParams, **inputs) -> dict:
     if n < 2:
         raise ValueError("Signal too short for the Hilbert transform.")
     sos = butter_sos(x.fs, p.low, p.high, p.order)
-    nfft = fft.next_fast_len(n)
     amp = np.zeros((x.n_channels, n), np.float32)
     phase = np.zeros((x.n_channels, n), np.float32)
-    for i in range(x.n_channels):
-        row = np.asarray(x.data[i], np.float64)
+
+    def analytic(r: np.ndarray) -> np.ndarray:
+        """Band-passed analytic signal of one stretch without non-numbers."""
         if sos is not None:
-            row = signal.sosfiltfilt(sos, row, padlen=min(n - 1, 3 * (2 * len(sos) + 1)))
-        z = signal.hilbert(row, N=nfft)[:n]
+            r = signal.sosfiltfilt(sos, r, padlen=min(len(r) - 1, 3 * (2 * len(sos) + 1)))
+        return signal.hilbert(r, N=fft.next_fast_len(len(r)))[:len(r)]
+
+    for i in range(x.n_channels):
+        z = on_finite_runs(np.asarray(x.data[i], np.float64), analytic, dtype=np.complex128)   # NaN stays NaN
         amp[i] = np.abs(z)
         phase[i] = np.angle(z)
     step = {"op": BLOCK_NAME, **to_dict(p)}

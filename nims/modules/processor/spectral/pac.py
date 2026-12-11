@@ -209,7 +209,8 @@ def pac(p: PacParams, **inputs) -> TableData:
         for lo, hi in pb + ab:
             check_band(x.fs, lo, hi, f"{BLOCK_NAME}, comodulogram band {lo:g}–{hi:g} Hz")
         lowest.append(pb[0][0])
-    edge = edge_samples(x.fs, min(lowest))
+    edge = edge_samples(x.fs, p.phase_lo)              # the main pair: its own edges (turning the comodulogram on
+    como_edge = edge_samples(x.fs, min(lowest))       # must not change it); the comodulogram: one edge for all cells
     z_phase, z_amp = _collect(x, rows, [(p.phase_lo, p.phase_hi), (p.amp_lo, p.amp_hi)], edge)
     phase, amp = np.angle(z_phase), np.abs(z_amp)
     rng = np.random.default_rng(p.seed)
@@ -224,9 +225,18 @@ def pac(p: PacParams, **inputs) -> TableData:
             zs[k] = (mis[k] - surr.mean()) / sd if sd > 0 else np.nan
             pvals[k] = (np.sum(surr >= mis[k]) + 1) / (len(surr) + 1)
     como = np.zeros((n, 0, 0))
-    if p.comodulogram:
-        zp = _collect(x, rows, pb, edge, report=False)
-        za = _collect(x, rows, ab, edge, report=False)
+    use_como = p.comodulogram
+    if use_como:
+        try:
+            zp = _collect(x, rows, pb, como_edge, report=False)
+            za = _collect(x, rows, ab, como_edge, report=False)
+        except ValueError as e:   # its slowest phase band needs longer clean stretches than the main pair
+            if p.rows == PER_FREQ:
+                raise ValueError(f"{BLOCK_NAME}, comodulogram: {e} Raise 'Phase from' or use a longer "
+                                 f"recording.") from None
+            warn(f"{BLOCK_NAME}: the comodulogram was left out ({e})")
+            use_como = False
+    if use_como:
         como = np.zeros((n, len(pf), len(af)))
         for k, (pr, ar) in enumerate(pairs):
             progress(n + k, 2 * n, "comodulogram")
@@ -259,6 +269,6 @@ def pac(p: PacParams, **inputs) -> TableData:
                                    info=["phase_lo", "phase_hi", "amp_lo", "amp_hi"],
                                    source=dict(x.source, name=BLOCK_NAME), history=list(x.history) + [step])
     labels = [str(ch(b)) if a == b else f"phase {ch(a)} → amp {ch(b)}" for a, b in pairs]
-    view = PacView(labels=labels, dists=dists, mis=mis, z=zs, phase_freqs=pf if p.comodulogram else np.zeros(0),
-                   amp_freqs=af if p.comodulogram else np.zeros(0), como=como)
+    view = PacView(labels=labels, dists=dists, mis=mis, z=zs, phase_freqs=pf if use_como else np.zeros(0),
+                   amp_freqs=af if use_como else np.zeros(0), como=como)
     return attach_plot(table, view)
