@@ -95,6 +95,24 @@ def _event_tals(obj: SignalData, end: float) -> list[tuple[float, bytes]]:
     return out
 
 
+def _labels16(names: list[str]) -> list[str]:
+    """Channel labels as EDF's 16 ASCII characters, still different from each other (long names that share their
+    first 16 characters get "~1", "~2" …; a reader matching labels, e.g. for units, needs them unique)."""
+    out, seen, cut = [], set(), 0
+    for name in names:
+        text = str(name).encode("ascii", "replace").decode("ascii")
+        lb, k = text[:16], 1
+        cut += len(text) > 16
+        while lb in seen:
+            tag = f"~{k}"
+            lb, k = text[:16 - len(tag)] + tag, k + 1
+        seen.add(lb)
+        out.append(lb)
+    if cut:
+        warn(f"EDF+: {cut} channel name(s) longer than 16 characters were shortened (EDF's limit).")
+    return out
+
+
 def _edf_unit(unit: str) -> str:
     """A channel's unit as EDF's 8 ASCII characters ("µV" -> "uV")."""
     text = str(unit).replace("µ", "u").replace("μ", "u").replace("²", "^2")
@@ -114,7 +132,7 @@ def write_edf(obj: SignalData, path: str):
     pmin, pmax = [], []
     for a, b in zip(lo, hi):
         a, b = min(float(a), 0.0), max(float(b), 0.0)
-        if b - a <= 0:
+        if not (math.isfinite(a) and math.isfinite(b)) or b - a <= 0:   # flat, or no number at all (all NaN)
             a, b = -1.0, 1.0
         pmin.append(float(_num(a, up=False)))
         pmax.append(float(_num(b, up=True)))
@@ -129,7 +147,7 @@ def write_edf(obj: SignalData, path: str):
     ann_samples = max(-(-len(b) // 2) for b in blocks)
     ann_samples += ann_samples % 2 == 1  # keep it even, harmless
 
-    labels = unique_names(obj)
+    labels = _labels16(unique_names(obj))
     ns = n_ch + 1
     hdr = b"".join([
         _field("0", 8), _field("X X X X", 80), _field("Startdate X X X NIMS", 80),
@@ -152,6 +170,7 @@ def write_edf(obj: SignalData, path: str):
     assert len(hdr) == 256 * (ns + 1)
 
     zero = np.clip(np.round((0.0 - pmin) * scale + DMIN), DMIN, DMAX).astype("<i2")
+    not_numbers = 0
     with open(path, "wb") as fh:
         fh.write(hdr)
         for r in range(n_rec):
@@ -159,6 +178,13 @@ def write_edf(obj: SignalData, path: str):
             chunk = np.empty((n_ch, spr), "<i2")
             chunk[:] = zero[:, None]
             dig = np.round((np.asarray(data[:, a:b], float) - pmin[:, None]) * scale[:, None] + DMIN)
+            bad = ~np.isfinite(dig)
+            if bad.any():   # EDF has no NaN / inf: written as 0 (said below)
+                not_numbers += int(bad.sum())
+                dig = np.where(bad, zero[:, None], dig)
             chunk[:, :b - a] = np.clip(dig, DMIN, DMAX)
             fh.write(chunk.tobytes())
             fh.write(blocks[r].ljust(ann_samples * 2, b"\x00"))
+    if not_numbers:
+        warn(f"EDF+: {not_numbers} sample(s) that are not numbers (NaN / inf) were written as 0 (EDF cannot store "
+             f"them).")

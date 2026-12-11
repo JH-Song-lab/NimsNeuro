@@ -17,7 +17,7 @@ import re
 
 import numpy as np
 
-from nims.api import EventData, SignalData, reader
+from nims.api import EventData, SignalData, microvolt_factor, reader
 from nims.modlib.internal.io.mne_io import mne_lazy, mne_probe, mne_read
 from nims.modlib.internal.io.neo_io import neo_event_count, neo_events
 from nims.modlib.internal.io.recording_info import share_recording
@@ -97,10 +97,15 @@ def _read_brpylib(path: str) -> SignalData:
         a0 = np.array([e["MinAnalogValue"] for e in h], np.float64)
         a1 = np.array([e["MaxAnalogValue"] for e in h], np.float64)
         gain = (a1 - a0) / np.where(d1 == d0, 1.0, d1 - d0)
-        data = ((data - d0[:, None]) * gain[:, None] + a0[:, None]).astype(np.float32)
+        # analog values are in each channel's Units ("uV", "mV" …): voltages to µV like every reader
+        units = [str(e.get("Units") or "uV").strip() for e in h]
+        to_uv = np.array([microvolt_factor(u) or 1.0 for u in units], np.float64)
+        data = (((data - d0[:, None]) * gain[:, None] + a0[:, None]) * to_uv[:, None]).astype(np.float32)
         names = [str(e.get("ElectrodeLabel") or i) for e, i in zip(h, ids)]
+        channel_units = {str(i): u for i, u in zip(ids, units) if microvolt_factor(u) is None}
     else:                                   # File Spec 2.1 has no extended headers, so no scaling info
         names = [str(i) for i in ids]
+        channel_units = {}
     first = cont["data_headers"][0]["Timestamp"]
     t0 = float(first) / float(basic.get("TimeStampResolution") or cont["samp_per_s"])
     header = {"basic_header": {k: str(v) for k, v in basic.items()},
@@ -110,7 +115,7 @@ def _read_brpylib(path: str) -> SignalData:
                                for dh in cont["data_headers"]]}
     return SignalData(
         data=data, fs=float(cont["samp_per_s"]), t0=t0,
-        channels=ids, channel_names=names,
+        channels=ids, channel_names=names, channel_units=channel_units,
         header=header, source=source_info(path, _fmt(path)),
     )
 

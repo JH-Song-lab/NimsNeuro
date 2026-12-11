@@ -15,7 +15,8 @@ PKG_EXT = ".nimspkg"
 PKG_WS_NAME = "workspace.nimsws"
 
 # files that must sit next to a data file (same stem unless noted) for it to be readable
-COMPANIONS = {".dat": [".json", "params.py"], ".vhdr": [".eeg", ".vmrk"], ".set": [".fdt"],
+COMPANIONS = {".dat": [".json", "params.py", "channel_positions.npy", "channel_map.npy"],   # Kilosort: positions
+              ".vhdr": [".eeg", ".vmrk"], ".set": [".fdt"],
               ".bin": [".meta"],
               **{f".ns{k}": [".nev"] + [f".ns{j}" for j in range(1, 10)] for k in range(1, 10)}}
 # Blackrock: the .nev (events, units) and the recording's other rates (.ns<k>, extra outputs of the reader)
@@ -33,9 +34,21 @@ def companions(path: str) -> list[str]:
     return out
 
 
+def _frames_as_file_lists(graph_dict: dict) -> dict:
+    """For-each frames that take a folder pattern list the files it finds now instead (recursive): the folder does
+    not travel with the package, the files do."""
+    from .nodes.foreach_node import expand_pattern
+    for n in graph_dict.get("nodes", []):
+        if n.get("type") == "foreach" and n.get("mode", "pattern") == "pattern" and n.get("pattern"):
+            n["mode"], n["files"], n["pattern"] = "files", expand_pattern(n["pattern"]), ""
+        if isinstance(n.get("inner"), dict):
+            _frames_as_file_lists(n["inner"])
+    return graph_dict
+
+
 def pack(ws: Workspace, out_path: str, log=print) -> dict:
     """Write a package. Returns {"files": n, "missing": [paths]}."""
-    graph_dict = ws.graph.to_dict()  # in-memory paths are absolute
+    graph_dict = _frames_as_file_lists(ws.graph.to_dict())  # in-memory paths are absolute
     mapping: dict[str, str] = {}
     missing: list[str] = []
     used_names: set[str] = set()

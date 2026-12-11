@@ -157,6 +157,8 @@ def _read_nims(path: str, vars_: dict, meta: dict) -> DataObject:
     loaded = load_vars(path, list(specs))
     arrays = {k: np.asarray(loaded[k]).reshape(shape).astype(dtype, copy=False)
               for k, (shape, dtype) in specs.items()}
+    for k, (shape, values) in (meta.pop("text_arrays", None) or {}).items():   # exact text arrays (writer docstring)
+        arrays[k] = np.array(values, dtype=str).reshape(shape)
     cls = DATA_TYPES[meta.pop("kind")]
     if "header" in {f.name for f in dataclasses.fields(cls)}:  # EventData / TableData have none
         header = dict(meta.get("header") or {})

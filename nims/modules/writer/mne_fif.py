@@ -42,7 +42,11 @@ def write_fif(obj: SignalData, path: str, ch_type: str = "eeg"):
     # meta without the (possibly large) header and the events (exact copy above) so the description stays small
     info["description"] = DESCRIPTION_PREFIX + meta_json(obj.derive(obj.data[:, :0], header={}),
                                                          drop=EVENT_META, **extra)
-    raw = mne.io.RawArray(np.asarray(obj.data, np.float64) * 1e-6, info, first_samp=first, verbose="error")
+    # µV → V only for the channels MNE keeps in volts (eeg, seeg, ecog …); "misc" and other types without a unit
+    # keep their numbers as they are (the reader scales by the stored unit, so both come back unchanged)
+    volts = np.array([ch["unit"] == mne.io.constants.FIFF.FIFF_UNIT_V for ch in info["chs"]])
+    scale = np.where(volts, 1e-6, 1.0)[:, None]
+    raw = mne.io.RawArray(np.asarray(obj.data, np.float64) * scale, info, first_samp=first, verbose="error")
     on = [a - t_first for a, _ in obj.bad_intervals]
     dur = [b - a for a, b in obj.bad_intervals]
     desc = ["BAD_artifact"] * len(on)

@@ -81,7 +81,8 @@ def probe_smr(path: str) -> dict:
                             neo_unit_count(r))
 
 
-def smr_read_part(path: str, rows, start: int, stop: int, chans: list, skip: list, gains: list) -> np.ndarray:
+def smr_read_part(path: str, rows, start: int, stop: int, chans: list, skip: list, gains: list,
+                  offsets: list | None = None) -> np.ndarray:
     """Samples start..stop (of the common span) of one rate group, (rows, samples) float32 (FileArray's reader).
     Each channel is its own neo stream, `skip` samples later in its own stream than the span's start."""
     r = open_file(path, _open)
@@ -90,7 +91,19 @@ def smr_read_part(path: str, rows, start: int, stop: int, chans: list, skip: lis
     for i, row in enumerate(rows):
         k = skip[row]
         out[i] = r.get_analogsignal_chunk(0, 0, k + start, k + stop, stream_index=chans[row]).ravel() * gains[row]
+        if offsets and offsets[row]:
+            out[i] += np.float32(offsets[row])
     return out
+
+
+def _to_uv(ch) -> float:
+    """µV per unit of one channel (1 for channels that are not voltages)."""
+    return UNIT_TO_UV.get(str(ch["units"]).strip().lower(), 1.0)
+
+
+def _offset(ch) -> float:
+    """The channel's offset in its own unit (value = raw × gain + offset; 0 when the header has none)."""
+    return float(ch["offset"]) if "offset" in (ch.dtype.names or ()) else 0.0
 
 
 def _signal(r, path: str, fs: float, chans: list[int], events) -> SignalData:
@@ -104,8 +117,8 @@ def _signal(r, path: str, fs: float, chans: list[int], events) -> SignalData:
              f"{n / fs:.3f} s they all have")
     data = FileArray(path, smr_read_part, shape=(len(chans), n),
                      args={"chans": list(chans), "skip": list(skip),
-                           "gains": [float(sig[c]["gain"]) * UNIT_TO_UV.get(str(sig[c]["units"]).strip().lower(), 1.0)
-                                     for c in chans]})   # voltages in µV, like every reader
+                           "gains": [float(sig[c]["gain"]) * _to_uv(sig[c]) for c in chans],
+                           "offsets": [_offset(sig[c]) * _to_uv(sig[c]) for c in chans]})   # µV, like every reader
     ids = [c + 1 for c in chans]
     return SignalData(
         data=data, fs=fs, t0=t0, channels=ids,

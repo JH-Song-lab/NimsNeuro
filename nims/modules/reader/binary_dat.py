@@ -70,6 +70,11 @@ def _channels(d: dict, n_ch: int) -> tuple[list, list]:
     return (ids if len(ids) == n_ch else list(range(1, n_ch + 1))), (names if len(names) == n_ch else [])
 
 
+def _units(d: dict) -> dict:
+    """unit / channel_units written by NIMS (a sidecar without them: µV)."""
+    return {"unit": str(d.get("unit") or "µV"), "channel_units": dict(d.get("channel_units") or {})}
+
+
 def _header(d: dict) -> dict:
     h = dict(d.get("header") or {})
     h["binary"] = {k: d.get(k) for k in ("sidecar", "dtype", "gain_to_uV", "offset_to_uV", "num_channels")}
@@ -157,4 +162,5 @@ def read_dat(path: str) -> SignalData:
                       channels=ids, channel_names=names, header=_header(d), source=source_info(path, "dat"),
                       history=list(d.get("history") or []), bad_intervals=list(d.get("bad_intervals") or []),
                       bad_channels=list(d.get("bad_channels") or []), electrodes=electrodes,
-                      recording=dict(d.get("recording") or {}) if isinstance(d.get("recording"), dict) else {})
+                      recording=dict(d.get("recording") or {}) if isinstance(d.get("recording"), dict) else {},
+                      **_units(d))

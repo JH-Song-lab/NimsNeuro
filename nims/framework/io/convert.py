@@ -16,20 +16,28 @@ import argparse
 import os
 import sys
 
-from nims.framework.core.registry import find_reader, load_plugins
+from nims.framework.core.registry import load_plugins
 from nims.framework.io.writer_registry import WRITERS, find_writer, load_writers
 
 RECOMMENDED = "NWB"
 
 
 def read_any(path: str):
+    """The recording in a file or a folder recording (TDT block, SpikeGLX / Open Ephys folder …). A reader with
+    several outputs (signal + units, one signal per rate) gives its main one ("out")."""
     load_plugins()
-    spec = find_reader(path)
+    from nims.framework.core.registry import READERS
+    from nims.framework.graph.nodes.foreach_node import reader_for
+    name = reader_for(path)
+    spec = READERS.get(name) if name else None
     if spec is None:
         raise ValueError(f"No reader for {path!r}.")
     if spec.folder and os.path.isfile(path):
         path = os.path.dirname(path)
-    return spec.func(path)
+    value = spec.func(path)
+    if isinstance(value, dict):
+        value = value.get("out", next(iter(value.values())))
+    return value
 
 
 def convert(src_path: str, dst_path: str, format: str | None = None, **options) -> str:

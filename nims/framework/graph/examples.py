@@ -43,7 +43,9 @@ def list_examples(folder: str | None = None) -> list[tuple[str, str]]:
     if os.path.isdir(root):
         for name in sorted(os.listdir(root), key=str.lower):
             path = os.path.join(root, name)
-            ws = find_workspace(path) if os.path.isdir(path) and not name.startswith((".", "_")) else None
+            unfinished = name.endswith((".saving", ".old"))   # left by a save that was cut off
+            ws = find_workspace(path) if os.path.isdir(path) and not name.startswith((".", "_")) \
+                and not unfinished else None
             if ws:
                 out.append((name, ws))
     return out
@@ -129,45 +131,75 @@ def save_as_example(ws: Workspace, name: str, folder: str | None = None, modules
     if err:
         raise ValueError(err)
     target = os.path.join(folder or examples_dir(), name)
-    os.makedirs(target, exist_ok=True)
-    cp = _Copier(target)
+    # built whole in a folder of its own, then put in place of the old example: nothing of the old one stays, and
+    # files the workspace takes from the old example (an example opened and saved again) are copied first
+    stage = target + ".saving"
+    shutil.rmtree(stage, ignore_errors=True)
+    os.makedirs(stage)
+    try:
+        info = _write_example(ws, name, stage, modules_dir)
+        _replace_folder(target, stage)
+    except BaseException:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    return dict(info, path=os.path.join(target, name + WS_EXT))
+
+
+def _write_example(ws: Workspace, name: str, stage: str, modules_dir: str | None) -> dict:
+    cp = _Copier(stage)
     graph = ws.graph.to_dict()            # absolute paths
 
     def walk(g):
         for n in g.get("nodes", []):
             if n.get("type") == "data" and n.get("path"):
                 n["path"] = cp.copy(n["path"])
-            elif n.get("type") == "sink" and n.get("path") and "{" not in n["path"]:
-                n["path"] = cp.copy(n["path"], RESULTS) if os.path.exists(n["path"]) else os.path.join(
-                    target, RESULTS, os.path.basename(n["path"]))
+            elif n.get("type") == "sink" and n.get("path"):
+                if "{" in n["path"]:   # a Save template in a For each frame: an author's folder is not on other
+                    if os.path.isabs(n["path"]):   # PCs, so the files go next to each recording (the dialog's option)
+                        n["path"] = os.path.join("{folder}", os.path.basename(n["path"]))
+                else:
+                    n["path"] = cp.copy(n["path"], RESULTS) if os.path.exists(n["path"]) else os.path.join(
+                        stage, RESULTS, os.path.basename(n["path"]))
             elif n.get("type") == "foreach":
                 sub = os.path.join(DATA, n.get("title") or "For each file")
+                # an example lists its recordings (a folder pattern would have to be rewritten for every layout)
                 if n.get("mode") == "files":
-                    n["files"] = [cp.copy(f, sub) for f in n.get("files") or []]
-                elif n.get("pattern") and not _inside(n["pattern"], target):
-                    found = expand_pattern(n["pattern"])
-                    own = any(os.path.isfile(f) and companions(f) for f in found)   # then every file in its own
-                    for f in found:
-                        cp.copy(f, sub, own_folder=own)   # files, or whole folders for folder recordings (TDT)
-                    pattern = os.path.normpath(n["pattern"])
-                    tail = os.path.basename(pattern)
-                    folders = "*" in os.path.basename(os.path.dirname(pattern))   # …/*/*.tsq: one folder each
-                    n["pattern"] = os.path.join(target, sub, *(["*"] if folders or own else []), tail)
+                    files = n.get("files") or []
+                elif n.get("mode", "pattern") == "pattern" and n.get("pattern"):
+                    files = expand_pattern(n["pattern"])
+                else:
+                    files = None
+                if files is not None:
+                    n["files"], n["mode"], n["pattern"] = [cp.copy(f, sub) for f in files], "files", ""
                 if n.get("preview"):
                     n["preview"] = cp.mapping.get(os.path.normpath(n["preview"]), n["preview"])
             if isinstance(n.get("inner"), dict):
                 walk(n["inner"])
 
     walk(graph)
-    if modules_dir and os.path.isdir(modules_dir) and not _inside(modules_dir, target):
-        shutil.copytree(modules_dir, os.path.join(target, MODULES), dirs_exist_ok=True,
+    if modules_dir and os.path.isdir(modules_dir):
+        shutil.copytree(modules_dir, os.path.join(stage, MODULES), dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("__pycache__"))
-    path = os.path.join(target, name + WS_EXT)
     data = {"format": WS_FORMAT, "version": WS_VERSION, "locked": True,
-            "graph": map_paths(graph, lambda p: relativize(p, target))}
-    with open(path, "w", encoding="utf-8") as f:
+            "graph": map_paths(graph, lambda p: relativize(p, stage))}
+    with open(os.path.join(stage, name + WS_EXT), "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
-    return {"path": path, "files": cp.files, "bytes": cp.bytes}
+    return {"files": cp.files, "bytes": cp.bytes}
+
+
+def _replace_folder(target: str, stage: str):
+    """Put `stage` where `target` is (the old folder goes)."""
+    from nims.framework.datatype.lazy import close_files
+    old = target + ".old"
+    shutil.rmtree(old, ignore_errors=True)
+    if os.path.exists(target):
+        try:
+            os.replace(target, old)
+        except PermissionError:   # Windows: a recording of the old example still open (read in parts)
+            close_files()
+            os.replace(target, old)
+    os.replace(stage, target)
+    shutil.rmtree(old, ignore_errors=True)
 
 
 __all__ = ["ENV", "examples_dir", "example_path", "exists", "list_examples", "save_as_example"]

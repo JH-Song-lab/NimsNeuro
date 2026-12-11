@@ -273,6 +273,7 @@ def read_rhs(path: str) -> SignalData:
         bad_intervals=[[float(a), float(b)] for a, b in meta.get("bad_intervals") or []],
         bad_channels=list(meta.get("bad_channels") or []), events=events,
         recording=dict(from_intan(h, "Intan RHS"), **(meta.get("recording") or {})),
+        unit=str(meta.get("unit") or "µV"), channel_units=dict(meta.get("channel_units") or {}),
     )
     groups = _group_ports(path, h, dt, n_blocks, n, fs, t0, x.events.without_channels()[0])
     return share_recording({"out": x, **groups}) if groups else x

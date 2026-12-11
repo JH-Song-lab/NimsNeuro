@@ -33,8 +33,14 @@ def _cell(values) -> np.ndarray:
 
 def _variables(obj: DataObject) -> tuple[dict, dict]:
     arrays = {k: np.asarray(v) for k, v in obj._arrays().items()}
+    # text arrays (e.g. spike channels with text ids): a MATLAB char matrix pads them with spaces (v5) and v7.3 has no
+    # place for them, so their exact values ride in the JSON; MATLAB sees them as a cell of strings
+    texts = {k: a for k, a in arrays.items() if a.dtype.kind in "USO"}
+    arrays = {k: a for k, a in arrays.items() if k not in texts}
     meta = nims_meta(obj)
     meta["arrays"] = {k: [list(a.shape), str(a.dtype)] for k, a in arrays.items()}
+    if texts:
+        meta["text_arrays"] = {k: [list(a.shape), [str(v) for v in a.ravel().tolist()]] for k, a in texts.items()}
     extra = {}
     if hasattr(obj, "fs"):
         extra["fs"] = float(obj.fs)
@@ -56,7 +62,8 @@ def _variables(obj: DataObject) -> tuple[dict, dict]:
                                        if all_int_ids([c for c in chans if c is not None]) else
                                        _cell(["" if c is None else c for c in chans]))
     variables = dict(arrays)
-    variables.update({k: v for k, v in extra.items() if k not in arrays})
+    variables.update({k: _cell(a.ravel().tolist()) for k, a in texts.items()})
+    variables.update({k: v for k, v in extra.items() if k not in variables})
     variables[META_KEY] = json.dumps(meta)
     return variables, arrays
 

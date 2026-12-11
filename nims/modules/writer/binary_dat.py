@@ -70,6 +70,7 @@ def write_dat(obj: SignalData, path: str, dtype: str = "int16", gain_to_uV="auto
         "channel_ids": list(obj.channels), "channel_names": list(obj.channel_names),
         "bad_channels": list(obj.bad_channels), "bad_intervals": [list(iv) for iv in obj.bad_intervals],
         "history": obj.history, "source": obj.source, "header": obj.header,
+        "unit": obj.unit, "channel_units": dict(obj.channel_units),
     }
     if obj.electrodes:
         side["electrodes"] = obj.electrodes
