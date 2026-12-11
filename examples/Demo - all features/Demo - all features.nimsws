@@ -1,0 +1,2903 @@
+{
+  "format": "nims-workspace",
+  "version": 1,
+  "locked": true,
+  "graph": {
+    "nodes": [
+      {
+        "type": "processor",
+        "id": "b00ddb86",
+        "title": "Signal generator",
+        "pos": [
+          480.0,
+          0.0
+        ],
+        "processor": "Signal generator",
+        "params": {
+          "n_channels": 32,
+          "fs": 30000.0,
+          "duration": 20.0,
+          "seed": 7,
+          "probe": "Linear (1 column)",
+          "pitch_um": 50.0,
+          "signals": "[{\"id\": 1, \"kind\": \"Electrodes\", \"on\": true, \"channels\": \"all\", \"settings\": {\"impedance_kohm\": 300.0, \"spread_pct\": 40.0, \"broken\": 2, \"amp_noise_uv\": 2.4, \"hum_uv\": 5.0, \"line_hz\": 60.0, \"attenuate\": true}}, {\"id\": 2, \"kind\": \"Noise\", \"on\": true, \"channels\": \"all\", \"settings\": {\"color\": \"Pink (1/f)\", \"rms_uv\": 3.0, \"common\": true, \"start_s\": 0.0, \"stop_s\": 0.0, \"amp_spread_pct\": 10.0}}, {\"id\": 3, \"kind\": \"LFP background\", \"on\": true, \"channels\": \"all\", \"settings\": {\"region\": \"Cortex over hippocampus\", \"layer_pct\": 50.0, \"top_depth_um\": 100.0, \"boundary_pct\": 45.0, \"active_pct\": 45.0, \"rest_pct\": 25.0, \"sleep_pct\": 30.0, \"bout_s\": 15.0, \"rms_uv\": 35.0, \"slope\": 1.5, \"corr_um\": 300.0, \"theta_uv\": 200.0, \"theta_hz\": 7.0, \"theta_shift_deg\": 20.0, \"gamma_uv\": 20.0, \"gamma_hz\": 40.0, \"gamma_locked\": true, \"ripple_rate_hz\": 1.0, \"sharp_uv\": 300.0, \"ripple_uv\": 70.0, \"slow_uv\": 300.0, \"slow_hz\": 0.8, \"spindle_uv\": 50.0, \"spindle_rate_hz\": 0.2, \"amp_spread_pct\": 10.0}}, {\"id\": 4, \"kind\": \"Neurons\", \"on\": true, \"channels\": \"all\", \"settings\": {\"neurons\": 48, \"distant\": 250, \"max_dist_um\": 60.0, \"amplitude_uv\": 250.0, \"half_um\": 30.0, \"narrow_pct\": 20.0, \"rate_hz\": 4.0, \"refractory_ms\": 2.0, \"burst_pct\": 30.0, \"jitter_pct\": 8.0, \"fluctuation_pct\": 30.0, \"drift_um\": 0.0, \"respond_pct\": 0.0, \"follow_lfp\": true, \"start_s\": 0.0, \"stop_s\": 0.0}}, {\"id\": 5, \"kind\": \"Body artifacts\", \"on\": true, \"channels\": \"all\", \"settings\": {\"heart_uv\": 8.0, \"heart_bpm\": 350.0, \"breath_uv\": 4.0, \"breath_per_min\": 85.0, \"emg_uv\": 12.0, \"motion_uv\": 150.0, \"moving_hum_uv\": 0.0, \"line_hz\": 60.0, \"moves_per_min\": 3.0, \"amp_spread_pct\": 20.0}}, {\"id\": 6, \"kind\": \"Amplifier / ADC\", \"on\": true, \"channels\": \"all\", \"settings\": {\"highpass_hz\": 0.1, \"lowpass_hz\": 7500.0, \"offset_mv\": 10.0, \"drift_uv\": 20.0, \"gain_spread_pct\": 1.0, \"crosstalk_pct\": 0.5, \"range_mv\": 6.389, \"bit_uv\": 0.195}}, {\"id\": 7, \"kind\": \"Artifacts\", \"on\": true, \"channels\": \"all\", \"settings\": {\"shape\": \"Noise burst\", \"count\": 3, \"length_ms\": 150.0, \"amplitude_uv\": 2500.0, \"common\": true, \"amp_spread_pct\": 0.0}}]"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "2975e098",
+        "title": "Signal view",
+        "pos": [
+          980.0,
+          0.0
+        ],
+        "view": "min",
+        "processor": "Signal view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "3a387182",
+        "title": "Saturation blanking",
+        "pos": [
+          1230.0,
+          0.0
+        ],
+        "view": "min",
+        "processor": "Saturation blanking",
+        "params": {
+          "mode": "Above a level (µV)",
+          "level_uv": 5000.0,
+          "percent": 99.0,
+          "min_flat": 3,
+          "direction": "Both signs",
+          "before_ms": 0.5,
+          "after_ms": 2.0,
+          "method": "Linear interpolation",
+          "context_ms": 1.0,
+          "blank": "Only the saturated channel",
+          "mark_bad": false
+        }
+      },
+      {
+        "type": "processor",
+        "id": "a736e2b0",
+        "title": "Line noise removal",
+        "pos": [
+          480.0,
+          430.0
+        ],
+        "processor": "Line noise removal",
+        "params": {
+          "freq": 60.0,
+          "harmonics": 3,
+          "method": "Sinusoid regression (sliding window)",
+          "window_s": 2.0,
+          "drift": true,
+          "q": 35.0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "97236dbc",
+        "title": "Artifact rejection",
+        "pos": [
+          730.0,
+          430.0
+        ],
+        "processor": "Artifact rejection",
+        "params": {
+          "intervals": "",
+          "bad_channels": "25, 27",
+          "mode": "add",
+          "auto": true,
+          "channels": "all",
+          "amplitude": true,
+          "amp_abs_uv": 0.0,
+          "amp_k": 8.0,
+          "jump": false,
+          "jump_k": 10.0,
+          "flat": true,
+          "flat_window_ms": 100.0,
+          "flat_std_uv": 0.01,
+          "padding_ms": 50.0,
+          "min_gap_ms": 100.0,
+          "scope": "Any channel marks all channels (time intervals)",
+          "bad_channel_fraction": 50.0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "b55c74f4",
+        "title": "Bad channel interpolation",
+        "pos": [
+          980.0,
+          430.0
+        ],
+        "processor": "Bad channel interpolation",
+        "params": {
+          "neighbours": "Electrode positions if known, else channel ids",
+          "diagonals": false,
+          "keep_mark": false,
+          "channel_map": ""
+        }
+      },
+      {
+        "type": "processor",
+        "id": "45b1c4d3",
+        "title": "Re-reference",
+        "pos": [
+          1230.0,
+          430.0
+        ],
+        "processor": "Re-reference",
+        "params": {
+          "method": "CAR (mean)",
+          "exclude": ""
+        }
+      },
+      {
+        "type": "sink",
+        "id": "53d97507",
+        "title": "RAM",
+        "pos": [
+          1480.0,
+          430.0
+        ],
+        "mode": "ram",
+        "path": "",
+        "format": "NIMS .npz",
+        "summary": {},
+        "kind": "",
+        "saved": false,
+        "result_fp": null,
+        "disk": false
+      },
+      {
+        "type": "processor",
+        "id": "c556f110",
+        "title": "Signal view",
+        "pos": [
+          1730.0,
+          430.0
+        ],
+        "view": "min",
+        "processor": "Signal view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "67286ec7",
+        "title": "Downsample",
+        "pos": [
+          480.0,
+          860.0
+        ],
+        "view": "min",
+        "processor": "Downsample",
+        "params": {
+          "mode": "Target rate",
+          "factor": 10,
+          "target_fs": 1000.0,
+          "method": "Polyphase (resample_poly)"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "8f7f9b06",
+        "title": "Frequency filter",
+        "pos": [
+          730.0,
+          860.0
+        ],
+        "view": "min",
+        "processor": "Frequency filter",
+        "params": {
+          "mode": "Low-pass",
+          "design": "Butterworth",
+          "low": 300.0,
+          "high": 300.0,
+          "order": 4,
+          "ripple_db": 1.0,
+          "stop_db": 40.0,
+          "fir_by": "Number of taps",
+          "fir_taps": 501,
+          "fir_width": 50.0,
+          "window": "Hamming",
+          "zero_phase": true
+        }
+      },
+      {
+        "type": "sink",
+        "id": "0533b503",
+        "title": "RAM",
+        "pos": [
+          980.0,
+          860.0
+        ],
+        "mode": "ram",
+        "path": "",
+        "format": "NIMS .npz",
+        "summary": {},
+        "kind": "",
+        "saved": false,
+        "result_fp": null,
+        "disk": false
+      },
+      {
+        "type": "processor",
+        "id": "8cac56fd",
+        "title": "Spectral analysis",
+        "pos": [
+          1230.0,
+          860.0
+        ],
+        "processor": "Spectral analysis",
+        "params": {
+          "segment": 2.0,
+          "average": false,
+          "sg_channels": "All channels",
+          "sg_chosen": "",
+          "spec_method": "STFT",
+          "window": 256,
+          "overlap": 50.0,
+          "mt_nw": 3.0,
+          "mt_tapers": 0,
+          "wl_fmin": 2.0,
+          "wl_fmax": 200.0,
+          "wl_n_freqs": 40,
+          "wl_spacing": "log",
+          "wl_cycles_mode": "fixed",
+          "wl_cycles": 7.0,
+          "wl_cycles_max": 15.0,
+          "wl_step_ms": 10.0,
+          "channel": "",
+          "f_min": 0.0,
+          "f_max": 2000.0,
+          "colormap": "viridis",
+          "band_integration": "Trapezoid",
+          "delta": true,
+          "delta_lo": 0.5,
+          "delta_hi": 4.0,
+          "theta": true,
+          "theta_lo": 4.0,
+          "theta_hi": 8.0,
+          "alpha": true,
+          "alpha_lo": 8.0,
+          "alpha_hi": 13.0,
+          "beta": true,
+          "beta_lo": 13.0,
+          "beta_hi": 30.0,
+          "gamma": true,
+          "gamma_lo": 30.0,
+          "gamma_hi": 80.0,
+          "high_gamma": true,
+          "high_gamma_lo": 80.0,
+          "high_gamma_hi": 150.0,
+          "custom1": false,
+          "custom1_name": "Custom 1",
+          "custom1_lo": 30.0,
+          "custom1_hi": 50.0,
+          "custom2": false,
+          "custom2_name": "Custom 2",
+          "custom2_lo": 11.0,
+          "custom2_hi": 16.0,
+          "absolute": true,
+          "db": false,
+          "relative": true,
+          "relative_to": "Sum of the bands",
+          "total_lo": 0.5,
+          "total_hi": 150.0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "d26f5b06",
+        "title": "Spectrum view",
+        "pos": [
+          1480.0,
+          740.0
+        ],
+        "view": "min",
+        "processor": "Spectrum view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "788d36fe",
+        "title": "Spectrogram view",
+        "pos": [
+          1480.0,
+          860.0
+        ],
+        "view": "min",
+        "processor": "Spectrogram view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "3041e589",
+        "title": "Spectrum map view",
+        "pos": [
+          1480.0,
+          980.0
+        ],
+        "view": "min",
+        "processor": "Spectrum map view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "67a2e379",
+        "title": "Table view",
+        "pos": [
+          1730.0,
+          740.0
+        ],
+        "view": "min",
+        "processor": "Table view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "84510b14",
+        "title": "Electrode map view",
+        "pos": [
+          1730.0,
+          860.0
+        ],
+        "view": "min",
+        "processor": "Electrode map view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "d7da104e",
+        "title": "FOOOF (specparam)",
+        "pos": [
+          1730.0,
+          980.0
+        ],
+        "view": "min",
+        "processor": "FOOOF (specparam)",
+        "params": {
+          "f_lo": 1.0,
+          "f_hi": 50.0,
+          "aperiodic": "Fixed (no knee)",
+          "max_peaks": 6,
+          "width_lo": 2.5,
+          "width_hi": 12.0,
+          "min_height": 0.1,
+          "threshold": 2.0,
+          "channels": "",
+          "rows": "per channel"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "33362e70",
+        "title": "Table view",
+        "pos": [
+          1980.0,
+          980.0
+        ],
+        "view": "min",
+        "processor": "Table view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "7fafed4e",
+        "title": "Oscillation events",
+        "pos": [
+          1980.0,
+          740.0
+        ],
+        "view": "min",
+        "processor": "Oscillation events",
+        "params": {
+          "band_lo": 150.0,
+          "band_hi": 250.0,
+          "smooth_ms": 4.0,
+          "detect_sd": 3.0,
+          "edge_sd": 1.0,
+          "min_ms": 15.0,
+          "max_ms": 0.0,
+          "gap_ms": 15.0,
+          "channels": "",
+          "combine": "Each channel on its own",
+          "time_at": "Peak",
+          "label": "event",
+          "rows": "per event"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "22a28ead",
+        "title": "Event view",
+        "pos": [
+          2230.0,
+          740.0
+        ],
+        "view": "min",
+        "processor": "Event view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "f88a9e3e",
+        "title": "Channel editor",
+        "pos": [
+          2230.0,
+          920.0
+        ],
+        "view": "min",
+        "processor": "Channel editor",
+        "params": {
+          "groups": "4, 12, 20, 28",
+          "rename": "",
+          "renumber": false,
+          "rest": false
+        }
+      },
+      {
+        "type": "processor",
+        "id": "4094210f",
+        "title": "Coherence",
+        "pos": [
+          2480.0,
+          740.0
+        ],
+        "view": "min",
+        "processor": "Coherence",
+        "params": {
+          "channels": "",
+          "pair_mode": "All pairs",
+          "reference": "",
+          "pairs": "",
+          "segment": 1.0,
+          "overlap": 50.0,
+          "rows": "per pair (band means)",
+          "imaginary": false,
+          "delta": true,
+          "delta_lo": 0.5,
+          "delta_hi": 4.0,
+          "theta": true,
+          "theta_lo": 4.0,
+          "theta_hi": 8.0,
+          "alpha": true,
+          "alpha_lo": 8.0,
+          "alpha_hi": 13.0,
+          "beta": true,
+          "beta_lo": 13.0,
+          "beta_hi": 30.0,
+          "gamma": true,
+          "gamma_lo": 30.0,
+          "gamma_hi": 80.0,
+          "high_gamma": true,
+          "high_gamma_lo": 80.0,
+          "high_gamma_hi": 150.0,
+          "custom1": false,
+          "custom1_name": "Custom 1",
+          "custom1_lo": 30.0,
+          "custom1_hi": 50.0,
+          "custom2": false,
+          "custom2_name": "Custom 2",
+          "custom2_lo": 11.0,
+          "custom2_hi": 16.0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "048b358c",
+        "title": "Phase locking (PLV)",
+        "pos": [
+          2730.0,
+          740.0
+        ],
+        "view": "min",
+        "processor": "Phase locking (PLV)",
+        "params": {
+          "channels": "",
+          "pair_mode": "All pairs",
+          "reference": "",
+          "pairs": "",
+          "delta": true,
+          "delta_lo": 0.5,
+          "delta_hi": 4.0,
+          "theta": true,
+          "theta_lo": 4.0,
+          "theta_hi": 8.0,
+          "alpha": true,
+          "alpha_lo": 8.0,
+          "alpha_hi": 13.0,
+          "beta": true,
+          "beta_lo": 13.0,
+          "beta_hi": 30.0,
+          "gamma": true,
+          "gamma_lo": 30.0,
+          "gamma_hi": 80.0,
+          "high_gamma": true,
+          "high_gamma_lo": 80.0,
+          "high_gamma_hi": 150.0,
+          "custom1": false,
+          "custom1_name": "Custom 1",
+          "custom1_lo": 30.0,
+          "custom1_hi": 50.0,
+          "custom2": false,
+          "custom2_name": "Custom 2",
+          "custom2_lo": 11.0,
+          "custom2_hi": 16.0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "31ba2087",
+        "title": "Granger causality",
+        "pos": [
+          2980.0,
+          740.0
+        ],
+        "view": "min",
+        "processor": "Granger causality",
+        "params": {
+          "channels": "",
+          "pair_mode": "All pairs",
+          "reference": "",
+          "pairs": "",
+          "order_mode": "Fixed",
+          "order": 20,
+          "max_order": 30,
+          "rows": "per direction",
+          "delta": true,
+          "delta_lo": 0.5,
+          "delta_hi": 4.0,
+          "theta": true,
+          "theta_lo": 4.0,
+          "theta_hi": 8.0,
+          "alpha": true,
+          "alpha_lo": 8.0,
+          "alpha_hi": 13.0,
+          "beta": true,
+          "beta_lo": 13.0,
+          "beta_hi": 30.0,
+          "gamma": true,
+          "gamma_lo": 30.0,
+          "gamma_hi": 80.0,
+          "high_gamma": true,
+          "high_gamma_lo": 80.0,
+          "high_gamma_hi": 150.0,
+          "custom1": false,
+          "custom1_name": "Custom 1",
+          "custom1_lo": 30.0,
+          "custom1_hi": 50.0,
+          "custom2": false,
+          "custom2_name": "Custom 2",
+          "custom2_lo": 11.0,
+          "custom2_hi": 16.0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "f5a103c5",
+        "title": "Cross-correlation",
+        "pos": [
+          2480.0,
+          860.0
+        ],
+        "view": "min",
+        "processor": "Cross-correlation",
+        "params": {
+          "channels": "",
+          "pair_mode": "All pairs",
+          "reference": "",
+          "pairs": "",
+          "max_lag_ms": 100.0,
+          "downsample_hz": 0.0,
+          "peak": "Largest |r|",
+          "rows": "per pair (peak)"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "4469f851",
+        "title": "Phase-amplitude coupling",
+        "pos": [
+          2730.0,
+          860.0
+        ],
+        "view": "min",
+        "processor": "Phase-amplitude coupling",
+        "params": {
+          "phase_lo": 6.0,
+          "phase_hi": 10.0,
+          "amp_lo": 30.0,
+          "amp_hi": 80.0,
+          "pairing": "Each channel with itself",
+          "phase_channel": "",
+          "channels": "",
+          "n_bins": 18,
+          "surrogates": 0,
+          "seed": 0,
+          "comodulogram": false,
+          "como_phase_from": 2.0,
+          "como_phase_to": 14.0,
+          "como_phase_step": 1.0,
+          "como_phase_width": 2.0,
+          "como_amp_from": 30.0,
+          "como_amp_to": 150.0,
+          "como_amp_step": 10.0,
+          "como_amp_width": 30.0,
+          "rows": "per pair"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "22d693cc",
+        "title": "Entropy & complexity",
+        "pos": [
+          2980.0,
+          860.0
+        ],
+        "view": "min",
+        "processor": "Entropy & complexity",
+        "params": {
+          "sample": true,
+          "m": 2,
+          "r_sd": 0.2,
+          "permutation": true,
+          "order": 3,
+          "delay": 1,
+          "spectral": true,
+          "f_lo": 0.5,
+          "f_hi": 0.0,
+          "lz": true,
+          "hjorth": true,
+          "window_s": 0.0,
+          "step_s": 0.0,
+          "max_samples": 20000,
+          "channels": ""
+        }
+      },
+      {
+        "type": "processor",
+        "id": "73df12b8",
+        "title": "Table view",
+        "pos": [
+          3230.0,
+          740.0
+        ],
+        "view": "min",
+        "processor": "Table view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "a32c95a2",
+        "title": "Hilbert (amplitude & phase)",
+        "pos": [
+          2480.0,
+          980.0
+        ],
+        "view": "min",
+        "processor": "Hilbert (amplitude & phase)",
+        "params": {
+          "low": 6.0,
+          "high": 10.0,
+          "order": 4
+        }
+      },
+      {
+        "type": "processor",
+        "id": "13acd2dd",
+        "title": "Signal view",
+        "pos": [
+          2730.0,
+          980.0
+        ],
+        "view": "min",
+        "processor": "Signal view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "332d45b0",
+        "title": "Frequency filter",
+        "pos": [
+          480.0,
+          1290.0
+        ],
+        "view": "min",
+        "processor": "Frequency filter",
+        "params": {
+          "mode": "Band-pass",
+          "design": "Butterworth",
+          "low": 300.0,
+          "high": 6000.0,
+          "order": 4,
+          "ripple_db": 1.0,
+          "stop_db": 40.0,
+          "fir_by": "Number of taps",
+          "fir_taps": 501,
+          "fir_width": 50.0,
+          "window": "Hamming",
+          "zero_phase": true
+        }
+      },
+      {
+        "type": "sink",
+        "id": "ce47afc9",
+        "title": "RAM",
+        "pos": [
+          730.0,
+          1290.0
+        ],
+        "mode": "ram",
+        "path": "",
+        "format": "NIMS .npz",
+        "summary": {},
+        "kind": "",
+        "saved": false,
+        "result_fp": null,
+        "disk": false
+      },
+      {
+        "type": "processor",
+        "id": "8ab3a7a2",
+        "title": "Signal view",
+        "pos": [
+          730.0,
+          1446.0
+        ],
+        "view": "min",
+        "processor": "Signal view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "7c117ded",
+        "title": "Spike Detection",
+        "pos": [
+          980.0,
+          1290.0
+        ],
+        "processor": "Spike Detection",
+        "params": {
+          "method": "MAD",
+          "mode": "Low",
+          "high": 50.0,
+          "low": -50.0,
+          "high_sd": 4.5,
+          "low_sd": -4.5,
+          "merge_ms": 3.0,
+          "pre_ms": 2.0,
+          "post_ms": 2.0,
+          "align": "Detected peak",
+          "align_ms": 1.0,
+          "thresholds": {},
+          "sorting_id": "",
+          "channel": "",
+          "view": "all",
+          "view_channels": []
+        }
+      },
+      {
+        "type": "processor",
+        "id": "2f34d764",
+        "title": "Spike Clustering",
+        "pos": [
+          1230.0,
+          1290.0
+        ],
+        "processor": "Spike Clustering",
+        "params": {
+          "algorithm": "KMeans",
+          "n_clusters": 3,
+          "n_pcs": 2,
+          "cluster_all": true,
+          "silhouette_all": false,
+          "cluster_channels": [],
+          "cluster_settings": {},
+          "sorting_id": "",
+          "channel": "",
+          "stat": "Mean ± SEM",
+          "tab": "",
+          "map_width": 0,
+          "map_height": 0,
+          "colors": {},
+          "wave_width": 0.0,
+          "wave_opacity": 0,
+          "mean_width": 2.0,
+          "mean_color": "",
+          "overview_width": 1.5,
+          "band_opacity": 27,
+          "point_size": 7.0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "32eec9a6",
+        "title": "Spike Curation",
+        "pos": [
+          1480.0,
+          1290.0
+        ],
+        "processor": "Spike Curation",
+        "params": {
+          "refractory_ms": 1.5,
+          "max_isi_viol": 1.0,
+          "min_snr": 3.0,
+          "min_isolation": 20.0,
+          "max_lratio": 0.05,
+          "edits": [],
+          "groups": {},
+          "based_on": {},
+          "channel": "",
+          "units": [],
+          "wave_opacity": 0,
+          "wave_width": 0.0,
+          "max_drawn": 1200,
+          "colors": {},
+          "correlogram_ms": 0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "c9d266e7",
+        "title": "Unit Filter",
+        "pos": [
+          1730.0,
+          1290.0
+        ],
+        "view": "min",
+        "processor": "Unit Filter",
+        "params": {
+          "good": true,
+          "mua": true,
+          "unsorted": true,
+          "noise": false
+        }
+      },
+      {
+        "type": "processor",
+        "id": "0019fc69",
+        "title": "Cluster view",
+        "pos": [
+          1980.0,
+          1170.0
+        ],
+        "view": "min",
+        "processor": "Cluster view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "c9b069dd",
+        "title": "Spike waveform view",
+        "pos": [
+          1980.0,
+          1290.0
+        ],
+        "view": "min",
+        "processor": "Spike waveform view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "b6584726",
+        "title": "Probe spike view",
+        "pos": [
+          1980.0,
+          1410.0
+        ],
+        "view": "min",
+        "processor": "Probe spike view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "986a9fb6",
+        "title": "Waveform metrics",
+        "pos": [
+          2230.0,
+          1170.0
+        ],
+        "view": "min",
+        "processor": "Waveform metrics",
+        "params": {
+          "units": "",
+          "unit_mode": "per cluster",
+          "polarity": "Auto"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "42693abe",
+        "title": "ISI Histogram",
+        "pos": [
+          2480.0,
+          1170.0
+        ],
+        "view": "min",
+        "processor": "ISI Histogram",
+        "params": {
+          "bin_ms": 1.0,
+          "max_ms": 100.0,
+          "refractory_ms": 1.5,
+          "units": "",
+          "unit_mode": "per cluster",
+          "reject_bad": true,
+          "rows": "per unit (summary)"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "ecae996c",
+        "title": "Correlogram",
+        "pos": [
+          2730.0,
+          1170.0
+        ],
+        "view": "min",
+        "processor": "Correlogram",
+        "params": {
+          "kind": "Auto (each unit)",
+          "bin_ms": 1.0,
+          "window_ms": 50.0,
+          "scale": "counts",
+          "refractory_ms": 1.5,
+          "units": "",
+          "pairs": "",
+          "unit_mode": "per cluster",
+          "reject_bad": true,
+          "rows": "per unit / pair (summary)"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "db1c7077",
+        "title": "Firing Rate",
+        "pos": [
+          2230.0,
+          1290.0
+        ],
+        "view": "min",
+        "processor": "Firing Rate",
+        "params": {
+          "bin_s": 1.0,
+          "smoothing": "none",
+          "smooth_s": 5.0,
+          "part": false,
+          "start": 0.0,
+          "end": 60.0,
+          "units": "",
+          "unit_mode": "per cluster",
+          "reject_bad": true,
+          "rows": "per unit (summary)"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "3d2ad8b1",
+        "title": "Burst detection",
+        "pos": [
+          2480.0,
+          1290.0
+        ],
+        "view": "min",
+        "processor": "Burst detection",
+        "params": {
+          "method": "Max interval",
+          "max_start_ms": 10.0,
+          "max_end_ms": 20.0,
+          "min_gap_ms": 50.0,
+          "min_duration_ms": 0.0,
+          "min_surprise": 3.0,
+          "min_spikes": 3,
+          "units": "",
+          "unit_mode": "per cluster",
+          "reject_bad": true,
+          "rows": "per unit (summary)"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "1cb52c5b",
+        "title": "Table view",
+        "pos": [
+          2980.0,
+          1170.0
+        ],
+        "view": "min",
+        "processor": "Table view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "090cf3e4",
+        "title": "Spike-triggered average",
+        "pos": [
+          2730.0,
+          1290.0
+        ],
+        "view": "min",
+        "processor": "Spike-triggered average",
+        "params": {
+          "before": 0.05,
+          "after": 0.05,
+          "channel_mode": "all",
+          "channels": "",
+          "units": "",
+          "unit_mode": "per cluster",
+          "reject_bad": true,
+          "limit": false,
+          "max_spikes": 5000,
+          "seed": 0,
+          "baseline": "none",
+          "polarity": "abs",
+          "rows": "per unit × channel (summary)"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "d058b7d4",
+        "title": "Template realign",
+        "pos": [
+          2230.0,
+          1410.0
+        ],
+        "view": "min",
+        "processor": "Template realign",
+        "params": {
+          "max_shift_ms": 0.5,
+          "iterations": 3,
+          "min_corr": 0.7,
+          "reference": "Larger of the two",
+          "double_ms": 0.2
+        }
+      },
+      {
+        "type": "processor",
+        "id": "10006763",
+        "title": "Spike Clustering",
+        "pos": [
+          2480.0,
+          1410.0
+        ],
+        "view": "min",
+        "processor": "Spike Clustering",
+        "params": {
+          "algorithm": "GMM",
+          "n_clusters": 3,
+          "n_pcs": 2,
+          "cluster_all": true,
+          "silhouette_all": false,
+          "cluster_channels": [],
+          "cluster_settings": {},
+          "sorting_id": "",
+          "channel": "",
+          "stat": "Mean ± SEM",
+          "tab": "",
+          "map_width": 0,
+          "map_height": 0,
+          "colors": {},
+          "wave_width": 0.0,
+          "wave_opacity": 0,
+          "mean_width": 2.0,
+          "mean_color": "",
+          "overview_width": 1.5,
+          "band_opacity": 27,
+          "point_size": 7.0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "1643ed4f",
+        "title": "Unit comparison",
+        "pos": [
+          2730.0,
+          1410.0
+        ],
+        "view": "min",
+        "processor": "Unit comparison",
+        "params": {
+          "pairs": "Same channel only",
+          "between_only": true,
+          "max_shift_ms": 0.2,
+          "unit_mode": "per cluster"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "efbcdbfa",
+        "title": "Signal generator",
+        "pos": [
+          480.0,
+          1720.0
+        ],
+        "processor": "Signal generator",
+        "params": {
+          "n_channels": 8,
+          "fs": 30000.0,
+          "duration": 30.0,
+          "seed": 3,
+          "probe": "Grid (as the views' Auto layout)",
+          "pitch_um": 50.0,
+          "signals": "[{\"id\": 1, \"kind\": \"Noise\", \"on\": true, \"channels\": \"all\", \"settings\": {\"color\": \"Pink (1/f)\", \"rms_uv\": 8.0, \"common\": false, \"start_s\": 0.0, \"stop_s\": 0.0, \"amp_spread_pct\": 0.0}}, {\"id\": 2, \"kind\": \"Line noise\", \"on\": true, \"channels\": \"all\", \"settings\": {\"freq_hz\": 60.0, \"harmonics\": 3, \"amplitude_uv\": 10.0, \"falloff\": true, \"start_s\": 0.0, \"stop_s\": 0.0, \"amp_spread_pct\": 0.0}}, {\"id\": 3, \"kind\": \"Waveform\", \"on\": true, \"channels\": \"all\", \"settings\": {\"shape\": \"Sine\", \"freq_hz\": 8.0, \"amplitude\": 15.0, \"amplitude_unit\": \"peak\", \"offset_uv\": 0.0, \"phase_deg\": 0.0, \"duty_pct\": 50.0, \"symmetry_pct\": 50.0, \"width_ms\": 10.0, \"edge_ms\": 0.0, \"mode\": \"Continuous\", \"mod_shape\": \"Sine\", \"mod_hz\": 1.0, \"am_depth_pct\": 100.0, \"fm_dev_hz\": 5.0, \"pm_dev_deg\": 90.0, \"sweep_from_hz\": 1.0, \"sweep_to_hz\": 100.0, \"sweep_s\": 1.0, \"sweep_spacing\": \"Linear\", \"burst_cycles\": 3, \"burst_interval_s\": 1.0, \"start_s\": 0.0, \"stop_s\": 0.0, \"freq_spread_pct\": 5.0, \"amp_spread_pct\": 0.0, \"phase_across\": \"Shifts channel by channel\", \"phase_step_deg\": 20.0}}, {\"id\": 4, \"kind\": \"Spikes\", \"on\": true, \"channels\": \"all\", \"settings\": {\"units\": 2, \"rate_hz\": 8.0, \"amplitude_uv\": 120.0, \"refractory_ms\": 2.0, \"burst_after_events\": true, \"start_s\": 0.0, \"stop_s\": 0.0}}, {\"id\": 5, \"kind\": \"Events\", \"on\": true, \"channels\": \"all\", \"settings\": {\"label\": \"stim\", \"alternate\": true, \"label2\": \"sham\", \"interval_s\": 0.5, \"first_s\": 0.5, \"stop_s\": 29.0, \"jitter_ms\": 20.0, \"evoked_uv\": 40.0, \"artifact_uv\": 400.0, \"amp_spread_pct\": 30.0}}]"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "4be01c9b",
+        "title": "Events",
+        "pos": [
+          730.0,
+          1576.0
+        ],
+        "view": "min",
+        "processor": "Events",
+        "params": {
+          "source": "From recording",
+          "times": "",
+          "interval": 1.0,
+          "start": 0.0,
+          "end": 0.0,
+          "channel": "",
+          "threshold": "auto",
+          "edge": "rising",
+          "min_gap": 0.0,
+          "path": "",
+          "only": "",
+          "label": "event",
+          "relative": true
+        }
+      },
+      {
+        "type": "processor",
+        "id": "4932a886",
+        "title": "Event view",
+        "pos": [
+          980.0,
+          1576.0
+        ],
+        "view": "min",
+        "processor": "Event view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "90e14f3f",
+        "title": "Stim artifact removal",
+        "pos": [
+          730.0,
+          1768.0
+        ],
+        "processor": "Stim artifact removal",
+        "params": {
+          "before_ms": 0.5,
+          "after_ms": 2.0,
+          "method": "Linear interpolation",
+          "context_ms": 1.0,
+          "labels": ""
+        }
+      },
+      {
+        "type": "processor",
+        "id": "1c8b6ce8",
+        "title": "Epochs",
+        "pos": [
+          980.0,
+          1768.0
+        ],
+        "processor": "Epochs",
+        "params": {
+          "before": 0.3,
+          "after": 0.7,
+          "labels": "",
+          "baseline": "mean before onset",
+          "reject_bad": true,
+          "length": 1.0,
+          "step": 0.0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "64c1cd28",
+        "title": "Epochs view",
+        "pos": [
+          1230.0,
+          1576.0
+        ],
+        "view": "min",
+        "processor": "Epochs view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "78b9b64c",
+        "title": "Epoch average",
+        "pos": [
+          1230.0,
+          1696.0
+        ],
+        "view": "min",
+        "processor": "Epoch average",
+        "params": {
+          "method": "mean",
+          "labels": ""
+        }
+      },
+      {
+        "type": "processor",
+        "id": "8a988a0f",
+        "title": "Signal view",
+        "pos": [
+          1480.0,
+          1696.0
+        ],
+        "view": "min",
+        "processor": "Signal view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "07ee4700",
+        "title": "Condition difference",
+        "pos": [
+          1230.0,
+          1816.0
+        ],
+        "view": "min",
+        "processor": "Condition difference",
+        "params": {
+          "label_a": "stim",
+          "label_b": "sham",
+          "method": "mean"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "f3a98b69",
+        "title": "Signal view",
+        "pos": [
+          1480.0,
+          1816.0
+        ],
+        "view": "min",
+        "processor": "Signal view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "7f81ed94",
+        "title": "Epoch time-frequency",
+        "pos": [
+          1230.0,
+          1936.0
+        ],
+        "view": "min",
+        "processor": "Epoch time-frequency",
+        "params": {
+          "method": "Morlet wavelet",
+          "fmin": 4.0,
+          "fmax": 40.0,
+          "n_freqs": 20,
+          "spacing": "log",
+          "cycles_mode": "fixed",
+          "cycles": 3.0,
+          "cycles_max": 10.0,
+          "window_ms": 200.0,
+          "nw": 2.0,
+          "tapers": 0,
+          "baseline": "percent change",
+          "baseline_len": 0.0,
+          "labels": "",
+          "step_ms": 5.0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "7b1a74ea",
+        "title": "Time-frequency view",
+        "pos": [
+          1480.0,
+          1936.0
+        ],
+        "view": "min",
+        "processor": "Time-frequency view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "f0da35fb",
+        "title": "Measure",
+        "pos": [
+          1730.0,
+          1576.0
+        ],
+        "processor": "Measure",
+        "params": {
+          "start": 0.02,
+          "end": 0.05,
+          "polarity": "min",
+          "m_peak": true,
+          "m_latency": true,
+          "m_mean": true,
+          "m_area": false,
+          "m_rms": false,
+          "rows": "each epoch",
+          "skip_bad": true
+        }
+      },
+      {
+        "type": "processor",
+        "id": "e818188c",
+        "title": "Table view",
+        "pos": [
+          1980.0,
+          1576.0
+        ],
+        "view": "min",
+        "processor": "Table view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "91e7f9a8",
+        "title": "Bar / box plot view",
+        "pos": [
+          2230.0,
+          1576.0
+        ],
+        "view": "min",
+        "processor": "Bar / box plot view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "95001995",
+        "title": "Frequency filter",
+        "pos": [
+          1730.0,
+          1840.0
+        ],
+        "view": "min",
+        "processor": "Frequency filter",
+        "params": {
+          "mode": "Band-pass",
+          "design": "Butterworth",
+          "low": 300.0,
+          "high": 6000.0,
+          "order": 4,
+          "ripple_db": 1.0,
+          "stop_db": 40.0,
+          "fir_by": "Number of taps",
+          "fir_taps": 501,
+          "fir_width": 50.0,
+          "window": "Hamming",
+          "zero_phase": true
+        }
+      },
+      {
+        "type": "processor",
+        "id": "e50f6c08",
+        "title": "Spike Detection",
+        "pos": [
+          1980.0,
+          1840.0
+        ],
+        "view": "min",
+        "processor": "Spike Detection",
+        "params": {
+          "method": "MAD",
+          "mode": "Low",
+          "high": 50.0,
+          "low": -50.0,
+          "high_sd": 4.5,
+          "low_sd": -4.5,
+          "merge_ms": 3.0,
+          "pre_ms": 2.0,
+          "post_ms": 2.0,
+          "align": "Detected peak",
+          "align_ms": 1.0,
+          "thresholds": {},
+          "sorting_id": "",
+          "channel": "",
+          "view": "all",
+          "view_channels": []
+        }
+      },
+      {
+        "type": "processor",
+        "id": "9ff48cb1",
+        "title": "PSTH",
+        "pos": [
+          2230.0,
+          1840.0
+        ],
+        "view": "min",
+        "processor": "PSTH",
+        "params": {
+          "before": 0.1,
+          "after": 0.2,
+          "bin_ms": 2.0,
+          "labels": "",
+          "split_labels": true,
+          "units": "",
+          "unit_mode": "per cluster",
+          "reject_bad": true,
+          "rows": "per bin"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "f4167bc8",
+        "title": "Bar / box plot view",
+        "pos": [
+          2480.0,
+          1840.0
+        ],
+        "view": "min",
+        "processor": "Bar / box plot view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "c7497231",
+        "title": "Signal generator",
+        "pos": [
+          480.0,
+          2150.0
+        ],
+        "processor": "Signal generator",
+        "params": {
+          "n_channels": 16,
+          "fs": 30000.0,
+          "duration": 12.0,
+          "seed": 5,
+          "probe": "Linear (1 column)",
+          "pitch_um": 500.0,
+          "signals": "[{\"id\": 1, \"kind\": \"Electrodes\", \"on\": true, \"channels\": \"all\", \"settings\": {\"impedance_kohm\": 20.0, \"spread_pct\": 50.0, \"broken\": 0, \"amp_noise_uv\": 2.4, \"hum_uv\": 8.0, \"line_hz\": 60.0, \"attenuate\": true}}, {\"id\": 2, \"kind\": \"Noise\", \"on\": true, \"channels\": \"all\", \"settings\": {\"color\": \"Pink (1/f)\", \"rms_uv\": 2.0, \"common\": true, \"start_s\": 0.0, \"stop_s\": 0.0, \"amp_spread_pct\": 10.0}}, {\"id\": 3, \"kind\": \"Nerve / muscle units\", \"on\": true, \"channels\": \"all\", \"settings\": {\"source\": \"Nerve fibres (axons)\", \"units\": 8, \"amplitude_uv\": 30.0, \"rate_hz\": 40.0, \"base_hz\": 0.5, \"velocity_m_s\": 40.0, \"activity\": \"Rhythmic steps in bouts\", \"bout_s\": 3.0, \"pause_s\": 5.0, \"step_hz\": 1.2, \"jitter_pct\": 8.0, \"start_s\": 0.0, \"stop_s\": 0.0}}, {\"id\": 4, \"kind\": \"Nerve / muscle units\", \"on\": true, \"channels\": \"all\", \"settings\": {\"source\": \"Muscle (motor units, EMG)\", \"units\": 4, \"amplitude_uv\": 25.0, \"rate_hz\": 25.0, \"base_hz\": 1.0, \"velocity_m_s\": 30.0, \"activity\": \"With the first Nerve / muscle signal\", \"bout_s\": 2.0, \"pause_s\": 4.0, \"step_hz\": 1.5, \"jitter_pct\": 8.0, \"start_s\": 0.0, \"stop_s\": 0.0}}, {\"id\": 5, \"kind\": \"Body artifacts\", \"on\": true, \"channels\": \"all\", \"settings\": {\"heart_uv\": 4.0, \"heart_bpm\": 250.0, \"breath_uv\": 3.0, \"breath_per_min\": 50.0, \"emg_uv\": 8.0, \"motion_uv\": 250.0, \"moving_hum_uv\": 15.0, \"line_hz\": 60.0, \"moves_per_min\": 3.0, \"amp_spread_pct\": 20.0}}, {\"id\": 6, \"kind\": \"Amplifier / ADC\", \"on\": true, \"channels\": \"all\", \"settings\": {\"highpass_hz\": 0.1, \"lowpass_hz\": 7500.0, \"offset_mv\": 10.0, \"drift_uv\": 20.0, \"gain_spread_pct\": 1.0, \"crosstalk_pct\": 0.5, \"range_mv\": 6.389, \"bit_uv\": 0.195}}]"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "4592bb5a",
+        "title": "Channel editor",
+        "pos": [
+          805.0,
+          2030.0
+        ],
+        "processor": "Channel editor",
+        "params": {
+          "groups": "1-8; 9-16; diff=ch1-ch16",
+          "rename": "",
+          "renumber": false,
+          "rest": false
+        }
+      },
+      {
+        "type": "processor",
+        "id": "7c8076df",
+        "title": "Time editor",
+        "pos": [
+          805.0,
+          2270.0
+        ],
+        "processor": "Time editor",
+        "params": {
+          "mode": "Ranges",
+          "ranges": "0-6; 6-12",
+          "parts": 2,
+          "length": 10.0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "8288da9a",
+        "title": "Stitch (channels)",
+        "pos": [
+          1130.0,
+          1994.0
+        ],
+        "view": "min",
+        "processor": "Stitch (channels)",
+        "params": {
+          "length_mismatch": "Truncate to shortest",
+          "ids": "Keep, renumber if duplicated"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "076c27b1",
+        "title": "Envelope",
+        "pos": [
+          1130.0,
+          2114.0
+        ],
+        "view": "min",
+        "processor": "Envelope",
+        "params": {
+          "method": "RMS (moving window)",
+          "window_ms": 50.0,
+          "cutoff_hz": 10.0,
+          "order": 4,
+          "remove_mean": true
+        }
+      },
+      {
+        "type": "processor",
+        "id": "74004f98",
+        "title": "Stitch (time)",
+        "pos": [
+          1130.0,
+          2270.0
+        ],
+        "view": "min",
+        "processor": "Stitch (time)",
+        "params": {
+          "mark_joins": true,
+          "join_guard_ms": 10.0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "8bdb187e",
+        "title": "Smooth",
+        "pos": [
+          1380.0,
+          1994.0
+        ],
+        "view": "min",
+        "processor": "Smooth",
+        "params": {
+          "method": "Median",
+          "window_ms": 5.0,
+          "order": 3,
+          "sigma_ms": 2.0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "e2f613b6",
+        "title": "Signal view",
+        "pos": [
+          1380.0,
+          2114.0
+        ],
+        "view": "min",
+        "processor": "Signal view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "411652c3",
+        "title": "Resample",
+        "pos": [
+          1380.0,
+          2270.0
+        ],
+        "view": "min",
+        "processor": "Resample",
+        "params": {
+          "target_fs": 2000.0
+        }
+      },
+      {
+        "type": "processor",
+        "id": "aef7320c",
+        "title": "Set start time",
+        "pos": [
+          1630.0,
+          2270.0
+        ],
+        "view": "min",
+        "processor": "Set start time",
+        "params": {
+          "start": 100.0
+        }
+      },
+      {
+        "type": "sink",
+        "id": "09e1ad91",
+        "title": "RAM",
+        "pos": [
+          1930.0,
+          2270.0
+        ],
+        "mode": "ram",
+        "path": "",
+        "format": "NIMS .npz",
+        "summary": {},
+        "kind": "",
+        "saved": false,
+        "result_fp": null,
+        "disk": false
+      },
+      {
+        "type": "foreach",
+        "id": "ea9d9ae5",
+        "title": "For each file",
+        "pos": [
+          480.0,
+          2430.0
+        ],
+        "inner": {
+          "nodes": [
+            {
+              "type": "foreach_file",
+              "id": "b71ecc49",
+              "title": "Current file",
+              "pos": [
+                520.0,
+                2550.0
+              ],
+              "summary": {},
+              "kind": null
+            },
+            {
+              "type": "foreach_output",
+              "id": "6937fefb",
+              "title": "table",
+              "pos": [
+                1350.0,
+                2550.0
+              ],
+              "name": "table"
+            },
+            {
+              "type": "processor",
+              "id": "8697b26a",
+              "title": "Signal generator",
+              "pos": [
+                680.0,
+                2600.0
+              ],
+              "view": "min",
+              "processor": "Signal generator",
+              "params": {
+                "n_channels": 4,
+                "fs": 30000.0,
+                "duration": 10.0,
+                "seed": 0,
+                "probe": "Grid (as the views' Auto layout)",
+                "pitch_um": 50.0,
+                "signals": "[{\"id\": 1, \"kind\": \"Noise\", \"on\": true, \"channels\": \"all\", \"settings\": {\"color\": \"White\", \"rms_uv\": 10.0, \"common\": false, \"start_s\": 0.0, \"stop_s\": 0.0, \"amp_spread_pct\": 0.0}}, {\"id\": 2, \"kind\": \"Spikes\", \"on\": true, \"channels\": \"all\", \"settings\": {\"units\": 2, \"rate_hz\": 10.0, \"amplitude_uv\": 60.0, \"refractory_ms\": 2.0, \"burst_after_events\": false, \"start_s\": 0.0, \"stop_s\": 0.0}}]"
+              }
+            },
+            {
+              "type": "processor",
+              "id": "528ccca5",
+              "title": "Frequency filter",
+              "pos": [
+                892.5,
+                2600.0
+              ],
+              "view": "min",
+              "processor": "Frequency filter",
+              "params": {
+                "mode": "Band-pass",
+                "design": "Butterworth",
+                "low": 300.0,
+                "high": 6000.0,
+                "order": 4,
+                "ripple_db": 1.0,
+                "stop_db": 40.0,
+                "fir_by": "Number of taps",
+                "fir_taps": 501,
+                "fir_width": 50.0,
+                "window": "Hamming",
+                "zero_phase": true
+              }
+            },
+            {
+              "type": "processor",
+              "id": "311ab596",
+              "title": "Spike Detection",
+              "pos": [
+                1105.0,
+                2600.0
+              ],
+              "view": "min",
+              "processor": "Spike Detection",
+              "params": {
+                "method": "MAD",
+                "mode": "Low",
+                "high": 50.0,
+                "low": -50.0,
+                "high_sd": 4.5,
+                "low_sd": -4.5,
+                "merge_ms": 3.0,
+                "pre_ms": 2.0,
+                "post_ms": 2.0,
+                "align": "Detected peak",
+                "align_ms": 1.0,
+                "thresholds": {},
+                "sorting_id": "",
+                "channel": "",
+                "view": "all",
+                "view_channels": []
+              }
+            },
+            {
+              "type": "processor",
+              "id": "f855f626",
+              "title": "Firing Rate",
+              "pos": [
+                1317.5,
+                2600.0
+              ],
+              "view": "min",
+              "processor": "Firing Rate",
+              "params": {
+                "bin_s": 1.0,
+                "smoothing": "none",
+                "smooth_s": 5.0,
+                "part": false,
+                "start": 0.0,
+                "end": 60.0,
+                "units": "",
+                "unit_mode": "per channel",
+                "reject_bad": true,
+                "rows": "per unit (summary)"
+              }
+            }
+          ],
+          "links": [
+            {
+              "id": "85770f2b",
+              "src": "8697b26a",
+              "src_port": "out",
+              "dst": "528ccca5",
+              "dst_port": "in"
+            },
+            {
+              "id": "9589ab0b",
+              "src": "528ccca5",
+              "src_port": "out",
+              "dst": "311ab596",
+              "dst_port": "in"
+            },
+            {
+              "id": "8e597f06",
+              "src": "311ab596",
+              "src_port": "spikes",
+              "dst": "f855f626",
+              "dst_port": "spikes"
+            },
+            {
+              "id": "8882e159",
+              "src": "f855f626",
+              "src_port": "table",
+              "dst": "6937fefb",
+              "dst_port": "in"
+            }
+          ]
+        },
+        "mode": "none",
+        "pattern": "",
+        "files": [],
+        "workers": 0,
+        "preview": "",
+        "size": [
+          1000.0,
+          300.0
+        ],
+        "sweep": [
+          {
+            "node": "8697b26a",
+            "param": "seed",
+            "values": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "node": "311ab596",
+            "param": "low_sd",
+            "values": [
+              -3.5,
+              -4.5,
+              -5.5
+            ]
+          }
+        ]
+      },
+      {
+        "type": "processor",
+        "id": "2914185a",
+        "title": "Table view",
+        "pos": [
+          1730.0,
+          2520.0
+        ],
+        "view": "min",
+        "processor": "Table view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "08653b1e",
+        "title": "Bar / box plot view",
+        "pos": [
+          1730.0,
+          2640.0
+        ],
+        "view": "min",
+        "processor": "Bar / box plot view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "9bc6bd3c",
+        "title": "Descriptive summary",
+        "pos": [
+          1980.0,
+          2520.0
+        ],
+        "view": "min",
+        "processor": "Descriptive summary",
+        "params": {
+          "values": "mean_rate_hz",
+          "group_by": "Spike Detection: Low threshold (× σ)"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "700fa4e1",
+        "title": "Compare 3+ groups",
+        "pos": [
+          1980.0,
+          2640.0
+        ],
+        "view": "min",
+        "processor": "Compare 3+ groups",
+        "params": {
+          "values": "mean_rate_hz",
+          "group": "Spike Detection: Low threshold (× σ)",
+          "groups": "",
+          "test": "One-way ANOVA",
+          "posthoc": "Tukey HSD",
+          "alpha": 0.05,
+          "correction": "None"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "59873c45",
+        "title": "Table view",
+        "pos": [
+          2230.0,
+          2520.0
+        ],
+        "view": "min",
+        "processor": "Table view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "96d346c6",
+        "title": "Table view",
+        "pos": [
+          2230.0,
+          2640.0
+        ],
+        "view": "min",
+        "processor": "Table view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "845b3ee7",
+        "title": "Signal generator",
+        "pos": [
+          480.0,
+          3010.0
+        ],
+        "view": "min",
+        "processor": "Signal generator",
+        "params": {
+          "n_channels": 8,
+          "fs": 30000.0,
+          "duration": 30.0,
+          "seed": 3,
+          "probe": "Grid (as the views' Auto layout)",
+          "pitch_um": 50.0,
+          "signals": "[{\"id\": 1, \"kind\": \"Noise\", \"on\": true, \"channels\": \"all\", \"settings\": {\"color\": \"Pink (1/f)\", \"rms_uv\": 8.0, \"common\": false, \"start_s\": 0.0, \"stop_s\": 0.0, \"amp_spread_pct\": 0.0}}, {\"id\": 2, \"kind\": \"Line noise\", \"on\": true, \"channels\": \"all\", \"settings\": {\"freq_hz\": 60.0, \"harmonics\": 3, \"amplitude_uv\": 10.0, \"falloff\": true, \"start_s\": 0.0, \"stop_s\": 0.0, \"amp_spread_pct\": 0.0}}, {\"id\": 3, \"kind\": \"Waveform\", \"on\": true, \"channels\": \"all\", \"settings\": {\"shape\": \"Sine\", \"freq_hz\": 8.0, \"amplitude\": 15.0, \"amplitude_unit\": \"peak\", \"offset_uv\": 0.0, \"phase_deg\": 0.0, \"duty_pct\": 50.0, \"symmetry_pct\": 50.0, \"width_ms\": 10.0, \"edge_ms\": 0.0, \"mode\": \"Continuous\", \"mod_shape\": \"Sine\", \"mod_hz\": 1.0, \"am_depth_pct\": 100.0, \"fm_dev_hz\": 5.0, \"pm_dev_deg\": 90.0, \"sweep_from_hz\": 1.0, \"sweep_to_hz\": 100.0, \"sweep_s\": 1.0, \"sweep_spacing\": \"Linear\", \"burst_cycles\": 3, \"burst_interval_s\": 1.0, \"start_s\": 0.0, \"stop_s\": 0.0, \"freq_spread_pct\": 5.0, \"amp_spread_pct\": 0.0, \"phase_across\": \"Shifts channel by channel\", \"phase_step_deg\": 20.0}}, {\"id\": 4, \"kind\": \"Spikes\", \"on\": true, \"channels\": \"all\", \"settings\": {\"units\": 2, \"rate_hz\": 8.0, \"amplitude_uv\": 120.0, \"refractory_ms\": 2.0, \"burst_after_events\": true, \"start_s\": 0.0, \"stop_s\": 0.0}}, {\"id\": 5, \"kind\": \"Events\", \"on\": true, \"channels\": \"all\", \"settings\": {\"label\": \"stim\", \"alternate\": true, \"label2\": \"sham\", \"interval_s\": 0.5, \"first_s\": 0.5, \"stop_s\": 29.0, \"jitter_ms\": 20.0, \"evoked_uv\": 40.0, \"artifact_uv\": 400.0, \"amp_spread_pct\": 30.0}}]"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "b72ef402",
+        "title": "Expression",
+        "pos": [
+          730.0,
+          2938.0
+        ],
+        "processor": "Expression",
+        "params": {
+          "formula": "x - chmean(x)",
+          "unit": ""
+        }
+      },
+      {
+        "type": "processor",
+        "id": "d4e75464",
+        "title": "Signal view",
+        "pos": [
+          980.0,
+          2938.0
+        ],
+        "view": "min",
+        "processor": "Signal view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "193949d6",
+        "title": "Python",
+        "pos": [
+          1230.0,
+          2938.0
+        ],
+        "processor": "Python",
+        "params": {
+          "code": "# 직접 쓴 코드가 블록이 됩니다 (numpy, scipy 사용 가능)\nrms = np.sqrt(np.mean(x.data.astype(float) ** 2, axis=1))\nreturn {\"channel\": x.channels, \"rms (µV)\": rms}\n",
+          "returns": "Table"
+        }
+      },
+      {
+        "type": "processor",
+        "id": "0b5ede60",
+        "title": "Table view",
+        "pos": [
+          1480.0,
+          2938.0
+        ],
+        "view": "min",
+        "processor": "Table view",
+        "params": {}
+      },
+      {
+        "type": "processor",
+        "id": "7d964e83",
+        "title": "Signal view",
+        "pos": [
+          1230.0,
+          3130.0
+        ],
+        "view": "min",
+        "processor": "Signal view",
+        "params": {}
+      },
+      {
+        "type": "group",
+        "id": "d6142bcb",
+        "title": "Group",
+        "pos": [
+          805.0,
+          3130.0
+        ],
+        "inner": {
+          "nodes": [
+            {
+              "type": "processor",
+              "id": "1aab627b",
+              "title": "Frequency filter",
+              "pos": [
+                730.0,
+                3130.0
+              ],
+              "view": "min",
+              "processor": "Frequency filter",
+              "params": {
+                "mode": "Band-pass",
+                "design": "Butterworth",
+                "low": 6.0,
+                "high": 10.0,
+                "order": 4,
+                "ripple_db": 1.0,
+                "stop_db": 40.0,
+                "fir_by": "Number of taps",
+                "fir_taps": 501,
+                "fir_width": 50.0,
+                "window": "Hamming",
+                "zero_phase": true
+              }
+            },
+            {
+              "type": "processor",
+              "id": "c5db4411",
+              "title": "Envelope",
+              "pos": [
+                980.0,
+                3130.0
+              ],
+              "view": "min",
+              "processor": "Envelope",
+              "params": {
+                "method": "RMS (moving window)",
+                "window_ms": 50.0,
+                "cutoff_hz": 10.0,
+                "order": 4,
+                "remove_mean": true
+              }
+            },
+            {
+              "type": "group_input",
+              "id": "1c17476e",
+              "title": "in1",
+              "pos": [
+                530.0,
+                3130.0
+              ],
+              "name": "in1"
+            },
+            {
+              "type": "group_output",
+              "id": "cfcf8742",
+              "title": "out1",
+              "pos": [
+                1230.0,
+                3130.0
+              ],
+              "name": "out1"
+            }
+          ],
+          "links": [
+            {
+              "id": "fff6ad70",
+              "src": "1aab627b",
+              "src_port": "out",
+              "dst": "c5db4411",
+              "dst_port": "in"
+            },
+            {
+              "id": "7875025a",
+              "src": "1c17476e",
+              "src_port": "out",
+              "dst": "1aab627b",
+              "dst_port": "in"
+            },
+            {
+              "id": "8b4f5ce8",
+              "src": "c5db4411",
+              "src_port": "out",
+              "dst": "cfcf8742",
+              "dst_port": "in"
+            }
+          ]
+        }
+      }
+    ],
+    "links": [
+      {
+        "id": "2504901c",
+        "src": "b00ddb86",
+        "src_port": "out",
+        "dst": "2975e098",
+        "dst_port": "in"
+      },
+      {
+        "id": "183607e8",
+        "src": "b00ddb86",
+        "src_port": "out",
+        "dst": "3a387182",
+        "dst_port": "in"
+      },
+      {
+        "id": "1550319d",
+        "src": "b00ddb86",
+        "src_port": "out",
+        "dst": "a736e2b0",
+        "dst_port": "in"
+      },
+      {
+        "id": "d6609cf0",
+        "src": "a736e2b0",
+        "src_port": "out",
+        "dst": "97236dbc",
+        "dst_port": "in"
+      },
+      {
+        "id": "f8cf99ce",
+        "src": "97236dbc",
+        "src_port": "out",
+        "dst": "b55c74f4",
+        "dst_port": "in"
+      },
+      {
+        "id": "5f69f36e",
+        "src": "b55c74f4",
+        "src_port": "out",
+        "dst": "45b1c4d3",
+        "dst_port": "in"
+      },
+      {
+        "id": "72e135cb",
+        "src": "45b1c4d3",
+        "src_port": "out",
+        "dst": "53d97507",
+        "dst_port": "in"
+      },
+      {
+        "id": "4fdde225",
+        "src": "53d97507",
+        "src_port": "out",
+        "dst": "c556f110",
+        "dst_port": "in"
+      },
+      {
+        "id": "9074b425",
+        "src": "53d97507",
+        "src_port": "out",
+        "dst": "67286ec7",
+        "dst_port": "in"
+      },
+      {
+        "id": "dfca7bcb",
+        "src": "67286ec7",
+        "src_port": "out",
+        "dst": "8f7f9b06",
+        "dst_port": "in"
+      },
+      {
+        "id": "a66e5210",
+        "src": "8f7f9b06",
+        "src_port": "out",
+        "dst": "0533b503",
+        "dst_port": "in"
+      },
+      {
+        "id": "5fad6efa",
+        "src": "0533b503",
+        "src_port": "out",
+        "dst": "8cac56fd",
+        "dst_port": "in"
+      },
+      {
+        "id": "ebc9b441",
+        "src": "8cac56fd",
+        "src_port": "psd",
+        "dst": "d26f5b06",
+        "dst_port": "in"
+      },
+      {
+        "id": "9df011ee",
+        "src": "8cac56fd",
+        "src_port": "spectrogram",
+        "dst": "788d36fe",
+        "dst_port": "in"
+      },
+      {
+        "id": "74f0e2af",
+        "src": "8cac56fd",
+        "src_port": "psd",
+        "dst": "3041e589",
+        "dst_port": "in"
+      },
+      {
+        "id": "cdd3f58e",
+        "src": "8cac56fd",
+        "src_port": "bands",
+        "dst": "67a2e379",
+        "dst_port": "in"
+      },
+      {
+        "id": "db59ee21",
+        "src": "8cac56fd",
+        "src_port": "bands",
+        "dst": "84510b14",
+        "dst_port": "in"
+      },
+      {
+        "id": "4e6b1f15",
+        "src": "8cac56fd",
+        "src_port": "psd",
+        "dst": "d7da104e",
+        "dst_port": "in"
+      },
+      {
+        "id": "61967d2d",
+        "src": "d7da104e",
+        "src_port": "table",
+        "dst": "33362e70",
+        "dst_port": "in"
+      },
+      {
+        "id": "1f977807",
+        "src": "0533b503",
+        "src_port": "out",
+        "dst": "7fafed4e",
+        "dst_port": "in"
+      },
+      {
+        "id": "44b23e09",
+        "src": "7fafed4e",
+        "src_port": "events",
+        "dst": "22a28ead",
+        "dst_port": "in"
+      },
+      {
+        "id": "a31aefca",
+        "src": "0533b503",
+        "src_port": "out",
+        "dst": "f88a9e3e",
+        "dst_port": "in"
+      },
+      {
+        "id": "aae9cd41",
+        "src": "f88a9e3e",
+        "src_port": "out1",
+        "dst": "4094210f",
+        "dst_port": "in"
+      },
+      {
+        "id": "1c48f849",
+        "src": "f88a9e3e",
+        "src_port": "out1",
+        "dst": "048b358c",
+        "dst_port": "in"
+      },
+      {
+        "id": "f59725bd",
+        "src": "f88a9e3e",
+        "src_port": "out1",
+        "dst": "31ba2087",
+        "dst_port": "in"
+      },
+      {
+        "id": "8b21f3b1",
+        "src": "f88a9e3e",
+        "src_port": "out1",
+        "dst": "f5a103c5",
+        "dst_port": "in"
+      },
+      {
+        "id": "d73ae15a",
+        "src": "f88a9e3e",
+        "src_port": "out1",
+        "dst": "4469f851",
+        "dst_port": "in"
+      },
+      {
+        "id": "0d5d9d3e",
+        "src": "f88a9e3e",
+        "src_port": "out1",
+        "dst": "22d693cc",
+        "dst_port": "in"
+      },
+      {
+        "id": "3ce61223",
+        "src": "4094210f",
+        "src_port": "table",
+        "dst": "73df12b8",
+        "dst_port": "in"
+      },
+      {
+        "id": "5a798ad1",
+        "src": "f88a9e3e",
+        "src_port": "out1",
+        "dst": "a32c95a2",
+        "dst_port": "in"
+      },
+      {
+        "id": "9cc21188",
+        "src": "a32c95a2",
+        "src_port": "amplitude",
+        "dst": "13acd2dd",
+        "dst_port": "in"
+      },
+      {
+        "id": "c91455b4",
+        "src": "53d97507",
+        "src_port": "out",
+        "dst": "332d45b0",
+        "dst_port": "in"
+      },
+      {
+        "id": "58e23162",
+        "src": "332d45b0",
+        "src_port": "out",
+        "dst": "ce47afc9",
+        "dst_port": "in"
+      },
+      {
+        "id": "23908808",
+        "src": "ce47afc9",
+        "src_port": "out",
+        "dst": "7c117ded",
+        "dst_port": "in"
+      },
+      {
+        "id": "7989f585",
+        "src": "7c117ded",
+        "src_port": "spikes",
+        "dst": "2f34d764",
+        "dst_port": "spikes"
+      },
+      {
+        "id": "791391e8",
+        "src": "2f34d764",
+        "src_port": "clusters",
+        "dst": "32eec9a6",
+        "dst_port": "clusters"
+      },
+      {
+        "id": "8693f17b",
+        "src": "ce47afc9",
+        "src_port": "out",
+        "dst": "32eec9a6",
+        "dst_port": "signal"
+      },
+      {
+        "id": "2f83c356",
+        "src": "32eec9a6",
+        "src_port": "clusters",
+        "dst": "c9d266e7",
+        "dst_port": "clusters"
+      },
+      {
+        "id": "9b5c1a49",
+        "src": "ce47afc9",
+        "src_port": "out",
+        "dst": "8ab3a7a2",
+        "dst_port": "in"
+      },
+      {
+        "id": "b8fd9b3b",
+        "src": "c9d266e7",
+        "src_port": "clusters",
+        "dst": "8ab3a7a2",
+        "dst_port": "spikes"
+      },
+      {
+        "id": "d5ee3208",
+        "src": "c9d266e7",
+        "src_port": "clusters",
+        "dst": "0019fc69",
+        "dst_port": "in"
+      },
+      {
+        "id": "dfda6861",
+        "src": "c9d266e7",
+        "src_port": "clusters",
+        "dst": "c9b069dd",
+        "dst_port": "in"
+      },
+      {
+        "id": "f4096708",
+        "src": "c9d266e7",
+        "src_port": "clusters",
+        "dst": "b6584726",
+        "dst_port": "in"
+      },
+      {
+        "id": "d37a669f",
+        "src": "c9d266e7",
+        "src_port": "clusters",
+        "dst": "986a9fb6",
+        "dst_port": "spikes"
+      },
+      {
+        "id": "727691a0",
+        "src": "c9d266e7",
+        "src_port": "clusters",
+        "dst": "42693abe",
+        "dst_port": "spikes"
+      },
+      {
+        "id": "0d0e7d0e",
+        "src": "c9d266e7",
+        "src_port": "clusters",
+        "dst": "ecae996c",
+        "dst_port": "spikes"
+      },
+      {
+        "id": "77b4fede",
+        "src": "c9d266e7",
+        "src_port": "clusters",
+        "dst": "db1c7077",
+        "dst_port": "spikes"
+      },
+      {
+        "id": "d0e2378a",
+        "src": "c9d266e7",
+        "src_port": "clusters",
+        "dst": "3d2ad8b1",
+        "dst_port": "spikes"
+      },
+      {
+        "id": "59662a5c",
+        "src": "986a9fb6",
+        "src_port": "table",
+        "dst": "1cb52c5b",
+        "dst_port": "in"
+      },
+      {
+        "id": "4cd146f5",
+        "src": "c9d266e7",
+        "src_port": "clusters",
+        "dst": "090cf3e4",
+        "dst_port": "spikes"
+      },
+      {
+        "id": "2cf59db2",
+        "src": "0533b503",
+        "src_port": "out",
+        "dst": "090cf3e4",
+        "dst_port": "signal"
+      },
+      {
+        "id": "eb9f3245",
+        "src": "c9d266e7",
+        "src_port": "clusters",
+        "dst": "d058b7d4",
+        "dst_port": "clusters"
+      },
+      {
+        "id": "3e2a5ea8",
+        "src": "ce47afc9",
+        "src_port": "out",
+        "dst": "d058b7d4",
+        "dst_port": "signal"
+      },
+      {
+        "id": "7e617e7a",
+        "src": "7c117ded",
+        "src_port": "spikes",
+        "dst": "10006763",
+        "dst_port": "spikes"
+      },
+      {
+        "id": "17fdb1ac",
+        "src": "2f34d764",
+        "src_port": "clusters",
+        "dst": "1643ed4f",
+        "dst_port": "spikes1"
+      },
+      {
+        "id": "fa9cf4f0",
+        "src": "10006763",
+        "src_port": "clusters",
+        "dst": "1643ed4f",
+        "dst_port": "spikes2"
+      },
+      {
+        "id": "a87f02cd",
+        "src": "efbcdbfa",
+        "src_port": "out",
+        "dst": "4be01c9b",
+        "dst_port": "in"
+      },
+      {
+        "id": "5711cf68",
+        "src": "4be01c9b",
+        "src_port": "out",
+        "dst": "4932a886",
+        "dst_port": "in"
+      },
+      {
+        "id": "f8267a76",
+        "src": "efbcdbfa",
+        "src_port": "out",
+        "dst": "90e14f3f",
+        "dst_port": "in"
+      },
+      {
+        "id": "2c6510c6",
+        "src": "4be01c9b",
+        "src_port": "out",
+        "dst": "90e14f3f",
+        "dst_port": "events"
+      },
+      {
+        "id": "088c3ee5",
+        "src": "90e14f3f",
+        "src_port": "out",
+        "dst": "1c8b6ce8",
+        "dst_port": "in"
+      },
+      {
+        "id": "b0f068ab",
+        "src": "4be01c9b",
+        "src_port": "out",
+        "dst": "1c8b6ce8",
+        "dst_port": "events"
+      },
+      {
+        "id": "edb389c1",
+        "src": "1c8b6ce8",
+        "src_port": "out",
+        "dst": "64c1cd28",
+        "dst_port": "in"
+      },
+      {
+        "id": "7c96bee0",
+        "src": "1c8b6ce8",
+        "src_port": "out",
+        "dst": "78b9b64c",
+        "dst_port": "in"
+      },
+      {
+        "id": "dbe93a93",
+        "src": "78b9b64c",
+        "src_port": "out",
+        "dst": "8a988a0f",
+        "dst_port": "in"
+      },
+      {
+        "id": "0f066d5c",
+        "src": "1c8b6ce8",
+        "src_port": "out",
+        "dst": "07ee4700",
+        "dst_port": "in"
+      },
+      {
+        "id": "02778c82",
+        "src": "07ee4700",
+        "src_port": "out",
+        "dst": "f3a98b69",
+        "dst_port": "in"
+      },
+      {
+        "id": "7b0bf830",
+        "src": "1c8b6ce8",
+        "src_port": "out",
+        "dst": "7f81ed94",
+        "dst_port": "in"
+      },
+      {
+        "id": "fee6c67f",
+        "src": "7f81ed94",
+        "src_port": "out",
+        "dst": "7b1a74ea",
+        "dst_port": "in"
+      },
+      {
+        "id": "fa5a3292",
+        "src": "1c8b6ce8",
+        "src_port": "out",
+        "dst": "f0da35fb",
+        "dst_port": "epochs"
+      },
+      {
+        "id": "daed2cdb",
+        "src": "f0da35fb",
+        "src_port": "out",
+        "dst": "e818188c",
+        "dst_port": "in"
+      },
+      {
+        "id": "d1e07da9",
+        "src": "f0da35fb",
+        "src_port": "out",
+        "dst": "91e7f9a8",
+        "dst_port": "in"
+      },
+      {
+        "id": "25d663f5",
+        "src": "90e14f3f",
+        "src_port": "out",
+        "dst": "95001995",
+        "dst_port": "in"
+      },
+      {
+        "id": "f3d2a66b",
+        "src": "95001995",
+        "src_port": "out",
+        "dst": "e50f6c08",
+        "dst_port": "in"
+      },
+      {
+        "id": "a872850e",
+        "src": "e50f6c08",
+        "src_port": "spikes",
+        "dst": "9ff48cb1",
+        "dst_port": "spikes"
+      },
+      {
+        "id": "24e35185",
+        "src": "4be01c9b",
+        "src_port": "out",
+        "dst": "9ff48cb1",
+        "dst_port": "events"
+      },
+      {
+        "id": "d40d39fe",
+        "src": "9ff48cb1",
+        "src_port": "table",
+        "dst": "f4167bc8",
+        "dst_port": "in"
+      },
+      {
+        "id": "71faed83",
+        "src": "c7497231",
+        "src_port": "out",
+        "dst": "4592bb5a",
+        "dst_port": "in"
+      },
+      {
+        "id": "3ba1e9ca",
+        "src": "c7497231",
+        "src_port": "out",
+        "dst": "7c8076df",
+        "dst_port": "in"
+      },
+      {
+        "id": "dd633a89",
+        "src": "4592bb5a",
+        "src_port": "out1",
+        "dst": "8288da9a",
+        "dst_port": "in1"
+      },
+      {
+        "id": "bf245d8e",
+        "src": "4592bb5a",
+        "src_port": "out2",
+        "dst": "8288da9a",
+        "dst_port": "in2"
+      },
+      {
+        "id": "10fadd35",
+        "src": "4592bb5a",
+        "src_port": "out3",
+        "dst": "076c27b1",
+        "dst_port": "in"
+      },
+      {
+        "id": "44d476bc",
+        "src": "7c8076df",
+        "src_port": "out1",
+        "dst": "74004f98",
+        "dst_port": "in1"
+      },
+      {
+        "id": "47acc622",
+        "src": "7c8076df",
+        "src_port": "out2",
+        "dst": "74004f98",
+        "dst_port": "in2"
+      },
+      {
+        "id": "78810e14",
+        "src": "8288da9a",
+        "src_port": "out",
+        "dst": "8bdb187e",
+        "dst_port": "in"
+      },
+      {
+        "id": "2b08cc4f",
+        "src": "076c27b1",
+        "src_port": "out",
+        "dst": "e2f613b6",
+        "dst_port": "in"
+      },
+      {
+        "id": "58bb8fd9",
+        "src": "74004f98",
+        "src_port": "out",
+        "dst": "411652c3",
+        "dst_port": "in"
+      },
+      {
+        "id": "e2639902",
+        "src": "411652c3",
+        "src_port": "out",
+        "dst": "aef7320c",
+        "dst_port": "in"
+      },
+      {
+        "id": "626a81a2",
+        "src": "aef7320c",
+        "src_port": "out",
+        "dst": "09e1ad91",
+        "dst_port": "in"
+      },
+      {
+        "id": "74fac91d",
+        "src": "ea9d9ae5",
+        "src_port": "table",
+        "dst": "2914185a",
+        "dst_port": "in"
+      },
+      {
+        "id": "84a82d3e",
+        "src": "ea9d9ae5",
+        "src_port": "table",
+        "dst": "08653b1e",
+        "dst_port": "in"
+      },
+      {
+        "id": "07e51f9a",
+        "src": "ea9d9ae5",
+        "src_port": "table",
+        "dst": "9bc6bd3c",
+        "dst_port": "in"
+      },
+      {
+        "id": "c9cc55c4",
+        "src": "ea9d9ae5",
+        "src_port": "table",
+        "dst": "700fa4e1",
+        "dst_port": "in"
+      },
+      {
+        "id": "812a19c0",
+        "src": "9bc6bd3c",
+        "src_port": "out",
+        "dst": "59873c45",
+        "dst_port": "in"
+      },
+      {
+        "id": "f52a4fbf",
+        "src": "700fa4e1",
+        "src_port": "out",
+        "dst": "96d346c6",
+        "dst_port": "in"
+      },
+      {
+        "id": "b5d160e6",
+        "src": "845b3ee7",
+        "src_port": "out",
+        "dst": "b72ef402",
+        "dst_port": "x"
+      },
+      {
+        "id": "620f3507",
+        "src": "b72ef402",
+        "src_port": "out",
+        "dst": "d4e75464",
+        "dst_port": "in"
+      },
+      {
+        "id": "a802dbc8",
+        "src": "845b3ee7",
+        "src_port": "out",
+        "dst": "193949d6",
+        "dst_port": "in1"
+      },
+      {
+        "id": "b610cdb7",
+        "src": "193949d6",
+        "src_port": "out",
+        "dst": "0b5ede60",
+        "dst_port": "in"
+      },
+      {
+        "id": "fdf55ecd",
+        "src": "845b3ee7",
+        "src_port": "out",
+        "dst": "d6142bcb",
+        "dst_port": "in1"
+      },
+      {
+        "id": "b3b6cd98",
+        "src": "d6142bcb",
+        "src_port": "out1",
+        "dst": "7d964e83",
+        "dst_port": "in"
+      }
+    ],
+    "notes": [
+      {
+        "id": "1c6d555c",
+        "text": "NIMS Neuro demo\n\nWhat you can do\nBuild a processing pipeline from blocks and see the results while you change parameters. All data here comes from the Signal generator, so no files are needed. One topic per row.\n\nHow\nDrag blocks from the palette and connect their ports. Double-click a view block (monitor icon) to open its window. Turn on Live to update open windows on every change.",
+        "pos": [
+          20.0,
+          -420.0
+        ],
+        "size": [
+          1000.0,
+          220.0
+        ],
+        "color": "blue"
+      },
+      {
+        "id": "ae62bd2a",
+        "text": "1. Synthetic recording\n\nWhat you can do\nGenerate a recording without a file: 32 channels on a linear probe through cortex and CA1, brain states that change over time, 48 neurons firing with them, heartbeat, breathing and movement artifacts, electrode and amplifier noise.\n\nHow\nDouble-click Signal generator to edit its list of signals. Channels, duration and seed are on the block.",
+        "pos": [
+          20.0,
+          -150.0
+        ],
+        "size": [
+          330.0,
+          330.0
+        ],
+        "color": "yellow"
+      },
+      {
+        "id": "da327e72",
+        "text": "2. Preprocessing\n\nWhat you can do\nRemove line noise, mark artifacts, interpolate bad channels and re-reference (CAR). Marked parts are not cut out; later blocks skip them.\n\nHow\nSet the values on each block. Movement artifacts are found automatically; bad channels 25 and 27 are typed in Artifact rejection. With Live on, open a view, change a value and the view updates. Change it back and the earlier result comes back at once.",
+        "pos": [
+          20.0,
+          280.0
+        ],
+        "size": [
+          330.0,
+          330.0
+        ],
+        "color": "green"
+      },
+      {
+        "id": "399fbad5",
+        "text": "3. LFP, spectra, connectivity\n\nWhat you can do\nPSD, spectrogram, band power (table and electrode map), FOOOF, ripple detection, coherence, PLV, Granger causality, cross-correlation, phase-amplitude coupling, entropy, Hilbert amplitude.\n\nHow\nDownsample and Frequency filter make the LFP. Double-click Spectral analysis for the PSD, band and spectrogram tabs. Channel editor picks the 4 channels used for connectivity.",
+        "pos": [
+          20.0,
+          710.0
+        ],
+        "size": [
+          330.0,
+          330.0
+        ],
+        "color": "yellow"
+      },
+      {
+        "id": "916d86a3",
+        "text": "4. Spike sorting\n\nWhat you can do\nDetect, cluster and curate spikes, then measure units: waveform metrics, ISI, correlograms, firing rate, bursts, spike-triggered average, template realignment, and a comparison of two sortings.\n\nHow\nIn Spike Detection, drag the threshold line of each channel. In Spike Curation, label, merge or split clusters. Unit Filter passes only the units you keep.",
+        "pos": [
+          20.0,
+          1140.0
+        ],
+        "size": [
+          330.0,
+          330.0
+        ],
+        "color": "pink"
+      },
+      {
+        "id": "74c4b135",
+        "text": "5. Events and epochs\n\nWhat you can do\nRead events from the recording, remove stimulus artifacts, cut epochs, average them (ERP), subtract conditions, compute time-frequency maps (ERSP), measure peaks, and make a PSTH.\n\nHow\nEvents reads the stim and sham events stored in the recording (every 0.5 s). Double-click Measure and drag the window over the response.",
+        "pos": [
+          20.0,
+          1570.0
+        ],
+        "size": [
+          330.0,
+          330.0
+        ],
+        "color": "green"
+      },
+      {
+        "id": "3fb9e206",
+        "text": "6. Edit and save\n\nWhat you can do\nSplit and join channels or time, add a virtual channel (ch1-ch16), take an envelope, resample, set the start time, smooth, and save in another format.\n\nHow\nDouble-click Channel editor or Time editor and pick channels or ranges. To write a file, right-click the RAM block, choose Output settings... and pick Save and a format: NWB, EDF+, MATLAB, FIF, Kilosort binary, Intan, CSV or Excel.",
+        "pos": [
+          20.0,
+          2000.0
+        ],
+        "size": [
+          330.0,
+          330.0
+        ],
+        "color": "yellow"
+      },
+      {
+        "id": "9ee17a93",
+        "text": "7. Batch runs and statistics\n\nWhat you can do\nRun the blocks inside a For each frame once per file in a folder, or once per combination of parameter values. The results are collected into one table for statistics and plots.\n\nHow\nThis frame uses no files: 3 seeds x 3 detection thresholds = 9 runs. Press Run on the frame. Sweep sets the values.",
+        "pos": [
+          20.0,
+          2430.0
+        ],
+        "size": [
+          330.0,
+          330.0
+        ],
+        "color": "pink"
+      },
+      {
+        "id": "556c67b2",
+        "text": "8. Extending\n\nWhat you can do\nUse a formula without writing code, write your own Python, and group blocks into one.\n\nHow\nDouble-click Expression or Python to edit it. Right-click the group and choose Open group. A new block type is one .py file in the modules folder.",
+        "pos": [
+          20.0,
+          2860.0
+        ],
+        "size": [
+          330.0,
+          330.0
+        ],
+        "color": "grey"
+      }
+    ]
+  }
+}
