@@ -290,21 +290,38 @@ def remove_frame(graph: Graph, frame: ForEachNode) -> list[str]:
 
 
 # ids --------------------------------------------------------------------------------------------
-def reid_dict(d: dict) -> dict:
-    """Copy of a graph dict with fresh ids for every block, link and note (recursive), so a pasted or
-    re-loaded frame never shares block ids with another one on the same canvas."""
+def _reid(d: dict) -> tuple[dict, dict]:
+    """(copy of a graph dict with fresh ids, {old block id: new id})."""
     mapping = {nd["id"]: new_id() for nd in d.get("nodes", []) if "id" in nd}
     nodes = []
     for nd in d.get("nodes", []):
         nd = dict(nd, id=mapping.get(nd.get("id"), new_id()))
         if isinstance(nd.get("inner"), dict):
-            nd["inner"] = reid_dict(nd["inner"])
+            nd = reid_container(nd)
         nodes.append(nd)
     links = [dict(ld, id=new_id(), src=mapping.get(ld["src"], ld["src"]), dst=mapping.get(ld["dst"], ld["dst"]))
              for ld in d.get("links", [])]
     out = dict(d, nodes=nodes, links=links)
     if d.get("notes"):
         out["notes"] = [dict(nt, id=new_id()) for nt in d["notes"]]
+    return out, mapping
+
+
+def reid_dict(d: dict) -> dict:
+    """Copy of a graph dict with fresh ids for every block, link and note (recursive), so a pasted or
+    re-loaded frame never shares block ids with another one on the same canvas."""
+    return _reid(d)[0]
+
+
+def reid_container(d: dict) -> dict:
+    """Copy of a group / frame dict whose inner graph gets fresh ids; a frame's parameter sweep follows its
+    blocks to their new ids (its own id is left as it is)."""
+    inner, mapping = _reid(d.get("inner") or {})
+    out = dict(d, inner=inner)
+    sweep = d.get("sweep")
+    if sweep:
+        axes = [sweep] if isinstance(sweep, dict) else sweep
+        out["sweep"] = [dict(a, node=mapping.get(a.get("node"), a.get("node"))) for a in axes]
     return out
 
 
@@ -312,11 +329,11 @@ def copy_frame(frame: ForEachNode, offset=(40.0, 40.0)) -> ForEachNode:
     """A duplicate of a frame (fresh ids, shifted by `offset`; no run results)."""
     d = frame.to_dict()
     d["id"] = new_id()
-    d["inner"] = reid_dict(d["inner"])
+    d = reid_container(d)
     f = ForEachNode.from_dict(d)
     f.move_by(*offset)
     return f
 
 
 __all__ = ["can_be_member", "connect_out", "copy_frame", "default_pattern", "is_fixed_member", "move_into",
-           "move_nodes", "move_out", "new_frame", "reid_dict", "remove_frame", "wrap_in_foreach"]
+           "move_nodes", "move_out", "new_frame", "reid_container", "reid_dict", "remove_frame", "wrap_in_foreach"]

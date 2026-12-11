@@ -176,7 +176,7 @@ class ClipboardActions:
             d["id"] = M.new_id()
             target = self.graph
             if d["type"] == M.ForEachNode.type_name:
-                d["inner"] = foreach.reid_dict(d["inner"])
+                d = foreach.reid_container(d)
                 node = M.node_from_dict(d)
                 node.move_by(dx, dy)
             else:
@@ -188,7 +188,7 @@ class ClipboardActions:
                         stem, ext = os.path.splitext(d["path"])
                         d["path"] = f"{stem}_copy{ext}"
                 if d["type"] == M.GroupNode.type_name:
-                    d["inner"] = foreach.reid_dict(d["inner"])
+                    d = foreach.reid_container(d)
                 if d["type"] == M.LoopOutputNode.type_name:   # belongs inside a frame: the one it lands in
                     frame = self.scene.frame_at(QPointF(*d["pos"]))
                     if frame is None:

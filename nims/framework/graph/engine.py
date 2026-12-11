@@ -336,6 +336,9 @@ class Engine:
         raise EvalError(node, f"cannot evaluate node type {node.type_name}")
 
     def _data(self, node: DataNode):
+        if node.file_changed():   # the fingerprint already names the new file: never pass on the old samples
+            self.log(f"{node.path} changed on disk: reading it again")
+            node.unload()
         if node.data is None:
             node.set_state(RUNNING)
             self.log(f"loading {node.path}")

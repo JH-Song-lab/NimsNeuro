@@ -14,7 +14,7 @@ from .serialize import map_paths
 PIPE_FORMAT = "nims-pipeline"
 PIPE_VERSION = 1
 PIPE_EXT = ".nimspipe"
-FRAME_KEYS = ("mode", "pattern", "files", "workers", "size", "pos", "view", "memo")
+FRAME_KEYS = ("mode", "pattern", "files", "workers", "size", "pos", "view", "memo", "sweep")
 
 
 def _strip_state(g: dict) -> dict:
@@ -46,9 +46,9 @@ def group_from_template(d: dict, pos=None) -> GroupNode | ForEachNode:
     if d.get("format") != PIPE_FORMAT:
         raise ValueError("Not a NIMS pipeline template.")
     if d.get("kind") == "foreach":
-        from .foreach import reid_dict
-        fd = dict(d.get("frame") or {}, type=ForEachNode.type_name, id=new_id(), title=d.get("title", "For each file"),
-                  inner=reid_dict(d.get("inner", {})))
+        from .foreach import reid_container
+        fd = reid_container(dict(d.get("frame") or {}, type=ForEachNode.type_name, id=new_id(),
+                                 title=d.get("title", "For each file"), inner=d.get("inner", {})))
         frame = ForEachNode.from_dict(fd)
         frame._fix_preview()
         if pos is not None:

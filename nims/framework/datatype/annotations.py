@@ -125,6 +125,14 @@ def nonfinite_samples(x, rows=None) -> np.ndarray | None:
     return _nonfinite_of(data, rows)
 
 
+def _samples(v: float) -> float:
+    """A position in samples, put on the sample when it is off only by rounding (an interval edge of 102.2 s on a
+    recording starting at 100 s is sample 2.2 × fs, not one more): the same marks give the same samples whatever
+    the recording's start time."""
+    r = round(v)
+    return float(r) if abs(v - r) < 1e-6 else v
+
+
 def good_mask(x, n_samples: int | None = None, t0: float | None = None, rows=None) -> np.ndarray:
     """Boolean per-sample mask (True = clean) for continuous data: no bad interval and, for x's own samples, every
     sample of `rows` a number (None = channels not marked bad, () = not checked; module docstring)."""
@@ -132,8 +140,8 @@ def good_mask(x, n_samples: int | None = None, t0: float | None = None, rows=Non
     start = getattr(x, "t0", 0.0) if t0 is None else t0
     mask = np.ones(n, bool)
     for a, b in x.bad_intervals:
-        i = max(0, int(np.floor((a - start) * x.fs)))
-        j = min(n, int(np.ceil((b - start) * x.fs)))
+        i = max(0, int(np.floor(_samples((a - start) * x.fs))))
+        j = min(n, int(np.ceil(_samples((b - start) * x.fs))))
         if j > i:
             mask[i:j] = False
     if n_samples is None and t0 is None:
@@ -158,6 +166,7 @@ def in_bad_intervals(x, times) -> np.ndarray:
     """True for each time (s) that falls inside a bad interval."""
     times = np.asarray(times, dtype=float)
     out = np.zeros(times.shape, bool)
+    eps = 1e-9 * max(1.0, float(np.max(np.abs(times)))) if times.size else 0.0   # rounding of t0 + i / fs
     for a, b in x.bad_intervals:
-        out |= (times >= a) & (times < b)
+        out |= (times >= a - eps) & (times < b - eps)
     return out

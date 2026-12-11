@@ -426,3 +426,39 @@ def test_view_only_params_do_not_invalidate_or_recompute():
     CALLS.clear()
     v.set_params(ViewParams(k=-1, color="blue", ch="7"))  # k <= 0 → ch now affects results
     assert ram.state == STALE
+
+
+def test_a_recording_changed_on_disk_is_read_again():
+    """A data block that read its file before the file changed passes on the new samples (not the old ones under
+    the new file's fingerprint), also through the result cache."""
+    import time
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "rec.npz")
+        SignalData(data=np.ones((2, 100), np.float32), fs=FS, channels=[1, 2]).save(path)
+        g = Graph()
+        d = g.add_node(DataNode(path=path))
+        s = g.add_node(ProcessorNode("_Scale", params={"k": 2.0}))
+        g.connect(d, "out", s, "in")
+        eng = Engine(log=lambda m: None, cache=OutputCache(), commit=False)
+        assert float(eng.evaluate(g, s, inputs=False)["outputs"]["out"].data[0, 0]) == 2.0
+        time.sleep(0.02)
+        SignalData(data=np.full((2, 100), 5, np.float32), fs=FS, channels=[1, 2]).save(path)
+        assert d.file_changed()
+        assert float(eng.evaluate(g, s, inputs=False)["outputs"]["out"].data[0, 0]) == 10.0
+        assert not d.file_changed()
+        d.unload()
+
+
+def test_marks_give_the_same_samples_whatever_the_start_time():
+    """A bad interval edge that falls on a sample (2.2 s at 5 kHz) gives the same clean samples on a recording that
+    starts at 0 s and on one that starts at 100 s (102.2 - 100 is 2.200000000000003 in floating point)."""
+    rng = np.random.default_rng(1)
+    a = SignalData(data=rng.normal(size=(2, 20000)).astype(np.float32), fs=5000.0, channels=[1, 2])
+    b = a.derive(a.data.copy())
+    b.t0 = 100.0
+    a.bad_intervals, b.bad_intervals = [[2.0, 2.2]], [[102.0, 102.2]]
+    assert np.array_equal(good_mask(a), good_mask(b)) and (~good_mask(a)).sum() == 1000
+    assert good_segments(a) == good_segments(b)
+    times = np.arange(20000) / 5000.0
+    assert np.array_equal(in_bad_intervals(a, times), in_bad_intervals(b, 100.0 + times))
+    assert in_bad_intervals(b, 100.0 + times).sum() == 1000

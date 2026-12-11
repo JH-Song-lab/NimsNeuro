@@ -340,3 +340,26 @@ def test_grid_edges_names_saves_and_memory():
         small = job_memory(fr)
         fr.set_sweep(gr.id, "max_order", [5, 50])
         assert job_memory(fr) > 3 * small and gr.params.max_order == 5   # the block keeps its own value
+
+
+def test_a_copied_pasted_or_template_frame_keeps_its_sweep():
+    """Copying a frame, pasting it (clipboard dict) or loading it from a template gives its blocks new ids; the
+    sweep follows them, so the copy runs the same combinations."""
+    from nims.framework.graph.template import group_from_template, template_dict
+    g = M.Graph()
+    fr = F.new_frame(g, pos=(0, 0), pattern="")
+    fr.set_source(mode=M.ForEachNode.NONE)
+    gen = fr.inner.add_node(M.ProcessorNode("Signal generator", {"n_channels": 1, "duration": 0.1, "fs": 1000.0}))
+    mean = fr.inner.add_node(M.ProcessorNode("_MeanTable"))
+    fr.inner.connect(gen, "out", mean, "in")
+    fr.inner.connect(mean, "out", fr.output_nodes()[0], "in")
+    fr.workers = 1
+    fr.set_sweep(gen.id, "seed", [1, 2])
+    want = run_loop(fr, log=lambda m: None)["outputs"]["table"].df["mean"].tolist()
+    pasted = M.node_from_dict(F.reid_container(dict(fr.to_dict(), id=M.new_id())))
+    for copy_ in (F.copy_frame(fr), pasted, group_from_template(template_dict(fr))):
+        g.add_node(copy_)
+        assert copy_.sweep[0]["node"] in copy_.inner.nodes and copy_.sweep[0]["node"] != gen.id
+        assert not check_frame(copy_)
+        copy_.workers = 1
+        assert run_loop(copy_, log=lambda m: None)["outputs"]["table"].df["mean"].tolist() == want

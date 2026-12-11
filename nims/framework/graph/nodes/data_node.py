@@ -52,6 +52,7 @@ class DataNode(Node):
         self.kind: str | None = None          # data type kind from the probe, e.g. "signal"
         self.port_data: dict[str, DataObject] = {}   # every output, when the reader gives several
         self.port_kinds: dict[str, str] = {}         # their ports and kinds (from the probe, saved)
+        self._loaded_from: tuple | None = None       # fingerprint_source() of the file when it was read
         self._lock = threading.Lock()
         if path and not self.title:
             self.title = os.path.basename(os.path.normpath(path))
@@ -120,7 +121,9 @@ class DataNode(Node):
                 spec = READERS.get(self.reader or "")
                 if spec is None:
                     raise ValueError(f"No reader for {self.path}")
+                source = self.fingerprint_source()
                 value = spec.func(self.path)
+                self._loaded_from = source
                 if isinstance(value, dict) and len(value) > 1:   # several outputs (e.g. one per sampling rate)
                     self.port_data = {str(p): v for p, v in value.items()}
                     self.port_kinds = {p: v.kind for p, v in self.port_data.items()}
@@ -167,10 +170,16 @@ class DataNode(Node):
         self.changed()
         return dropped
 
+    def file_changed(self) -> bool:
+        """The samples held were read from the file before it changed on disk (size or modification time)."""
+        return (self.data is not None and self._loaded_from is not None and os.path.exists(self.path)
+                and self.fingerprint_source() != self._loaded_from)
+
     def unload(self):
         with self._lock:
             self.data = None
             self.port_data = {}
+            self._loaded_from = None
         if self.path:
             close_files(self.path)   # a recording left in its file kept it open
         self.cached_summary["held"] = "on disk (loads when needed)"
