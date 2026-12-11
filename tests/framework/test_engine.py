@@ -462,3 +462,11 @@ def test_marks_give_the_same_samples_whatever_the_start_time():
     times = np.arange(20000) / 5000.0
     assert np.array_equal(in_bad_intervals(a, times), in_bad_intervals(b, 100.0 + times))
     assert in_bad_intervals(b, 100.0 + times).sum() == 1000
+
+
+def test_marks_on_a_day_long_clock_still_hit_the_right_samples():
+    """in_bad_intervals at t0 = 86400 s (a day-long clock, 30 kHz) agrees with good_mask sample for sample."""
+    a = SignalData(data=np.zeros((1, 60000), np.float32), fs=30000.0, channels=[1], t0=86400.0)
+    a.bad_intervals = [[86400.5, 86400.6]]
+    times = 86400.0 + np.arange(60000) / 30000.0
+    assert np.array_equal(in_bad_intervals(a, times), ~good_mask(a))

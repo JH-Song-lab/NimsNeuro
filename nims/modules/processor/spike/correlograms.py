@@ -85,7 +85,7 @@ def _pairs(p, x, chosen) -> list:
     picked = split_list(p.pairs)
     if not picked:
         return [(a, b) for a, b in all_pairs(chosen)]
-    every = {u.name: u for u in get_units(x, p.unit_mode, "", BLOCK_NAME)}
+    every = {u.name: u for u in get_units(x, p.unit_mode, "", BLOCK_NAME, skip_bad=p.reject_bad)}
     for u in chosen:
         every[u.name] = u
     out, unknown = [], []
@@ -106,7 +106,7 @@ def _pairs(p, x, chosen) -> list:
 def correlogram_block(p: CorrelogramParams, **inputs) -> TableData:
     """Auto-correlogram of each unit, or cross-correlograms of unit pairs."""
     x = inputs.get("spikes")
-    units = get_units(x, p.unit_mode, p.units, BLOCK_NAME)
+    units = get_units(x, p.unit_mode, p.units, BLOCK_NAME, skip_bad=p.reject_bad)
     cross = p.kind == CROSS
     if cross:
         pairs = _pairs(p, x, units)

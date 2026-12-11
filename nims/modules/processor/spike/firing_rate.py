@@ -63,7 +63,7 @@ class FiringRateParams:
 def firing_rate(p: FiringRateParams, **inputs) -> TableData:
     """Firing rate (spikes/s) of each unit in bins over the recording, optionally smoothed."""
     x = inputs.get("spikes")
-    units = get_units(x, p.unit_mode, p.units, BLOCK_NAME)
+    units = get_units(x, p.unit_mode, p.units, BLOCK_NAME, skip_bad=p.reject_bad)
     if p.part:
         start, end = float(p.start), float(p.end)
         if end <= start:

@@ -55,12 +55,15 @@ def surprise(n_spikes: int, duration: float, rate: float) -> float:
 
 
 def poisson_surprise_bursts(t: np.ndarray, min_surprise: float = 3.0, min_spikes: int = 3,
-                            max_extend: int = 10) -> list[tuple[int, int, float]]:
+                            max_extend: int = 10, rate: float | None = None) -> list[tuple[int, int, float]]:
+    """`rate`: the unit's mean rate to compare with (default: from `t`; given when `t` is one clean stretch of a
+    longer train)."""
     t = np.asarray(t, float)
     n = len(t)
     if n < 3 or t[-1] <= t[0]:
         return []
-    rate = (n - 1) / (t[-1] - t[0])
+    if not rate or rate <= 0:
+        rate = (n - 1) / (t[-1] - t[0])
     half = 0.5 / rate
     isi = np.diff(t)
 

@@ -123,9 +123,15 @@ def snippet_noise(waves: np.ndarray, pre: int) -> float:
 def unit_metrics(c, idx: np.ndarray, pre: int, refractory_ms: float, dur: float) -> dict:
     """Firing rate, ISI violations, SNR, presence ratio and amplitude cutoff of one unit's spikes (global
     indices `idx`). Rate and presence count the good time only: the recording minus its bad intervals."""
-    n = len(idx)
     bad = bad_spans(c, dur)                                 # bad intervals: no spikes were looked for there
     good = dur - sum(b - a for a, b in bad)
+    if bad:                                                 # spikes inside them (e.g. units read from a file) do
+        t_all = c.peak_index[idx] / c.fs                    # not count, like in Firing Rate
+        inside = np.zeros(len(idx), bool)
+        for a, b in bad:
+            inside |= (t_all >= a) & (t_all < b)
+        idx = idx[~inside]
+    n = len(idx)
     out = {"rate_hz": round(n / good, 3) if good > 0 else None, "isi_viol": None, "snr": None,
            "presence": None, "amp_cutoff": None}
     if n >= 2:
@@ -148,8 +154,14 @@ def unit_metrics(c, idx: np.ndarray, pre: int, refractory_ms: float, dur: float)
 
 
 def bad_spans(c, dur: float) -> list[tuple[float, float]]:
-    """The bad intervals of the signal the spikes were detected in (s from its start, merged, within 0..dur)."""
-    spans = sorted((max(0.0, float(a)), min(dur, float(b))) for a, b in (c.detection or {}).get("bad_s") or [])
+    """The bad intervals of the signal the spikes were detected in (s from its start, merged, within 0..dur): what
+    Spike Detection noted, else the spikes' own bad intervals (absolute seconds, e.g. a units table's invalid
+    times)."""
+    given = (c.detection or {}).get("bad_s")
+    if not given:
+        t0 = float(getattr(c, "t0", 0.0) or 0.0)
+        given = [(float(a) - t0, float(b) - t0) for a, b in getattr(c, "bad_intervals", None) or []]
+    spans = sorted((max(0.0, float(a)), min(dur, float(b))) for a, b in given)
     out = []
     for a, b in spans:
         if b <= a:

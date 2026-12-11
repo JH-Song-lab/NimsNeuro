@@ -293,13 +293,15 @@ def remove_frame(graph: Graph, frame: ForEachNode) -> list[str]:
 def _reid(d: dict) -> tuple[dict, dict]:
     """(copy of a graph dict with fresh ids, {old block id: new id})."""
     mapping = {nd["id"]: new_id() for nd in d.get("nodes", []) if "id" in nd}
+    own = dict(mapping)
     nodes = []
     for nd in d.get("nodes", []):
         nd = dict(nd, id=mapping.get(nd.get("id"), new_id()))
         if isinstance(nd.get("inner"), dict):
-            nd = reid_container(nd)
+            nd, inner_map = _reid_container(nd)
+            mapping.update(inner_map)   # blocks inside groups too: a frame's sweep may name one
         nodes.append(nd)
-    links = [dict(ld, id=new_id(), src=mapping.get(ld["src"], ld["src"]), dst=mapping.get(ld["dst"], ld["dst"]))
+    links = [dict(ld, id=new_id(), src=own.get(ld["src"], ld["src"]), dst=own.get(ld["dst"], ld["dst"]))
              for ld in d.get("links", [])]
     out = dict(d, nodes=nodes, links=links)
     if d.get("notes"):
@@ -316,13 +318,17 @@ def reid_dict(d: dict) -> dict:
 def reid_container(d: dict) -> dict:
     """Copy of a group / frame dict whose inner graph gets fresh ids; a frame's parameter sweep follows its
     blocks to their new ids (its own id is left as it is)."""
+    return _reid_container(d)[0]
+
+
+def _reid_container(d: dict) -> tuple[dict, dict]:
     inner, mapping = _reid(d.get("inner") or {})
     out = dict(d, inner=inner)
     sweep = d.get("sweep")
     if sweep:
         axes = [sweep] if isinstance(sweep, dict) else sweep
         out["sweep"] = [dict(a, node=mapping.get(a.get("node"), a.get("node"))) for a in axes]
-    return out
+    return out, mapping
 
 
 def copy_frame(frame: ForEachNode, offset=(40.0, 40.0)) -> ForEachNode:

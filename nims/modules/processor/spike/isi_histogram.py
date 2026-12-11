@@ -61,7 +61,7 @@ def _stat(fn, a):
 def isi_histogram(p: IsiHistogramParams, **inputs) -> TableData:
     """Histogram of the intervals between spikes of each unit, with refractory-period violations."""
     x = inputs.get("spikes")
-    units = get_units(x, p.unit_mode, p.units, BLOCK_NAME)
+    units = get_units(x, p.unit_mode, p.units, BLOCK_NAME, skip_bad=p.reject_bad)
     bad = [list(iv) for iv in x.bad_intervals] if p.reject_bad else []
     try:
         hists = [isi_counts(u.times, float(p.bin_ms), float(p.max_ms), bad) for u in units]

@@ -160,14 +160,16 @@ def unit_summary(view: PsthView, unit: int, labels, before: float, after: float)
     edges = view.bin_edges
     centers = (edges[:-1] + edges[1:]) / 2
     rate = counts / (n * view.bin_size) if n and view.bin_size else counts * 0.0
-    post = centers >= 0
+    post = edges[:-1] >= -1e-9          # bins wholly after the onset (one across 0 holds baseline spikes too)
     peak_hz, latency = 0.0, float("nan")
     if post.any() and n and (t >= 0).any():
         k = int(np.argmax(np.where(post, rate, -np.inf)))
         peak_hz, latency = float(rate[k]), round(1000.0 * float(centers[k]), 6)
+    response = int(((t >= 0) & (t < after)).sum())   # the last bin may reach past `after`: not counted here
     return {"trials": n, "spikes": int(len(t)),
-            "baseline_hz": float((t < 0).sum() / (n * before)) if n and before > 0 else float("nan"),
-            "response_hz": float((t >= 0).sum() / (n * after)) if n and after > 0 else float("nan"),
+            "baseline_hz": float(((t < 0) & (t >= -before)).sum() / (n * before)) if n and before > 0
+            else float("nan"),
+            "response_hz": float(response / (n * after)) if n and after > 0 else float("nan"),
             "peak_hz": peak_hz, "peak_latency_ms": latency}
 
 
@@ -195,7 +197,7 @@ def psth(p: PsthParams, **inputs) -> TableData:
     if not len(onsets):
         raise ValueError("PSTH: no events (connect an Events block with at least one event).")
 
-    units = select_units(make_units(x, p.unit_mode), p.units)
+    units = select_units(make_units(x, p.unit_mode, skip_bad=p.reject_bad), p.units)
     if not units:
         raise ValueError("PSTH: the spike input has no spikes.")
     times = x.peak_times

@@ -74,7 +74,8 @@ def _with_nev(x: SignalData, path: str):
     ev = neo_events(r, segments=segments)
     if ev.n_events:
         x = x.derive(x.data, events=EventData.combine([x.events, ev], source=x.events.source))
-    units = neo_units(r, "Blackrock .nev", x.fs, segments=segments, noise_units=(NOISE_UNIT,), source=dict(x.source))
+    units = neo_units(r, "Blackrock .nev", x.fs, segments=segments, noise_units=(NOISE_UNIT,), source=dict(x.source),
+                      t0=x.t0, duration_s=x.duration)
     return with_units(x, units)
 
 

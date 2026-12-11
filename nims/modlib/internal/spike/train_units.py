@@ -42,12 +42,13 @@ def per_cluster(x, mode: str) -> bool:
     return isinstance(x, ClusterData) and mode == "per cluster" and len(x.labels) == x.n_spikes
 
 
-def get_units(x, mode: str, chosen: str, block: str) -> list[Unit]:
-    """The chosen units of spike input `x`, with sorted times; ValueError (naming `block`) when none."""
+def get_units(x, mode: str, chosen: str, block: str, skip_bad: bool = False) -> list[Unit]:
+    """The chosen units of spike input `x`, with sorted times; ValueError (naming `block`) when none. skip_bad:
+    without the units of the spikes' bad channels."""
     if not isinstance(x, SpikeData):
         raise ValueError(f"{block}: connect spikes (Spike Detection) or clusters (Spike Clustering / Curation).")
     try:
-        units = select_units(make_units(x, mode), chosen)
+        units = select_units(make_units(x, mode, skip_bad), chosen)
     except ValueError as e:
         raise ValueError(str(e).replace("PSTH:", f"{block}:", 1)) from None
     if not units:

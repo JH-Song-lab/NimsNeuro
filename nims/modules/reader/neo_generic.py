@@ -75,7 +75,8 @@ def _register(name: str, cls_name: str, exts: list[str], folder: bool, descripti
             x = _intan_din(x, r)
             x.recording = dict(x.recording, **from_intan(getattr(r, "_global_info", None) or {}, "Intan RHD"))
         value = with_ports(x, stream_ports(r, target, fmt, cls_name, folder, events=common_events(x)))
-        return share_recording(with_units(value, neo_units(r, name, x.fs, source=x.source, header={"rawio": cls_name})))
+        return share_recording(with_units(value, neo_units(r, name, x.fs, source=x.source, header={"rawio": cls_name},
+                                                           t0=x.t0, duration_s=x.duration)))
 
     reader(name, extensions=exts, folder=folder, description=description, probe=probe)(read)
 

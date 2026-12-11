@@ -50,10 +50,23 @@ def _one_wire(w: np.ndarray) -> np.ndarray:
 
 
 def clusters_from_units(units: list[Unit], fs: float | None, what: str, header=None, source=None,
-                        bad_intervals=(), noise_units=()) -> ClusterData | None:
+                        bad_intervals=(), noise_units=(), t0: float = 0.0,
+                        duration_s: float | None = None) -> ClusterData | None:
     """Clusters from the units (None when there are none). `fs`: the signal's rate (used without waveforms).
     `what`: the file kind for the clustering note ("Blackrock .nev", …). `noise_units`: recorder unit numbers
-    that mean noise."""
+    that mean noise. `t0` / `duration_s`: the recording's start (s, on the units' clock) and length, so spike
+    positions count from the recording's first sample and rates use its length (like spikes detected on it)."""
+    early = 0
+    for u in units:
+        times = np.asarray(u.times, np.float64)
+        keep = times >= t0
+        if not keep.all():
+            early += int((~keep).sum())
+            u.times = times[keep]
+            if u.waveforms is not None:
+                u.waveforms = np.asarray(u.waveforms)[keep]
+    if early:
+        warn(f"{what}: {early} spike(s) before the recording starts ({t0:g} s) were left out")
     units = [u for u in units if len(u.times)]
     if not units:
         return None
@@ -89,7 +102,7 @@ def clusters_from_units(units: list[Unit], fs: float | None, what: str, header=N
         for k, u in enumerate(group):
             n = len(u.times)
             spike_channel += [ch] * n
-            peak.append(np.round(np.asarray(u.times, np.float64) * rate).astype(np.int64))
+            peak.append(np.round((np.asarray(u.times, np.float64) - t0) * rate).astype(np.int64))
             labels.append(np.full(n, k, np.int64))
             if with_wf:
                 waves.append(_one_wire(np.asarray(u.waveforms, np.float32)))
@@ -102,7 +115,8 @@ def clusters_from_units(units: list[Unit], fs: float | None, what: str, header=N
     n_samp = waves[0].shape[1] if with_wf else 0
     wf = np.concatenate(waves)[order] if with_wf else np.zeros((len(peak_index), 0), np.float32)
     channels = list(per_channel)
-    return ClusterData(fs=rate, channels=channels, header=dict(header or {}), source=dict(source or {}),
+    return ClusterData(fs=rate, t0=float(t0), detection={"duration_s": float(duration_s)} if duration_s else {},
+                       channels=channels, header=dict(header or {}), source=dict(source or {}),
                        waveforms=wf, spike_channel=np.asarray(spike_channel, np.int64)[order],
                        peak_index=peak_index[order], labels=np.concatenate(labels)[order],
                        features=np.zeros((len(peak_index), 0)), pre=pre if with_wf else 0,
@@ -131,7 +145,7 @@ def _spike_channels(r):
 
 
 def neo_units(r, what: str, fs: float | None, segments=(0,), noise_units=(), header=None, source=None,
-              waveforms: bool = True) -> ClusterData | None:
+              waveforms: bool = True, t0: float = 0.0, duration_s: float | None = None) -> ClusterData | None:
     """The sorted units of a neo rawio (block 0, `segments`) as Clusters, or None. The same spikes listed once per
     wire of a tetrode (Neuralynx) are kept once. Never raises: an unreadable unit is skipped."""
     sc = _spike_channels(r)
@@ -170,7 +184,8 @@ def neo_units(r, what: str, fs: float | None, segments=(0,), noise_units=(), hea
         units.append(Unit(channel=channel, unit=unit if unit is not None else i, times=t, waveforms=wf,
                           pre=int(sc[i]["wf_left_sweep"]), wf_fs=float(sc[i]["wf_sampling_rate"] or 0) or None,
                           metrics={"name": name.strip() or ident}))
-    return clusters_from_units(units, fs, what, header=header, source=source, noise_units=noise_units)
+    return clusters_from_units(units, fs, what, header=header, source=source, noise_units=noise_units, t0=t0,
+                               duration_s=duration_s)
 
 
 def neo_unit_count(r, segments=(0,)) -> int:

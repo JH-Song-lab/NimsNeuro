@@ -74,7 +74,7 @@ def epoc_events(blk) -> EventData:
     return EventData(np.concatenate(times), labels=labels, durations=np.concatenate(durations), kinds=kinds)
 
 
-def snip_units(blk, fs: float | None, source=None):
+def snip_units(blk, fs: float | None, source=None, t0: float = 0.0, duration_s: float | None = None):
     """The snips of a tdt block as Clusters (one unit per channel and sort code), or None."""
     units = []
     for name in getattr(blk, "snips", {}).keys():
@@ -88,7 +88,7 @@ def snip_units(blk, fs: float | None, source=None):
             m = (chan == c) & (code == k)
             units.append(Unit(channel=c, unit=k, times=ts[m], waveforms=None if wf is None else wf[m],
                               wf_fs=float(s.fs), metrics={"name": str(name)}))
-    return clusters_from_units(units, fs, "TDT snips", source=source)
+    return clusters_from_units(units, fs, "TDT snips", source=source, t0=t0, duration_s=duration_s)
 
 
 def _snip_count(folder: str) -> int:
@@ -208,4 +208,5 @@ def read_tdt(path: str) -> SignalData:
         others[str(k)] = SignalData(data=d, fs=float(s.fs), t0=float(getattr(s, "start_time", 0.0) or 0.0),
                                     channels=list(range(1, d.shape[0] + 1)), events=common,
                                     header={"stream": str(k)}, source=source_info(folder, "tdt"))
-    return share_recording(with_units({"out": x, **others} if others else x, snip_units(blk, x.fs, source=x.source)))
+    return share_recording(with_units({"out": x, **others} if others else x, snip_units(blk, x.fs, source=x.source, t0=x.t0,
+                                                                                         duration_s=x.duration)))

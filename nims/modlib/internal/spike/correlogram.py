@@ -37,10 +37,10 @@ def correlogram(t1, t2=None, bin_ms: float = 1.0, window_ms: float = 50.0):
     pos = 0
     for i in np.flatnonzero(hi > lo):     # loops over spikes, vectorised over each one's neighbours
         seg = b[lo[i]:hi[i]] - a[i]
+        if auto and lo[i] <= i < hi[i]:   # the spike with itself (another spike at the same time is a real pair)
+            seg = np.delete(seg, i - lo[i])
         lags[pos:pos + len(seg)] = seg
         pos += len(seg)
     lags = lags[:pos] * 1000.0
-    if auto:
-        lags = lags[lags != 0.0]
     counts, _ = np.histogram(lags, bins=edges)
     return (edges[:-1] + edges[1:]) / 2, counts

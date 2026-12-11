@@ -166,7 +166,8 @@ def in_bad_intervals(x, times) -> np.ndarray:
     """True for each time (s) that falls inside a bad interval."""
     times = np.asarray(times, dtype=float)
     out = np.zeros(times.shape, bool)
-    eps = 1e-9 * max(1.0, float(np.max(np.abs(times)))) if times.size else 0.0   # rounding of t0 + i / fs
+    # rounding of t0 + i / fs: a few float64 steps at these times (far below a sample even for day-long recordings)
+    eps = 8 * np.finfo(float).eps * max(1.0, float(np.max(np.abs(times)))) if times.size else 0.0
     for a, b in x.bad_intervals:
         out |= (times >= a - eps) & (times < b - eps)
     return out

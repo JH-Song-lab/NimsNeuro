@@ -142,5 +142,7 @@ def read_smr(path: str):
         value = _signal(r, path, *groups[0], events)
     else:
         value = {port_name(fs): _signal(r, path, fs, chans, events) for fs, chans in groups}
-    units = neo_units(r, "Spike2 WaveMark", groups[0][0], source=source_info(path, "smr"))
+    first = value if not isinstance(value, dict) else next(iter(value.values()))
+    units = neo_units(r, "Spike2 WaveMark", groups[0][0], source=source_info(path, "smr"), t0=first.t0,
+                      duration_s=first.duration)
     return share_recording(with_units(value, units))

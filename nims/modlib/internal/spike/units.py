@@ -22,11 +22,15 @@ def unit_options(inputs: dict, p) -> list[tuple[str, str]]:
     return [(name, f"{name}  ({int(mask.sum())} spikes)") for name, _, _, mask in make_units(x, p.unit_mode)]
 
 
-def make_units(x: SpikeData, mode: str) -> list[tuple[str, object, int, np.ndarray]]:
-    """[(name, channel id, cluster (-1 = all), spike mask)] in channel order."""
+def make_units(x: SpikeData, mode: str, skip_bad: bool = False) -> list[tuple[str, object, int, np.ndarray]]:
+    """[(name, channel id, cluster (-1 = all), spike mask)] in channel order. skip_bad: leave out the spikes'
+    bad channels (blocks with "Leave out artifacts")."""
     per_cluster = isinstance(x, ClusterData) and mode == "per cluster" and len(x.labels) == x.n_spikes
     present = x.counts()
     order = [c for c in x.channels if c in present] + [c for c in present if c not in x.channels]
+    if skip_bad and getattr(x, "bad_channels", None):
+        bad = set(x.bad_channels)
+        order = [c for c in order if c not in bad]
     out = []
     for ch in order:
         m = x.mask(ch)

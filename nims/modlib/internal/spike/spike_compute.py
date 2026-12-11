@@ -159,6 +159,8 @@ def _detect(p, x, s):
         pk = MEMO.get(x, dkey, lambda: channel_peaks(x, row, e["mode"], hi, lo, pre, post, merge))
         if align != AS_DETECTED:
             pk = align_peaks(x.data[row], pk, align, round(p.align_ms / 1000 * fs), pre, post)
+            if len(pk) and x.bad_intervals:   # a peak moved into a bad interval is left out, like one found there
+                pk = pk[~in_bad_intervals(x, getattr(x, "t0", 0.0) + pk / x.fs)]
         waves = snippets(x.data[row], pk, pre, post)
         ok = np.isfinite(waves).all(axis=1) if len(pk) else np.ones(0, bool)
         if not ok.all():   # at / next to samples that are not numbers (-inf crosses a threshold, NaN has no shape)

@@ -34,9 +34,20 @@ def recording_span(x) -> tuple[float, float]:
     return t0, max(t0, float(x.peak_times.max()) + 1.0 / float(x.fs))
 
 
+def _merged(bad) -> list[tuple[float, float]]:
+    """Bad intervals merged where they overlap (so no time is taken off twice)."""
+    out: list[list[float]] = []
+    for a, b in sorted((float(a), float(b)) for a, b in bad or [] if b > a):
+        if out and a <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return [(a, b) for a, b in out]
+
+
 def _good_time(edges: np.ndarray, bad) -> np.ndarray:
     good = np.diff(edges)
-    for a, b in bad or []:
+    for a, b in _merged(bad):
         overlap = np.clip(np.minimum(edges[1:], b) - np.maximum(edges[:-1], a), 0.0, None)
         good = good - overlap
     return np.clip(good, 0.0, None)

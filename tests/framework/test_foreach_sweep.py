@@ -363,3 +363,26 @@ def test_a_copied_pasted_or_template_frame_keeps_its_sweep():
         assert not check_frame(copy_)
         copy_.workers = 1
         assert run_loop(copy_, log=lambda m: None)["outputs"]["table"].df["mean"].tolist() == want
+
+
+def test_a_copied_frame_keeps_a_sweep_of_a_block_inside_a_group():
+    """The sweep may name a block inside a group of the frame: copies give that block a new id too, and the sweep
+    follows it."""
+    from nims.framework.graph.template import group_from_template, template_dict
+    g = M.Graph()
+    fr = F.new_frame(g, pos=(0, 0), pattern="")
+    fr.set_source(mode=M.ForEachNode.NONE)
+    gen = fr.inner.add_node(M.ProcessorNode("Signal generator", {"n_channels": 1, "duration": 0.1, "fs": 1000.0}))
+    grp = fr.inner.add_node(M.GroupNode(title="G"))
+    gi = grp.inner.add_node(M.GroupInputNode("in"))
+    flt = grp.inner.add_node(M.ProcessorNode("Frequency filter", {"low": 10.0, "high": 200.0}))
+    go = grp.inner.add_node(M.GroupOutputNode("out"))
+    grp.inner.connect(gi, "out", flt, "in")
+    grp.inner.connect(flt, "out", go, "in")
+    fr.inner.connect(gen, "out", grp, "in")
+    fr.set_sweep(flt.id, "low", [5.0, 20.0])
+    pasted = M.node_from_dict(F.reid_container(dict(fr.to_dict(), id=M.new_id())))
+    for copy_ in (F.copy_frame(fr), pasted, group_from_template(template_dict(fr))):
+        target = copy_.sweep_targets()[0]
+        assert target is not None and target[0].processor == "Frequency filter" and target[0].id != flt.id
+        assert not check_frame(copy_)

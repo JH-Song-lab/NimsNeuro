@@ -164,7 +164,7 @@ def spike_triggered_average(p: SpikeTriggeredAverageParams, **inputs) -> TableDa
     n_pre, n = window_samples(p.before, p.after, fs)
     if n < 1:
         raise ValueError(f"{BLOCK_NAME}: the window is shorter than one sample (set Before / After).")
-    units = get_units(x, p.unit_mode, p.units, BLOCK_NAME)
+    units = get_units(x, p.unit_mode, p.units, BLOCK_NAME, skip_bad=p.reject_bad)
     times = x.peak_times
     t_sig = (sig.t0, sig.t0 + sig.n_samples / fs)
     if len(times) and (times.max() < t_sig[0] or times.min() > t_sig[1]):
