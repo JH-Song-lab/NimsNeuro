@@ -24,7 +24,7 @@ class ModuleApprovalDialog(QDialog):
         for path in files:
             try:
                 self.texts[path] = user_modules.read_text(path)
-            except (OSError, SyntaxError, UnicodeDecodeError):
+            except user_modules.READ_ERRORS:
                 pass
         note = QLabel(
             f"<b>This project has {len(files)} module file(s) not approved on this PC.</b><br>"

@@ -41,6 +41,8 @@ _dirs: dict[str, str | None] = {LIBRARY: None, PROJECT: None}
 _messages: list[tuple[bool, str]] = []                    # (is a problem, text)
 _waiting: list[str] = []                                  # project files not loaded: not approved on this PC
 _gui = False
+# a file that cannot be read as Python text: missing, bad encoding line, a non-text codec (# coding: base64)
+READ_ERRORS = (OSError, SyntaxError, ValueError, LookupError)
 
 
 def track(kind: str, table: dict):
@@ -91,7 +93,7 @@ def _approved_file(path: str) -> bool:
     from . import code_approval
     try:
         return code_approval.is_approved(read_text(path))
-    except (OSError, SyntaxError, UnicodeDecodeError):
+    except READ_ERRORS:
         return True   # unreadable: reported when it is loaded, nothing to approve
 
 
@@ -213,7 +215,7 @@ def _exec(source: str, folder: str, path: str) -> bool:
     name = module_name(source, folder, path)
     try:
         text = read_text(path)
-    except (OSError, SyntaxError, UnicodeDecodeError) as e:
+    except READ_ERRORS as e:
         _messages.append((True, f"Could not read module {label}: {type(e).__name__}: {e}"))
         return False
     if source == PROJECT:

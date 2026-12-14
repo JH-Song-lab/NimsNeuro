@@ -301,3 +301,34 @@ def test_examples_carry_only_approved_modules_and_their_modules_load_when_opened
         close_window(w)
         os.environ[code_approval.ENV] = before
         _clean()
+
+
+def test_a_module_file_in_a_non_text_encoding_is_reported_not_raised():
+    """`# coding: base64` (a codec that is not text) made reading the file raise LookupError: opening crashed."""
+    proj = tempfile.mkdtemp()
+    _write(proj, "processor/spike/um_codec.py", "# coding: base64\nX = 1\n", approve=False)
+    try:
+        assert user_modules.unapproved_files(proj) == []          # nothing that could run
+        user_modules.load_project(proj)
+        assert any(bad and "um_codec.py" in t and "LookupError" in t for bad, t in user_modules.take_messages())
+    finally:
+        _clean()
+
+
+def test_links_in_the_modules_folder_do_not_become_example_files():
+    """The loader does not follow a linked folder in modules\; copying it into an example used to turn its files
+    into the example's own (approved without asking when the example is opened)."""
+    from nims.framework.graph import examples
+    from nims.framework.graph.serialize import Workspace
+    tmp = tempfile.mkdtemp()
+    mods, outside = os.path.join(tmp, "modules"), os.path.join(tmp, "elsewhere")
+    _write(outside, "um_linked.py", _block("UM linked block"), approve=False)
+    _write(mods, "processor/spike/um_own.py", _block("UM own block"))
+    try:
+        os.symlink(outside, os.path.join(mods, "processor", "linked"), target_is_directory=True)
+    except OSError:
+        return   # this PC may not make links (Windows without developer mode)
+    info = examples.save_as_example(Workspace(), "UM linked example", modules_dir=mods)
+    copied = os.path.join(os.path.dirname(info["path"]), "modules")
+    names = [f for _, _, files in os.walk(copied) for f in files]
+    assert names == ["um_own.py"], names

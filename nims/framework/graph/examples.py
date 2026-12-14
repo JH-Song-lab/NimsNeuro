@@ -199,13 +199,27 @@ def _write_example(ws: Workspace, name: str, stage: str, modules_dir: str | None
 
     walk(graph)
     if modules_dir and os.path.isdir(modules_dir):
-        shutil.copytree(modules_dir, os.path.join(stage, MODULES), dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        copied = os.path.join(stage, MODULES)
+        shutil.copytree(modules_dir, copied, dirs_exist_ok=True, ignore=_not_copied)
+        from nims.framework.core import user_modules
+        waiting = user_modules.unapproved_files(copied)
+        if waiting:   # what the example will load (approved when opened) must be code approved here
+            raise ValueError(f"{len(waiting)} module file(s) of this project hold code not approved on this PC "
+                             f"({', '.join(os.path.relpath(p, copied) for p in waiting)}).")
     data = {"format": WS_FORMAT, "version": WS_VERSION, "locked": True,
             "graph": map_paths(graph, lambda p: relativize(p, stage))}
     with open(os.path.join(stage, name + WS_EXT), "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
     return {"files": cp.files, "bytes": cp.bytes}
+
+
+def _not_copied(folder: str, names: list[str]) -> list[str]:
+    """Left out of an example's modules: caches, and links / junctions (the loader does not follow them either,
+    and a copy would turn their targets into files of the example)."""
+    def link(name):
+        path = os.path.join(folder, name)
+        return os.path.islink(path) or getattr(os.path, "isjunction", lambda p: False)(path)
+    return [n for n in names if n == "__pycache__" or link(n)]
 
 
 def _replace_folder(target: str, stage: str):
