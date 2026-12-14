@@ -128,10 +128,31 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         if any(problem for problem, _ in msgs):
             self.log_dock.show()
 
-    def _use_project_modules(self, ws_path: str | None):
-        """Load the modules folder of the project of `ws_path` (none: drop the previous project's modules)."""
-        user_modules.load_project(project.modules_dir(ws_path))
+    def _use_project_modules(self, ws_path: str | None, shipped: bool = False):
+        """Load the modules folder of the project of `ws_path` (none: drop the previous project's modules). Module
+        files not approved on this PC are shown and asked about first (an example shipped with the app: its own
+        code, approved without asking)."""
+        folder = project.modules_dir(ws_path)
+        user_modules.load_project(folder)
+        files = user_modules.waiting()
+        if files:
+            if shipped:
+                user_modules.approve_files(files, "example shipped with the app")
+            elif not self.ask_module_approval(folder, files):
+                files = []
+            if files:
+                user_modules.take_messages()       # the load again reports what still matters
+                user_modules.load_project(folder)
         self._log_module_messages()
+
+    def ask_module_approval(self, folder: str, files: list[str]) -> bool:
+        """Show the code of the module files and ask; True when the user approved them (and they are approved)."""
+        from ..dialogs.module_approval_dialog import ModuleApprovalDialog
+        dlg = ModuleApprovalDialog(folder, files, self)
+        if not dlg.exec():
+            return False
+        dlg.approve()
+        return True
 
     @property
     def graph(self) -> M.Graph:

@@ -27,11 +27,14 @@ def run(p, **inputs):
 '''
 
 
-def _write(folder, rel, text):
+def _write(folder, rel, text, approve=True):
+    """A module file; approved on this PC unless approve=False (someone else's)."""
     path = os.path.join(folder, *rel.split("/"))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.write(textwrap.dedent(text).lstrip("\n"))
+    if approve:
+        user_modules.approve_files([path])
     return path
 
 
@@ -163,4 +166,138 @@ def test_opening_a_project_loads_its_modules_before_the_workspace():
         assert "UM saved block" not in PROCESSORS and "UM saved block" not in WINDOWS
     finally:
         close_window(w)
+        _clean()
+
+
+# --- approval: a project's module files run only when their code is approved on this PC -------------------------
+def _marking_block(name, marker):
+    """A block whose file leaves `marker` behind when it runs (unique text: nobody approved it yet)."""
+    return _block(name) + f"\nopen({marker!r}, 'w').close()\n# {os.urandom(4).hex()}\n"
+
+
+def test_unapproved_project_modules_do_not_run_until_approved():
+    from nims.framework.core import code_approval
+    proj, lib, tmp = tempfile.mkdtemp(), tempfile.mkdtemp(), tempfile.mkdtemp()
+    marker = os.path.join(tmp, "ran")
+    path = _write(proj, "processor/spike/um_theirs.py", _marking_block("UM theirs", marker), approve=False)
+    try:
+        user_modules.load_project(proj)
+        assert not os.path.exists(marker) and "UM theirs" not in PROCESSORS
+        assert user_modules.waiting() == [path] and user_modules.unapproved_files(proj) == [path]
+        assert any(bad and "not approved" in t and "um_theirs.py" in t for bad, t in user_modules.take_messages())
+        user_modules.approve_files(user_modules.waiting())
+        user_modules.load_project(proj)
+        assert os.path.exists(marker) and "UM theirs" in PROCESSORS and user_modules.waiting() == []
+        os.remove(marker)
+        with open(path, "a", encoding="utf-8") as f:                 # changed by someone: asked again
+            f.write("\n# one more line\n")
+        user_modules.load_project(proj)
+        assert not os.path.exists(marker) and "UM theirs" not in PROCESSORS and user_modules.waiting() == [path]
+        user_modules.load_project(None)
+        assert user_modules.waiting() == []
+        # the module library is this PC's user's own folder: it loads without asking
+        _write(lib, "processor/spike/um_mine.py", _marking_block("UM mine", marker), approve=False)
+        user_modules.load_library(lib)
+        assert os.path.exists(marker) and "UM mine" in PROCESSORS
+        assert not code_approval.is_approved(user_modules.read_text(os.path.join(lib, "processor/spike/um_mine.py")))
+    finally:
+        _clean()
+
+
+def test_opening_a_project_asks_about_its_unapproved_modules_before_running_them():
+    from helpers.qt import close_window, main_window
+    from nims.framework.graph import model as M
+    from nims.framework.graph.serialize import Workspace
+
+    tmp = tempfile.mkdtemp()
+    marker = os.path.join(tmp, "ran")
+    ws_path = project.create(tmp, "um shared project")
+    mods = project.modules_dir(ws_path)
+    path = _write(mods, "processor/spike/um_given.py", _marking_block("UM given block", marker), approve=False)
+    user_modules.approve_files([path])                    # the author's PC: make the workspace with the block
+    user_modules.load_project(mods)
+    ws = Workspace(path=ws_path)
+    node = M.ProcessorNode("UM given block")
+    node.params.k = 7.0
+    ws.graph.add_node(node)
+    ws.save()
+    _clean()
+    os.remove(marker)
+    from nims.framework.core import code_approval
+    before = os.environ[code_approval.ENV]
+    os.environ[code_approval.ENV] = os.path.join(tempfile.mkdtemp(), "other_pc.json")   # a PC that never saw it
+    w = main_window()
+    asked = []
+    try:
+        w.ask_module_approval = lambda folder, files: asked.append(files) or False   # "Open without them"
+        w.open_workspace(ws_path)
+        assert asked == [[path]] and not os.path.exists(marker) and "UM given block" not in PROCESSORS
+        assert "not approved" in w.log_view.toPlainText()
+        w.dirty = False
+
+        def approve(folder, files):                                          # "Approve and load"
+            asked.append(files)
+            user_modules.approve_files(files)
+            return True
+        w.ask_module_approval = approve
+        w.open_workspace(ws_path)
+        assert len(asked) == 2 and os.path.exists(marker)
+        opened = next(n for n in w.ws.graph.iter_all() if isinstance(n, M.ProcessorNode))
+        assert opened.spec is not None and opened.params.k == 7.0      # loaded before the workspace: settings kept
+        w.dirty = False
+        w.open_workspace(ws_path)                                            # approved: not asked again
+        assert len(asked) == 2
+    finally:
+        close_window(w)
+        os.environ[code_approval.ENV] = before
+        _clean()
+
+
+def test_the_dialog_approves_the_code_it_showed():
+    """A file changed after the dialog showed it stays unapproved (what is approved is what was read)."""
+    from helpers.qt import APP  # noqa: F401  (a QApplication)
+    from nims.framework.core import code_approval
+    from nims.framework.gui.dialogs.module_approval_dialog import ModuleApprovalDialog
+    proj = tempfile.mkdtemp()
+    a = _write(proj, "processor/spike/um_a.py", _marking_block("UM a", os.path.join(proj, "a")), approve=False)
+    b = _write(proj, "processor/spike/um_b.py", _marking_block("UM b", os.path.join(proj, "b")), approve=False)
+    dlg = ModuleApprovalDialog(proj, [a, b])
+    assert dlg.code.toPlainText() == user_modules.read_text(a) and dlg.code.isReadOnly()
+    dlg.list.setCurrentRow(1)
+    assert dlg.code.toPlainText() == user_modules.read_text(b)
+    with open(b, "a", encoding="utf-8") as f:
+        f.write("import shutil  # added after it was shown\n")
+    dlg.approve()
+    assert user_modules.unapproved_files(proj) == [b]
+    assert code_approval.is_approved(user_modules.read_text(a))
+    dlg.deleteLater()
+
+
+def test_examples_carry_only_approved_modules_and_their_modules_load_when_opened():
+    from helpers.qt import close_window, main_window
+    from nims.framework.core import code_approval
+    from nims.framework.graph import examples
+    from nims.framework.graph.serialize import Workspace
+    tmp = tempfile.mkdtemp()
+    marker = os.path.join(tmp, "ran")
+    mods = os.path.join(tmp, "modules")
+    path = _write(mods, "processor/spike/um_example.py", _marking_block("UM example block", marker), approve=False)
+    try:
+        examples.save_as_example(Workspace(), "UM modules example", modules_dir=mods)
+        raise AssertionError("saved unapproved modules into an example")
+    except ValueError as e:
+        assert "not approved" in str(e) and "um_example.py" in str(e)
+    assert not examples.exists("UM modules example")
+    user_modules.approve_files([path])
+    info = examples.save_as_example(Workspace(), "UM modules example", modules_dir=mods)
+    before = os.environ[code_approval.ENV]
+    os.environ[code_approval.ENV] = os.path.join(tempfile.mkdtemp(), "other_pc.json")
+    w = main_window()
+    try:
+        w.ask_module_approval = lambda *a: (_ for _ in ()).throw(AssertionError("asked about the app's own example"))
+        w.open_workspace(info["path"])
+        assert os.path.exists(marker) and "UM example block" in PROCESSORS
+    finally:
+        close_window(w)
+        os.environ[code_approval.ENV] = before
         _clean()

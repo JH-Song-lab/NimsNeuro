@@ -136,6 +136,12 @@ def save_as_example(ws: Workspace, name: str, folder: str | None = None, modules
         raise ValueError(f"{len(waiting)} Python block(s) hold code not approved on this PC "
                          f"({', '.join(sorted({n.title for n in waiting}))}). Open each one, read the code and "
                          f"approve it before saving the workspace as an example.")
+    from nims.framework.core import user_modules
+    modules_waiting = user_modules.unapproved_files(modules_dir)
+    if modules_waiting:   # the same for the project's module files (an example's modules load without asking)
+        raise ValueError(f"{len(modules_waiting)} module file(s) of this project hold code not approved on this PC "
+                         f"({', '.join(os.path.relpath(p, modules_dir) for p in modules_waiting)}). Open the project "
+                         f"again and approve them before saving it as an example.")
     target = os.path.join(folder or examples_dir(), name)
     # built whole in a folder of its own, then put in place of the old example: nothing of the old one stays, and
     # files the workspace takes from the old example (an example opened and saved again) are copied first

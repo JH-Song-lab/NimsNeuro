@@ -65,7 +65,8 @@ class WorkspaceActions:
             QMessageBox.critical(self, APP_NAME, f"No NIMS workspace ({WS_EXT}) in\n{path}")
             return
         path = found
-        self._use_project_modules(path)   # before reading the workspace: its blocks must be known to keep settings
+        # before reading the workspace: its blocks must be known to keep settings
+        self._use_project_modules(path, shipped=_shipped_example(path))
         try:
             ws = Workspace.load(path)
             if ws.locked:   # an example: work on an untitled copy, the example stays as it is

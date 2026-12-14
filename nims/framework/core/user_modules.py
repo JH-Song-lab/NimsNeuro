@@ -12,6 +12,12 @@ Names: a file that reuses the name of a built-in block, reader, writer or window
 change every workspace using the built-in one). A project module with the name of a library one is used instead of
 it while the project is open, like channel maps; closing the project brings the library one back.
 
+Approval: a project's module files are code that comes with the project (maybe someone else's), so a project file
+runs only when its text is approved on this PC (core/code_approval.py, the same record as the Python block's code);
+the others are not loaded and listed by waiting() — the app shows their code and asks (approve_files() then
+load_project() again). The module library is this PC's user's own folder (next to the approval record): it loads
+without asking. The text that is checked is the text that runs (it is read once).
+
 Problems never stop the app: they become messages (take_messages()) that the main window writes to its log.
 """
 from __future__ import annotations
@@ -33,6 +39,7 @@ _owner: dict[tuple[str, str], tuple[str, str]] = {}       # (kind, name) -> (sou
 _shadowed: dict[tuple[str, str], tuple] = {}              # project entry -> (library spec, library owner) it hides
 _dirs: dict[str, str | None] = {LIBRARY: None, PROJECT: None}
 _messages: list[tuple[bool, str]] = []                    # (is a problem, text)
+_waiting: list[str] = []                                  # project files not loaded: not approved on this PC
 _gui = False
 
 
@@ -67,6 +74,44 @@ def take_messages() -> list[tuple[bool, str]]:
     out = _messages[:]
     _messages.clear()
     return out
+
+
+def waiting() -> list[str]:
+    """The open project's module files that were not loaded because their code is not approved on this PC."""
+    return _waiting[:]
+
+
+def read_text(path: str) -> str:
+    """A module file's text as Python reads it (its encoding line honoured)."""
+    with open(path, "rb") as f:
+        return importlib.util.decode_source(f.read())
+
+
+def _approved_file(path: str) -> bool:
+    from . import code_approval
+    try:
+        return code_approval.is_approved(read_text(path))
+    except (OSError, SyntaxError, UnicodeDecodeError):
+        return True   # unreadable: reported when it is loaded, nothing to approve
+
+
+def unapproved_files(folder: str | None) -> list[str]:
+    """The module files under `folder` (blocks and windows) whose code is not approved on this PC."""
+    if not folder or not os.path.isdir(folder):
+        return []
+    return [p for windows in (False, True) for p in _files(folder, windows) if not _approved_file(p)]
+
+
+def approve_files(paths, what: str = "project module"):
+    """Approve the current text of these module files on this PC (load_project() again to load them)."""
+    approve_texts({path: read_text(path) for path in paths}, what)
+
+
+def approve_texts(texts: dict[str, str], what: str = "project module"):
+    """Approve these texts of module files ({path: text}, e.g. the code the user was shown)."""
+    from . import code_approval
+    for path, text in texts.items():
+        code_approval.approve(text, f"{what}: {os.path.basename(path)}")
 
 
 # --- loading ---------------------------------------------------------------------------------------------------
@@ -122,6 +167,8 @@ def unload(source: str = PROJECT):
     for mod in [m for m in sys.modules if m.startswith(prefix)]:
         del sys.modules[mod]
     _dirs[source] = None
+    if source == PROJECT:
+        _waiting.clear()
 
 
 def _load(source: str, folder: str):
@@ -129,11 +176,16 @@ def _load(source: str, folder: str):
         return
     _dirs[source] = folder
     n = sum(_exec(source, folder, p) for p in _files(folder, windows=False))
-    if _gui:
-        for p in _files(folder, windows=True):
+    for p in _files(folder, windows=True):
+        if _gui:
             _exec(source, folder, p)
+        elif source == PROJECT and not _approved_file(p) and p not in _waiting:
+            _waiting.append(p)   # listed now so one approval covers the block and its window
     if n:
         _messages.append((False, f"Loaded {n} module(s) from {folder}"))
+    if _waiting:
+        _messages.append((True, f"Not loaded: {len(_waiting)} module file(s) of this project whose code is not "
+                                f"approved on this PC ({', '.join(os.path.relpath(p, folder) for p in _waiting)})"))
 
 
 def _files(folder: str, windows: bool) -> list[str]:
@@ -159,12 +211,23 @@ def _exec(source: str, folder: str, path: str) -> bool:
     """Run one module file; keep what it registered unless a name is taken. True when it loaded."""
     label = f"{os.path.relpath(path, folder)} ({source})"
     name = module_name(source, folder, path)
+    try:
+        text = read_text(path)
+    except (OSError, SyntaxError, UnicodeDecodeError) as e:
+        _messages.append((True, f"Could not read module {label}: {type(e).__name__}: {e}"))
+        return False
+    if source == PROJECT:
+        from . import code_approval
+        if not code_approval.is_approved(text):
+            if path not in _waiting:
+                _waiting.append(path)
+            return False
     before = {kind: dict(t) for kind, t in _TABLES.items()}
     try:
         spec = importlib.util.spec_from_file_location(name, path)
         mod = importlib.util.module_from_spec(spec)
         sys.modules[name] = mod
-        spec.loader.exec_module(mod)
+        exec(compile(text, path, "exec", dont_inherit=True), mod.__dict__)   # the text checked above
     except Exception as e:  # a broken module must not stop the app
         sys.modules.pop(name, None)
         for kind, old in before.items():       # undo what it registered before failing

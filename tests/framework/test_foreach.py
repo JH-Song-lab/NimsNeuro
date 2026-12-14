@@ -240,6 +240,7 @@ def test_stop_reaches_the_blocks_in_the_worker_processes():
     with open(os.path.join(proj, "processor", "filter", "fe_slow.py"), "w", encoding="utf-8") as f:
         f.write(SLOW_BLOCKS)
     try:
+        user_modules.approve_files(user_modules.unapproved_files(proj))   # this PC's user wrote them
         user_modules.load_project(proj)
         for block in ("FE slow, checks Stop", "FE slow, never checks"):
             with tempfile.TemporaryDirectory() as tmp:
@@ -276,6 +277,7 @@ def test_a_dying_worker_fails_only_its_own_file():
     with open(os.path.join(proj, "processor", "filter", "fe_crash.py"), "w", encoding="utf-8") as f:
         f.write(CRASH_BLOCK)
     try:
+        user_modules.approve_files(user_modules.unapproved_files(proj))   # this PC's user wrote them
         user_modules.load_project(proj)
         with tempfile.TemporaryDirectory() as tmp:
             write_recs(tmp, n=4)
