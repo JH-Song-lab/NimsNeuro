@@ -129,3 +129,15 @@ def test_psth_peak_is_never_from_spikes_past_the_window():
                    spike_channel=np.zeros(5, np.int64), waveforms=np.zeros((5, 4), np.float32))
     row = run("PSTH", {"spikes": sp, "events": ev}, before=0.05, after=0.10, bin_ms=100.0, rows="per unit")["table"].df.iloc[0]
     assert row["peak_hz"] == 0.0 and np.isnan(row["peak_latency_ms"]) and row["response_hz"] == 0.0
+
+
+def test_curation_and_bursts_give_the_same_answer_whatever_the_start_time():
+    """Spikes on the edges of a bad interval count the same at t0 = 0 and at t0 = 100 s."""
+    for t0 in (0.0, 100.0):
+        c = clusters([1200, 2200], t0=t0, dur=4.0, bad=[(t0 + 1.2, t0 + 2.2)])   # one in (on its start), one out
+        assert run("Spike Curation", {"clusters": c})["clusters"].metrics[0]["rate_hz"] == 0.333, t0   # 1 in 3 s
+    for t0, bad in ((0.0, [(1.1, 2.1)]), (100.1, [(101.2, 102.2)])):   # the mark at 1.1–2.1 s from the start
+        peaks = [100, 105, 110, 1150, 1160, 2100, 2105, 2110]           # two clean bursts (one on the mark's end)
+        c = clusters(peaks, t0=t0, dur=4.0, bad=bad)                    # and two spikes inside it
+        row = run("Burst detection", {"spikes": c}, reject_bad=True)["table"].df.iloc[0]
+        assert row["bursts"] == 2, t0

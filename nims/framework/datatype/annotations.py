@@ -164,10 +164,16 @@ def good_segments(x, min_samples: int = 1, rows=None) -> list[tuple[int, int]]:
 
 def in_bad_intervals(x, times) -> np.ndarray:
     """True for each time (s) that falls inside a bad interval."""
+    return in_intervals(times, x.bad_intervals)
+
+
+def in_intervals(times, intervals) -> np.ndarray:
+    """True for each time (s) inside one of the [a, b) intervals, a time off an edge only by rounding counting as on
+    it (the same answer for t0 + i / fs whatever t0 is; use absolute times)."""
     times = np.asarray(times, dtype=float)
     out = np.zeros(times.shape, bool)
     # rounding of t0 + i / fs: a few float64 steps at these times (far below a sample even for day-long recordings)
     eps = 8 * np.finfo(float).eps * max(1.0, float(np.max(np.abs(times)))) if times.size else 0.0
-    for a, b in x.bad_intervals:
+    for a, b in intervals or []:
         out |= (times >= a - eps) & (times < b - eps)
     return out

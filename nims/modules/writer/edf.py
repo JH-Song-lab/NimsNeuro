@@ -128,7 +128,13 @@ def write_edf(obj: SignalData, path: str):
     spr, dur = _record(obj.fs)
     n_rec = -(-n // spr)
     # per-channel physical range (text as written, used for the scaling too)
-    lo, hi = np.nanmin(data, axis=1), np.nanmax(data, axis=1)
+    # the range of the numbers only: one ±inf (written as 0 below) must not squeeze the rest into ±1
+    lo, hi = np.full(n_ch, np.nan), np.full(n_ch, np.nan)
+    for i in range(n_ch):
+        row = np.asarray(data[i], float)
+        row = row[np.isfinite(row)]
+        if row.size:
+            lo[i], hi[i] = row.min(), row.max()
     pmin, pmax = [], []
     for a, b in zip(lo, hi):
         a, b = min(float(a), 0.0), max(float(b), 0.0)

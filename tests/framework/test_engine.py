@@ -470,3 +470,26 @@ def test_marks_on_a_day_long_clock_still_hit_the_right_samples():
     a.bad_intervals = [[86400.5, 86400.6]]
     times = 86400.0 + np.arange(60000) / 30000.0
     assert np.array_equal(in_bad_intervals(a, times), ~good_mask(a))
+
+
+def test_running_ram_and_save_blocks_again_after_the_recording_changed_on_disk():
+    """A RAM / Save block that holds a result of the old file is refreshed when it is run (not passed on as done)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src, dst = os.path.join(tmp, "rec.npz"), os.path.join(tmp, "saved.npz")
+        SignalData(data=np.full((2, 100), 10.0, np.float32), fs=FS, channels=[1, 2]).save(src)
+        g = Graph()
+        d = g.add_node(DataNode(path=src))
+        s = g.add_node(ProcessorNode("_Scale", params={"k": 2.0}))
+        ram = g.add_node(SinkNode("ram"))
+        save = g.add_node(SinkNode("save", path=dst))
+        g.connect(d, "out", s, "in")
+        g.connect(s, "out", ram, "in")
+        g.connect(s, "out", save, "in")
+        eng = Engine(log=lambda m: None)
+        assert eng.run(g, [ram, save]) == [] and float(ram.result.data[0, 0]) == 20.0
+        SignalData(data=np.full((2, 100), 50.0, np.float32), fs=FS, channels=[1, 2]).save(src)
+        st = os.stat(src)
+        os.utime(src, (st.st_atime + 2, st.st_mtime + 2))
+        assert eng.run(g, [ram, save]) == []
+        assert float(ram.result.data[0, 0]) == 100.0 and float(SignalData.load(dst).data[0, 0]) == 100.0
+        d.unload()

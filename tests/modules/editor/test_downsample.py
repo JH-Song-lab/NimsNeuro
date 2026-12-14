@@ -131,3 +131,12 @@ def test_iir_decimation_keeps_the_samples_around_a_nan():
     assert np.isnan(y.data[0]).sum() <= 2 and not np.isnan(y.data[1]).any()
     clean = run("Downsample", SignalData(data=d[1:], fs=1000.0, channels=[2]), factor=2, method=DECIMATE)
     assert np.array_equal(y.data[1], clean.data[0])   # a channel without NaN: exactly as before
+
+
+def test_iir_decimation_in_stages_leaves_too_short_stretches_nan():
+    """Factor 20 / 40 (two stages): a stretch long enough for the first stage but not the next stays NaN."""
+    for factor, at in ((20, 100), (20, 270), (40, 200)):
+        d = np.random.default_rng(9).normal(size=(1, 4000)).astype(np.float32)
+        d[0, at] = np.nan
+        y = run("Downsample", SignalData(data=d, fs=4000.0, channels=[1]), factor=factor, method=DECIMATE)
+        assert y.data.shape[1] == 4000 // factor and np.isnan(y.data).sum() < 4000 // factor // 2, (factor, at)

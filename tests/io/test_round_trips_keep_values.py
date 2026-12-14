@@ -219,3 +219,14 @@ def test_an_example_keeps_save_templates_that_still_run():
             assert not check_frame(frame)
             save = next(n for n in frame.inner.nodes.values() if isinstance(n, M.SinkNode))
             assert save.path == os.path.join("{folder}", "{name}", "result.npz") or save.path.endswith("run_{value}.npz")
+
+
+def test_edf_one_inf_sample_does_not_squeeze_the_channel():
+    with tempfile.TemporaryDirectory() as tmp:
+        d = np.full((1, 1000), 500.0, np.float32)
+        d[0, 500] = np.inf
+        with collect():
+            p = WRITERS["EDF+"].write(SignalData(data=d, fs=100.0, channels=[1]), os.path.join(tmp, "i.edf"))
+        y = np.asarray(_read(p, next(n for n in READERS if "EDF" in n or "MNE" in n)).data)[0]
+        assert abs(np.median(y) - 500.0) < 0.1
+        close_files()

@@ -37,7 +37,7 @@ from nims.framework.datatype import (ChannelData, ClusterData, DataObject, Epoch
                                      MICROVOLT, TO_MICROVOLT, format_duration, microvolt_factor, not_microvolt,
                                      power_unit, to_jsonable)
 from nims.framework.datatype.annotations import (NOT_NUMBERS, annotate, good_mask, good_rows, good_segments,
-                                                 in_bad_intervals, nonfinite_samples,
+                                                 in_bad_intervals, in_intervals, nonfinite_samples,
                                                  merge_intervals)
 from nims.framework.datatype.channel_map import MAPS, ChannelMap, Contact, auto_map, data_rows, row_grid, top_view
 from nims.framework.datatype.channel_map import FLAT as MAP_FLAT, AXES as MAP_AXES
@@ -70,7 +70,7 @@ __all__ = [
     "ChannelData", "ClusterData", "DataObject", "EpochedData", "EpochTfrData", "EventData", "SignalData",
     "MICROVOLT", "TO_MICROVOLT", "power_unit", "not_microvolt", "warn_not_microvolt", "microvolt_factor",
     "SpectrogramData", "SpectrumData", "SpikeData", "TableData", "format_duration", "to_jsonable",
-    "annotate", "good_mask", "good_rows", "good_segments", "in_bad_intervals", "nonfinite_samples", "NOT_NUMBERS", "merge_intervals",
+    "annotate", "good_mask", "good_rows", "good_segments", "in_bad_intervals", "in_intervals", "nonfinite_samples", "NOT_NUMBERS", "merge_intervals",
     "MAPS", "ChannelMap", "Contact", "auto_map", "data_rows", "row_grid", "top_view", "MAP_AUTO", "MAP_HEAD",
     "MAP_PROBE", "MAP_FLAT", "MAP_AXES", "map_from_recording",
     "LAYOUTS", "ProbeLayout", "auto_layout", "PROBE_AUTO",

@@ -27,7 +27,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from nims.api import EventData, SpikeData, TableData, attach_plot, param, processor, to_dict, warn
+from nims.api import (EventData, SpikeData, TableData, attach_plot, in_intervals, param, processor, to_dict,
+                      warn)
 from nims.modlib.internal.spike.bursts import max_interval_bursts, poisson_surprise_bursts
 from nims.modlib.internal.spike.curation import duration_s
 from nims.modlib.internal.spike.train_units import UNIT_MODES, get_units, per_cluster, unit_columns, units_pick
@@ -89,7 +90,8 @@ def find_bursts(t: np.ndarray, p: BurstDetectionParams, rate: float | None = Non
 
 
 def _overlaps(a: float, b: float, bad) -> bool:
-    return any(a < hi and b > lo for lo, hi in bad)
+    eps = 8 * np.finfo(float).eps * max(1.0, abs(a), abs(b))   # rounding of t0 + i / fs, as in in_intervals
+    return any(a < hi - eps and b > lo + eps for lo, hi in bad)
 
 
 def _merge(bad) -> list[tuple[float, float]]:
@@ -105,9 +107,7 @@ def _merge(bad) -> list[tuple[float, float]]:
 def clean_bursts(t: np.ndarray, p: BurstDetectionParams, bad, good_s: float) -> tuple[list, np.ndarray]:
     """Bursts found in each clean stretch between bad intervals on its own (spikes inside them left out first, so
     artifact spikes neither join a burst nor change the unit's rate); indices into `t`. Also the clean-spike mask."""
-    clean = np.ones(len(t), bool)
-    for a, b in bad:
-        clean &= ~((t >= a) & (t < b))
+    clean = ~in_intervals(t, bad)
     rate = clean.sum() / good_s if good_s > 0 else None
     stretch = np.searchsorted(np.array([a for a, _ in bad], float), t, side="right")   # bad intervals before it
     found = []

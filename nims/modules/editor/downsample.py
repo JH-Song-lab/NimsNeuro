@@ -234,7 +234,14 @@ def downsample(p: DownsampleParams, **inputs) -> SignalData:
             edges = np.flatnonzero(np.diff(np.concatenate([[0], ok.astype(np.int8), [0]])))
             for a, b in zip(edges[::2], edges[1::2]):
                 k0 = -(-a // down)                     # first output sample inside the stretch (input k0 · down)
-                if b - k0 * down <= min_len:
+                m = b - k0 * down
+                long_enough = True
+                for q in stages:                       # every stage needs more than min_len samples
+                    if m <= min_len:
+                        long_enough = False
+                        break
+                    m = -(-m // q)
+                if not long_enough:                    # too short to filter: stays NaN
                     continue
                 res = fn(row[k0 * down:b])
                 out[k0:k0 + len(res)] = res[:n_out - k0]

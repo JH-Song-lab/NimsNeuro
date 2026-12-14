@@ -30,7 +30,8 @@ from nims.modlib.internal.statistics.common import (CORRECTIONS, Field, NO_CORRE
 
 BLOCK_NAME = "Correlation"
 WHERE = BLOCK_NAME
-OUT_COLUMNS = ["x", "y", "method", "n", "r", "p", "strength", "direction", "significant"]   # result columns
+OUT_COLUMNS = ["x", "y", "method", "n", "r", "p", "strength", "direction", "significant", "conclusion",
+               "p (corrected)", "significant (corrected)"]   # result columns (the last two with a correction)
 METHODS = ["Pearson", "Spearman"]
 
 

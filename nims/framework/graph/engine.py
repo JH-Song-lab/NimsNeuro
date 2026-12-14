@@ -362,7 +362,10 @@ class Engine:
             held = "file"
         else:
             return None, False
-        if not connected or node.state == DONE or node.result_fp == ctx.input_fp(node, "in"):
+        # current: made from what is connected now. The fingerprint decides when the block knows it (a recording
+        # that changed on disk leaves the block "done" but changes the input's fingerprint); else its state does
+        if not connected or (node.result_fp == ctx.input_fp(node, "in") if node.result_fp is not None
+                             else node.state == DONE):
             return held, True
         if target or ctx.loop_vars is not None:
             return None, False

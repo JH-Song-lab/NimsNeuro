@@ -46,7 +46,7 @@ import zlib
 
 import numpy as np
 
-from nims.api import ClusterData
+from nims.api import ClusterData, in_intervals
 from nims.modlib.internal.spike.cluster import cluster_labels
 from nims.modlib.internal.spike.detect import snippets
 from nims.modlib.internal.spike.pca import pca_scores
@@ -126,11 +126,9 @@ def unit_metrics(c, idx: np.ndarray, pre: int, refractory_ms: float, dur: float)
     bad = bad_spans(c, dur)                                 # bad intervals: no spikes were looked for there
     good = dur - sum(b - a for a, b in bad)
     if bad:                                                 # spikes inside them (e.g. units read from a file) do
-        t_all = c.peak_index[idx] / c.fs                    # not count, like in Firing Rate
-        inside = np.zeros(len(idx), bool)
-        for a, b in bad:
-            inside |= (t_all >= a) & (t_all < b)
-        idx = idx[~inside]
+        t0 = float(getattr(c, "t0", 0.0) or 0.0)            # not count, like in Firing Rate (absolute times, so
+        t_abs = t0 + c.peak_index[idx] / c.fs               # the edges give the same answer whatever t0 is)
+        idx = idx[~in_intervals(t_abs, [(a + t0, b + t0) for a, b in bad])]
     n = len(idx)
     out = {"rate_hz": round(n / good, 3) if good > 0 else None, "isi_viol": None, "snr": None,
            "presence": None, "amp_cutoff": None}
