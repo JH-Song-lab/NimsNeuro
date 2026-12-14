@@ -130,6 +130,12 @@ def save_as_example(ws: Workspace, name: str, folder: str | None = None, modules
     err = name_error(name)
     if err:
         raise ValueError(err)
+    from nims.framework.core import code_approval
+    waiting = code_approval.unapproved(ws.graph.iter_all())
+    if waiting:   # examples count as the app's own code (approved when opened): never someone else's unread code
+        raise ValueError(f"{len(waiting)} Python block(s) hold code not approved on this PC "
+                         f"({', '.join(sorted({n.title for n in waiting}))}). Open each one, read the code and "
+                         f"approve it before saving the workspace as an example.")
     target = os.path.join(folder or examples_dir(), name)
     # built whole in a folder of its own, then put in place of the old example: nothing of the old one stays, and
     # files the workspace takes from the old example (an example opened and saved again) are copied first

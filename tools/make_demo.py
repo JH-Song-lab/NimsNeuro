@@ -316,6 +316,8 @@ note(7, color="grey")
 
 if __name__ == "__main__":
     ws = Workspace(g)
+    from nims.framework.core import code_approval
+    code_approval.approve_all(g.iter_all(), "tools/make_demo.py")   # this script's own code (developer's)
     if EXAMPLE:
         from nims.framework.graph.examples import save_as_example
         print(save_as_example(ws, ARGS[1]))

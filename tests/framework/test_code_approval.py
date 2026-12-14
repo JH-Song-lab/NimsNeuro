@@ -120,9 +120,13 @@ def test_the_window_shows_unapproved_code_read_only_until_approved_and_approves_
 def test_opening_an_example_shipped_with_the_app_approves_its_code_and_other_workspaces_are_flagged():
     code = _code("example")
     g, py, _ = _graph(code)
+    code_approval.approve(code)                                         # the author's PC
     info = examples.save_as_example(Workspace(g), "Approval demo")     # into the (test) examples folder
+    before = os.environ[code_approval.ENV]
+    os.environ[code_approval.ENV] = os.path.join(tempfile.mkdtemp(), "other_pc.json")   # a PC that never saw it
     w = main_window()
     try:
+        assert not code_approval.is_approved(code)
         w.open_workspace(info["path"])
         assert code_approval.is_approved(code)
         other = _code("elsewhere")
@@ -136,3 +140,41 @@ def test_opening_an_example_shipped_with_the_app_approves_its_code_and_other_wor
             assert "not approved on this PC" in w.log_view.toPlainText()
     finally:
         close_window(w)
+        os.environ[code_approval.ENV] = before
+
+
+def test_keys_cannot_change_read_only_code_and_ctrl_enter_does_not_run_it():
+    """Enter / Tab in the read-only window of unapproved code change nothing; Ctrl+Enter does not run or approve it."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeyEvent
+    code = _code("keys")
+    w = main_window()
+    try:
+        src = w.add_processor("Signal generator", QPointF(0, 0))
+        py = w.add_processor("Python", QPointF(300, 0))
+        w.graph.connect(src, "out", py, "in1")
+        py.set_params(PROCESSORS["Python"].params_cls(code=code))
+        win = w.open_viewer(py)
+        pump(timeout=0.3)
+        for key in (Qt.Key_Return, Qt.Key_Tab):
+            win.editor.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, key, Qt.NoModifier))
+        assert not win.dirty
+        win.editor.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Return, Qt.ControlModifier))
+        pump(timeout=0.3)
+        assert not code_approval.is_approved(code) and py.params.code == code
+        win.close()
+    finally:
+        close_window(w)
+
+
+def test_unapproved_code_cannot_become_an_example():
+    """Examples count as the app's own code, so a workspace with code not approved here is not saved as one."""
+    g, py, _ = _graph(_code("as example"))
+    try:
+        examples.save_as_example(Workspace(g), "Not mine")
+        raise AssertionError("saved unapproved code as an example")
+    except ValueError as e:
+        assert "not approved" in str(e)
+    assert not examples.exists("Not mine")
+    code_approval.approve(py.params.code)
+    assert examples.save_as_example(Workspace(g), "Mine now")["path"]

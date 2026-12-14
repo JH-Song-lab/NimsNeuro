@@ -88,6 +88,10 @@ class CodeEditor(QPlainTextEdit):
         p.end()
 
     def keyPressEvent(self, e):
+        if self.isReadOnly():   # code not approved yet: no key may change it (insertPlainText ignores read-only)
+            if not (e.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Tab)):
+                super().keyPressEvent(e)   # moving and selecting still work
+            return
         if e.key() in (Qt.Key_Return, Qt.Key_Enter):
             if e.modifiers() & Qt.ControlModifier:
                 self.runRequested.emit()
@@ -215,8 +219,8 @@ class PythonBlockWindow(ResultEditorWindow):
         self.dirty_label.setText("changes not run yet — press Run (Ctrl+Enter)" if self.dirty else "")
 
     def run(self):
-        if not self.approved and not self.dirty:
-            return
+        if not self.approved and (not self.dirty or self.editor.isReadOnly()):
+            return   # only "Approve and run" runs code that is not approved
         self.editor.highlight_line(None)
         if self.dirty:
             self._loaded = self.editor.toPlainText()
