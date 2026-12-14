@@ -12,6 +12,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QMenu
 
 from nims.framework.datatype import DataObject
+from nims.framework.core import code_approval
 from nims.framework.core.registry import readers_for, types_compatible
 from nims.framework.graph import foreach, grouping, memory
 from nims.framework.graph import model as M
@@ -209,6 +210,9 @@ class ContextMenus:
             self._add_after_menu(menu, node)
             self._view_menu(menu, node)
         elif isinstance(node, M.ProcessorNode):
+            if code_approval.unapproved([node]):   # someone else's code: read and approve it in its window
+                menu.addAction("Approve code… (read it first)", lambda: self.open_viewer(node))
+                menu.addSeparator()
             if node.is_view:
                 menu.addAction(icons.viewer(), "Open window", lambda: self.open_viewer(node))
             elif self._has_editor_window(node):

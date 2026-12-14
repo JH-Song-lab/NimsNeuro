@@ -27,7 +27,7 @@ import hashlib
 import json
 import os
 
-from nims.framework.core import memory_guard
+from nims.framework.core import code_approval, memory_guard
 from nims.framework.core import params as P
 from nims.framework.core.memory_guard import format_bytes
 from nims.framework.datatype import lazy as lazy_module
@@ -431,6 +431,7 @@ class Engine:
         spec = node.spec
         if spec is None:
             raise EvalError(node, node.error or "unknown processor")
+        code_approval.check(node)   # code someone else wrote runs only after this PC's user approved it
         fp = ctx.fp(node) if self.cache is not None else None
         if fp is not None:
             hit = self.cache.get(fp)

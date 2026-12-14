@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication
 from scipy import stats
 
 from nims.framework.core import load_plugins
+from nims.framework.core import code_approval
 from nims.framework.core.registry import PROCESSORS
 from nims.framework.core.warnings import collect
 from nims.framework.datatype import SignalData, TableData
@@ -252,6 +253,7 @@ def sig(n_ch=3, n=400, **kw):
 # --- editor windows (offscreen) ------------------------------------------------------------------
 TABLE_CODE = ("return {'cond': ['ctrl'] * 6 + ['drug'] * 6, 'animal': list(range(6)) * 2,\n"
               "        'power': [1, 2, 1, 2, 1, 2, 7, 8, 6, 9, 7, 8]}\n")
+code_approval.approve(TABLE_CODE)   # the test's own code (a block's code runs only when approved on this PC)
 
 
 def _window(tmp):

@@ -30,9 +30,13 @@ from nims.framework.gui.channel_maps import ChannelMapPicker
 LayoutPicker = ChannelMapPicker      # name from before channel maps (kept for modules written against it)
 from nims.framework.gui.channel_maps.head_outline import outline_items as head_outline_items
 
+# --- code a block runs (the Python block's window approves the code the user reads or writes) ---------------
+from nims.framework.core.code_approval import approve as approve_code, is_approved as code_is_approved
+
 __all__ = [
     "ViewerWindow", "NothingToShow", "ResultEditorWindow", "SettingsFormWindow", "SettingsPlotWindow", "controls_row", "keep_choice",
     "register_window", "register_view", "channel_bus", "plot_theme", "channel_color", "export_figure_dialog",
     "hook_plot_menus", "editor_value_equals", "make_editor", "on_editor_change", "read_editor", "set_editor",
     "PickControl", "ChannelMapPicker", "LayoutPicker", "head_outline_items", "link_time_axis", "TIME_RECORDING", "TIME_EVENT", "time_bus",
+    "approve_code", "code_is_approved",
 ]

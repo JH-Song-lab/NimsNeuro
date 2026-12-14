@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLabel, QMenu, QPlainTextEdit, QPush
                                QToolButton, QVBoxLayout, QWidget)
 
 from nims.api import DataObject
-from nims.api.gui import ResultEditorWindow, register_window
+from nims.api.gui import ResultEditorWindow, approve_code, code_is_approved, register_window
 from nims.modules.processor.custom.python_block import DEFAULT_CODE, EXAMPLES, RETURN_TYPES
 
 
@@ -140,6 +140,20 @@ class PythonBlockWindow(ResultEditorWindow):
         for title, code in [("Default", DEFAULT_CODE)] + EXAMPLES:
             menu.addAction(title, lambda c=code: self.editor.setPlainText(c))
         examples.setMenu(menu)
+        self.examples_btn = examples
+        # code this PC's user has not approved (someone else's workspace): shown read-only until approved
+        self.approve_box = QWidget()
+        ab = QHBoxLayout(self.approve_box)
+        ab.setContentsMargins(8, 6, 8, 6)
+        self.approve_box.setStyleSheet("background:#fff3e0; border:1px solid #ffb74d; border-radius:4px;")
+        note = QLabel("<b>This code has not been approved on this PC.</b> It may come from someone else's workspace "
+                      "and would run with full access to your files. Read it, then approve it to run it.")
+        note.setWordWrap(True)
+        note.setStyleSheet("border:none;")
+        self.approve_btn = QPushButton("Approve and run")
+        self.approve_btn.clicked.connect(self.approve)
+        ab.addWidget(note, 1)
+        ab.addWidget(self.approve_btn)
         self.dirty_label = QLabel()
         self.dirty_label.setStyleSheet("color:#e65100;")
         buttons = QHBoxLayout()
@@ -157,6 +171,7 @@ class PythonBlockWindow(ResultEditorWindow):
         top = QWidget()
         tl = QVBoxLayout(top)
         tl.setContentsMargins(0, 0, 0, 0)
+        tl.addWidget(self.approve_box)
         tl.addWidget(self.inputs_label)
         tl.addWidget(self.editor, 1)
         tl.addLayout(buttons)
@@ -170,6 +185,26 @@ class PythonBlockWindow(ResultEditorWindow):
         lay.addWidget(split, 1)
         lay.addWidget(warning)
         self._edited()
+        self._show_approval()
+
+    # approval (nims/framework/core/code_approval.py) ------------------------------------------------
+    @property
+    def approved(self) -> bool:
+        return code_is_approved(self.params.code)
+
+    def _show_approval(self):
+        """Not approved: read-only, nothing to run or replace, the note with its button on top."""
+        ok = self.approved
+        self.approve_box.setVisible(not ok)
+        self.editor.setReadOnly(not ok)
+        for w in (self.run_btn, self.examples_btn):
+            w.setEnabled(ok)
+
+    def approve(self):
+        """The user read the code and approves it: it runs from now on (this code, on this PC)."""
+        approve_code(self.params.code, what=self.node.title)
+        self._show_approval()
+        self.refresh()
 
     # editing --------------------------------------------------------------------------------
     @property
@@ -180,9 +215,12 @@ class PythonBlockWindow(ResultEditorWindow):
         self.dirty_label.setText("changes not run yet — press Run (Ctrl+Enter)" if self.dirty else "")
 
     def run(self):
+        if not self.approved and not self.dirty:
+            return
         self.editor.highlight_line(None)
         if self.dirty:
             self._loaded = self.editor.toPlainText()
+            approve_code(self._loaded, what=self.node.title)   # the user wrote it here: their own code
             self.set_params(code=self._loaded)
         else:
             self.refresh()  # same code: run again (e.g. it reads a file)
@@ -219,6 +257,7 @@ class PythonBlockWindow(ResultEditorWindow):
             if self.editor.toPlainText() == self._loaded:
                 self.editor.setPlainText(self.params.code)
             self._loaded = self.params.code
+            self._show_approval()
 
     def on_outputs(self, outputs: dict):
         out = outputs.get("out")
@@ -236,7 +275,8 @@ class PythonBlockWindow(ResultEditorWindow):
         self.editor.highlight_line(int(m.group(1)) if m else None)
 
     def closeEvent(self, e):
-        if getattr(self, "editor", None) is not None and self.dirty:
+        if getattr(self, "editor", None) is not None and self.dirty and not self.editor.isReadOnly():
+            approve_code(self.editor.toPlainText(), what=self.node.title)   # written by the user here
             self.set_params(code=self.editor.toPlainText())
         super().closeEvent(e)
 

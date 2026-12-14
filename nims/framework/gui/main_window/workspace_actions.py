@@ -13,7 +13,7 @@ import shutil
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
 
-from nims.framework.core import user_modules
+from nims.framework.core import code_approval, user_modules
 from nims.framework.graph import examples, memory, project
 from nims.framework.graph import model as M
 from nims.framework.graph.package import PKG_EXT, pack, unpack
@@ -23,7 +23,31 @@ from ..dialogs.project_dialog import ProjectSaveDialog, open_workspace_dialog
 from .common import APP_NAME
 
 
+def _shipped_example(path: str) -> bool:
+    """The workspace file lies in the app's own examples folder (its real place, links followed)."""
+    try:
+        root = os.path.realpath(examples.examples_dir())
+        return os.path.commonpath([os.path.normcase(os.path.realpath(path)), os.path.normcase(root)]) == \
+            os.path.normcase(root)
+    except ValueError:   # another drive
+        return False
+
+
 class WorkspaceActions:
+    def note_unapproved(self, blocks, where: str):
+        """Tell once (in the log and a box that does not block) that blocks hold code not approved on this PC."""
+        waiting = code_approval.unapproved(blocks)
+        if not waiting:
+            return
+        names = ", ".join(sorted({n.title for n in waiting}))
+        text = (f"{where} has {len(waiting)} Python block(s) with code you have not approved on this PC ({names}). "
+                f"They do not run until you open them (double-click), read the code and press 'Approve and run'.")
+        self.log(text)
+        box = QMessageBox(QMessageBox.Information, APP_NAME, text, QMessageBox.Ok, self)
+        box.setModal(False)
+        box.setAttribute(Qt.WA_DeleteOnClose)
+        box.show()
+
     def new_workspace(self):
         if self._guard() and self._confirm_discard():
             self._use_project_modules(None)
@@ -53,6 +77,11 @@ class WorkspaceActions:
             self._use_project_modules(self.ws.path)   # the workspace still open keeps its project's modules
             return
         self.probe_data_blocks()
+        blocks = list(self.ws.graph.iter_all())
+        if getattr(self.ws, "example", None) and _shipped_example(path):
+            code_approval.approve_all(blocks, "example shipped with the app")   # the app's own code
+        else:
+            self.note_unapproved(blocks, "This workspace")
         if getattr(self.ws, "example", None):
             self.log(f"opened the example '{self.ws.example}' as an untitled copy (the example is locked); "
                      "Save as… keeps your changes as a project of your own")

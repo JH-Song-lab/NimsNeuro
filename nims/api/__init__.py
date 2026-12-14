@@ -28,6 +28,7 @@ from nims.framework.core.run_control import check_cancel, progress
 from nims.framework.core.warnings import collect as collect_warnings
 from nims.framework.core.block_plot import attach_plot, plot_of
 from nims.framework.core.caches import on_clear_cache
+from nims.framework.core.code_approval import register_builtin as register_builtin_code
 from nims.framework.core.workers import thread_map
 from nims.framework.core.workers import POOL as compute_pool
 
@@ -67,6 +68,7 @@ __all__ = [
     "Pick", "from_dict", "param", "parse_id_list", "result_dict", "split_list", "to_dict", "describe_params",
     "channel_options", "channel_pick", "label_options", "labels_pick",
     "warn", "collect_warnings", "progress", "check_cancel", "attach_plot", "plot_of", "on_clear_cache", "thread_map", "compute_pool",
+    "register_builtin_code",
     "ChannelData", "ClusterData", "DataObject", "EpochedData", "EpochTfrData", "EventData", "SignalData",
     "MICROVOLT", "TO_MICROVOLT", "power_unit", "not_microvolt", "warn_not_microvolt", "microvolt_factor",
     "SpectrogramData", "SpectrumData", "SpikeData", "TableData", "format_duration", "to_jsonable",

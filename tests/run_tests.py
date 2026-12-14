@@ -42,6 +42,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 # autosave copies, channel maps and the module library of tests are temporary folders, never the user's own
 os.environ.setdefault("NIMS_AUTOSAVE_DIR", tempfile.mkdtemp(prefix="nims-autosave-"))
 os.environ.setdefault("NIMS_CHANNEL_MAP_DIR", tempfile.mkdtemp(prefix="nims-probes-"))
+os.environ.setdefault("NIMS_APPROVAL_FILE", os.path.join(tempfile.mkdtemp(prefix="nims-approved-"), "approved.json"))
 os.environ.setdefault("NIMS_MODULE_DIR", tempfile.mkdtemp(prefix="nims-modules-"))
 os.environ.setdefault("NIMS_EXAMPLES_DIR", tempfile.mkdtemp(prefix="nims-examples-"))
 

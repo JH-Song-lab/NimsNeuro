@@ -17,8 +17,10 @@ and must `return` the result:
       of dicts, or one number         {"mean": 3.2} (one row), [{"a": 1}, {"a": 2}] (rows)
 
 Errors are reported with the line number in your code. The code runs inside NimsNeuro with full Python
-(it can import modules and read / write files), like a script you run yourself — only use code you trust.
-This is fine for a local desktop tool, but do not open workspaces with Python blocks from unknown sources.
+(it can import modules and read / write files), like a script you run yourself. So it runs only code approved on
+this PC (nims/framework/core/code_approval.py): code written in its window, the app's own (the default and the
+examples), or code the user read and approved — code in someone else's workspace waits read-only in the window
+until then, and the blocks below it stop.
 
 The `returns` parameter (set by the window from the last result, view-only) gives the output port its
 type, so the matching views and blocks are offered.
@@ -34,7 +36,7 @@ import numpy as np
 import pandas as pd
 
 from nims.api import (DATA_TYPES, DataObject, EpochedData, EventData, SignalData, TableData, param, processor,
-                      progress, warn)
+                      progress, register_builtin_code, warn)
 
 BLOCK_NAME = "Python"
 FILENAME = "<Python block>"
@@ -57,6 +59,7 @@ EXAMPLES = [
                               "return np.mean([s.data for s in inputs], axis=0)\n"),
     ("Table: keep rows", "df = x.df\nreturn df[df[\"p\"] < 0.05]\n"),
 ]
+register_builtin_code(DEFAULT_CODE, *(code for _, code in EXAMPLES))   # the app's own code: runs without approval
 RETURN_TYPES = {"Data": DataObject, **{cls.label: cls for cls in DATA_TYPES.values()}}
 
 
@@ -189,7 +192,8 @@ def _array_to_signal(arr: np.ndarray, x, pre: str) -> DataObject:
 
 
 @processor(BLOCK_NAME, inputs={"in*": DataObject}, outputs={"out": DataObject}, params=PythonParams,
-           window="Python block", describe=describe, outputs_fn=_outputs)
+           window="Python block", describe=describe, outputs_fn=_outputs,
+           needs_approval="code")   # runs only code approved on this PC (framework/core/code_approval.py)
 def python_block(p: PythonParams, **inputs) -> DataObject:
     """Your own Python code (for advanced users): inputs as `x` / `inputs`, return a data object, an array
     (→ signal) or a dict (→ table). Open the block (Edit…) to write the code."""

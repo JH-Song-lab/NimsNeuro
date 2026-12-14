@@ -107,6 +107,7 @@ class PipelineActions:
             QMessageBox.warning(self, APP_NAME, "For-each frames cannot be placed inside another frame.")
             return
         self._add(group, pos, after)
+        self.note_unapproved(list(group.inner.iter_all()), "This template")
         unknown = [n.processor for n in group.inner.iter_all()
                    if isinstance(n, M.ProcessorNode) and n.spec is None]
         if unknown:

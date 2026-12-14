@@ -87,6 +87,8 @@ class ProcessorSpec:
     memory: Callable | None = None           # (params, inputs) -> bytes the block needs
     output: Callable | None = None           # (params, inputs) -> bytes its result keeps
     stream: str = "whole"                    # "chunk" / "two_pass" / "reduce" / "whole" (module docstring)
+    needs_approval: str | None = None        # the parameter holding code it runs: runs only approved code
+                                             # (nims/framework/core/code_approval.py)
 
     def describe(self, params) -> list[tuple[str, str]]:
         """Block face lines from describe_fn (never raises: params may be half-typed)."""
@@ -180,7 +182,7 @@ def processor(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | 
               params: type = NoParams, category: str | None = None, shape: str = "triangle",
               outputs_fn: Callable | None = None, window: str | None = None,
               describe: Callable | None = None, lazy: bool = False, memory: Callable | None = None,
-              stream: str = "whole", output: Callable | None = None):
+              stream: str = "whole", output: Callable | None = None, needs_approval: str | None = None):
     _check_stream(stream)
     def deco(func):
         PROCESSORS[name] = ProcessorSpec(name=name, func=func, params_cls=params, inputs=dict(inputs),
@@ -188,7 +190,8 @@ def processor(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | 
                                          category=category_of(func.__module__, category),
                                          doc=(func.__doc__ or "").strip(), shape=shape, outputs_fn=outputs_fn,
                                          window=window, describe_fn=describe, lazy=lazy or stream != "whole",
-                                         memory=memory, stream=stream, output=output)
+                                         memory=memory, stream=stream, output=output,
+                                         needs_approval=needs_approval)
         return func
     return deco
 

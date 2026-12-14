@@ -49,7 +49,7 @@ import os
 import time
 import traceback
 
-from nims.framework.core import memory_guard, user_modules
+from nims.framework.core import code_approval, memory_guard, user_modules
 from nims.framework.core.memory_guard import format_bytes
 from nims.framework.core.workers import NimsWorker, install_prep_hook, spawn_context
 
@@ -287,6 +287,9 @@ def check_frame(frame: ForEachNode) -> list[str]:
             problems.append("For-each frames cannot be nested")
         elif isinstance(n, ProcessorNode) and n.spec is None:
             problems.append(f"'{n.title}': unknown block '{n.processor}' (plugin not loaded?)")
+        elif isinstance(n, ProcessorNode) and code_approval.unapproved([n]):
+            problems.append(f"'{n.title}': its Python code has not been approved on this PC: double-click it, read "
+                            f"the code and press 'Approve and run'")
         elif isinstance(n, SinkNode) and n.mode == SinkNode.SAVE and inside_loop(n) is frame:
             if not n.path:
                 problems.append(f"Save block '{n.title}' has no file name: double-click it and choose one")
