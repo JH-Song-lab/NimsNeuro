@@ -47,6 +47,8 @@ class Field:
     decimals: int = 3
     help: str = ""
     show_if: Callable | None = None
+    role: str = ""          # "column(s)" of an input table's role only: "value" / "id" (group-comparison blocks)
+    none_label: str = ""    # text of the empty choice of an optional column ("(none)" when not given)
 
 
 # column lists -----------------------------------------------------------------------------------

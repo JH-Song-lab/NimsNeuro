@@ -38,6 +38,8 @@ def _place(w, name: str, row: int):
     ports = [(p, t) for p, t in spec.fixed_inputs().items()]
     for base, t in spec.variadic().items():
         ports += [(f"{base}1", t), (f"{base}2", t)]
+    for base, t in spec.grouped().items():
+        ports += [(f"{base}1.1", t), (f"{base}2.1", t)]
     for i, (port, t) in enumerate(ports):
         src = add_sample(w, kind_of(t), QPointF(0, y + 90 * i))
         w.graph.connect(src, "out", block, port)

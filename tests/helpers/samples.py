@@ -127,11 +127,13 @@ def sample(t: type | str, seed: int = 0) -> DataObject:
 
 def inputs_for(spec, seed: int = 0, optional: bool = True) -> dict:
     """Inputs for a block the way the engine passes them: every fixed port, optional ones connected
-    (or None with optional=False), two of each variadic input."""
+    (or None with optional=False), two of each variadic input, two groups of two of each grouped input."""
     opt = spec.optional_inputs()
     ins = {}
     for port, t in spec.fixed_inputs().items():
         ins[port] = None if (port in opt and not optional) else sample(t, seed)
     for base, t in spec.variadic().items():
         ins[base] = [sample(t, seed), sample(t, seed + 1)]
+    for base, t in spec.grouped().items():
+        ins[base] = {g: {f"{base}{g}.{n}": sample(t, seed + 2 * (g - 1) + n - 1) for n in (1, 2)} for g in (1, 2)}
     return ins

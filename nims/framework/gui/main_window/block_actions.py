@@ -89,9 +89,20 @@ class BlockActions:
             a.setToolTip(spec.doc)
             a.triggered.connect(lambda _=False, n=spec.name: on_pick(n))
 
-        if len(by_cat) == 1:  # a single category (e.g. the view blocks): no sub-menu
-            for spec in sorted(next(iter(by_cat.values())), key=lambda s: s.name):
-                add(menu, spec)
+        if len(by_cat) == 1:  # a single category (e.g. the view blocks): sub-menus only from its sub-folders
+            specs = sorted(next(iter(by_cat.values())), key=lambda s: s.name)
+            subs = sorted({s.submenu for s in specs if s.submenu})
+            for name in subs:
+                sub = menu.addMenu(name)
+                sub.setToolTipsVisible(True)
+                for spec in specs:
+                    if spec.submenu == name:
+                        add(sub, spec)
+            if subs:
+                menu.addSeparator()
+            for spec in specs:
+                if not spec.submenu:
+                    add(menu, spec)
         else:
             for cat in sorted(by_cat):
                 sub = menu.addMenu(cat)

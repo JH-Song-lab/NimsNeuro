@@ -12,7 +12,7 @@ lines below change. Code in nims/framework itself may change freely.
 from __future__ import annotations
 
 # --- registering blocks, views, file formats, data types ----------------------------------------------------
-from nims.framework.core.registry import processor, reader, view, viewer
+from nims.framework.core.registry import group_color, group_letter, parse_group_port, processor, reader, view, viewer
 from nims.framework.core.view_blocks import view_block
 from nims.framework.io.writer_registry import after_saved, final_path, writer
 from nims.framework.datatype import register_data_type, DATA_TYPES
@@ -64,6 +64,7 @@ def warn_not_microvolt(x, block: str, what: str, channels=None):
 
 __all__ = [
     "processor", "reader", "view", "viewer", "view_block", "writer", "register_data_type", "DATA_TYPES",
+    "group_color", "group_letter", "parse_group_port",
     "after_saved", "final_path",
     "Pick", "from_dict", "param", "parse_id_list", "result_dict", "split_list", "to_dict", "describe_params",
     "channel_options", "channel_pick", "label_options", "labels_pick",

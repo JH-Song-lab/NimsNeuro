@@ -182,6 +182,8 @@ def test_a_need_never_stops_a_run_by_itself():
             ins = {port: value for port in spec.fixed_inputs()}
             for base in spec.variadic():
                 ins[base] = [value]
+            for base in spec.grouped():
+                ins[base] = {1: {f"{base}1.1": value}, 2: {f"{base}2.1": value}}
             assert Engine._need(spec, p, ins) >= 0, name
 
 

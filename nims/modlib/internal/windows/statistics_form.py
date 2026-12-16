@@ -13,7 +13,7 @@ import sys
 import pandas as pd
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
-                               QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSplitter, QTableWidget,
+                               QLineEdit, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSplitter, QTableWidget,
                                QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from nims.api import TableData
@@ -113,7 +113,8 @@ class TableFormWindow(ResultEditorWindow):
         self.input_info = QLabel()
         self.input_info.setWordWrap(True)
         self.input_info.setStyleSheet("color:#607d8b;")
-        doc = QLabel(html.escape(" ".join((self.node.spec.doc or "").split()).split(". Open the block")[0]))
+        doc = QLabel(" ".join((self.node.spec.doc or "").split()).split(". Open the block")[0])
+        doc.setTextFormat(Qt.PlainText)
         doc.setWordWrap(True)
         left = QWidget()
         ll = QVBoxLayout(left)
@@ -138,10 +139,14 @@ class TableFormWindow(ResultEditorWindow):
         rl.addWidget(self.tabs, 1)
 
         split = QSplitter(Qt.Horizontal)
-        split.addWidget(left)
+        scroll = QScrollArea()   # the settings column scrolls when it is taller than the window
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setWidget(left)
+        split.addWidget(scroll)
         split.addWidget(right)
         split.setStretchFactor(1, 1)
-        split.setSizes([380, 720])
+        split.setSizes([440, 720])
         lay = QVBoxLayout(body)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(split)
@@ -195,6 +200,9 @@ class TableFormWindow(ResultEditorWindow):
     def _columns(self, f) -> list[str]:
         if self.df is None:
             return []
+        if getattr(f, "role", "") and getattr(self, "table", None) is not None:   # columns of one role of the table
+            from nims.modlib.internal.statistics.groups import id_columns
+            return list(self.table.value_columns) if f.role == "value" else id_columns(self.table)
         return numeric_columns(self.df) if f.numeric else [str(c) for c in self.df.columns]
 
     def _levels(self, f) -> list[str]:
@@ -224,7 +232,7 @@ class TableFormWindow(ResultEditorWindow):
         elif f.kind in ("column", "level"):
             options = self._columns(f) if f.kind == "column" else self._levels(f)
             if f.optional:
-                first = [("", NONE if f.kind == "column" else AUTO)]
+                first = [("", (getattr(f, "none_label", "") or NONE) if f.kind == "column" else AUTO)]
             else:
                 first = [("", CHOOSE)] if f.kind == "column" and not value else []
             items = first + [(o, o) for o in options]
@@ -329,7 +337,8 @@ class TableFormWindow(ResultEditorWindow):
             cols = list(t.df.columns)
             for _, row in t.df.head(12).iterrows():
                 who = [str(row[c]) for c in cols[:cols.index("x")]] if "x" in cols else []  # correlation groups
-                if "variable" in cols:
+                if "variable" in cols:   # what the row is about: the columns before it (e.g. band) and the variable
+                    who += [str(row[c]) for c in cols[:cols.index("variable")] if c not in ("x", "y")]
                     who.append(str(row["variable"]))
                 if port == "posthoc":
                     who.append(f"{row['group A']} vs {row['group B']}")

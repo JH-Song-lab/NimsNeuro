@@ -21,6 +21,13 @@ Ports
   * Variadic inputs: a key ending in "*" (e.g. {"in*": SignalData}) shows ports in1, in2, ...
     with one free port more than connected; the function receives inputs["in"] = [values in
     port-number order].
+  * Grouped inputs (group comparisons): a key ending in "**" (e.g. {"in**": TableData}) splits the input side into
+    group sections; each section has ports that grow like a variadic input, and a new empty section appears once
+    the last one is used (groups=(fewest sections shown, most sections or None)). Ports are named
+    <base><group>.<n> ("in1.1", "in1.2", "in2.1"): numbers stay as they are when other links go, so links and
+    settings saved with them keep pointing at the same input. The function receives inputs["in"] =
+    {group: {port: value, ...}, ...} (groups and ports in number order; groups without links left out).
+    group_names=fn(params) -> {group: name} names the sections on the block (default A, B, C, …).
   * Optional inputs: a key ending in "?" (e.g. {"spikes?": SpikeData}) may stay unconnected;
     the function then receives inputs["spikes"] = None.
   * Parameter-dependent outputs: pass outputs_fn=lambda params: {...}. Links from outputs that
@@ -89,6 +96,14 @@ class ProcessorSpec:
     stream: str = "whole"                    # "chunk" / "two_pass" / "reduce" / "whole" (module docstring)
     needs_approval: str | None = None        # the parameter holding code it runs: runs only approved code
                                              # (nims/framework/core/code_approval.py)
+    groups: tuple = (2, None)                # grouped inputs: (fewest sections shown, most sections or None)
+    group_names_fn: Callable | None = None   # params -> {group number: name} for grouped inputs
+
+    @property
+    def submenu(self) -> str:
+        """Sub-menu of a block in a sub-folder of a menu folder (statistics/two_groups/ -> "Two groups"), else ""."""
+        folders = _folders(getattr(self.func, "__module__", "") or "")
+        return folder_label(folders[1]) if folders and len(folders) >= 2 and folders[0] in MENU_FOLDERS else ""
 
     def describe(self, params) -> list[tuple[str, str]]:
         """Block face lines from describe_fn (never raises: params may be half-typed)."""
@@ -101,7 +116,33 @@ class ProcessorSpec:
 
     def variadic(self) -> dict[str, type]:
         """Variadic input bases: {"in": SignalData} for an input key "in*"."""
-        return {k[:-1]: t for k, t in self.inputs.items() if k.endswith("*")}
+        return {k[:-1]: t for k, t in self.inputs.items() if k.endswith("*") and not k.endswith("**")}
+
+    def grouped(self) -> dict[str, type]:
+        """Grouped input bases: {"in": TableData} for an input key "in**"."""
+        return {k[:-2]: t for k, t in self.inputs.items() if k.endswith("**")}
+
+    def group_names(self, params) -> dict[int, str]:
+        """Names of the group sections the block gives (never raises); missing ones are A, B, C, …"""
+        if self.group_names_fn is None or params is None:
+            return {}
+        try:
+            return {int(g): str(n) for g, n in (self.group_names_fn(params) or {}).items() if str(n).strip()}
+        except Exception:
+            return {}
+
+    def port_role(self, port: str) -> tuple:
+        """What an input port is: ("fixed", port) / ("variadic", base) / ("grouped", base, group, n) / ("", port)."""
+        if port in self.fixed_inputs():
+            return ("fixed", port)
+        for base in self.grouped():
+            g = parse_group_port(base, port)
+            if g is not None:
+                return ("grouped", base, g[0], g[1])
+        for base in self.variadic():
+            if port.startswith(base) and port[len(base):].isdigit():
+                return ("variadic", base)
+        return ("", port)
 
     def fixed_inputs(self) -> dict[str, type]:
         """Non-variadic inputs by port name (optional ones without their '?')."""
@@ -123,6 +164,38 @@ class ProcessorSpec:
         if len(outs) == 1 and not isinstance(result, dict):
             return {next(iter(outs)): result}
         return result or {}
+
+
+def group_port(base: str, group: int, n: int) -> str:
+    """Name of port `n` of group section `group` of grouped input `base`: "in2.1"."""
+    return f"{base}{int(group)}.{int(n)}"
+
+
+def parse_group_port(base: str, port: str) -> tuple[int, int] | None:
+    """(group, n) of a grouped port name of `base` ("in2.1" -> (2, 1)), else None."""
+    if not port.startswith(base):
+        return None
+    g, dot, n = port[len(base):].partition(".")
+    if dot and g.isdigit() and n.isdigit() and int(g) >= 1 and int(n) >= 1:
+        return int(g), int(n)
+    return None
+
+
+GROUP_COLORS = ["#1e88e5", "#e53935", "#43a047", "#8e24aa", "#fb8c00", "#00897b", "#6d4c41", "#d81b60"]
+
+
+def group_color(group: int) -> str:
+    """Colour of group section `group` (the block's port names and its window's plots use the same)."""
+    return GROUP_COLORS[(int(group) - 1) % len(GROUP_COLORS)]
+
+
+def group_letter(group: int) -> str:
+    """Default name of group section `group`: A, B, …, Z, AA, AB, …"""
+    out, k = "", int(group)
+    while k > 0:
+        k, r = divmod(k - 1, 26)
+        out = chr(ord("A") + r) + out
+    return out
 
 
 @dataclass
@@ -161,15 +234,21 @@ def folder_label(folder: str) -> str:
     return folder.replace("_", " ").strip().capitalize()
 
 
+def _folders(module_name: str) -> list[str] | None:
+    """Folders of a module file under nims/modules or a user modules folder (None: defined elsewhere)."""
+    parts = module_name.split(".")
+    if module_name.startswith(MODULES_PACKAGE + "."):
+        return parts[2:-1]
+    if parts[0] == USER_PACKAGE and len(parts) > 2:
+        return parts[2:-1]
+    return None
+
+
 def category_of(module_name: str, given: str | None = None) -> str:
     """Menu of a block, from the folder of its file under nims/modules or a user modules folder (see the module
     docstring). Blocks defined elsewhere use `given` (tests), else "General"."""
-    parts = module_name.split(".")
-    if module_name.startswith(MODULES_PACKAGE + "."):
-        folders = parts[2:-1]
-    elif parts[0] == USER_PACKAGE and len(parts) > 2:
-        folders = parts[2:-1]
-    else:
+    folders = _folders(module_name)
+    if folders is None:
         return given or "General"
     if folders and folders[0] in MENU_FOLDERS:
         return MENU_FOLDERS[folders[0]]
@@ -182,8 +261,11 @@ def processor(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | 
               params: type = NoParams, category: str | None = None, shape: str = "triangle",
               outputs_fn: Callable | None = None, window: str | None = None,
               describe: Callable | None = None, lazy: bool = False, memory: Callable | None = None,
-              stream: str = "whole", output: Callable | None = None, needs_approval: str | None = None):
+              stream: str = "whole", output: Callable | None = None, needs_approval: str | None = None,
+              groups: tuple = (2, None), group_names: Callable | None = None):
     _check_stream(stream)
+    if groups[0] < 1 or (groups[1] is not None and groups[1] < groups[0]):
+        raise ValueError(f"groups={groups!r}: (fewest sections ≥ 1, most sections ≥ fewest or None)")
     def deco(func):
         PROCESSORS[name] = ProcessorSpec(name=name, func=func, params_cls=params, inputs=dict(inputs),
                                          outputs=dict(outputs or {}),
@@ -191,7 +273,8 @@ def processor(name: str, *, inputs: dict[str, type], outputs: dict[str, type] | 
                                          doc=(func.__doc__ or "").strip(), shape=shape, outputs_fn=outputs_fn,
                                          window=window, describe_fn=describe, lazy=lazy or stream != "whole",
                                          memory=memory, stream=stream, output=output,
-                                         needs_approval=needs_approval)
+                                         needs_approval=needs_approval, groups=tuple(groups),
+                                         group_names_fn=group_names)
         return func
     return deco
 

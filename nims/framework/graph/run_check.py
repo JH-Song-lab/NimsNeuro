@@ -94,9 +94,11 @@ def block_estimate(node, ins: list[tuple[str, Est]]) -> tuple[int, Est]:
             inputs = {}
             for port, e in ins:
                 x = stand_in(e)
-                base = port.rstrip("0123456789") if port not in spec.fixed_inputs() else None
-                if base and base in spec.variadic():
-                    inputs.setdefault(base, []).append(x)
+                role = spec.port_role(port)
+                if role[0] == "variadic":
+                    inputs.setdefault(role[1], []).append(x)
+                elif role[0] == "grouped":
+                    inputs.setdefault(role[1], {}).setdefault(role[2], {})[port] = x
                 else:
                     inputs[port] = x
             for port in spec.optional_inputs():

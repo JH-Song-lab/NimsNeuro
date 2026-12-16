@@ -9,8 +9,9 @@ inputs in1, in2, …; outputs that depend on the parameters): refresh() re-syncs
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFontMetricsF, QPainterPath, QPolygonF
+from PySide6.QtGui import QColor, QFontMetricsF, QPainterPath, QPen, QPolygonF
 
+from nims.framework.core.registry import group_color, group_letter
 from nims.framework.graph import model as M
 
 from .block_marks import EDITOR, PLOT, block_shows_plot, draw_mark, mark_size
@@ -76,9 +77,48 @@ class ProcessorItem(NodeItem):
         proxy = getattr(self, "_param_proxy", None)
         return proxy.panel if proxy is not None else None
 
+    # grouped inputs (group sections: core/registry.py) ---------------------------------------------------------
+    SECTION_GAP = 10.0
+
+    def _port_group(self, name: str) -> tuple[int, int] | None:
+        """(group, n) of a grouped input port, else None."""
+        spec = self.node.spec
+        role = spec.port_role(name) if spec is not None else ("",)
+        return (role[2], role[3]) if role[0] == "grouped" else None
+
+    def port_label(self, name: str) -> str:
+        """The name drawn next to an input port: a grouped port shows its group's name ("ctrl 2")."""
+        g = self._port_group(name)
+        if g is None:
+            return name
+        return f"{self.node.group_names().get(g[0]) or group_letter(g[0])} {g[1]}"
+
+    def _sections(self) -> int:
+        """How many group sections the input side has (0: none)."""
+        groups = {g[0] for g in map(self._port_group, self.node.inputs()) if g is not None}
+        return len(groups)
+
+    def _place_inputs(self, h: float):
+        """Input ports top to bottom in the order of node.inputs(), a gap before each new group section."""
+        names = list(self.node.inputs())
+        gaps = max(0, self._sections() - 1) * self.SECTION_GAP
+        step = (h - gaps) / (len(names) + 1)
+        y, last, self._dividers = 0.0, None, []
+        for name in names:
+            g = self._port_group(name)
+            if last is not None and g is not None and g[0] != last:
+                self._dividers.append(y + step / 2 + self.SECTION_GAP / 2)
+                y += self.SECTION_GAP
+            y += step
+            if g is not None:
+                last = g[0]
+            port = self.in_ports.get(name)
+            if port is not None:
+                port.setPos(0, y)
+
     # geometry -----------------------------------------------------------------
     def body_size(self, n_in: int, n_out: int) -> tuple[float, float]:
-        h = max(64.0, self.PORT_STEP * max(n_in, n_out) + 16)
+        h = max(64.0, self.PORT_STEP * max(n_in, n_out) + 16 + max(0, self._sections() - 1) * self.SECTION_GAP)
         w = 78.0 if n_out <= 1 else 96.0
         lw_in, lw_out = self._label_widths()
         mw, mh = mark_size(self.mark)
@@ -94,7 +134,7 @@ class ProcessorItem(NodeItem):
     def _label_widths(self) -> tuple[float, float]:
         """Widths of the port names drawn inside the block (only when a side has several ports)."""
         fm = QFontMetricsF(_font(7))
-        ins, outs = list(self.node.inputs()), list(self.node.outputs())
+        ins, outs = [self.port_label(n) for n in self.node.inputs()], list(self.node.outputs())
         width = lambda names: max((fm.horizontalAdvance(n) for n in names), default=0.0) if len(names) > 1 else 0.0
         return width(ins), width(outs)
 
@@ -140,7 +180,11 @@ class ProcessorItem(NodeItem):
         self.extra = QRectF((w - width) / 2 - 6, top, width + 12, title_h + fm.height() * len(lines) + ph + 6)
         if inline:
             proxy.setPos((w - pw) / 2, top + title_h + 2)
-        self._place_ports_vertical(self.in_ports, 0, 0, h)
+        if self._sections():
+            self._place_inputs(h)
+        else:
+            self._dividers = []
+            self._place_ports_vertical(self.in_ports, 0, 0, h)
         if len(self.out_ports) == 1:
             next(iter(self.out_ports.values())).setPos(w, h / 2)
         else:
@@ -197,8 +241,26 @@ class ProcessorItem(NodeItem):
         p.setFont(_font(7))
         p.setPen(color)
         if len(self.in_ports) > 1:
+            fm = QFontMetricsF(p.font())
+            used = {l.dst_port for l in self.node.graph.links.values() if l.dst == self.node.id} \
+                if self.node.graph is not None else set()
             for name, port in self.in_ports.items():
-                p.drawText(QRectF(6, port.pos().y() - 7, 40, 14), Qt.AlignLeft | Qt.AlignVCenter, name)
+                text, g = self.port_label(name), self._port_group(name)
+                if g is not None:   # the group's colour; a free port of the section is paler
+                    c = QColor(group_color(g[0]))
+                    if name not in used:
+                        c.setAlpha(110)
+                    p.setPen(c)
+                w = max(40.0, fm.horizontalAdvance(text) + 2)
+                p.drawText(QRectF(6, port.pos().y() - 7, w, 14), Qt.AlignLeft | Qt.AlignVCenter, text)
+                p.setPen(color)
+            p.setPen(QPen(QColor("#b0bec5"), 1, Qt.DashLine))
+            for y in getattr(self, "_dividers", []):   # between group sections, as long as the names (inside)
+                half = self.body.height() / 2
+                inside = self.body.width() * (1 - abs(y - half) / max(half, 1)) if len(self.out_ports) <= 1 \
+                    else self.body.width() - 16
+                p.drawLine(QPointF(2, y), QPointF(max(8.0, min(8 + self._label_widths()[0], inside - 4)), y))
+            p.setPen(color)
         if len(self.out_ports) > 1:
             for name, port in self.out_ports.items():
                 w = max(40.0, QFontMetricsF(p.font()).horizontalAdvance(name) + 2)

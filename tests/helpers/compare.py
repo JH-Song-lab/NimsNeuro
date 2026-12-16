@@ -13,6 +13,8 @@ def snapshot(obj):
         return None
     if isinstance(obj, list):
         return [snapshot(o) for o in obj]
+    if isinstance(obj, dict):       # a grouped input: {group: {port: object}}
+        return {"__grouped__": [(g, p, snapshot(o)) for g, ports in obj.items() for p, o in ports.items()]}
     if isinstance(obj, TableData):
         return (obj.df.copy(), dict(obj.roles))
     return {k: np.array(v, copy=True) for k, v in obj._arrays().items()}
@@ -24,6 +26,9 @@ def same(a, b) -> bool:
         return a is b
     if isinstance(a, list):
         return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
+    if isinstance(a, dict) and "__grouped__" in a:
+        x, y = a["__grouped__"], b.get("__grouped__", [])
+        return [k[:2] for k in x] == [k[:2] for k in y] and all(same(p[2], q[2]) for p, q in zip(x, y))
     if isinstance(a, tuple):        # a table: rows and column roles
         return a[1] == b[1] and same(a[0], b[0])
     if isinstance(a, pd.DataFrame):

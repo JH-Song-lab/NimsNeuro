@@ -450,6 +450,9 @@ class Engine:
                   for port in spec.fixed_inputs()}
         for base in spec.variadic():
             inputs[base] = [ctx.input(node, p) for p in node.variadic_ports(base)]
+        for base in spec.grouped():   # {group: {port: value}}
+            inputs[base] = {g: {p: ctx.input(node, p) for p in ports}
+                            for g, ports in node.grouped_ports(base).items()}
         for port in sorted(node.disk_inputs & set(inputs)):   # |▶ disk input: computed once, read from a copy
             value = inputs[port]
             if value is not None and isinstance(getattr(value, "data", None), ComputedArray):
@@ -500,6 +503,9 @@ class Engine:
             if isinstance(value, list):   # variadic: one value per port
                 out[port] = [self._read_shared(ctx.input_fp(node, p), v)
                              for p, v in zip(node.variadic_ports(port), value)]
+            elif isinstance(value, dict):   # grouped: {group: {port: value}}
+                out[port] = {g: {p: self._read_shared(ctx.input_fp(node, p), v) for p, v in ports.items()}
+                             for g, ports in value.items()}
             else:
                 out[port] = self._read_shared(ctx.input_fp(node, port), value) if value is not None else None
         return out

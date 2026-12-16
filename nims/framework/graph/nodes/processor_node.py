@@ -2,8 +2,9 @@
 
 Also used for view blocks (spec.kind == "view": display only, drawn as a monitor) and for blocks with a
 window of their own (spec.window).
-Ports can be variadic (in1, in2, ... growing as links are added) and outputs can depend on
-the parameters (e.g. a channel divider with one output per group).
+Ports can be variadic (in1, in2, ... growing as links are added), grouped (group sections in1.1, in1.2 | in2.1 …
+for group comparisons, each section growing, and a new section once the last is used: core/registry.py) and outputs
+can depend on the parameters (e.g. a channel divider with one output per group).
 
 Disk input (`|▶` on the port, chosen by the user; large recordings): a block that goes over its input more than
 once (stream "two_pass" / "reduce") may take a signal that is computed when read (ComputedArray) from a copy
@@ -16,7 +17,7 @@ from __future__ import annotations
 import re
 
 from nims.framework.core import params as P
-from nims.framework.core.registry import PROCESSORS
+from nims.framework.core.registry import PROCESSORS, group_letter, group_port, parse_group_port
 
 from .. import disk_cache
 from .base import ERROR, Node
@@ -72,6 +73,33 @@ class ProcessorNode(Node):
                 found.append((int(m.group(1)), l.dst_port))
         return [p for _, p in sorted(found)]
 
+    def grouped_ports(self, base: str) -> dict[int, list[str]]:
+        """Connected ports of a grouped input by group section, in number order ({1: ["in1.1", "in1.3"], 2: [...]})."""
+        out: dict[int, list[tuple[int, str]]] = {}
+        if self.graph is not None:
+            for l in self.graph.links.values():
+                g = parse_group_port(base, l.dst_port) if l.dst == self.id else None
+                if g is not None:
+                    out.setdefault(g[0], []).append((g[1], l.dst_port))
+        return {g: [p for _, p in sorted(ports)] for g, ports in sorted(out.items())}
+
+    def group_sections(self, base: str) -> list[int]:
+        """The group sections drawn: at least the fewest the block shows, and one empty section after the last
+        used one (up to the most it takes)."""
+        fewest, most = self.spec.groups if self.spec is not None else (2, None)
+        used = self.grouped_ports(base)
+        n = max(fewest, max(used, default=0) + 1)
+        return list(range(1, (n if most is None else min(n, most)) + 1))
+
+    def group_names(self) -> dict[int, str]:
+        """Names of the group sections (the block's names, else A, B, C, …) for every section drawn."""
+        spec = self.spec
+        if spec is None:
+            return {}
+        names = spec.group_names(self.params)
+        return {g: names.get(g) or group_letter(g)
+                for base in spec.grouped() for g in self.group_sections(base)}
+
     def inputs(self):
         spec = self.spec
         if spec is None:
@@ -81,6 +109,12 @@ class ProcessorNode(Node):
             used = [int(p[len(base):]) for p in self.variadic_ports(base)]
             for i in range(1, max(used, default=0) + 2):  # one free port more than the highest used
                 ports[f"{base}{i}"] = t
+        for base, t in spec.grouped().items():
+            used = self.grouped_ports(base)
+            for g in self.group_sections(base):
+                last = max((parse_group_port(base, p)[1] for p in used.get(g, [])), default=0)
+                for n in range(1, last + 2):   # each section: one free port more than its highest used
+                    ports[group_port(base, g, n)] = t
         return ports
 
     def outputs(self):
