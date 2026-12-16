@@ -1,17 +1,19 @@
 """Publish the committed code to the public GitHub repository, the update source of update_nims.bat.
 
 The public repository keeps its own history: each publish adds ONE commit on top of the public main whose
-files are exactly the committed files of a local branch (default: the current one). The development history
-(other people's commits and e-mail addresses) and uncommitted changes are never sent.
+files are the committed files of a local branch (default: the current one), minus EXCLUDE (report.md, TODO.md).
+The development history (other people's commits and e-mail addresses) and uncommitted changes are never sent.
 
     python tools/publish_public.py              # publish the current branch
     python tools/publish_public.py --dry-run    # show what would be published, send nothing
     python tools/publish_public.py --ref main   # publish another branch
 """
 import argparse
+import os
 import re
 import subprocess
 import sys
+import tempfile
 
 REMOTE = "public"
 URL = "https://github.com/JH-Song-lab/NimsNeuro.git"
@@ -20,13 +22,24 @@ BRANCH = "main"
 NAME = "JH-Song-lab"
 EMAIL = "318078086+JH-Song-lab@users.noreply.github.com"
 SOURCE_TAG = "Source-commit:"
+# committed files that stay in the development repository only (internal notes)
+EXCLUDE = ["report.md", "TODO.md"]
 
 
-def git(*args, check=True):
-    r = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8")
+def git(*args, check=True, env=None):
+    r = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", env=env)
     if check and r.returncode != 0:
         sys.exit(f"git {' '.join(args)} failed:\n{r.stderr.strip()}")
     return r.stdout.strip()
+
+
+def public_tree(src):
+    """The tree of `src` without the EXCLUDE files, built in a throw-away index (the work tree is untouched)."""
+    with tempfile.TemporaryDirectory() as d:
+        env = {**os.environ, "GIT_INDEX_FILE": os.path.join(d, "index")}
+        git("read-tree", src, env=env)
+        git("rm", "--cached", "--quiet", "--ignore-unmatch", "--", *EXCLUDE, env=env)
+        return git("write-tree", env=env)
 
 
 def main():
@@ -41,7 +54,7 @@ def main():
         print(f"added remote '{REMOTE}' -> {URL}")
 
     src = git("rev-parse", "--verify", f"{a.ref}^{{commit}}")
-    tree = git("rev-parse", f"{src}^{{tree}}")
+    tree = public_tree(src)
 
     has_main = bool(git("ls-remote", "--heads", REMOTE, BRANCH))
     parent = last_src = None

@@ -399,7 +399,8 @@ python tests/run_tests.py --slow          # 끝에 느린 파일 목록
 - **버전 올리기**: `nims/__init__.py`의 `__version__`. 창 제목, 패키지 버전, `VERSION.txt`가 이 값을 씁니다.
 - **GitHub로 받는 사람은 공개 저장소 `JH-Song-lab/NimsNeuro`의 `main`을 받습니다.** 공개 저장소는 개발 이력과 따로 자기 이력을 가집니다.
   커밋한 뒤 `python tools/publish_public.py`(먼저 보려면 `--dry-run`)를 실행하면 지금 브랜치의 커밋된 파일 그대로가 커밋 하나로
-  공개 `main`에 올라가고, 받는 사람의 `update_nims.bat`에 잡힙니다. 커밋 안 한 변경과 개발 이력(다른 사람의 커밋·이메일)은 올라가지 않습니다.
+  공개 `main`에 올라가고, 받는 사람의 `update_nims.bat`에 잡힙니다. 커밋 안 한 변경, 개발 이력(다른 사람의 커밋·이메일),
+내부 문서(`report.md`, `TODO.md`; 스크립트의 `EXCLUDE`)는 올라가지 않습니다.
 - **라이브러리를 바꿨을 때**(`pyproject.toml`에 추가 등): Python 3.12 환경에서 전체 테스트를 통과시킨 뒤 `python tools/lock_versions.py`로 `requirements-lock.txt`를 새로 만들어 같이 커밋합니다.
   다른 버전의 Python(예: 3.14)에서 만든 목록은 3.12 PC에 맞지 않을 수 있습니다.
 - 새 라이브러리가 PyPI에 없고 GitHub에만 있으면 `pyproject.toml`에 `"이름 @ git+https://github.com/계정/저장소.git@태그"`로 적습니다. 설치 파일을 고칠 필요는 없습니다.
