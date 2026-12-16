@@ -241,3 +241,15 @@ class ParamProxy(QGraphicsProxyWidget):
     @property
     def panel(self) -> ParamPanel:
         return self.widget()
+
+    def mouseDoubleClickEvent(self, e):
+        """A double-click on the panel's background or a label opens the block like a double-click on the block
+        (its window / settings); inside an editor it stays with the editor (e.g. selecting a word)."""
+        at = self.widget().childAt(e.pos().toPoint())
+        if at is None or isinstance(at, QLabel):
+            opener = getattr(self.parentItem(), "_open_editor", None)
+            if opener is not None:
+                opener()
+                e.accept()
+                return
+        super().mouseDoubleClickEvent(e)

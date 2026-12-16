@@ -169,3 +169,34 @@ def test_param_dialog_conditional_rows():
         dlg.close()
     finally:
         _close(w)
+
+
+def test_a_double_click_on_the_settings_on_a_block_opens_the_block():
+    # the settings drawn on the block cover much of it: a double-click on their background or a label opens the
+    # block's window like a double-click on the block; inside an editor it stays with the editor
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QLabel
+    w = _window()
+    try:
+        node = w.add_processor("Spike Detection", QPointF(0, 0))
+        pump(timeout=0.2)
+        item = w.scene.node_items[node.id]
+        w.view.centerOn(item)
+        pump(timeout=0.1)
+        proxy = item._param_proxy
+        label = next(l for l in proxy.widget().findChildren(QLabel) if l.isVisible() and l.text())
+        at = w.view.mapFromScene(proxy.mapToScene(QPointF(label.geometry().center())))
+        QTest.mouseDClick(w.view.viewport(), Qt.LeftButton, Qt.NoModifier, at)
+        assert pump(lambda: node.id in getattr(w, "_viewer_windows", {}), timeout=5)
+        w._viewer_windows[node.id].close()
+        pump(timeout=0.1)
+        from PySide6.QtWidgets import QAbstractSpinBox, QLineEdit
+        editor = next(e for e in proxy.widget().editors.values()
+                      if e.isVisible() and isinstance(e, (QLineEdit, QAbstractSpinBox)))
+        at = w.view.mapFromScene(proxy.mapToScene(QPointF(editor.geometry().center())))
+        QTest.mouseDClick(w.view.viewport(), Qt.LeftButton, Qt.NoModifier, at)
+        pump(timeout=0.3)
+        assert node.id not in getattr(w, "_viewer_windows", {})
+    finally:
+        _close(w)
