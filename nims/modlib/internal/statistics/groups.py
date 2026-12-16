@@ -30,7 +30,7 @@ import pandas as pd
 from nims.api import TableData, group_letter, param, parse_group_port, warn
 
 from nims.modlib.internal.statistics.common import (CORRECTION_HELP, CORRECTIONS, HOLM, NO_CORRECTION, P_CORRECTED,
-                                                   Field, add_correction, correction_field, correction_note,
+                                                   SIG_CORRECTED, Field, add_correction, correction_field, correction_note,
                                                    d_label, fmt, load_list, short_list, significant, verdict)
 
 EACH_INPUT = ""   # sample = each input
@@ -131,11 +131,12 @@ class Samples:
     averaged: list[str] = field(default_factory=list)   # id columns averaged within a sample
     rows_per_sample: float = 1.0
     names: dict = field(default_factory=dict)
+    cols: tuple = (GROUP, INPUT, PAIR)   # the names of the group / input / pair columns (column_names)
 
     @property
     def key(self) -> list[str]:
         """Columns that say which sample a row is (paired tests match them across groups, without the group)."""
-        return [PAIR] + ([self.sample] if self.sample else [])
+        return [self.cols[2]] + ([self.sample] if self.sample else [])
 
     def note(self) -> str:
         """ "Each input is one sample (16 rows averaged into 1 per input: channel)"."""
@@ -152,6 +153,20 @@ class Samples:
             return [({}, self.df)]
         return [(dict(zip(self.split, k if isinstance(k, tuple) else (k,))), part)
                 for k, part in self.df.groupby(self.split, sort=False, dropna=False)]
+
+
+def column_names(taken) -> tuple[str, str, str]:
+    """Names of the group / input / pair columns that are not columns of the inputs already (Coherence tables
+    have a "pair" column: the pair of channels)."""
+    taken, out = set(taken) | {"_group"}, []
+    for base in (GROUP, INPUT, PAIR):
+        name, k = base, 0
+        while name in taken:
+            k += 1
+            name = f"input {base}" if k == 1 else f"input {base} {k}"
+        taken.add(name)
+        out.append(name)
+    return tuple(out)
 
 
 def samples_table(grouped: dict, values: list[str], sample: str, split: list[str], names: dict, pairs: dict,
@@ -173,6 +188,7 @@ def samples_table(grouped: dict, values: list[str], sample: str, split: list[str
     keep = list(split) + ([sample] if sample else [])
     averaged = [c for c in ids if c not in keep]
     pair_of = pair_names(grouped, pairs)
+    group_col, input_col, pair_col = cols = column_names(list(t0.df.columns))
     parts, counts = [], []
     for g, ports in grouped.items():
         for port, t in ports.items():
@@ -186,15 +202,15 @@ def samples_table(grouped: dict, values: list[str], sample: str, split: list[str
             else:
                 part = vals.mean().to_frame().T
                 counts.append(len(frame))
-            part.insert(0, PAIR, pair_of[port])
-            part.insert(0, INPUT, input_label(port, names))
-            part.insert(0, GROUP, name_of(g, names))
+            part.insert(0, pair_col, pair_of[port])
+            part.insert(0, input_col, input_label(port, names))
+            part.insert(0, group_col, name_of(g, names))
             part["_group"] = g
             parts.append(part)
     df = pd.concat(parts, ignore_index=True)
     per = float(np.mean(counts)) if counts else 1.0
     return Samples(df=df, values=list(values), split=list(split), sample=sample, averaged=averaged,
-                   rows_per_sample=round(per, 2), names=dict(names))
+                   rows_per_sample=round(per, 2), names=dict(names), cols=cols)
 
 
 def group_values(part: pd.DataFrame, value: str) -> dict[int, np.ndarray]:
@@ -227,15 +243,16 @@ def paired_values(s: Samples, part: pd.DataFrame, value: str, a: int, b: int, wh
     ok = np.isfinite(xa) & np.isfinite(xb)
     if (~ok).any():
         warn(f"{where}: {int((~ok).sum())} pair(s) with a missing value were left out")
-    who = list(zip(sa.loc[both, INPUT], sb.loc[both, INPUT]))
+    who = list(zip(sa.loc[both, s.cols[1]], sb.loc[both, s.cols[1]]))
     return xa[ok], xb[ok], [w for w, k in zip(who, ok) if k]
 
 
 def samples_output(s: Samples, table: TableData, step: dict) -> TableData:
-    """The samples as an output table (group, input, pair, [sample], split columns: ids; values)."""
+    """The samples as an output table (group, input, pair, [sample], split columns: ids; values). The first two
+    id columns are always the group and the input, the first info column the pair."""
     df = s.df.drop(columns=["_group"])
-    ids = [GROUP, INPUT] + ([s.sample] if s.sample else []) + list(s.split)
-    return TableData.from_columns(df, ids=ids, info=[PAIR], source=dict(table.source),
+    ids = list(s.cols[:2]) + ([s.sample] if s.sample else []) + list(s.split)
+    return TableData.from_columns(df, ids=ids, info=[s.cols[2]], source=dict(table.source),
                                   history=list(table.history) + [step])
 
 
@@ -313,8 +330,7 @@ def two_group_results(s: Samples, test, where: str, paired: bool, alpha: float, 
             if not why and not np.isfinite(p):
                 why = "the values do not vary"
             center = np.median if use_median else np.mean
-            row = dict(stratum)
-            row.update({"variable": value, "group A": na_, "group B": nb_})
+            row = {"variable": value, "group A": na_, "group B": nb_}
             if paired:
                 d = xb - xa
                 row.update({"n pairs": len(xa), "mean A": float(np.mean(xa)), "mean B": float(np.mean(xb)),
@@ -330,7 +346,9 @@ def two_group_results(s: Samples, test, where: str, paired: bool, alpha: float, 
             row["_centers"] = (float(center(xa)), float(center(xb)), "median" if use_median else "mean")
             row["_pairs"] = who
             row["_why"] = why
-            rows.append(row)
+            taken = set(row) | {P_CORRECTED, SIG_CORRECTED, "conclusion", "pairs"}
+            # the split columns first, renamed when a result column has their name (a split column "p" …)
+            rows.append({(k if k not in taken else f"{k} (per)"): v for k, v in stratum.items()} | row)
     df = pd.DataFrame(rows)
     df = add_correction(df, correction if len(df) > 1 else NO_CORRECTION, alpha)
     m = len(df)

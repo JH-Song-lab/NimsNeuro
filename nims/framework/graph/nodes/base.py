@@ -37,6 +37,10 @@ class Node:
     def inputs(self) -> dict[str, type]:
         return {}
 
+    def input_type(self, port: str) -> type | None:
+        """Type of an input port a link may go to (None: no such input)."""
+        return self.inputs().get(port)
+
     def outputs(self) -> dict[str, type]:
         return {}
 

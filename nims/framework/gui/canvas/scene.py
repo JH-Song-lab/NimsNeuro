@@ -267,9 +267,10 @@ class GraphScene(QGraphicsScene):
         elif event in ("foreach_progress", "node_types"):
             self._refresh_ids([kw["node"].id])
         elif event == "link_added":
+            # ports first: the link may go to a port drawn only once it is used (e.g. "in1.2" of a grouped input)
+            self._refresh_ids([kw["link"].src, kw["link"].dst])
             if kw["link"].id not in self.link_items:
                 self._add_link_item(kw["link"])
-            self._refresh_ids([kw["link"].src, kw["link"].dst])
         elif event == "link_removed":
             self._remove_link_item(kw["link"].id)
             self._refresh_ids([kw["link"].src, kw["link"].dst])

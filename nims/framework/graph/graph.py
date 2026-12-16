@@ -92,9 +92,10 @@ class Graph:
             return "Cannot connect a block to itself."
         if src_port not in src.outputs():
             return f"'{src.title}' has no output '{src_port}'."
-        if dst_port not in dst.inputs():
+        dt = dst.input_type(dst_port)
+        if dt is None:
             return f"'{dst.title}' has no input '{dst_port}'."
-        st, dt = src.outputs()[src_port], dst.inputs()[dst_port]
+        st = src.outputs()[src_port]
         if not types_compatible(st, dt):
             hint = getattr(dst, "type_hint", "")
             return f"Type mismatch: {st.__name__} → {dt.__name__}." + (f" {hint}" if hint else "")

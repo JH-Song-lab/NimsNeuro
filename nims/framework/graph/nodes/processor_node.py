@@ -117,6 +117,22 @@ class ProcessorNode(Node):
                     ports[group_port(base, g, n)] = t
         return ports
 
+    def input_type(self, port: str):
+        """Also any port of a variadic / grouped input that is not drawn yet (e.g. "in1.3" while only in1.1 is
+        used): copies, ungrouping and undo put links back in any order and with gaps."""
+        t = self.inputs().get(port)
+        spec = self.spec
+        if t is not None or spec is None:
+            return t
+        role = spec.port_role(port)
+        if role[0] == "variadic" and port[len(role[1]):].isdecimal() and int(port[len(role[1]):]) >= 1:
+            return spec.variadic()[role[1]]
+        if role[0] == "grouped":
+            most = spec.groups[1]
+            if most is None or role[2] <= most:
+                return spec.grouped()[role[1]]
+        return None
+
     def outputs(self):
         return self.spec.outputs_for(self.params) if self.spec else {}
 

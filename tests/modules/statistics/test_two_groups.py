@@ -138,3 +138,65 @@ def test_the_window_names_groups_shows_pairs_and_warns_when_inputs_were_made_dif
         win.close()
     finally:
         close_window(w)
+
+
+def test_tables_with_a_pair_or_variable_column_keep_their_columns():
+    # Coherence tables have a "pair" column (the channel pair): ours is then "input pair"; a split column named
+    # like a result column ("variable") keeps its values under "variable (per)"
+    def coh(v):
+        return TableData.from_records([{"pair": "1-2", "band": "Theta", "coherence": v},
+                                       {"pair": "1-3", "band": "Theta", "coherence": v + 0.1}], ids=["pair", "band"])
+    g = {gr: {f"in{gr}.{k}": coh(v) for k, v in enumerate(vals, 1)} for gr, vals in ((1, A), (2, B))}
+    for block in ("t-test", "Paired t-test"):
+        out, _ = run(block, g, values=dump_list(["coherence"]), split=dump_list(["pair"]))
+        res = out["out"].df
+        assert list(res["pair"]) == ["1-2", "1-3"], res
+        assert "input pair" in out["samples"].df.columns
+        out, _ = run(block, g, values=dump_list(["coherence"]), sample="pair")
+        assert len(out["out"].df) == 1
+    t = {gr: {f"in{gr}.{k}": TableData.from_records([{"variable": "X", "val": v}, {"variable": "Y", "val": 2 * v}],
+                                                     ids=["variable"]) for k, v in enumerate(vals, 1)}
+         for gr, vals in ((1, A), (2, B))}
+    out, _ = run("t-test", t, values=dump_list(["val"]), split=dump_list(["variable"]))
+    res = out["out"].df
+    assert list(res["variable (per)"]) == ["X", "Y"] and list(res["variable"]) == ["val", "val"]
+
+
+def test_a_pair_changed_after_wires_moved_goes_to_the_right_input():
+    w = main_window()
+    try:
+        block = w.add_processor("Paired t-test", QPointF(600, 0))
+        tables = [w.add_processor("Spectral analysis", QPointF(250, 150 * i)) for i in range(3)]
+        for i, t in enumerate(tables):
+            gen = w.add_processor("Signal generator", QPointF(0, 150 * i))
+            w.graph.connect(gen, "out", t, "in")
+        port_of = lambda t: next(p for p, ty in t.outputs().items() if ty is TableData)
+        w.graph.connect(tables[0], port_of(tables[0]), block, "in1.1")
+        w.graph.connect(tables[1], port_of(tables[1]), block, "in2.1")
+        win = w.open_viewer(block)
+        assert pump(lambda: win.table is not None, timeout=20)
+        w.graph.connect(tables[2], port_of(tables[2]), block, "in1.2")   # rows move down: A 2 is now row 1
+        assert pump(lambda: win.inputs.rowCount() == 3, timeout=20)
+        win.inputs.cellWidget(1, 3).setEditText("7")
+        from nims.modlib.internal.statistics.groups import load_map
+        assert load_map(block.params.pairs) == {"in1.2": "7"}
+        win.close()
+    finally:
+        close_window(w)
+
+
+def test_the_result_is_shown_as_graphs_and_a_summary_table():
+    from nims.modlib.internal.windows.group_result import GroupResultView
+    for block, paired in (("t-test", False), ("Paired t-test", True)):
+        out, _ = run(block, grouped(A, B), values=dump_list(["power"]), split=dump_list(["band"]))
+        view = GroupResultView()
+        view.show_result(out["out"], out["samples"], ["band"], ["power"], 0.05, paired)
+        assert [t["title"] for t in view.tests] == ["Theta", "Gamma"]
+        theta = view.tests[0]
+        assert [g[1] for g in theta["groups"]] == ["A", "B"]
+        assert np.allclose(theta["groups"][0][2], A) and np.allclose(theta["groups"][1][2], B)   # the samples drawn
+        assert len(view.plots.ci.items) == 2
+        rows = view.summary_rows()
+        assert rows[0][0] == "Theta" and rows[0][-1] == "***" and rows[1][-1] == "n/a"
+        assert view.summary.item(0, 0).background().color().name() == "#e8f5e9"   # significant: coloured
+        assert "higher in B" in view.summary.item(0, 0).toolTip()               # the sentence stays as a tooltip

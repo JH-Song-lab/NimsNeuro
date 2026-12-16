@@ -11,12 +11,14 @@ import sys
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QComboBox, QFormLayout, QGroupBox, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QComboBox, QFormLayout, QGroupBox, QLabel, QLineEdit, QSplitter,
                                QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from nims.api import TableData, group_color, group_letter, parse_group_port, to_dict
+from nims.modlib.internal.statistics.common import load_list
 from nims.modlib.internal.statistics.groups import dump_map, group_names_of, input_label, load_map, pair_names
 
+from nims.modlib.internal.windows.group_result import GroupResultView
 from nims.modlib.internal.windows.statistics_form import TableFormWindow
 
 BASE = "in"
@@ -129,6 +131,35 @@ class GroupCompareWindow(TableFormWindow):
         left.layout().insertWidget(1, self.groups_box)
         self.name_edits: dict[int, QLineEdit] = {}
         self._grouped: dict[int, dict[str, object]] = {}
+        # the result as graphs and a summary table (group_result.py) above the full tables
+        self.result = GroupResultView()
+        right = self.tabs.parentWidget().layout()
+        split = QSplitter(Qt.Vertical)
+        right.replaceWidget(self.tabs, split)
+        split.addWidget(self.result)
+        split.addWidget(self.tabs)
+        split.setStretchFactor(0, 3)
+        split.setStretchFactor(1, 2)
+        right.setStretchFactor(split, 1)
+        self.conclusion.hide()   # shown for errors only
+
+    # result --------------------------------------------------------------------------------------------------
+    def on_outputs(self, outputs: dict):
+        super().on_outputs(outputs)
+        out, samples = outputs.get("out"), outputs.get("samples")
+        if not isinstance(out, TableData):
+            self.result.clear()
+            return
+        self.conclusion.hide()
+        module = _module(self.node.spec)
+        self.result.show_result(out, samples if isinstance(samples, TableData) else None,
+                                load_list(self.params.split), load_list(self.params.values), float(self.params.alpha),
+                                self.paired, getattr(module, "CENTER", "mean"))
+
+    def on_error(self, message: str):
+        super().on_error(message)
+        self.result.clear()
+        self.conclusion.show()
 
     # inputs ------------------------------------------------------------------------------------------------
     def on_inputs(self, inputs: dict):
@@ -190,8 +221,10 @@ class GroupCompareWindow(TableFormWindow):
                     box.setEditable(True)
                     box.setToolTip("Inputs with the same pair in both groups are compared with each other "
                                    "(e.g. the same animal before and after).")
-                    box.currentTextChanged.connect(lambda text, port=port: self._set_pair(port, text))
+                    # the row's input is read when the text changes: rows move when wires are added or removed
+                    box.currentTextChanged.connect(lambda text, box=box: self._set_pair(box.property("port"), text))
                     self.inputs.setCellWidget(r, 3, box)
+                box.setProperty("port", port)
                 box.blockSignals(True)
                 box.clear()
                 box.addItems(options)

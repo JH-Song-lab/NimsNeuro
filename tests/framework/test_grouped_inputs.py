@@ -137,3 +137,52 @@ def test_the_block_draws_group_names_and_sections():
         assert ys == sorted(ys)                                          # top to bottom in section order
     finally:
         close_window(w)
+
+
+def test_links_go_to_ports_not_drawn_yet_and_copies_keep_them():
+    # copies, ungrouping and undo put links back in any order and with gaps: in1.2 without in1.1, in3.1 with
+    # section 2 empty; a block with groups=(2, 3) still has no fourth section
+    g = M.Graph()
+    node = g.add_node(M.ProcessorNode("GI groups"))
+    g.connect(_source(g, 1), "out", node, "in1.2")
+    g.connect(_source(g, 2), "out", node, "in3.1")
+    assert node.grouped_ports("in") == {1: ["in1.2"], 3: ["in3.1"]}
+    assert g.can_connect(_source(g, 3), "out", node, "in4.1") is not None
+    w = main_window()
+    try:
+        srcs = [w.add_processor("GI const", QPointF(0, 100 * i)) for i in range(3)]
+        block = w.add_processor("GI groups", QPointF(300, 0))
+        first = w.graph.connect(srcs[0], "out", block, "in1.1")
+        w.graph.connect(srcs[1], "out", block, "in1.2")
+        w.graph.connect(srcs[2], "out", block, "in2.1")
+        w.graph.disconnect(first)                                       # a gap: in1.2 without in1.1
+        w.scene.clearSelection()
+        for n in (srcs[1], srcs[2], block):
+            w.scene.node_items[n.id].setSelected(True)
+        w.duplicate_selected()
+        copy = next(n for n in w.graph.nodes.values() if getattr(n, "processor", "") == "GI groups" and n is not block)
+        assert sorted(l.dst_port for l in w.graph.links.values() if l.dst == copy.id) == ["in1.2", "in2.1"]
+        drawn = sorted(li.link.dst_port for li in w.scene.link_items.values() if li.link.dst == copy.id)
+        assert drawn == ["in1.2", "in2.1"]                              # and both wires are drawn
+    finally:
+        close_window(w)
+
+
+def test_ungrouping_draws_a_wire_to_a_port_after_a_gap():
+    from nims.framework.graph import grouping
+    w = main_window()
+    try:
+        srcs = [w.add_processor("GI const", QPointF(0, 100 * i)) for i in range(3)]
+        block = w.add_processor("GI groups", QPointF(300, 0))
+        first = w.graph.connect(srcs[0], "out", block, "in1.1")
+        w.graph.connect(srcs[1], "out", block, "in1.2")
+        w.graph.connect(srcs[2], "out", block, "in2.1")
+        w.graph.disconnect(first)
+        grp = grouping.group_nodes(w.graph, {srcs[1].id, srcs[2].id, block.id})
+        pump(timeout=0.1)
+        grouping.ungroup(w.graph, grp)
+        pump(timeout=0.1)
+        drawn = sorted(li.link.dst_port for li in w.scene.link_items.values() if li.link.dst == block.id)
+        assert drawn == ["in1.2", "in2.1"]
+    finally:
+        close_window(w)
