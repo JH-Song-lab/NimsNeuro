@@ -1,7 +1,7 @@
 # NimsNeuro 모듈 개발 가이드
 
 새 블록, 창이 있는 블록, view 블록, 파일 형식, 데이터 타입을 추가하거나 기존 것을 고칠 때 보는 문서입니다.
-사용법은 [README.md](../README.md), 앞으로 할 일은 [TODO.md](../TODO.md)에 있습니다. TODO의 **진행 중 / 앞으로 할 것**만 작업하고, **제안**은 사용자에게 묻고 승인받은 뒤 진행합니다.
+사용법은 [MANUAL_ko.md](MANUAL_ko.md), 앞으로 할 일은 [TODO.md](../TODO.md)에 있습니다. TODO의 **진행 중 / 앞으로 할 것**만 작업하고, **제안**은 사용자에게 묻고 승인받은 뒤 진행합니다.
 
 ## 1. 빠른 시작: 뼈대 생성기
 
@@ -27,7 +27,7 @@ reader·writer는 `tests/io/`)를 만듭니다. 모든 모듈이 지켜야 할 �
 2. `python tests/run_tests.py --changed`로 통과하는지 확인합니다(새 모듈의 정답 테스트 + contract).
 3. 파일 안의 `TODO`를 실제 계산으로 바꾸고, 테스트에 답을 아는 입력과 그 답을 넣습니다.
 4. 앱(`run_nims.bat`)에서 블록을 놓고 확인합니다. 메뉴·편집 창·포트 검사는 선언에서 자동으로 만들어집니다.
-5. 커밋 전에 `python tests/run_tests.py --changed`를 다시 돌리고 README의 블록 목록에 한 줄 추가합니다. 전체 테스트는 배포 전에 돌립니다.
+5. 커밋 전에 `python tests/run_tests.py --changed`를 다시 돌리고 MANUAL_ko.md의 블록 목록에 한 줄 추가합니다. 전체 테스트는 배포 전에 돌립니다.
 
 | 종류 | 만들어지는 파일 | 언제 |
 |---|---|---|
@@ -391,7 +391,7 @@ python tests/run_tests.py --slow          # 끝에 느린 파일 목록
 | `requirements-lock.txt` | 테스트를 통과한 라이브러리 버전 (pip constraints). 맞지 않는 PC에서는 최신 버전으로 설치 |
 
 - **USB용 폴더 만들기**: 커밋한 뒤 `python tools/make_release.py` → `dist/NimsNeuro/`(USB에 그대로 복사)와 `dist/NimsNeuro-<버전>.zip`.
-  커밋된 코드에서 사용자에게 필요한 파일(`nims/`, README, SETUP, bat, lock, `VERSION.txt`)만 담고, tests, tools, TODO, 개발 가이드, 커밋 안 한 변경은 뺍니다. `--ref main`으로 다른 브랜치를 씁니다.
+  커밋된 코드에서 사용자에게 필요한 파일(`nims/`, README, MANUAL_ko, SETUP, bat, lock, `VERSION.txt`)만 담고, tests, tools, TODO, 개발 가이드, 커밋 안 한 변경은 뺍니다. `--ref main`으로 다른 브랜치를 씁니다.
 - **코드만 바뀌었으면 추가 작업 없이** 커밋 → `make_release.py`로 됩니다(`nims/` 전체가 담김). `nims/` 밖에 사용자에게 줄 파일을 새로 두면 `make_release.py`의 `INCLUDE`에 넣습니다.
 - **예제(Help ▸ Examples)**: `examples/<이름>/` 폴더 하나가 예제 하나이고, 커밋된 것만 릴리스에 담깁니다. 넣기·바꾸기는 앱의
   Workspace ▸ Save ▾ ▸ Save as example…, 빼기는 폴더를 지우고 커밋. 시연용 "Demo - all features"는 `python tools/make_demo.py`로
@@ -415,5 +415,5 @@ python tests/run_tests.py --slow          # 끝에 느린 파일 목록
 - [ ] 입력을 제자리에서 바꾸지 않음, 이력(`history`)에 한 단계 추가
 - [ ] 사용자에게 보이는 오류 문장이 무엇을 고칠지 알려 줌
 - [ ] 정답 테스트(답을 아는 입력과 그 답), `run_tests.py --changed` 통과(커밋 전)
-- [ ] README 블록 목록에 한 줄
+- [ ] MANUAL_ko.md 블록 목록에 한 줄
 - [ ] TODO.md에서 그 항목을 지움

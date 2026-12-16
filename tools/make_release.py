@@ -3,7 +3,7 @@
     python tools/make_release.py                  # dist/NimsNeuro/ and dist/NimsNeuro-<version>.zip, from HEAD
     python tools/make_release.py --ref main       # from another branch / tag / commit
 
-The folder holds nims/, examples/ (the example workspaces), README.md, docs/SETUP.md, pyproject.toml, requirements-lock.txt, the run / install /
+The folder holds nims/, examples/ (the example workspaces), README.md, docs/MANUAL_ko.md, docs/SETUP.md, pyproject.toml, requirements-lock.txt, the run / install /
 update .bat files and VERSION.txt (version, commit, recent changes). Development files (tests/, tools/,
 TODO.md, docs/DEVELOPING.md) and uncommitted changes are left out. The receiver puts the NimsNeuro
 folder anywhere and double-clicks install_nims.bat, then run_nims.bat (docs/SETUP.md).
@@ -22,7 +22,7 @@ import tarfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAME = "NimsNeuro"
-INCLUDE = ["nims", "examples", "README.md", "docs/SETUP.md", "pyproject.toml", "requirements-lock.txt",
+INCLUDE = ["nims", "examples", "README.md", "docs/MANUAL_ko.md", "docs/SETUP.md", "pyproject.toml", "requirements-lock.txt",
            "run_nims.bat", "install_nims.bat", "update_nims.bat"]
 
 
