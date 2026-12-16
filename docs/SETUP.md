@@ -15,15 +15,15 @@ Windows PC에 NIMS Neuro를 처음 설치하는 순서입니다. 프로그래밍
 설치할 폴더를 묻고 그 안에 `NimsNeuro`를 복사해 설치합니다. 폴더를 직접 복사해 두고 거기서 `install_nims.bat`을 실행해도 됩니다.
 설치가 이 위치를 기억하므로, 설치한 뒤에는 폴더를 옮기지 않습니다(옮겼다면 옮긴 곳에서 3번을 다시 실행).
 
-**B. GitHub로 받기**: 저장소 `WoojaeButterworth/NimsNeuro`는 비공개라 관리자에게 GitHub 계정으로 초대를 받아야 합니다.
+**B. GitHub로 받기**: 저장소 [`JH-Song-lab/NimsNeuro`](https://github.com/JH-Song-lab/NimsNeuro)는 공개라 GitHub 계정 없이 받을 수 있습니다.
 이렇게 받으면 나중에 `update_nims.bat` 더블클릭만으로 업데이트됩니다.
 
 1. [Git for Windows](https://git-scm.com/download/win)를 설치합니다(옵션은 모두 기본값).
-2. 시작 메뉴에서 **Git Bash**를 열고, 넣을 상위 폴더로 이동해 받습니다. 처음 한 번 GitHub 로그인 창이 뜹니다.
+2. 시작 메뉴에서 **Git Bash**를 열고, 넣을 상위 폴더로 이동해 받습니다.
 
    ```bash
    cd /c/Tools               # C:\Tools 안에 넣을 때
-   git clone https://github.com/WoojaeButterworth/NimsNeuro.git
+   git clone https://github.com/JH-Song-lab/NimsNeuro.git
    ```
 
 ## 2. 스마트 앱 컨트롤 끄기 (Windows 11)
