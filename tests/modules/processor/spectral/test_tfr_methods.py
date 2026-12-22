@@ -307,3 +307,12 @@ def test_spectral_viewer_window_method_choice():
         mw.live.wait(5000)
         mw.dirty = False
         mw.close()
+
+
+def test_spectrogram_ignores_an_offset_of_the_signal():
+    """Each window's mean is removed: a recording shifted by a constant has the same spectrum."""
+    x = np.random.default_rng(0).normal(size=(1, 1000))
+    taper = np.hanning(200)
+    _, _, a = tapered_spectrogram(x, 1000.0, taper, 100)
+    _, _, b = tapered_spectrogram(x + 500.0, 1000.0, taper, 100)
+    np.testing.assert_allclose(b, a, rtol=1e-4, atol=1e-9)

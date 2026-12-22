@@ -232,3 +232,9 @@ def test_coherence_window_draws_follows_settings_and_exports():
         assert extract(plots[0][1]).of  # the Pro editor can redraw it
     finally:
         _close(w, *([win] if win else []))
+
+
+def test_band_means_take_both_edges_and_nothing_outside():
+    from nims.modules.processor.connectivity.coherence import band_means
+    freqs, v = np.array([1.0, 2.0, 3.0, 4.0]), np.array([[10.0, 1.0, 3.0, 50.0]])
+    assert band_means(freqs, v, 2.0, 3.0)[0] == 2.0 and np.isnan(band_means(freqs, v, 5.0, 6.0)[0])

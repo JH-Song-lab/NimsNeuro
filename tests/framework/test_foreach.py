@@ -571,9 +571,12 @@ def test_gui_frame_header_click_selects_the_frame_and_delete_removes_it():
         vp = w.view.mapFromScene(hdr.mapToScene(QPointF(local)))
         QTest.mouseClick(w.view.viewport(), Qt.LeftButton, Qt.NoModifier, vp)
         pump(timeout=0.05)
+        selected = w.scene.selectedItems()
         QTest.keyClick(w.view.viewport(), Qt.Key_Backspace if where == "cores" else Qt.Key_Delete)
         pump(timeout=0.05)
-        return fr.id not in w.ws.graph.nodes
+        # this test fails now and then (cause unknown): say what the click did
+        state = f"{where}: selected {[type(i).__name__ for i in selected]}, focus {APP.focusWidget()}, click at {vp}"
+        return fr.id not in w.ws.graph.nodes, state
 
     with tempfile.TemporaryDirectory() as tmp:
         write_recs(tmp, n=2)
@@ -583,6 +586,7 @@ def test_gui_frame_header_click_selects_the_frame_and_delete_removes_it():
                 fr = F.new_frame(w.ws.graph, pos=(0, 0), pattern=os.path.join(tmp, "*.npz"))
                 w.view.fit_all()
                 pump(timeout=0.1)
-                assert click_delete(w, fr, where) is deleted, where
+                gone, state = click_delete(w, fr, where)
+                assert gone is deleted, state
             finally:
                 close_window(w)

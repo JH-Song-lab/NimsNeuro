@@ -5,6 +5,10 @@
     python tests/run_tests.py modules/processor/spike io    # several
     python tests/run_tests.py --slow              # also list the slowest files at the end
     python tests/run_tests.py --changed           # only what the uncommitted changes (git) can affect
+    python tests/run_tests.py --jobs 1            # one file after another in this process (to debug)
+
+Each test file runs in its own process, several at a time (half the CPU cores; a file with a line `PARTS = n` is
+split into n processes). A file whose process dies counts as failed, also when it dies while closing.
 
 --changed while developing and before a commit; everything before a release. What --changed picks:
     a module in nims/modules (block, window, view, reader, writer)   the tests naming it, plus contract/
@@ -25,6 +29,7 @@ Folders:
     gui/         canvas and main-window behaviour (offscreen Qt)
     helpers/     shared sample data and Qt helpers (not tests)
 """
+import concurrent.futures
 import importlib.util
 import json
 import os
@@ -40,6 +45,8 @@ sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 # autosave copies, channel maps and the module library of tests are temporary folders, never the user's own
+# (test files running at the same time each get their own: a child process does not inherit these)
+_GIVEN = set(os.environ)
 os.environ.setdefault("NIMS_AUTOSAVE_DIR", tempfile.mkdtemp(prefix="nims-autosave-"))
 os.environ.setdefault("NIMS_CHANNEL_MAP_DIR", tempfile.mkdtemp(prefix="nims-probes-"))
 os.environ.setdefault("NIMS_APPROVAL_FILE", os.path.join(tempfile.mkdtemp(prefix="nims-approved-"), "approved.json"))
@@ -156,10 +163,70 @@ def load(rel: str):
     return mod
 
 
+def _parts(rel: str) -> int:
+    m = re.search(r"^PARTS = (\d+)", _read("tests/" + rel), re.M)
+    return int(m.group(1)) if m else 1
+
+
+def _run_file(job: tuple[str, int, int]) -> tuple[str, str, int, int, float]:
+    """One test file (or one part of it) in its own process: (label, output, passed, total, seconds)."""
+    rel, part, parts = job
+    env = {k: v for k, v in os.environ.items() if k in _GIVEN or k == "NIMS_TEST_CHANGED"}
+    env.update(PYTHONIOENCODING="utf-8", NIMS_TEST_PART=f"{part}/{parts}")
+    for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        env.setdefault(k, "2")                    # the processes share the cores
+    label = rel[:-3] + (f" (part {part + 1} of {parts})" if parts > 1 else "")
+    start = time.time()
+    try:
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), "--jobs", "1", "--exact", rel], cwd=ROOT,
+                           env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=FILE_TIMEOUT)
+        out, code = r.stdout.decode("utf-8", "replace"), r.returncode
+    except subprocess.TimeoutExpired as e:
+        out, code = (e.stdout or b"").decode("utf-8", "replace"), f"none: stopped after {FILE_TIMEOUT} s"
+    m = re.search(r"^(\d+)/(\d+) passed in ", out, re.M)
+    passed, total = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+    if m is None or (code != 0 and passed == total):
+        total += 1
+        out += f"\nFAIL {label} (its process ended badly, exit code {code})\n"
+    return label, re.sub(r"\n*^\d+/\d+ passed in .*\n", "\n", out, flags=re.M).strip("\n"), passed, total, time.time() - start
+
+
+def run_parallel(files: list[str], jobs: int, show_slow: bool) -> int:
+    work = [(f, k, _parts(f)) for f in files for k in range(_parts(f))]
+    work.sort(key=lambda j: (-j[2], -os.path.getsize(os.path.join(HERE, j[0]))))   # the long ones first
+    start, done = time.time(), []
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+        for f in concurrent.futures.as_completed([pool.submit(_run_file, j) for j in work]):
+            done.append(f.result())
+            print(done[-1][1], flush=True)
+    passed, total = sum(d[2] for d in done), sum(d[3] for d in done)
+    if passed < total:
+        print("\nfailed:")
+        for d in done:
+            for line in re.findall(r"^FAIL .*", d[1], re.M):
+                print("  " + line)
+    print(f"\n{passed}/{total} passed in {time.time() - start:.0f} s ({jobs} at a time)")
+    if show_slow:
+        for d in sorted(done, key=lambda d: -d[4])[:15]:
+            print(f"  {d[4]:6.1f} s  {d[0]}")
+    return 1 if passed < total else 0
+
+
+FILE_TIMEOUT = 900
+
+
 def main(argv: list[str]) -> int:
     show_slow = "--slow" in argv
-    filters = [a for a in argv if not a.startswith("--")]
-    files = test_files(filters)
+    argv, jobs = list(argv), max(1, (os.cpu_count() or 2) // 2)
+    if "--jobs" in argv:
+        i = argv.index("--jobs")
+        jobs = int(argv[i + 1])
+        del argv[i:i + 2]
+    filters = [a.replace("\\", "/").removeprefix("tests/") for a in argv if not a.startswith("--")]
+    files = filters if "--exact" in argv else test_files(filters)
+    if filters and not files:
+        print(f"no test file matches: {' '.join(filters)}")
+        return 1
     if "--changed" in argv:
         changed = changed_files()
         picked, notes, names = tests_for_changes(changed)
@@ -175,6 +242,8 @@ def main(argv: list[str]) -> int:
                 print(f"contract/ checks only: {', '.join(sorted(names))}")
         else:
             print("running everything")
+    if jobs > 1 and len(files) > 1:
+        return run_parallel(files, jobs, show_slow)
     failed, total, times = 0, 0, {}
     for rel in files:
         start = time.time()

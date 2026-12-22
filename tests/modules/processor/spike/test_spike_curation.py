@@ -828,3 +828,16 @@ def test_units_without_waveforms_windows():
         mw.live.wait(5000)
         mw.dirty = False
         mw.close()
+
+
+def test_realign_follows_the_shape_not_a_nearer_peak():
+    """An uneven spike shape at known places; the peaks given are off by up to 6 samples."""
+    from nims.modlib.internal.spike.realign import realign_peaks
+    pre, post = 10, 20
+    k = np.arange(-pre, post)
+    shape = -60 * np.exp(-(k / 2.0) ** 2) + 100 * np.exp(-((k - 9) / 4.0) ** 2)     # a trough, then a larger hump
+    true = np.array([200, 500, 800, 1100])
+    row = np.random.default_rng(0).normal(0, 1, 1400)
+    for p in true:
+        row[p - pre:p + post] += shape
+    np.testing.assert_array_equal(realign_peaks(row, true + [6, -5, 3, 0], shape, pre, post, 8), true)

@@ -88,3 +88,10 @@ def test_block_table_events_and_artifacts():
         assert "End" in str(e)
     view = plot_of(out["table"])
     assert view.units == ["1", "2"] and len(view.bursts[0]) == len(starts) and view.in_burst[0].sum() == 5 * len(starts)
+
+
+def test_a_burst_overlaps_a_bad_interval_only_when_they_share_time():
+    from nims.modules.processor.spike.burst_detection import _overlaps
+    bad = [(2.0, 3.0)]
+    assert not _overlaps(1.0, 2.0, bad) and not _overlaps(3.0, 4.0, bad)       # they only touch
+    assert _overlaps(1.0, 2.5, bad) and _overlaps(2.5, 4.0, bad) and _overlaps(2.2, 2.4, bad) and _overlaps(1, 4, bad)

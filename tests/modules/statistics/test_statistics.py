@@ -202,6 +202,12 @@ def test_filter_rows_and_select_columns():
         columns=json.dumps([["power", "P"]]))) == [("columns", "power → P")]
 
 
+def test_filter_rows_comparisons_at_the_limit():
+    t = TableData.from_columns({"v": [1.0, 2.0, 3.0]})
+    for op, kept in ((">", [3]), ("≥", [2, 3]), ("<", [1]), ("≤", [1, 2]), ("=", [2]), ("≠", [1, 3])):
+        assert list(run("Filter rows", {"in": t}, column="v", op=op, value="2")["out"].df["v"]) == kept, op
+
+
 def test_table_tools_carry_the_column_roles():
     t = TableData.from_columns({"animal": ["a1", "a1", "a2", "a2"], "cond": ["ctrl", "drug"] * 2,
                                 "power": [1.0, 2.0, 3.0, 4.0]}, ids=["animal", "cond"])

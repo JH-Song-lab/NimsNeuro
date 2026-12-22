@@ -11,6 +11,7 @@ import tracemalloc
 
 import numpy as np
 
+from helpers.changed import pick
 from helpers.in_file import in_file
 from helpers.samples import inputs_for
 from nims.framework.core import load_plugins
@@ -23,6 +24,7 @@ from nims.framework.datatype.lazy import LazyArray, materialize
 from nims.framework.graph.engine import Engine
 
 load_plugins()
+PARTS = 8                    # the runner splits the blocks over this many processes (NIMS_TEST_PART="k/n")
 FS = 1000.0
 SHAPES = [(4, 50_000), (8, 25_000), (1, 200_000)]   # 0.8 MB each: channels vs samples (one channel: the
                                                      # per-sample work of one channel at a time shows)
@@ -78,6 +80,13 @@ def signal(n_ch, n, bad=False):
 
 
 def blocks():
+    """The blocks to check: all, or the changed ones on a --changed run; of those the part this process does."""
+    part, parts = map(int, os.environ.get("NIMS_TEST_PART", "0/1").split("/"))
+    names = set(pick(sorted(n for n, _ in signal_blocks()))[part::parts])
+    return [(n, s) for n, s in signal_blocks() if n in names]
+
+
+def signal_blocks():
     only = [s.strip() for s in os.environ.get("NIMS_MEMORY_ONLY", "").split(",") if s.strip()]
     for name, spec in sorted(PROCESSORS.items()):
         if spec.category.startswith("_") or not any(t is SignalData for t in spec.inputs.values()) \

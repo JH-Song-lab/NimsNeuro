@@ -200,3 +200,10 @@ def test_the_result_is_shown_as_graphs_and_a_summary_table():
         assert rows[0][0] == "Theta" and rows[0][-1] == "***" and rows[1][-1] == "n/a"
         assert view.summary.item(0, 0).background().color().name() == "#e8f5e9"   # significant: coloured
         assert "higher in B" in view.summary.item(0, 0).toolTip()               # the sentence stays as a tooltip
+
+
+def test_effect_sizes_have_the_textbook_values():
+    from nims.modlib.internal.statistics.groups import cohen_d, cohen_dz
+    # variances 1 and 20/3, sizes 3 and 4: pooled variance (2·1 + 3·20/3) / 5 = 4.4, difference of the means 5
+    assert np.isclose(cohen_d([1.0, 2.0, 3.0], [4.0, 6.0, 8.0, 10.0]), 5 / np.sqrt(4.4))
+    assert np.isclose(cohen_dz([1.0, 2.0, 3.0], [2.0, 4.0, 6.0]), 2.0)      # differences 1, 2, 3: mean 2, SD 1
