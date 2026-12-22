@@ -136,9 +136,9 @@ def test_toolbar_live_switch_status_and_palettes():
             assert block_kind(PROCESSORS["Frequency filter"]) == "processor"
             names = [a.text() for m in w.block_menus["processor"].actions() if m.menu() for a in m.menu().actions()]
             assert "Frequency filter" in names and "_LiveGain" not in names  # "_" categories stay hidden
-            assert block_kind(PROCESSORS["Compare two groups"]) == "statistics"
-            assert "Compare two groups" not in names  # statistics blocks only in their own menu
-            assert "Compare two groups" in [a.text() for a in w.block_menus["statistics"].actions()]
+            assert block_kind(PROCESSORS["Describe"]) == "statistics"
+            assert "Describe" not in names  # statistics blocks only in their own menu
+            assert "Describe" in [a.text() for a in w.block_menus["statistics"].actions()]
             assert "held" in w.live_status.memory.text()
             w.live_status.clear_btn.click()
             assert len(w.live.cache) == 0

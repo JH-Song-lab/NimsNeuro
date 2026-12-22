@@ -22,9 +22,8 @@ Output: the input table with "p (corrected)" and "significant (corrected)" added
 tests. A "conclusion" column of the input (written from the uncorrected p) is renamed
 "conclusion (uncorrected p)".
 
-The test blocks (Compare two groups, Compare 3+ groups, Correlation) have the same choice built in
-("Correct for several tests") for the rows of their own result; use this block for any other table,
-or to correct the rows of several results together after joining them.
+The test blocks (Two groups, 3+ groups, Relation) have the same choice built in ("Correct for several tests") for the
+rows of their own result; use this block for any other table with p-values (e.g. Granger causality).
 """
 from __future__ import annotations
 

@@ -34,10 +34,12 @@ from nims.api import TableData, group_letter, param, parse_group_port, warn
 from nims.modlib.internal.statistics.common import (BONFERRONI, CORRECTION_HELP, CORRECTIONS, HOLM, NO_CORRECTION,
                                                    P_CORRECTED, SIG_CORRECTED, Field, add_correction,
                                                    correction_field, correction_note, d_label, fmt, load_list,
-                                                   rank_r_label, short_list, significant, verdict)
+                                                   rank_r_label, sentence, short_list, significant, verdict)
 
 EACH_INPUT = ""   # sample = each input
+EACH_ROW = "each row"   # sample = every row of the tables (Relation and Describe)
 GROUP, INPUT, PAIR = "group", "input", "pair"
+ROW = "row number"   # the sample column when every row is a sample
 # id columns that repeat the same measurement: averaging over them is the usual thing to do. Averaging over any
 # other column (band, label, time bin …) mixes different things, and the editor window says so.
 REPEATS = {"channel", "unit", "epoch", "event", "burst", "window_start_s"}
@@ -145,9 +147,9 @@ class Samples:
         return [self.cols[2]] + ([self.sample] if self.sample else [])
 
     def note(self) -> str:
-        """ "Each input is one sample (16 rows averaged into 1 per input: channel)"."""
+        """ "one sample = one input (16 rows averaged into 1 per input: channel)"."""
         unit = "input" if not self.sample else self.sample
-        text = f"one sample = one {unit}"
+        text = f"one sample = one {unit}" if self.sample != ROW else "one sample = one row"
         if self.averaged and self.rows_per_sample > 1:
             text += (f" ({self.rows_per_sample:g} rows averaged into 1 per {unit}: "
                      f"{', '.join(self.averaged)})")
@@ -186,13 +188,17 @@ def samples_table(grouped: dict, values: list[str], sample: str, split: list[str
     if missing:
         raise ValueError(f"{where}: {short_list(missing)} is not a value column of the inputs. Values: "
                          f"{short_list(t0.value_columns, 10)}.")
-    for c in ([sample] if sample else []) + list(split):
+    each_row = sample == EACH_ROW
+    if each_row:
+        sample = ROW
+    for c in ([sample] if sample and not each_row else []) + list(split):
         if c not in ids:
             raise ValueError(f"{where}: '{c}' is not a column that says what a row is ({short_list(ids, 10)}).")
     if sample and sample in split:
         raise ValueError(f"{where}: '{sample}' cannot be both the sample and tested separately.")
     keep = list(split) + ([sample] if sample else [])
-    averaged = [c for c in ids if c not in keep]
+    averaged = [] if each_row else [c for c in ids if c not in keep and any(
+        varies(t.df, c, keep) for ports in grouped.values() for t in ports.values())]
     called = [name_of(g, names) for g in grouped]
     same = [n for n in dict.fromkeys(called) if called.count(n) > 1]
     if same:
@@ -202,7 +208,7 @@ def samples_table(grouped: dict, values: list[str], sample: str, split: list[str
     parts, counts = [], []
     for g, ports in grouped.items():
         for port, t in ports.items():
-            df = t.df
+            df = t.df if not each_row else t.df.assign(**{ROW: np.arange(1, t.n_rows + 1)})
             vals = df[values].apply(pd.to_numeric, errors="coerce")
             frame = pd.concat([df[keep].reset_index(drop=True), vals.reset_index(drop=True)], axis=1)
             if keep:
@@ -223,14 +229,23 @@ def samples_table(grouped: dict, values: list[str], sample: str, split: list[str
                    rows_per_sample=round(per, 2), names=dict(names), cols=cols)
 
 
+def varies(df: pd.DataFrame, column: str, keep: list[str]) -> bool:
+    """Has `column` several values inside one sample (rows with the same `keep` columns)? A sweep's "run" does not when
+    its parameters are kept: it only numbers them."""
+    if not keep:
+        return df[column].nunique() > 1
+    return bool((df.groupby(keep, sort=False, dropna=False)[column].nunique() > 1).any())
+
+
 def averaged_over(t: TableData, sample: str, split: list[str]) -> list[tuple[str, list[str]]]:
     """[(id column, its values)] that are averaged into one sample with these settings (columns with one value
-    only are left out)."""
+    per sample are left out)."""
     out = []
-    for c in id_columns(t):
+    keep = [c for c in dict.fromkeys([*split, sample]) if c in t.df.columns]
+    for c in id_columns(t) if sample != EACH_ROW else ():
         if c != sample and c not in split:
             values = list(dict.fromkeys(str(v) for v in t.df[c].dropna()))
-            if len(values) > 1:
+            if varies(t.df, c, keep):
                 out.append((c, values))
     return out
 
@@ -327,7 +342,7 @@ def two_group_block(p, grouped_in, where: str, test, **results) -> dict:
     s = samples_table(grouped, values, p.sample, load_list(p.split), group_names_of(p.group_names),
                       load_map(p.pairs), where)
     df = two_group_results(s, test, where, alpha=p.alpha, correction=p.correction, **results)
-    step = {"step": where, "values": values, "sample": p.sample or "each input"}
+    step = {"op": where, "values": values, "sample": p.sample or "each input"}
     t0 = first_table(grouped)
     out = TableData.from_columns(df, ids=list(s.split) + ["variable"], source=dict(t0.source),
                                  history=list(t0.history) + [step])
@@ -415,7 +430,7 @@ def two_group_results(s: Samples, test, where: str, paired: bool, alpha: float, 
         pair_text.append("; ".join(f"{x}–{y}" for x, y in row["_pairs"]))
         if row["_why"]:
             texts.append(f"could not be computed ({row['_why']}): {row['variable']} — {word} {fmt(ma)} in {na_}, "
-                         f"{fmt(mb)} in {nb_}. {s.note().capitalize()}.")
+                         f"{fmt(mb)} in {nb_}. {sentence(s.note())}.")
             continue
         head = verdict(p, alpha)
         if P_CORRECTED in df.columns:
@@ -429,7 +444,7 @@ def two_group_results(s: Samples, test, where: str, paired: bool, alpha: float, 
             what = (f"no evidence that {row['variable']} differs between {na_} ({word} {fmt(ma)}) and "
                     f"{nb_} ({word} {fmt(mb)})")
         texts.append(f"{head}: {what}; {label(row[effect_name])} effect ({effect_name} = "
-                     f"{fmt(row[effect_name], 2)}). {s.note().capitalize()}.")
+                     f"{fmt(row[effect_name], 2)}). {sentence(s.note())}.")
     df["conclusion"] = texts
     if paired:
         df["pairs"] = pair_text
@@ -518,7 +533,7 @@ def _changes(xa, xb) -> np.ndarray:
     return d[d != 0]
 
 
-__all__ = ["EACH_INPUT", "GROUP", "INPUT", "PAIR", "REPEATS", "GroupParams", "Samples", "averaged_over", "cohen_d",
+__all__ = ["EACH_INPUT", "EACH_ROW", "GROUP", "INPUT", "PAIR", "REPEATS", "GroupParams", "Samples", "averaged_over", "cohen_d",
            "cohen_dz", "describe_groups", "dump_map", "first_table", "gather", "group_fields", "group_names_of",
            "group_values", "id_columns", "in_text", "input_label", "load_map", "mann_whitney",
            "mann_whitney_smallest_p", "matched_values", "name_of", "pair_names", "samples_output", "samples_table",

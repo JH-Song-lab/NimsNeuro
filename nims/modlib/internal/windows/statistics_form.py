@@ -2,7 +2,7 @@
 
 Every control is filled from the actual input table — column drop-downs, check lists of columns,
 the values of a column — so nothing has to be typed. Each change is written to the block at once
-(Live mode recomputes), and the result table(s) and the plain-language conclusion appear on the right.
+(Live mode recomputes), and the result table(s) appear on the right.
 Field kinds: see nims/modlib/internal/statistics/common.py.
 """
 from __future__ import annotations
@@ -22,7 +22,6 @@ from nims.modlib.internal.plots.table_widget import TableScope
 from nims.modlib.internal.statistics.common import dump_list, levels, load_list, numeric_columns
 
 NONE = "(none)"
-AUTO = "(automatic)"
 CHOOSE = "(choose…)"
 MISSING = "  (not in the table)"
 
@@ -153,9 +152,9 @@ class TableFormWindow(ResultEditorWindow):
         self._sync_values()
 
     def _make(self, f) -> QWidget:
-        if f.kind in ("column", "choice") or (f.kind == "level"):
+        if f.kind in ("column", "choice", "level"):
             w = QComboBox()
-            w.setEditable(f.kind == "level" and not f.optional)
+            w.setEditable(f.kind == "level")
             if f.kind == "choice":
                 for c in f.choices or []:
                     w.addItem(str(c), str(c))
@@ -164,7 +163,7 @@ class TableFormWindow(ResultEditorWindow):
             else:
                 w.currentIndexChanged.connect(lambda *_, n=f.name: self._changed(n))
             return w
-        if f.kind in ("columns", "levels"):
+        if f.kind == "columns":
             w = QListWidget()
             w.setMaximumHeight(130)
             w.itemChanged.connect(lambda *_, n=f.name: self._changed(n))
@@ -232,7 +231,7 @@ class TableFormWindow(ResultEditorWindow):
         elif f.kind in ("column", "level"):
             options = self._columns(f) if f.kind == "column" else self._levels(f)
             if f.optional:
-                first = [("", (getattr(f, "none_label", "") or NONE) if f.kind == "column" else AUTO)]
+                first = [("", f.none_label or NONE)]
             else:
                 first = [("", CHOOSE)] if f.kind == "column" and not value else []
             items = first + [(o, o) for o in options]
@@ -247,8 +246,8 @@ class TableFormWindow(ResultEditorWindow):
                     w.setEditText(str(value))
             else:
                 w.setCurrentIndex(max(w.findData(value), 0))
-        elif f.kind in ("columns", "levels"):
-            options = self._columns(f) if f.kind == "columns" else self._levels(f)
+        elif f.kind == "columns":
+            options = self._columns(f)
             chosen = [str(v) for v in load_list(value)]
             names = options + [c for c in chosen if c not in options]
             if [w.item(i).text() for i in range(w.count())] != names:
@@ -290,7 +289,7 @@ class TableFormWindow(ResultEditorWindow):
         if f.kind == "level":
             text = w.currentText()
             return text[:-len(MISSING)] if text.endswith(MISSING) else text
-        if f.kind in ("columns", "levels"):
+        if f.kind == "columns":
             return dump_list([w.item(i).text() for i in range(w.count()) if w.item(i).checkState() == Qt.Checked])
         if f.kind == "number":
             return float(w.value())
@@ -330,26 +329,10 @@ class TableFormWindow(ResultEditorWindow):
             else:
                 self.scopes[port] = TableScope(t)
                 self.tabs.addTab(self.scopes[port], port if len(outputs) > 1 else "Result table")
-        lines = []
-        for port, t in tables.items():
-            if "conclusion" not in t.df.columns:
-                continue
-            cols = list(t.df.columns)
-            for _, row in t.df.head(12).iterrows():
-                who = [str(row[c]) for c in cols[:cols.index("x")]] if "x" in cols else []  # correlation groups
-                if "variable" in cols:   # what the row is about: the columns before it (e.g. band) and the variable
-                    who += [str(row[c]) for c in cols[:cols.index("variable")] if c not in ("x", "y")]
-                    who.append(str(row["variable"]))
-                if port == "posthoc":
-                    who.append(f"{row['group A']} vs {row['group B']}")
-                head = f"<b>{html.escape(' · '.join(who))}:</b> " if who else ""
-                lines.append(head + html.escape(str(row["conclusion"])))
-        if not lines:
-            n = sum(t.n_rows for t in tables.values())
-            lines = [f"Output table: {n} rows. Open it with right-click → View ▸ Table view, or save it with a Save block "
-                     f"(CSV / Excel)."]
+        n = sum(t.n_rows for t in tables.values())
         self.conclusion.setStyleSheet("font-size:10.5pt; padding:6px; background:#f5f7f8; border-radius:4px;")
-        self.conclusion.setText("<br>".join(lines))
+        self.conclusion.setText(f"Output table: {n} rows. Open it with right-click → View ▸ Table view, or save it with a "
+                                f"Save block (CSV / Excel).")
 
     def on_error(self, message: str):
         self.conclusion.setStyleSheet("font-size:10.5pt; padding:6px; background:#ffebee; color:#c62828; "

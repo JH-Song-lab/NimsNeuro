@@ -91,6 +91,46 @@ def tests_of(out: pd.DataFrame, samples: TableData, split: list[str], values: li
     return tests
 
 
+def about(df: pd.DataFrame, split: list[str], values: list[str]) -> list[tuple[str, str]]:
+    """The columns that say what a row is about: the split columns, and the value when it is not clear."""
+    cols = [(c, split_column(df, c)) for c in split]
+    return cols + ([("value", "variable")] if len(values) > 1 or not split else [])
+
+
+def fill_table(table: QTableWidget, df: pd.DataFrame, cols: list[tuple[str, str]], p_col: str, alpha: float, effect):
+    """One row per row of df: [(header, column)] and the stars of p; significant rows are coloured. p_col "": no
+    test, no stars."""
+    cols = [(h, c) for h, c in cols if c in df.columns]
+    if p_col:
+        cols.insert(len(cols) - (cols[-1][1] == "note"), ("", "_stars"))   # a note stays the last column
+    table.setColumnCount(len(cols))
+    table.setHorizontalHeaderLabels([h for h, _ in cols])
+    table.setRowCount(len(df))
+    for r, (_, row) in enumerate(df.iterrows()):
+        p = float(row[p_col]) if p_col and np.isfinite(pd.to_numeric(row[p_col], errors="coerce")) else float("nan")
+        sig = stars(p, alpha)
+        good = sig not in ("ns", "n/a") and not row.get("note", "")
+        for c, (_, col) in enumerate(cols):
+            v = sig if col == "_stars" else row[col]
+            if col == p_col:
+                text = p_text(p)[4:] if p >= 0.001 else "< 0.001"
+                text = "n/a" if not np.isfinite(p) else text
+            elif isinstance(v, (float, np.floating)):
+                text = fmt(float(v), 2 if col == effect else 3)
+            else:
+                text = str(v)
+            item = QTableWidgetItem(text)
+            item.setToolTip(str(row.get("conclusion", "")))
+            if isinstance(v, (int, float, np.integer, np.floating)) or col in (p_col, "_stars"):
+                item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            if col == "_stars" and good:
+                item.setForeground(QBrush(QColor("#c62828")))
+            if good:
+                item.setBackground(QBrush(SIG_BG))
+            table.setItem(r, c, item)
+    table.resizeColumnsToContents()
+
+
 class GroupResultView(QWidget):
     """Plots (one per test) and the summary table."""
 
@@ -151,9 +191,9 @@ class GroupResultView(QWidget):
 
     # one plot ------------------------------------------------------------------------------------------------
     def _plot(self, plot: pg.PlotItem, test: dict, alpha: float, center: str):
-        overall = stars(test["p"], alpha)
+        overall = stars(test["p"], alpha) if test["p"] is not None else ""   # "": nothing was tested (Describe)
         title = html.escape(test["title"])
-        if test["pairs"] is not None:
+        if test["pairs"] is not None and overall:
             title += (f'<br><span style="color:{SIG if overall not in ("ns", "n/a") else NS};"><b>{overall}</b> '
                       f'{html.escape(p_text(test["p"]))}</span>')
         plot.setTitle(title, size="10pt")
@@ -199,7 +239,7 @@ class GroupResultView(QWidget):
             if test["pairs"] is None:                     # two groups: one bracket with p
                 brackets, room = [(0, len(groups) - 1, test["p"], f"<br>{html.escape(p_text(test['p']))}")], 0.32
             else:                                         # the pairs that differ, short ones lowest
-                shown = overall not in ("ns", "n/a")
+                shown = overall not in ("ns", "n/a", "")
                 brackets = [(a, b, p, "") for a, b, p in sorted(test["pairs"], key=lambda t: (t[1] - t[0], t[0]))
                             if shown and stars(p, alpha) not in ("ns", "n/a")]
                 room = 0.14
@@ -228,7 +268,7 @@ class GroupResultView(QWidget):
         p_col = P_CORRECTED if P_CORRECTED in df.columns else "p"
         names = list(df.columns)   # the effect size is the column before its words (two_group_results)
         effect = names[names.index("effect size") - 1] if "effect size" in names[1:] else None
-        cols = self._about(df, split, values)
+        cols = about(df, split, values)
         if "group A" in names:     # two groups
             a, b = (df["group A"].iloc[0], df["group B"].iloc[0]) if len(df) else ("A", "B")
             cols += [("n pairs", "n pairs")] if paired else [(f"n {a}", "n A"), (f"n {b}", "n B")]
@@ -241,56 +281,18 @@ class GroupResultView(QWidget):
         if effect:
             cols.append((effect, effect))
         cols.append(("p (corrected)" if p_col == P_CORRECTED else "p", p_col))
-        self._fill(self.summary, df, cols, p_col, alpha, effect)
+        fill_table(self.summary, df, cols, p_col, alpha, effect)
 
     def _fill_pairs(self, df: pd.DataFrame, split: list[str], values: list[str], alpha: float, center: str):
         """Every pair of groups of every test (post-hoc); pairs of a test that is not significant are not coloured."""
         df = df.assign(pair=[f"{a} – {b}" for a, b in zip(df["group A"], df["group B"])])
         diff = next(c for c in df.columns if c.endswith("(B − A)"))
-        cols = self._about(df, split, values) + [
+        cols = about(df, split, values) + [
             ("groups A – B", "pair"), (f"{center} A", f"{center} A"), (f"{center} B", f"{center} B"),
             ("median of (B − A)" if diff.startswith("median of") else "B − A", diff), ("p (adjusted)", "p (adjusted)")]
         if (df["note"] != "").any():
             cols.append(("note", "note"))
-        self._fill(self.pairs, df, cols, "p (adjusted)", alpha, None)
-
-    @staticmethod
-    def _about(df: pd.DataFrame, split: list[str], values: list[str]) -> list[tuple[str, str]]:
-        """The columns that say what a row is about: the split columns, and the value when it is not clear."""
-        cols = [(c, split_column(df, c)) for c in split]
-        return cols + ([("value", "variable")] if len(values) > 1 or not split else [])
-
-    @staticmethod
-    def _fill(table: QTableWidget, df: pd.DataFrame, cols: list[tuple[str, str]], p_col: str, alpha: float, effect):
-        """One row per row of df: [(header, column)] and the stars of p; significant rows are coloured."""
-        cols = [(h, c) for h, c in cols if c in df.columns]
-        cols.insert(len(cols) - (cols[-1][1] == "note"), ("", "_stars"))   # a note stays the last column
-        table.setColumnCount(len(cols))
-        table.setHorizontalHeaderLabels([h for h, _ in cols])
-        table.setRowCount(len(df))
-        for r, (_, row) in enumerate(df.iterrows()):
-            p = float(row[p_col]) if np.isfinite(pd.to_numeric(row[p_col], errors="coerce")) else float("nan")
-            sig = stars(p, alpha)
-            good = sig not in ("ns", "n/a") and not row.get("note", "")
-            for c, (_, col) in enumerate(cols):
-                v = sig if col == "_stars" else row[col]
-                if col == p_col:
-                    text = p_text(p)[4:] if p >= 0.001 else "< 0.001"
-                    text = "n/a" if not np.isfinite(p) else text
-                elif isinstance(v, (float, np.floating)):
-                    text = fmt(float(v), 2 if col == effect else 3)
-                else:
-                    text = str(v)
-                item = QTableWidgetItem(text)
-                item.setToolTip(str(row.get("conclusion", "")))
-                if isinstance(v, (int, float, np.integer, np.floating)) or col in (p_col, "_stars"):
-                    item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-                if col == "_stars" and good:
-                    item.setForeground(QBrush(QColor("#c62828")))
-                if good:
-                    item.setBackground(QBrush(SIG_BG))
-                table.setItem(r, c, item)
-        table.resizeColumnsToContents()
+        fill_table(self.pairs, df, cols, "p (adjusted)", alpha, None)
 
     def summary_rows(self) -> list[list[str]]:
         """The summary table's text (tests / scripts)."""
@@ -305,4 +307,4 @@ class GroupResultView(QWidget):
         return [[table.item(r, c).text() for c in range(table.columnCount())] for r in range(table.rowCount())]
 
 
-__all__ = ["GroupResultView", "MAX_PLOTS", "p_text", "stars", "tests_of"]
+__all__ = ["GroupResultView", "MAX_PLOTS", "about", "fill_table", "p_text", "split_column", "stars", "tests_of"]

@@ -1,4 +1,5 @@
-"""Multiple-comparison correction: textbook values, the test blocks' option, the Correct p-values block."""
+"""Multiple-comparison correction: textbook values and the Correct p-values block
+(the same option of the test blocks: test_two_groups)."""
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -43,74 +44,6 @@ def test_adjust_p_textbook_values():
     order = np.argsort(v)
     holm[order] = np.minimum(1, np.maximum.accumulate((len(v) - np.arange(len(v))) * v[order]))
     assert np.allclose(adjust_p(v, HOLM), holm)
-
-
-def band_table(seed=0) -> TableData:
-    """Power of 4 bands in two conditions; only 'theta' really differs."""
-    rng = np.random.default_rng(seed)
-    rows = []
-    for cond, shift in (("ctrl", 0.0), ("drug", 1.0)):
-        for i in range(10):
-            rows.append({"cond": cond, "animal": f"a{i}", "band": "all",
-                         "delta": rng.normal(1, 1), "theta": rng.normal(1 + 3 * shift, 1),
-                         "alpha": rng.normal(1, 1), "beta": rng.normal(1 + 0.6 * shift, 1)})
-    return TableData(df=pd.DataFrame(rows))
-
-
-def test_compare_two_with_correction():
-    t = band_table()
-    base = dict(values='["delta", "theta", "alpha", "beta"]', group="cond", test="Welch t-test")
-    plain = run("Compare two groups", {"in": t}, **base)["out"].df
-    assert P_CORRECTED not in plain.columns and list(plain.columns)[-1] == "conclusion"
-    for method in (BONFERRONI, HOLM, FDR_BH, FDR_BY):
-        out = run("Compare two groups", {"in": t}, **base, correction=method)["out"].df
-        assert np.allclose(out[P_CORRECTED], adjust_p(plain["p"], method))
-        assert list(out["p"]) == list(plain["p"])
-        cols = list(out.columns)
-        assert cols.index(P_CORRECTED) == cols.index("significant") + 1 and cols[cols.index(P_CORRECTED) + 1] == \
-            SIG_CORRECTED
-        assert out.loc[out["variable"] == "theta", SIG_CORRECTED].item() == "yes"
-        assert "corrected for 4 tests" in out["conclusion"].iloc[0]
-    # the default (None) gives exactly the old result and history
-    assert run("Compare two groups", {"in": t}, **base, correction=NO_CORRECTION)["out"].history[-1].get(
-        "correction") is None
-
-
-def test_compare_groups_and_correlation_with_correction():
-    t = band_table()
-    df = pd.concat([t.df, t.df.assign(cond="high", theta=t.df["theta"] + 2)], ignore_index=True)
-    t3 = TableData(df=df)
-    base = dict(values='["delta", "theta", "beta"]', group="cond")
-    plain = run("Compare 3+ groups", {"in": t3}, **base)
-    out = run("Compare 3+ groups", {"in": t3}, **base, correction=HOLM)
-    assert np.allclose(out["out"].df[P_CORRECTED], adjust_p(plain["out"].df["p"], HOLM))
-    assert out["posthoc"].df.equals(plain["posthoc"].df)        # post-hoc pairs: own correction
-    # post-hoc Holm / FDR: the pairwise p-values corrected over the pairs of one variable
-    bonf = run("Compare 3+ groups", {"in": t3}, **base, posthoc="Bonferroni (pairwise)")["posthoc"].df
-    holm = run("Compare 3+ groups", {"in": t3}, **base, posthoc="Holm (pairwise)")["posthoc"].df
-    fdr = run("Compare 3+ groups", {"in": t3}, **base, posthoc="FDR (pairwise)")["posthoc"].df
-    for var in ("delta", "theta"):
-        raw = bonf.loc[bonf["variable"] == var, "p (adjusted)"].to_numpy() / 3
-        raw = np.where(raw >= 1 / 3, np.nan, raw)       # capped values cannot be undone
-        ok = np.isfinite(raw)
-        h = holm.loc[holm["variable"] == var, "p (adjusted)"].to_numpy()
-        f = fdr.loc[fdr["variable"] == var, "p (adjusted)"].to_numpy()
-        assert np.all(h <= bonf.loc[bonf["variable"] == var, "p (adjusted)"].to_numpy() + 1e-12)
-        assert np.all(f <= h + 1e-12)
-        if ok.all():
-            assert np.allclose(h, adjust_p(raw, HOLM))
-    # correlation per group: the rows are corrected together
-    rng = np.random.default_rng(1)
-    n = 30
-    cdf = pd.DataFrame({"ch": np.repeat(["c1", "c2", "c3"], n), "x": rng.normal(size=3 * n)})
-    cdf["y"] = cdf["x"] * np.repeat([1.0, 0.2, 0.0], n) + rng.normal(size=3 * n)
-    ct = TableData(df=cdf)
-    plain = run("Correlation", {"in": ct}, x="x", y="y", group_by='["ch"]')["out"].df
-    out = run("Correlation", {"in": ct}, x="x", y="y", group_by='["ch"]', correction=FDR_BH)["out"].df
-    assert np.allclose(out[P_CORRECTED], adjust_p(plain["p"], FDR_BH)) and len(out) == 3
-    assert "FDR (Benjamini-Hochberg)-corrected for 3 tests" in out["conclusion"].iloc[0]
-    assert list(plain["conclusion"]) == [c for c in plain["conclusion"]]     # unchanged without correction
-    assert "corrected" not in " ".join(plain["conclusion"])
 
 
 def test_correct_p_values_block():

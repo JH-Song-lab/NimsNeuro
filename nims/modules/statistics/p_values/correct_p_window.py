@@ -2,6 +2,6 @@
 (nims/modlib/internal/windows/statistics_form.py)."""
 from nims.api.gui import register_window
 from nims.modlib.internal.windows.statistics_form import TableFormWindow
-from nims.modules.statistics.compare_two import BLOCK_NAME
+from nims.modules.statistics.p_values.correct_p import BLOCK_NAME
 
 register_window(BLOCK_NAME)(TableFormWindow)

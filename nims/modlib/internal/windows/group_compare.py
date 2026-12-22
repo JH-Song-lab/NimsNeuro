@@ -1,42 +1,32 @@
 """Editor window of the group-comparison blocks (Statistics ▸ Two groups, 3+ groups): the Statistics form
-(statistics_form.py) plus the groups — their names, the inputs plugged into each section (where they come from),
+(sample_form.py) plus the groups — their names, the inputs plugged into each section (where they come from),
 the pairs of a paired test — and a warning when the inputs were not made the same way (settings of the blocks
-above them differ). Above the result: what to plug in (until enough groups have inputs), then what is averaged into one
-sample (a warning when different things, e.g. bands, are mixed) and the block's own warnings.
+above them differ).
 
 The block's module says PAIRED = True for a paired test (pairs are shown and can be changed).
 """
 from __future__ import annotations
 
-import html
 import sys
 
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QComboBox, QFormLayout, QGroupBox, QLabel, QLineEdit, QSplitter,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QComboBox, QFormLayout, QGroupBox, QLabel, QLineEdit, QTableWidget, QTableWidgetItem,
+                               QVBoxLayout)
 
-from nims.api import TableData, group_color, group_letter, parse_group_port, to_dict
-from nims.modlib.internal.statistics.common import load_list, short_list
-from nims.modlib.internal.statistics.groups import (REPEATS, averaged_over, dump_map, group_names_of, input_label,
-                                                    load_map, name_of, pair_names)
+from nims.api import TableData, group_color, group_letter, parse_group_port
+from nims.modlib.internal.statistics.common import load_list
+from nims.modlib.internal.statistics.groups import (dump_map, group_names_of, input_label, load_map, name_of,
+                                                    pair_names)
 
 from nims.modlib.internal.windows.group_result import GroupResultView
-from nims.modlib.internal.windows.statistics_form import TableFormWindow
+from nims.modlib.internal.windows.sample_form import (MEASURE_EXAMPLES, WARN_STYLE, SampleFormWindow, comes_from,
+                                                      differences, differences_note, note_label)
 
 BASE = "in"
-NOTE_STYLE = "background:#eceff1; border-radius:4px; padding:5px; color:#37474f;"
-WARN_STYLE = "background:#fff3e0; border:1px solid #ffb74d; border-radius:4px; padding:5px;"
-
 GUIDE = """<h3>What to plug in</h3>
 <p>This block compares <b>one number</b> between groups. It takes <b>result tables</b>, not signals: put a block that
 measures something before it.</p>
-<table cellpadding="4">
-<tr><td><b>Question</b></td><td><b>Block before this one</b></td><td><b>Value to compare</b></td></tr>
-<tr><td>Is a frequency band stronger?</td><td>Spectral analysis (output "bands")</td><td>power or relative</td></tr>
-<tr><td>Do neurons fire more?</td><td>Firing Rate</td><td>mean_rate_hz</td></tr>
-<tr><td>Is the response to a stimulus larger?</td><td>Measure</td><td>peak</td></tr>
-</table>
+""" + MEASURE_EXAMPLES + """
 <p>%s</p>
 <p>One wire = one sample: the channels and units of a recording are averaged unless you choose otherwise. Every group
 needs at least 2 wires; more make the result more reliable.</p>"""
@@ -57,100 +47,17 @@ def _module(spec):
     return sys.modules.get(getattr(spec.func, "__module__", ""), None)
 
 
-# where an input comes from (Qt-free: reads the graph the block is in) ---------------------------------------
-def upstream(graph, node, port: str) -> list:
-    """The blocks above one input, nearest first (each once)."""
-    out, seen = [], set()
-    link = graph.input_link(node, port) if graph is not None else None
-    todo = [graph.nodes.get(link.src)] if link is not None else []
-    while todo:
-        n = todo.pop(0)
-        if n is None or n.id in seen:
-            continue
-        seen.add(n.id)
-        out.append(n)
-        for l in graph.links.values():
-            if l.dst == n.id:
-                todo.append(graph.nodes.get(l.src))
-    return out
-
-
-def comes_from(graph, node, port: str) -> str:
-    """ "rec1.rhs → Frequency filter → Spectral analysis" (the first chain up; long chains shortened)."""
-    chain = list(reversed(upstream(graph, node, port)))
-    names = []
-    for n in chain:
-        path = getattr(n, "path", "")
-        names.append(path.replace("\\", "/").rsplit("/", 1)[-1] if path else n.title)
-    if len(names) > 4:
-        names = names[:1] + ["…"] + names[-2:]
-    return " → ".join(names)
-
-
-def _settings(n) -> dict:
-    params = getattr(n, "params", None)
-    try:
-        return to_dict(params) if params is not None else {}
-    except Exception:
-        return {}
-
-
-def _short(value, n: int = 24) -> str:
-    text = str(value)
-    return text if len(text) <= n else text[:n - 1] + "…"
-
-
-def differences(graph, node, ports: list[str], names: dict) -> list[str]:
-    """Settings of the blocks above the inputs that differ from those above the first input: "ctrl 2 —
-    Frequency filter: low 1 → 4". Blocks are matched by their place in the chain and their kind; data files are
-    expected to differ and are not compared."""
-    def processing(n) -> bool:   # a block that processes its input (sources such as a generator are the data)
-        return bool(getattr(n, "processor", None)) and any(l.dst == n.id for l in graph.links.values())
-
-    chains = {p: [n for n in upstream(graph, node, p) if processing(n)] for p in ports}
-    if len(chains) < 2:
-        return []
-    first_port = ports[0]
-    ref = chains[first_port]
-    out = []
-    for port in ports[1:]:
-        chain = chains[port]
-        kinds = [n.processor for n in chain]
-        if kinds != [n.processor for n in ref]:
-            out.append(f"{input_label(port, names)}: other blocks above it than above "
-                       f"{input_label(first_port, names)} ({' → '.join(reversed(kinds)) or 'none'})")
-            continue
-        for a, b in zip(ref, chain):
-            sa, sb = _settings(a), _settings(b)
-            changed = [k for k in sorted(set(sa) | set(sb)) if sa.get(k) != sb.get(k)]
-            if changed:
-                what = ", ".join(f"{k} {_short(sa.get(k))} → {_short(sb.get(k))}" for k in changed[:3])
-                out.append(f"{input_label(port, names)} — {b.title}: {what}" + (" …" if len(changed) > 3 else ""))
-    return out
-
-
-def averaging_note(table: TableData, sample: str, split: list[str]) -> tuple[str, bool]:
-    """(what is averaged into one sample, as rich text — "" when nothing is; different things are mixed)."""
-    columns = averaged_over(table, sample, split)
-    if not columns:
-        return "", False
-    esc = html.escape
-    what = " and ".join(f"{len(values)} values of <b>{esc(c)}</b>" for c, values in columns)
-    text = f"One sample = one {esc(sample or 'input')}: the average over {what}."
-    mixed = [(c, values) for c, values in columns if c not in REPEATS]
-    for c, values in mixed:
-        text += (f"<br><b>{esc(c)} is mixed:</b> {esc(short_list(values))} are averaged into one number. To test each "
-                 f"one, tick <b>{esc(c)}</b> in \"Test separately per\".")
-    return text, bool(mixed)
-
-
-class GroupCompareWindow(TableFormWindow):
+class GroupCompareWindow(SampleFormWindow):
     """Statistics form + groups / inputs / pairs."""
 
     def build(self, body):
-        super().build(body)
         self.paired = bool(getattr(_module(self.node.spec), "PAIRED", False))
-        self.table: TableData | None = None
+        self.fewest = self.node.spec.groups[0]   # groups the block needs
+        self.name_edits: dict[int, QLineEdit] = {}
+        self._grouped: dict[int, dict[str, object]] = {}
+        super().build(body)
+
+    def build_inputs(self, left):
         self.groups_box = QGroupBox("Groups")
         gl = QVBoxLayout(self.groups_box)
         self.names_form = QFormLayout()
@@ -166,86 +73,33 @@ class GroupCompareWindow(TableFormWindow):
         self.pairs_note.setWordWrap(True)
         self.pairs_note.setStyleSheet("color:#607d8b;")
         gl.addWidget(self.pairs_note)
-        self.diff_note = QLabel()
-        self.diff_note.setWordWrap(True)
-        self.diff_note.setStyleSheet(WARN_STYLE)
+        self.diff_note = note_label(WARN_STYLE)
         self.diff_note.hide()
         gl.addWidget(self.diff_note)
-        left = self.input_info.parentWidget()
-        left.layout().insertWidget(1, self.groups_box)
-        self.name_edits: dict[int, QLineEdit] = {}
-        self._grouped: dict[int, dict[str, object]] = {}
-        # the result as graphs and a summary table (group_result.py) above the full tables
-        self.result = GroupResultView()
-        right = self.tabs.parentWidget().layout()
-        split = QSplitter(Qt.Vertical)
-        right.replaceWidget(self.tabs, split)
-        split.addWidget(self.result)
-        split.addWidget(self.tabs)
-        split.setStretchFactor(0, 3)
-        split.setStretchFactor(1, 2)
-        right.setStretchFactor(split, 1)
-        self.conclusion.hide()   # shown for errors only
-        self.fewest = self.node.spec.groups[0]   # groups the block needs
+        left.insertWidget(1, self.groups_box)
+
+    def guide_html(self) -> str:
         if self.fewest > 2:
-            example = GUIDE_MANY_PAIRED if self.paired else GUIDE_MANY
-        else:
-            example = GUIDE_PAIRED if self.paired else GUIDE_INDEPENDENT
-        self.guide = QLabel(GUIDE % example)
-        self.notes = QLabel()
-        for k, label in enumerate((self.guide, self.notes)):
-            label.setTextFormat(Qt.RichText)
-            label.setWordWrap(True)
-            label.setStyleSheet(NOTE_STYLE)
-            right.insertWidget(1 + k, label)
-        self._update_notes()
+            return GUIDE % (GUIDE_MANY_PAIRED if self.paired else GUIDE_MANY)
+        return GUIDE % (GUIDE_PAIRED if self.paired else GUIDE_INDEPENDENT)
 
-    def _update_notes(self):
-        """The guide until enough groups have inputs; then what is averaged and the warnings of the last run."""
-        guide = len(self._grouped) < self.fewest
-        self.guide.setVisible(guide)
-        self.result.setVisible(not guide)
-        if guide:
-            self.conclusion.hide()   # the guide says it better than "connect inputs to at least … groups"
-        text, warned = "", False
-        if not guide and self.table is not None:
-            text, warned = averaging_note(self.table, self.params.sample, load_list(self.params.split))
-        if not guide and self.last_outputs:
-            for message in self.node.warnings:
-                text += ("<br>" if text else "") + "⚠ " + html.escape(message)
-                warned = True
-        self.notes.setText(text)
-        self.notes.setStyleSheet(WARN_STYLE if warned else NOTE_STYLE)
-        self.notes.setVisible(bool(text))
+    def enough(self) -> bool:
+        return len(self._grouped) >= self.fewest
 
-    def _sync_values(self):
-        super()._sync_values()
-        if hasattr(self, "notes"):   # not yet while the form is being built
-            self._update_notes()
+    def averaged_tables(self):
+        return [("", self.table)] if self.table is not None else []
 
-    # result --------------------------------------------------------------------------------------------------
-    def on_outputs(self, outputs: dict):
-        super().on_outputs(outputs)
-        out, samples = outputs.get("out"), outputs.get("samples")
-        self._update_notes()
-        if not isinstance(out, TableData):
-            self.result.clear()
-            return
-        self.conclusion.hide()
-        module = _module(self.node.spec)
+    def make_view(self):
+        return GroupResultView()
+
+    def show_outputs(self, outputs: dict):
+        out, samples, posthoc = outputs["out"], outputs.get("samples"), outputs.get("posthoc")
         names = group_names_of(self.params.group_names)
-        posthoc = outputs.get("posthoc")
         self.result.show_result(out, samples if isinstance(samples, TableData) else None,
                                 load_list(self.params.split), load_list(self.params.values), float(self.params.alpha),
-                                self.paired, getattr(module, "CENTER", "mean"),
+                                self.paired, getattr(_module(self.node.spec), "CENTER", "mean"),
                                 posthoc if isinstance(posthoc, TableData) else None,
                                 {name_of(g, names): g for g in self._grouped})
-
-    def on_error(self, message: str):
-        super().on_error(message)
-        self.result.clear()
-        self.conclusion.show()
-        self._update_notes()
 
     # inputs ------------------------------------------------------------------------------------------------
     def on_inputs(self, inputs: dict):
@@ -320,9 +174,7 @@ class GroupCompareWindow(TableFormWindow):
         self._show_pairs(pair_of, names)
         diffs = differences(graph, self.node, [p for _, p in rows], names)
         self.diff_note.setVisible(bool(diffs))
-        self.diff_note.setText("<b>The inputs were not made the same way</b> — the blocks above them have other "
-                               "settings, so a difference may come from the processing, not from the groups:<br>"
-                               + "<br>".join(diffs[:8]) + ("<br>…" if len(diffs) > 8 else ""))
+        self.diff_note.setText(differences_note(diffs))
 
     def _show_pairs(self, pair_of: dict, names: dict):
         if not self.paired:

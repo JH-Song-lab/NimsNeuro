@@ -179,7 +179,11 @@ def test_palettes_group_blocks_by_what_they_do():
         viewer = _menu_names(w.block_menus["viewer"])
         assert len(viewer) == 1 and set(viewer[""]) == set(VIEW_SOURCE)
         assert all(is_view_block(PROCESSORS[n]) for n in viewer[""])
-        assert "Compare two groups" in _menu_names(w.block_menus["statistics"])[""]
+        statistics = _menu_names(w.block_menus["statistics"])
+        assert statistics == {"": ["Describe"], "3+ groups": ["Friedman", "Kruskal-Wallis", "One-way ANOVA", "Repeated-measures ANOVA"],
+                              "Two groups": ["Mann-Whitney U", "Paired t-test", "Wilcoxon signed-rank", "t-test"],
+                              "Relation": ["Pearson correlation", "Spearman correlation"], "p-values": ["Correct p-values"],
+                              "Table tools": ["Filter rows", "Select columns"]}, statistics
 
         assert block_kind(PROCESSORS["Artifact rejection"]) == "processor"
         assert block_kind(PROCESSORS["Spike Detection"]) == "processor"

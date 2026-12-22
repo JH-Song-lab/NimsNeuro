@@ -336,7 +336,7 @@ def test_preview_evaluation_and_frame_outputs():
         # blocks after the frame (cached by fingerprint) also follow the preview file until the loop has run
         from nims.framework.graph.cache import OutputCache
         live = Engine(log=lambda m: None, commit=False, cache=OutputCache())
-        summ = g.add_node(M.ProcessorNode("Descriptive summary", pos=(900, 0)))
+        summ = g.add_node(M.ProcessorNode("Describe", pos=(900, 0)))
         g.connect(fr, "table", summ, next(iter(summ.inputs())))
         s0 = live.evaluate(g, summ)["inputs"]
         assert list(next(iter(s0.values())).df["file"].unique()) == ["rec0"]
@@ -524,7 +524,7 @@ def test_gui_membership_by_geometry_and_links_across():
             fr.inner.connect(bp, "out", ms, "signal")
             w.scene._connect_across(bp, "out", out, "signal")        # a signal: refused
             assert w.graph.input_link(out, "signal") is None
-            stats = w.add_processor("Descriptive summary", QPointF(item.frame_rect().right() + 200, 100))
+            stats = w.add_processor("Describe", QPointF(item.frame_rect().right() + 200, 100))
             port = next(iter(stats.inputs()))
             w.scene._connect_across(ms, "out", stats, port)
             link = w.graph.input_link(stats, port)

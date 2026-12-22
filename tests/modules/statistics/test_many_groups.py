@@ -43,9 +43,10 @@ def holm(p):
 
 def test_ordinary_anova_has_the_values_worked_out_by_hand():
     # means 2, 3, 7, all 4: between 3·(4 + 1 + 9) = 42, within 3·2 = 6; F = (42 / 2) / (6 / 6) = 21, eta² = 42 / 48
-    row, pairs, _, _ = run("One-way ANOVA", [[1, 2, 3], [2, 3, 4], [6, 7, 8]], variances="Ordinary (equal variances)")
+    row, pairs, _, out = run("One-way ANOVA", [[1, 2, 3], [2, 3, 4], [6, 7, 8]], variances="Ordinary (equal variances)")
     assert np.isclose(row["F"], 21) and (row["df 1"], row["df 2"]) == (2, 6) and np.isclose(row["eta²"], 0.875)
     assert np.isclose(row["p"], stats.f.sf(21, 2, 6)) and row["n per group"] == "3, 3, 3"
+    assert all(t.history[-1]["op"] == "One-way ANOVA" for t in out.values())
     # Tukey: q = difference / √(MS within / n)
     for (a, b), d in ((("A", "B"), 1), (("A", "C"), 5), (("B", "C"), 4)):
         assert np.isclose(pairs.loc[(a, b), "p (adjusted)"], stats.studentized_range.sf(d / np.sqrt(1 / 3), 3, 6), atol=1e-6)

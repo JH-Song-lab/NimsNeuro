@@ -58,6 +58,7 @@ def test_t_test_each_input_is_one_sample_and_bands_are_tested_separately():
     s = out["samples"].df
     assert len(s) == 2 * 10 and set(s["group"]) == {"A", "B"} and set(s["input"]) >= {"A 1", "B 5"}
     assert "2 rows averaged into 1 per input: channel" in res.loc["Theta", "conclusion"]
+    assert out["out"].history[-1]["op"] == out["samples"].history[-1]["op"] == "t-test"
 
 
 def test_student_variant_and_group_names():
@@ -280,7 +281,7 @@ def test_too_few_samples_to_ever_be_significant_are_warned():
 
 
 def test_the_window_says_what_is_averaged_and_what_is_mixed():
-    from nims.modlib.internal.windows.group_compare import averaging_note
+    from nims.modlib.internal.windows.sample_form import averaging_note
     t = rec({"Theta": 1.0, "Gamma": 2.0})
     text, mixed = averaging_note(t, "", [])
     assert mixed and "band is mixed" in text and "Theta, Gamma" in text

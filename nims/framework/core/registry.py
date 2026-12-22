@@ -229,7 +229,7 @@ WINDOW_SUFFIX = "_window"          # <block file>_window.py: the block's window 
 MENU_FOLDERS = {"editor": "Data Editor", "statistics": "Statistics", "viewer": "Viewer"}
 
 
-FOLDER_LABELS = {"many_groups": "3+ groups"}   # menu texts that cannot be a folder name (Python package)
+FOLDER_LABELS = {"many_groups": "3+ groups", "p_values": "p-values"}   # menu texts that cannot be a folder name (Python package)
 
 
 def folder_label(folder: str) -> str:

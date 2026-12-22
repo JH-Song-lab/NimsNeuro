@@ -29,7 +29,7 @@ from nims.api import TableData
 
 from nims.modlib.internal.statistics.common import (HOLM, NO_CORRECTION, P_CORRECTED, SIG_CORRECTED, add_correction,
                                                     adjust_p, correction_note, fmt, load_list, p_text,
-                                                    significant, verdict)
+                                                    sentence, significant, verdict)
 from nims.modlib.internal.statistics.groups import (Samples, first_table, gather, group_names_of, group_values, in_text,
                                                     load_map, matched_values, name_of, samples_output, samples_table,
                                                     split_names, warn_too_few)
@@ -77,7 +77,7 @@ def many_group_block(p, grouped_in, where: str, overall, pairwise, *, paired: bo
     out, post = many_group_results(s, sorted(grouped), overall, pairwise, where, paired=paired, ranks=ranks,
                                    effect_name=effect_name, posthoc_name=posthoc_name, size=size, constant=constant,
                                    alpha=p.alpha, correction=p.correction)
-    step = {"step": where, "values": values, "sample": p.sample or "each input"}
+    step = {"op": where, "values": values, "sample": p.sample or "each input"}
     t0 = first_table(grouped)
 
     def table(df, ids):
@@ -110,7 +110,7 @@ def many_group_results(s: Samples, groups: list[int], overall, pairwise, where: 
                 raise ValueError(f"{where}: {value}{in_text(stratum)}: "
                                  + (f"at least 2 samples with a value in every group are needed (there are {len(xs[0])})"
                                     if paired else f"each group needs at least 2 samples ({counts})")
-                                 + f". {s.note().capitalize()}.")
+                                 + f". {sentence(s.note())}.")
             why = constant(xs) if constant is not None else ""
             r = Overall({}, float("nan"), float("nan"))
             if not why:
@@ -141,7 +141,7 @@ def many_group_results(s: Samples, groups: list[int], overall, pairwise, where: 
         p = row[P_CORRECTED] if P_CORRECTED in df.columns else row["p"]
         sig = significant(p, alpha)
         if why:
-            texts.append(f"could not be computed ({why}): {value} — {word}s: {listed}. {s.note().capitalize()}.")
+            texts.append(f"could not be computed ({why}): {value} — {word}s: {listed}. {sentence(s.note())}.")
         else:
             head = verdict(p, alpha)
             if P_CORRECTED in df.columns:
@@ -149,7 +149,7 @@ def many_group_results(s: Samples, groups: list[int], overall, pairwise, where: 
             what = (f"{value} differs between the groups ('posthoc' says which)" if sig
                     else f"no evidence that {value} differs between the groups")
             texts.append(f"{head}: {what}; {word}s: {listed}; {row['effect size']} effect ({effect_name} = "
-                         f"{fmt(row[effect_name], 2)}). {s.note().capitalize()}.")
+                         f"{fmt(row[effect_name], 2)}). {sentence(s.note())}.")
         with np.errstate(all="ignore"):
             pairs = [(i, j, float("nan"), float("nan")) for i, j in combinations(range(len(xs)), 2)] if why \
                 else pairwise(xs)

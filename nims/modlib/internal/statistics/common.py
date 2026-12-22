@@ -5,11 +5,10 @@ Form fields
     from the input table (column names, values of a column). Field kinds:
         "column"   one column (drop-down); numeric=True lists only number columns; optional=True adds "(none)"
         "columns"  several columns (check list), stored as a JSON list
-        "level"    one value of the column named by `depends` (drop-down, "" = automatic)
-        "levels"   several values of the column `depends` (check list, JSON list; empty = all)
+        "level"    one value of the column named by `depends` (drop-down that can be typed in)
         "choice"   one of `choices`;  "number" (min / max / decimals);  "check";  "text"
         "pick_rename"  keep / order / rename columns (JSON list of [column, new name])
-    `show_if(params) -> bool` hides a field when it does not apply (e.g. the pairing column).
+    `show_if(params) -> bool` hides a field when it does not apply (e.g. the value of "is empty").
 
 Column lists are stored as JSON text in hidden str parameters, so any column name (commas, "=") works.
 
@@ -47,7 +46,7 @@ class Field:
     decimals: int = 3
     help: str = ""
     show_if: Callable | None = None
-    role: str = ""          # "column(s)" of an input table's role only: "value" / "id" (group-comparison blocks)
+    role: str = ""          # "column(s)" of an input table's role only (blocks that take samples: "value", "id" …)
     none_label: str = ""    # text of the empty choice of an optional column ("(none)" when not given)
 
 
@@ -90,20 +89,6 @@ def check_columns(df: pd.DataFrame, cols, where: str):
     if missing:
         raise ValueError(f"{where}: column {', '.join(repr(c) for c in missing)} is not in the table. "
                          f"Columns: {short_list(df.columns, 12)}. Choose columns in the editor (Edit…).")
-
-
-def need(value: str, what: str, where: str) -> str:
-    if not value:
-        raise ValueError(f"{where}: choose the {what} in the editor (double-click the block).")
-    return value
-
-
-def numbers(df: pd.DataFrame, col: str, where: str) -> pd.Series:
-    """Column as floats (text that is not a number becomes missing)."""
-    s = pd.to_numeric(df[col], errors="coerce")
-    if s.notna().sum() == 0:
-        raise ValueError(f"{where}: column '{col}' has no numbers.")
-    return s.astype(float)
 
 
 def numeric_columns(df: pd.DataFrame) -> list[str]:
@@ -172,6 +157,11 @@ def r_label(r: float) -> str:
         return "n/a"
     a = abs(r)
     return "negligible" if a < 0.1 else "weak" if a < 0.3 else "moderate" if a < 0.5 else "strong"
+
+
+def sentence(text: str) -> str:
+    """The first letter in upper case, the rest (column names) as it is."""
+    return text[:1].upper() + text[1:]
 
 
 def fmt(v, digits=3) -> str:
