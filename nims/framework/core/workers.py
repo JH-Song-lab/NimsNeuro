@@ -206,6 +206,14 @@ class ComputePool:
 POOL = ComputePool()
 
 
+def exit_now(code: int):
+    """End the program at once, with its worker processes, without waiting for its threads: one is in a step that
+    cannot be stopped, and Qt aborts when a thread still runs while it is taken down."""
+    for p in multiprocessing.active_children():
+        p.terminate()
+    os._exit(code)
+
+
 _threads: cf.ThreadPoolExecutor | None = None
 _threads_lock = threading.Lock()
 

@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QApplication
 
 from nims import __version__
 from nims.framework.core.registry import load_plugins
+from nims.framework.core.workers import exit_now
 
 
 def main():
@@ -27,7 +28,10 @@ def main():
     # a NIMS that did not close normally left a recovery copy: offer it first
     if not win.offer_recovery() and len(sys.argv) > 1:
         win.open_workspace(sys.argv[1])
-    sys.exit(app.exec())
+    code = app.exec()
+    if win.still_computing:
+        exit_now(code)
+    sys.exit(code)
 
 
 if __name__ == "__main__":

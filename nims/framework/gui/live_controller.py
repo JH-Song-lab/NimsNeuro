@@ -22,6 +22,8 @@
 """
 from __future__ import annotations
 
+import time
+
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
 
 from nims.framework.core.run_control import Cancelled
@@ -43,10 +45,11 @@ class _Worker(QThread):
         self.session = session
         self.subs = subs
         self.current: int | None = None   # the subscription being computed now
+        self.closing = False              # the app closes: nothing more is started
 
     def run(self):
         for sub in self.subs:
-            if sub.id not in self.session.subs:
+            if self.closing or sub.id not in self.session.subs:
                 continue
             self.current = sub.id
             try:
@@ -280,6 +283,21 @@ class LiveController(QObject):
         from nims.framework.core.caches import clear_module_caches
         self.cache.clear()
         clear_module_caches()  # caches modules keep themselves (e.g. per-channel spike results)
+
+    def close(self, ms: int) -> bool:
+        """The app closes: nothing waiting is started any more and the computation running now is cancelled. True
+        once the worker has ended, False when it still runs after `ms` (a step that cannot be stopped midway)."""
+        self._timer.stop()
+        self._pending.clear()
+        w, end = self._worker, time.monotonic() + ms / 1000
+        if w is None:
+            return True
+        w.closing = True
+        while not w.wait(50):
+            w.session.cancel()     # again and again: a computation just starting clears the flag
+            if time.monotonic() > end:
+                return False
+        return True
 
     def wait(self, ms: int = 5000):
         if self._worker is not None:

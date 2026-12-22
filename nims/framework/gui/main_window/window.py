@@ -37,6 +37,8 @@ from .clipboard_actions import ClipboardActions
 from .arrange_actions import ArrangeActions
 from .run_thread import GraphBridge, RunThread
 
+CLOSE_WAIT_MS = 30_000    # closing waits this long for a step that cannot be stopped midway (e.g. a file being written)
+
 
 class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions, ArrangeActions, PipelineActions,
                  ForEachActions, RunActions, VisualizeActions, ContextMenus, NoteActions, UndoActions, AutosaveActions,
@@ -53,6 +55,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         self.dirty = False
         self.busy = False
         self.runner: RunThread | None = None
+        self.still_computing = False    # closed while a step that cannot be stopped still ran (nims/__main__.py)
         self._run_ids: set[str] | None = set()   # blocks the running Run computes (None: all)
 
         self.bridge = GraphBridge()
@@ -289,8 +292,11 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
             if self.runner:
                 self.runner.wait(5000)
         if self._confirm_discard():
-            self.live.wait(5000)
             self._stop_autosave()
+            self.hide()     # closed for the user; what is still computed is stopped first
+            runner = self.runner
+            self.still_computing = not self.live.close(CLOSE_WAIT_MS) or (
+                runner is not None and not runner.wait(CLOSE_WAIT_MS))
             self._drop_disk_results(self.ws.graph)
             disk_cache.remove_own()
             e.accept()
