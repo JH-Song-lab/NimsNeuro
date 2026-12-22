@@ -19,3 +19,7 @@ testdata/
 /workspace.nimsws
 .vscode/
 !examples/**
+
+# internal notes: never published (the repository is public)
+/TODO.md
+/report.md

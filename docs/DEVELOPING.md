@@ -1,7 +1,7 @@
 # NimsNeuro 모듈 개발 가이드
 
 새 블록, 창이 있는 블록, view 블록, 파일 형식, 데이터 타입을 추가하거나 기존 것을 고칠 때 보는 문서입니다.
-사용법은 [MANUAL_ko.md](MANUAL_ko.md), 앞으로 할 일은 [TODO.md](../TODO.md)에 있습니다. TODO의 **진행 중 / 앞으로 할 것**만 작업하고, **제안**은 사용자에게 묻고 승인받은 뒤 진행합니다.
+사용법은 [MANUAL_ko.md](MANUAL_ko.md), 앞으로 할 일은 `TODO.md`(개발 PC에만 있고 공개 저장소에는 없음)에 있습니다. TODO의 **진행 중 / 앞으로 할 것**만 작업하고, **제안**은 사용자에게 묻고 승인받은 뒤 진행합니다.
 
 ## 1. 빠른 시작: 뼈대 생성기
 
@@ -397,10 +397,9 @@ python tests/run_tests.py --slow          # 끝에 느린 파일 목록
   Workspace ▸ Save ▾ ▸ Save as example…, 빼기는 폴더를 지우고 커밋. 시연용 "Demo - all features"는 `python tools/make_demo.py`로
   다시 만듭니다(블록의 파라미터·포트가 바뀌었을 때).
 - **버전 올리기**: `nims/__init__.py`의 `__version__`. 창 제목, 패키지 버전, `VERSION.txt`가 이 값을 씁니다.
-- **GitHub로 받는 사람은 공개 저장소 `JH-Song-lab/NimsNeuro`의 `main`을 받습니다.** 공개 저장소는 개발 이력과 따로 자기 이력을 가집니다.
-  커밋한 뒤 `python tools/publish_public.py`(먼저 보려면 `--dry-run`)를 실행하면 지금 브랜치의 커밋된 파일 그대로가 커밋 하나로
-  공개 `main`에 올라가고, 받는 사람의 `update_nims.bat`에 잡힙니다. 커밋 안 한 변경, 개발 이력(다른 사람의 커밋·이메일),
-내부 문서(`report.md`, `TODO.md`; 스크립트의 `EXCLUDE`)는 올라가지 않습니다.
+- **GitHub로 받는 사람은 공개 저장소 `JH-Song-lab/NimsNeuro`의 `main`을 받습니다.** 개발도 이 저장소에서 합니다. `git push`하면 공개
+  `main`에 바로 올라가고 받는 사람의 `update_nims.bat`에 잡히므로, 테스트를 통과한 커밋만 올립니다. 내부 문서(`report.md`, `TODO.md`)는
+  `.gitignore`에 있어 올라가지 않습니다. 커밋에는 개인 이메일 대신 GitHub의 no-reply 주소를 씁니다(`git config user.email`).
 - **라이브러리를 바꿨을 때**(`pyproject.toml`에 추가 등): Python 3.12 환경에서 전체 테스트를 통과시킨 뒤 `python tools/lock_versions.py`로 `requirements-lock.txt`를 새로 만들어 같이 커밋합니다.
   다른 버전의 Python(예: 3.14)에서 만든 목록은 3.12 PC에 맞지 않을 수 있습니다.
 - 새 라이브러리가 PyPI에 없고 GitHub에만 있으면 `pyproject.toml`에 `"이름 @ git+https://github.com/계정/저장소.git@태그"`로 적습니다. 설치 파일을 고칠 필요는 없습니다.
