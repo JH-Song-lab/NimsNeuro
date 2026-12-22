@@ -353,6 +353,7 @@ python tests/run_tests.py --changed       # 개발 중·커밋 전: 커밋 안 �
 python tests/run_tests.py                 # 배포 전: 전체 (pytest 필요 없음)
 python tests/run_tests.py modules/processor/spike   # 폴더나 파일 이름 일부로 골라서
 python tests/run_tests.py --slow          # 끝에 느린 파일 목록
+python tests/run_tests.py --jobs 1        # 한 프로세스에서 차례로 (디버깅용; 기본은 파일마다 따로, 여러 개 동시에)
 ```
 
 `--changed`가 고르는 것: 모듈(`nims/modules`)이나 모듈이 쓰는 코드(`nims/modlib`)만 바뀌었으면 그 모듈의 테스트와, **바뀐 모듈만** 검사하는 `contract/`.
@@ -397,8 +398,8 @@ python tests/run_tests.py --slow          # 끝에 느린 파일 목록
   Workspace ▸ Save ▾ ▸ Save as example…, 빼기는 폴더를 지우고 커밋. 시연용 "Demo - all features"는 `python tools/make_demo.py`로
   다시 만듭니다(블록의 파라미터·포트가 바뀌었을 때).
 - **버전 올리기**: `nims/__init__.py`의 `__version__`. 창 제목, 패키지 버전, `VERSION.txt`가 이 값을 씁니다.
-- **GitHub로 받는 사람은 공개 저장소 `JH-Song-lab/NimsNeuro`의 `main`을 받습니다.** 개발도 이 저장소에서 합니다. `git push`하면 공개
-  `main`에 바로 올라가고 받는 사람의 `update_nims.bat`에 잡히므로, 테스트를 통과한 커밋만 올립니다. 내부 문서(`report.md`, `TODO.md`)는
+- **GitHub로 받는 사람은 공개 저장소 `JH-Song-lab/NimsNeuro`의 `main`을 받습니다.** 개발도 이 저장소에서 합니다. 매일 작업은 `dev`에 올립니다.
+  `main`에 올리면 바로 받는 사람의 `update_nims.bat`에 잡히므로, 배포할 때 전체 테스트를 통과한 `dev`만 올립니다(`git push origin dev:main`). 내부 문서(`report.md`, `TODO.md`)는
   `.gitignore`에 있어 올라가지 않습니다. 커밋에는 개인 이메일 대신 GitHub의 no-reply 주소를 씁니다(`git config user.email`).
 - **라이브러리를 바꿨을 때**(`pyproject.toml`에 추가 등): Python 3.12 환경에서 전체 테스트를 통과시킨 뒤 `python tools/lock_versions.py`로 `requirements-lock.txt`를 새로 만들어 같이 커밋합니다.
   다른 버전의 Python(예: 3.14)에서 만든 목록은 3.12 PC에 맞지 않을 수 있습니다.
