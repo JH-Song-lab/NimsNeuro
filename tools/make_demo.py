@@ -22,6 +22,8 @@ from nims.framework.graph import model as M  # noqa: E402
 from nims.framework.graph.grouping import group_nodes  # noqa: E402
 from nims.framework.graph.serialize import Workspace  # noqa: E402
 from nims.modules.processor.custom import signal_generator as SG  # noqa: E402
+from nims.modlib.internal.statistics.common import dump_list  # noqa: E402
+from nims.modlib.internal.statistics.groups import dump_map  # noqa: E402
 from nims.modlib.internal.synth import presets  # noqa: E402
 
 DX, DY = 250.0, 430.0          # grid step (block columns, section rows)
@@ -89,11 +91,18 @@ NOTES = [
      "Run the blocks inside a For each frame once per file in a folder, or once per combination of parameter "
      "values. The results are collected into one table for statistics and plots.",
      "This frame uses no files: 3 seeds x 3 detection thresholds = 9 runs. Press Run on the frame. Sweep sets "
-     "the values."),
+     "the values. Describe sums up the 9 runs per threshold; Filter rows picks one threshold per group and "
+     "Repeated-measures ANOVA compares them (the same 3 seeds in every group)."),
     ("8. Extending",
      "Use a formula without writing code, write your own Python, and group blocks into one.",
      "Double-click Expression or Python to edit it. Right-click the group and choose Open group. A new block type "
      "is one .py file in the modules folder."),
+    ("9. Comparing recordings",
+     "Compare a number between two groups of recordings, and see whether two numbers go together. One wire is one "
+     "recording.",
+     "4 control recordings and 4 with a stronger 6 Hz rhythm. Double-click t-test: theta differs, alpha does not. "
+     "Double-click Pearson correlation: the stronger theta is, the lower the spectral entropy. Other tests are in the "
+     "Statistics menu under Two groups, 3+ groups and Relation."),
 ]
 
 
@@ -286,13 +295,18 @@ fr.set_sweep([{"node": fgen.id, "param": "seed", "values": [1, 2, 3]},
 THR = "Spike Detection: Low threshold (× σ)"
 loop_tab = P("Table view", 5, 6, dy=-V * 0.5)
 loop_bar = P("Bar / box plot view", 5, 6, dy=V * 0.5)
-summ = P("Descriptive summary", 6, 6, dy=-V * 0.5, values="mean_rate_hz", group_by=THR)
-anova = P("Compare 3+ groups", 6, 6, dy=V * 0.5, values="mean_rate_hz", group=THR)
-summ_tab = P("Table view", 7, 6, dy=-V * 0.5)
-anova_tab = P("Table view", 7, 6, dy=V * 0.5)
-for n in (loop_tab, loop_bar, summ, anova):
-    C(fr, "table", n, "in")
-C(summ, "out", summ_tab, "in"); C(anova, "out", anova_tab, "in")
+SEED = "Signal generator: Random seed"
+desc = P("Describe", 5.9, 6, dy=-V * 0.5, values=dump_list(["mean_rate_hz"]), split=dump_list([THR]), sample=SEED)
+anova = P("Repeated-measures ANOVA", 6.9, 6, dy=V * 0.5, values=dump_list(["mean_rate_hz"]), sample=SEED,
+          group_names=dump_map({"1": "-3.5", "2": "-4.5", "3": "-5.5"}))
+for n in (loop_tab, loop_bar, desc):
+    C(fr, "table", n, "in1" if n is desc else "in")
+for k, limit in enumerate(("-3.5", "-4.5", "-5.5"), 1):     # one group per threshold; the same 3 seeds in each
+    part = P("Filter rows", 5.9, 6, dy=V * (k - 0.5), column=THR, op="=", value=limit)
+    C(fr, "table", part, "in"); C(part, "out", anova, f"in{k}.1")
+desc_tab = P("Table view", 6.9, 6, dy=-V * 0.5)
+anova_tab = P("Table view", 7.9, 6, dy=V * 0.5)
+C(desc, "out", desc_tab, "in"); C(anova, "out", anova_tab, "in")
 note(6, color="pink")
 
 # ── 8. extensibility: Expression, Python, group ──────────────────────────────────────────────────────────
@@ -312,6 +326,25 @@ C(gen4, "out", gin, "in"); C(gin, "out", genv, "in"); C(genv, "out", grpv, "in")
 grp = group_nodes(g, {gin.id, genv.id})
 grp.pos = at(1.3, 7, V)
 note(7, color="grey")
+
+# ── 9. statistics on plain wires: two groups of recordings ───────────────────────────────────────────────
+ttest = P("t-test", 3, 8, dy=V, values=dump_list(["power"]), split=dump_list(["band"]),
+          group_names=dump_map({"1": "ctrl", "2": "strong"}))
+relation = P("Pearson correlation", 3, 8, dy=V * 4, x_values=dump_list(["power"]), y_values=dump_list(["spectral_entropy"]),
+             split=dump_list(["band"]))
+for k, amplitude in enumerate((9.0, 10.0, 11.0, 12.0, 18.0, 20.0, 22.0, 24.0)):
+    ss9 = []
+    ss9.append(SG.new_signal(SG.NOISE, ss9, color=SG.PINK, rms_uv=20.0))
+    ss9.append(SG.new_signal(SG.WAVEFORM, ss9, freq_hz=6.0, amplitude=amplitude))
+    one = P("Signal generator", 0, 8, dy=k * V, n_channels=2, fs=500.0, duration=20.0, seed=90 + k,
+            signals=SG.format_signals(ss9))
+    one.title = f"{'ctrl' if k < 4 else 'strong'} {k % 4 + 1}"
+    bands = P("Spectral analysis", 1, 8, dy=k * V, delta=False, beta=False, gamma=False, high_gamma=False)
+    entropy = P("Entropy & complexity", 2, 8, dy=k * V, sample=False, permutation=False, lz=False, hjorth=False)
+    C(one, "out", bands, "in"); C(one, "out", entropy, "in")
+    C(bands, "bands", ttest, f"in{k // 4 + 1}.{k % 4 + 1}")
+    C(bands, "bands", relation, f"x{k + 1}"); C(entropy, "table", relation, f"y{k + 1}")
+note(8, color="yellow")
 
 
 if __name__ == "__main__":
