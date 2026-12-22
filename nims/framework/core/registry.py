@@ -229,9 +229,12 @@ WINDOW_SUFFIX = "_window"          # <block file>_window.py: the block's window 
 MENU_FOLDERS = {"editor": "Data Editor", "statistics": "Statistics", "viewer": "Viewer"}
 
 
+FOLDER_LABELS = {"many_groups": "3+ groups"}   # menu texts that cannot be a folder name (Python package)
+
+
 def folder_label(folder: str) -> str:
     """Menu text of a sub-folder: "spike" -> "Spike", "my_tools" -> "My tools"."""
-    return folder.replace("_", " ").strip().capitalize()
+    return FOLDER_LABELS.get(folder) or folder.replace("_", " ").strip().capitalize()
 
 
 def _folders(module_name: str) -> list[str] | None:

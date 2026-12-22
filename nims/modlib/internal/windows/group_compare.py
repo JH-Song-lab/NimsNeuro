@@ -1,7 +1,7 @@
 """Editor window of the group-comparison blocks (Statistics ▸ Two groups, 3+ groups): the Statistics form
 (statistics_form.py) plus the groups — their names, the inputs plugged into each section (where they come from),
 the pairs of a paired test — and a warning when the inputs were not made the same way (settings of the blocks
-above them differ). Above the result: what to plug in (until two groups have inputs), then what is averaged into one
+above them differ). Above the result: what to plug in (until enough groups have inputs), then what is averaged into one
 sample (a warning when different things, e.g. bands, are mixed) and the block's own warnings.
 
 The block's module says PAIRED = True for a paired test (pairs are shown and can be changed).
@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QComboBox, QFormLayout, QGroupBox, QLabel, QLineE
 from nims.api import TableData, group_color, group_letter, parse_group_port, to_dict
 from nims.modlib.internal.statistics.common import load_list, short_list
 from nims.modlib.internal.statistics.groups import (REPEATS, averaged_over, dump_map, group_names_of, input_label,
-                                                    load_map, pair_names)
+                                                    load_map, name_of, pair_names)
 
 from nims.modlib.internal.windows.group_result import GroupResultView
 from nims.modlib.internal.windows.statistics_form import TableFormWindow
@@ -42,6 +42,13 @@ measures something before it.</p>
 needs at least 2 wires; more make the result more reliable.</p>"""
 GUIDE_INDEPENDENT = ("<b>Example:</b> recordings of 4 control animals into group A, of 4 treated animals into group B.<br>"
                      "The <i>same</i> animals in both groups (before / after)? Use a paired block instead.")
+GUIDE_MANY = ("<b>Example:</b> recordings of 4 control animals into group A, of 4 low-dose animals into group B, of 4 "
+              "high-dose animals into group C.<br>The <i>same</i> animals in every group? Use a repeated-measures block "
+              "(Repeated-measures ANOVA, Friedman) instead. Only two groups? Use a block of Statistics ▸ Two groups.")
+GUIDE_MANY_PAIRED = ("<b>Example:</b> 4 animals before the stimulus into group A, the same 4 animals just after it into group "
+                     "B and 1 h after it into group C, always in the same order.<br><i>Different</i> animals in the "
+                     "groups? Use One-way ANOVA or Kruskal-Wallis instead. Only two conditions? Use a paired block of "
+                     "Statistics ▸ Two groups.")
 GUIDE_PAIRED = ("<b>Example:</b> 4 animals before the stimulus into group A, the same 4 animals after it into group B, "
                 "in the same order.<br><i>Different</i> animals in the groups? Use a block that is not paired instead.")
 
@@ -179,7 +186,12 @@ class GroupCompareWindow(TableFormWindow):
         split.setStretchFactor(1, 2)
         right.setStretchFactor(split, 1)
         self.conclusion.hide()   # shown for errors only
-        self.guide = QLabel(GUIDE % (GUIDE_PAIRED if self.paired else GUIDE_INDEPENDENT))
+        self.fewest = self.node.spec.groups[0]   # groups the block needs
+        if self.fewest > 2:
+            example = GUIDE_MANY_PAIRED if self.paired else GUIDE_MANY
+        else:
+            example = GUIDE_PAIRED if self.paired else GUIDE_INDEPENDENT
+        self.guide = QLabel(GUIDE % example)
         self.notes = QLabel()
         for k, label in enumerate((self.guide, self.notes)):
             label.setTextFormat(Qt.RichText)
@@ -189,12 +201,12 @@ class GroupCompareWindow(TableFormWindow):
         self._update_notes()
 
     def _update_notes(self):
-        """The guide until two groups have inputs; then what is averaged and the warnings of the last run."""
-        guide = len(self._grouped) < 2
+        """The guide until enough groups have inputs; then what is averaged and the warnings of the last run."""
+        guide = len(self._grouped) < self.fewest
         self.guide.setVisible(guide)
         self.result.setVisible(not guide)
         if guide:
-            self.conclusion.hide()   # the guide says it better than "connect inputs to at least 2 groups"
+            self.conclusion.hide()   # the guide says it better than "connect inputs to at least … groups"
         text, warned = "", False
         if not guide and self.table is not None:
             text, warned = averaging_note(self.table, self.params.sample, load_list(self.params.split))
@@ -221,9 +233,13 @@ class GroupCompareWindow(TableFormWindow):
             return
         self.conclusion.hide()
         module = _module(self.node.spec)
+        names = group_names_of(self.params.group_names)
+        posthoc = outputs.get("posthoc")
         self.result.show_result(out, samples if isinstance(samples, TableData) else None,
                                 load_list(self.params.split), load_list(self.params.values), float(self.params.alpha),
-                                self.paired, getattr(module, "CENTER", "mean"))
+                                self.paired, getattr(module, "CENTER", "mean"),
+                                posthoc if isinstance(posthoc, TableData) else None,
+                                {name_of(g, names): g for g in self._grouped})
 
     def on_error(self, message: str):
         super().on_error(message)
@@ -289,7 +305,7 @@ class GroupCompareWindow(TableFormWindow):
                 if not isinstance(box, QComboBox):
                     box = QComboBox()
                     box.setEditable(True)
-                    box.setToolTip("Inputs with the same pair in both groups are compared with each other "
+                    box.setToolTip("Inputs with the same pair in every group are compared with each other "
                                    "(e.g. the same animal before and after).")
                     # the row's input is read when the text changes: rows move when wires are added or removed
                     box.currentTextChanged.connect(lambda text, box=box: self._set_pair(box.property("port"), text))
@@ -317,9 +333,10 @@ class GroupCompareWindow(TableFormWindow):
             for port in ports:
                 by_pair.setdefault(pair_of.get(port, ""), {})[g] = input_label(port, names)
         lines = []
+        groups = sorted(set(self._grouped) | ({1, 2} if self.fewest == 2 else set()))
         for pair, sides in by_pair.items():
-            a, b = sides.get(1, "—"), sides.get(2, "—")
-            lines.append(f"pair {pair}: {a} ↔ {b}" + ("" if 1 in sides and 2 in sides else "  (no partner: left out)"))
+            lines.append(f"pair {pair}: " + " ↔ ".join(sides.get(g, "—") for g in groups)
+                         + ("" if len(sides) == len(groups) else "  (no partner: left out)"))
         self.pairs_note.setText("Pairs (by order unless changed in the table): " + "; ".join(lines) if lines else "")
 
     # changes -----------------------------------------------------------------------------------------------

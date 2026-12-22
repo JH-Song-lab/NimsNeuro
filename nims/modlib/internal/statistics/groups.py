@@ -193,6 +193,10 @@ def samples_table(grouped: dict, values: list[str], sample: str, split: list[str
         raise ValueError(f"{where}: '{sample}' cannot be both the sample and tested separately.")
     keep = list(split) + ([sample] if sample else [])
     averaged = [c for c in ids if c not in keep]
+    called = [name_of(g, names) for g in grouped]
+    same = [n for n in dict.fromkeys(called) if called.count(n) > 1]
+    if same:
+        raise ValueError(f"{where}: more than one group is called '{same[0]}'. Give every group its own name.")
     pair_of = pair_names(grouped, pairs)
     group_col, input_col, pair_col = cols = column_names(list(t0.df.columns))
     parts, counts = [], []
@@ -240,29 +244,29 @@ def group_values(part: pd.DataFrame, value: str) -> dict[int, np.ndarray]:
     return out
 
 
-def paired_values(s: Samples, part: pd.DataFrame, value: str, a: int, b: int, where: str):
-    """Aligned values of groups a and b for the same pairs (and the same sample id); left-out ones are warned.
-    Returns (xa, xb, [(input in a, input in b)] per pair)."""
-    key = s.key
-    sa = part[part["_group"] == a].set_index(key)
-    sb = part[part["_group"] == b].set_index(key)
-    for g, side in ((a, sa), (b, sb)):
+def matched_values(s: Samples, part: pd.DataFrame, value: str, groups: list[int], where: str):
+    """Values of the same pairs (and the same sample id) in every group: (array pairs × groups, [the inputs of each
+    pair]). Pairs that miss a group or a value are left out, with a warning."""
+    sides = [part[part["_group"] == g].set_index(s.key) for g in groups]
+    for g, side in zip(groups, sides):
         dup = side.index[side.index.duplicated()].unique()
         if len(dup):
             raise ValueError(f"{where}: pair {short_list(map(str, dup))} appears more than once in group "
                              f"{name_of(g, s.names)}. Give every input of a group its own pair (Pairs in the editor).")
-    both = sa.index.intersection(sb.index, sort=False)
-    lost = len(sa) + len(sb) - 2 * len(both)
-    if lost:
-        warn(f"{where}: {lost} sample(s) have no partner in the other group and were left out "
-             f"(pairs: {short_list(map(str, sa.index.difference(sb.index).append(sb.index.difference(sa.index))))})")
-    xa = pd.to_numeric(sa.loc[both, value], errors="coerce").to_numpy(float)
-    xb = pd.to_numeric(sb.loc[both, value], errors="coerce").to_numpy(float)
-    ok = np.isfinite(xa) & np.isfinite(xb)
+    every = sides[0].index
+    for side in sides[1:]:
+        every = every.intersection(side.index, sort=False)
+    alone = list(dict.fromkeys(str(k) for side in sides for k in side.index.difference(every, sort=False)))
+    if alone:
+        lost = sum(len(side) for side in sides) - len(sides) * len(every)
+        other = "the other group" if len(groups) == 2 else "every group"
+        warn(f"{where}: {lost} sample(s) have no partner in {other} and were left out (pairs: {short_list(alone)})")
+    x = np.column_stack([pd.to_numeric(side.loc[every, value], errors="coerce").to_numpy(float) for side in sides])
+    ok = np.isfinite(x).all(axis=1)
     if (~ok).any():
         warn(f"{where}: {int((~ok).sum())} pair(s) with a missing value were left out")
-    who = list(zip(sa.loc[both, s.cols[1]], sb.loc[both, s.cols[1]]))
-    return xa[ok], xb[ok], [w for w, k in zip(who, ok) if k]
+    who = list(zip(*(side.loc[every, s.cols[1]] for side in sides)))
+    return x[ok], [w for w, k in zip(who, ok) if k]
 
 
 def samples_output(s: Samples, table: TableData, step: dict) -> TableData:
@@ -343,12 +347,13 @@ def two_group_results(s: Samples, test, where: str, paired: bool, alpha: float, 
     for stratum, part in s.strata():
         for value in s.values:
             if paired:
-                xa, xb, who = paired_values(s, part, value, a, b, where)
+                x, who = matched_values(s, part, value, [a, b], where)
+                xa, xb = x.T
             else:
                 v = group_values(part, value)
                 xa, xb, who = v.get(a, np.array([])), v.get(b, np.array([])), []
             if len(xa) < 2 or len(xb) < 2:
-                raise ValueError(f"{where}: {value}{_in(stratum)}: each group needs at least 2 samples "
+                raise ValueError(f"{where}: {value}{in_text(stratum)}: each group needs at least 2 samples "
                                  f"({na_}: {len(xa)}, {nb_}: {len(xb)}). One sample is {s.note()}.")
             why = ""
             if ranks:   # constant groups that differ can be ranked; only when nothing differs there is no test
@@ -398,12 +403,11 @@ def two_group_results(s: Samples, test, where: str, paired: bool, alpha: float, 
             row["_pairs"] = who
             row["_why"] = why
             taken = set(row) | {P_CORRECTED, SIG_CORRECTED, "conclusion", "pairs"}
-            # the split columns first, renamed when a result column has their name (a split column "p" …)
-            rows.append({(k if k not in taken else f"{k} (per)"): v for k, v in stratum.items()} | row)
+            rows.append(split_names(stratum, taken) | row)   # the split columns first
     df = pd.DataFrame(rows)
     df = add_correction(df, correction if len(df) > 1 else NO_CORRECTION, alpha)
     m = len(df)
-    _warn_too_few(df, where, alpha, correction)
+    warn_too_few(df, where, alpha, correction)
     texts, pair_text = [], []
     for _, row in df.iterrows():
         p = row[P_CORRECTED] if P_CORRECTED in df.columns else row["p"]
@@ -432,7 +436,7 @@ def two_group_results(s: Samples, test, where: str, paired: bool, alpha: float, 
     return df.drop(columns=["_centers", "_pairs", "_why", "_floor"])
 
 
-def _warn_too_few(df: pd.DataFrame, where: str, alpha: float, correction: str):
+def warn_too_few(df: pd.DataFrame, where: str, alpha: float, correction: str):
     """Warn when so few samples can never give a significant p, however large the difference ("_floor": the
     smallest p a row can have). Bonferroni and Holm multiply the smallest p by the number of tests."""
     floors = df["_floor"].dropna()
@@ -449,7 +453,12 @@ def _warn_too_few(df: pd.DataFrame, where: str, alpha: float, correction: str):
              f"smaller than {fmt(floors.max(), 2)}, so they cannot be significant at {alpha:g}.")
 
 
-def _in(stratum: dict) -> str:
+def split_names(stratum: dict, taken) -> dict:
+    """The split columns of a result row, renamed when a result column has their name (a split column "p" …)."""
+    return {(k if k not in taken else f"{k} (per)"): v for k, v in stratum.items()}
+
+
+def in_text(stratum: dict) -> str:
     return f" ({', '.join(f'{k} {v}' for k, v in stratum.items())})" if stratum else ""
 
 
@@ -510,8 +519,8 @@ def _changes(xa, xb) -> np.ndarray:
 
 
 __all__ = ["EACH_INPUT", "GROUP", "INPUT", "PAIR", "REPEATS", "GroupParams", "Samples", "averaged_over", "cohen_d",
-           "cohen_dz", "mann_whitney", "mann_whitney_smallest_p", "two_group_block", "wilcoxon_signed",
-           "wilcoxon_smallest_p",
-           "describe_groups", "dump_map", "first_table", "gather", "group_fields", "group_names_of", "group_values",
-           "id_columns", "input_label", "load_map", "name_of", "pair_names", "paired_values", "samples_output",
-           "samples_table", "two_group_results"]
+           "cohen_dz", "describe_groups", "dump_map", "first_table", "gather", "group_fields", "group_names_of",
+           "group_values", "id_columns", "in_text", "input_label", "load_map", "mann_whitney",
+           "mann_whitney_smallest_p", "matched_values", "name_of", "pair_names", "samples_output", "samples_table",
+           "split_names", "two_group_block", "two_group_results", "warn_too_few", "wilcoxon_signed",
+           "wilcoxon_smallest_p"]

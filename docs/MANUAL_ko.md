@@ -324,6 +324,10 @@ Spectral analysis, Artifact rejection)은 같은 방식으로 넘겨 봅니다. 
 | Statistics ▸ Two groups | Paired t-test | 같은 대상의 전 / 후 비교. 짝은 꽂은 순서대로이고 창에서 바꿀 수 있음. Cohen's d_z |
 | Statistics ▸ Two groups | Mann-Whitney U | t-test의 순위 검정판(중앙값, rank-biserial r): 한쪽으로 치우친 값이나 튀는 값이 있을 때. 표본이 적으면 정확한 p를 계산하고, 유의하게 나올 수 없으면 경고 |
 | Statistics ▸ Two groups | Wilcoxon signed-rank | Paired t-test의 순위 검정판(차이의 중앙값, rank-biserial r) |
+| Statistics ▸ 3+ groups | One-way ANOVA | 서로 다른 대상으로 이루어진 세 그룹 이상의 평균 비교(Welch / 일반), eta². 그룹 칸은 꽂을수록 늘어남. 출력 out(전체 검정: 다른 그룹이 있는가), posthoc(쌍별 비교: Games-Howell / Tukey), samples(검정에 쓴 값). 그래프 제목에 전체 p, 유의한 쌍에만 괄호. 아래 세 블록도 쓰는 법이 같음 |
+| Statistics ▸ 3+ groups | Kruskal-Wallis | One-way ANOVA의 순위 검정판(중앙값, epsilon²), 쌍별 비교는 Dunn + Holm. 표본이 적으면 정확한 p |
+| Statistics ▸ 3+ groups | Repeated-measures ANOVA | 같은 대상을 세 번 이상 잰 값의 평균 비교(Greenhouse-Geisser 보정, partial eta²), 쌍별 비교는 paired t-test + Holm. 한 조건이라도 빠진 대상은 빼고 경고 |
+| Statistics ▸ 3+ groups | Friedman | Repeated-measures ANOVA의 순위 검정판(Kendall's W), 쌍별 비교는 평균 순위 + Holm. 표본이 적으면 정확한 p |
 | Statistics | Compare two groups | Welch / Student t-test, Mann-Whitney U, paired t-test, Wilcoxon. Cohen's d와 "p = 0.012 < 0.05 → significant …" 같은 쉬운 결론 열. 여러 검정 보정(Bonferroni / Holm / FDR) 선택 가능 |
 | Statistics | Compare 3+ groups | 일원분산분석(ANOVA) / Kruskal-Wallis + 사후검정(Tukey HSD 또는 Bonferroni / Holm / FDR 쌍별). 출력 out(전체 검정), posthoc(쌍별 비교). 여러 검정 보정 선택 가능 |
 | Statistics | Correlation | 두 열의 Pearson / Spearman 상관(r, p, 강도, 결론). 그룹별 계산 가능. 여러 검정 보정(Bonferroni / Holm / FDR) 선택 가능 |
