@@ -20,10 +20,8 @@ from dataclasses import dataclass
 from scipy import stats
 
 from nims.api import TableData, processor
-from nims.modlib.internal.statistics.common import load_list
-from nims.modlib.internal.statistics.groups import (GroupParams, cohen_dz, describe_groups, first_table, gather,
-                                                    group_fields, group_names_of, load_map, samples_output,
-                                                    samples_table, two_group_results)
+from nims.modlib.internal.statistics.groups import (GroupParams, cohen_dz, describe_groups, group_fields,
+                                                    group_names_of, two_group_block)
 
 BLOCK_NAME = "Paired t-test"
 WHERE = BLOCK_NAME
@@ -43,21 +41,9 @@ FORM = group_fields(paired=True)
            group_names=lambda p: group_names_of(p.group_names))
 def paired_t_test(p: PairedTTestParams, **inputs) -> dict:
     """Compare a value between two groups made of the same subjects (paired t-test), with Cohen's d_z and a
-    plain-language conclusion. Plug partners in the same order; open the block (Edit…) to choose."""
-    grouped = gather(inputs.get("in"), WHERE)
-    names = group_names_of(p.group_names)
-    s = samples_table(grouped, load_list(p.values), p.sample, load_list(p.split), names, load_map(p.pairs), WHERE)
-
+    plain-language conclusion. Plug partners in the same order. Open the block (Edit…) to choose."""
     def test(xa, xb):
-        if len(xa) and (xb - xa).std() == 0 and (xb - xa).mean() == 0:
-            raise ValueError(f"{WHERE}: every pair has the same value in both groups.")
         r = stats.ttest_rel(xb, xa)
         return float(r.statistic), float(len(xa) - 1), float(r.pvalue), cohen_dz(xa, xb)
 
-    df = two_group_results(s, test, WHERE, paired=True, alpha=p.alpha, correction=p.correction,
-                           stat_name="t", effect_name="d_z")
-    step = {"step": BLOCK_NAME, "values": load_list(p.values), "sample": p.sample or "each input"}
-    t0 = first_table(grouped)
-    out = TableData.from_columns(df, ids=list(s.split) + ["variable"], source=dict(t0.source),
-                                 history=list(t0.history) + [step])
-    return {"out": out, "samples": samples_output(s, t0, step)}
+    return two_group_block(p, inputs.get("in"), WHERE, test, paired=True, stat_name="t", effect_name="d_z")

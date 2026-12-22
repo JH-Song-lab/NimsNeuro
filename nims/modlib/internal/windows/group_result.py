@@ -107,7 +107,7 @@ class GroupResultView(QWidget):
                     alpha: float, paired: bool, center: str = "mean"):
         self.clear()
         df = out.df
-        self._fill_summary(df, split, values, alpha, paired)
+        self._fill_summary(df, split, values, alpha, paired, center)
         if samples is None or "variable" not in df.columns:
             return
         self.tests = tests_of(df, samples, split, values, paired)
@@ -180,7 +180,8 @@ class GroupResultView(QWidget):
         ax.setTicks([[(x, g[1]) for x, g in enumerate(groups)]])
 
     # the table -------------------------------------------------------------------------------------------------
-    def _fill_summary(self, df: pd.DataFrame, split: list[str], values: list[str], alpha: float, paired: bool):
+    def _fill_summary(self, df: pd.DataFrame, split: list[str], values: list[str], alpha: float, paired: bool,
+                      center: str = "mean"):
         p_col = P_CORRECTED if P_CORRECTED in df.columns else "p"
         names = list(df.columns)   # the effect size is the column before its words (two_group_results)
         effect = names[names.index("effect size") - 1] if "effect size" in names[1:] else None
@@ -193,9 +194,10 @@ class GroupResultView(QWidget):
             cols += [(f"n {df['group A'].iloc[0]}" if len(df) else "n A", "n A"),
                      (f"n {df['group B'].iloc[0]}" if len(df) else "n B", "n B")]
         a, b = (df["group A"].iloc[0], df["group B"].iloc[0]) if len(df) else ("A", "B")
-        cols += [(f"mean {a}", "mean A"), (f"mean {b}", "mean B")]
-        diff = "mean difference (B − A)" if "mean difference (B − A)" in df.columns else "difference (B − A)"
-        cols.append((f"{b} − {a}", diff))
+        cols += [(f"{center} {a}", f"{center} A"), (f"{center} {b}", f"{center} B")]
+        cols += [(f"{b} − {a}", "mean difference (B − A)"), (f"{b} − {a}", "difference (B − A)"),   # what there is
+                 (f"median of ({b} − {a})", "median of differences (B − A)"),
+                 (f"{b} − {a}", "difference of medians (B − A)")]
         if effect:
             cols.append((effect, effect))
         cols.append(("p (corrected)" if p_col == P_CORRECTED else "p", p_col))

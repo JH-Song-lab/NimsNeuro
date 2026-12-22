@@ -159,6 +159,14 @@ def d_label(d: float) -> str:
     return "negligible" if a < 0.2 else "small" if a < 0.5 else "medium" if a < 0.8 else "large"
 
 
+def rank_r_label(r: float) -> str:
+    """Size of a rank-biserial correlation in words (0.1 / 0.3 / 0.5, as Cohen's r)."""
+    if r is None or not np.isfinite(r):
+        return "n/a"
+    a = abs(r)
+    return "negligible" if a < 0.1 else "small" if a < 0.3 else "medium" if a < 0.5 else "large"
+
+
 def r_label(r: float) -> str:
     if r is None or not np.isfinite(r):
         return "n/a"

@@ -1,12 +1,14 @@
 """Editor window of the group-comparison blocks (Statistics ▸ Two groups, 3+ groups): the Statistics form
 (statistics_form.py) plus the groups — their names, the inputs plugged into each section (where they come from),
 the pairs of a paired test — and a warning when the inputs were not made the same way (settings of the blocks
-above them differ).
+above them differ). Above the result: what to plug in (until two groups have inputs), then what is averaged into one
+sample (a warning when different things, e.g. bands, are mixed) and the block's own warnings.
 
 The block's module says PAIRED = True for a paired test (pairs are shown and can be changed).
 """
 from __future__ import annotations
 
+import html
 import sys
 
 from PySide6.QtCore import Qt
@@ -15,13 +17,33 @@ from PySide6.QtWidgets import (QComboBox, QFormLayout, QGroupBox, QLabel, QLineE
                                QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from nims.api import TableData, group_color, group_letter, parse_group_port, to_dict
-from nims.modlib.internal.statistics.common import load_list
-from nims.modlib.internal.statistics.groups import dump_map, group_names_of, input_label, load_map, pair_names
+from nims.modlib.internal.statistics.common import load_list, short_list
+from nims.modlib.internal.statistics.groups import (REPEATS, averaged_over, dump_map, group_names_of, input_label,
+                                                    load_map, pair_names)
 
 from nims.modlib.internal.windows.group_result import GroupResultView
 from nims.modlib.internal.windows.statistics_form import TableFormWindow
 
 BASE = "in"
+NOTE_STYLE = "background:#eceff1; border-radius:4px; padding:5px; color:#37474f;"
+WARN_STYLE = "background:#fff3e0; border:1px solid #ffb74d; border-radius:4px; padding:5px;"
+
+GUIDE = """<h3>What to plug in</h3>
+<p>This block compares <b>one number</b> between groups. It takes <b>result tables</b>, not signals: put a block that
+measures something before it.</p>
+<table cellpadding="4">
+<tr><td><b>Question</b></td><td><b>Block before this one</b></td><td><b>Value to compare</b></td></tr>
+<tr><td>Is a frequency band stronger?</td><td>Spectral analysis (output "bands")</td><td>power or relative</td></tr>
+<tr><td>Do neurons fire more?</td><td>Firing Rate</td><td>mean_rate_hz</td></tr>
+<tr><td>Is the response to a stimulus larger?</td><td>Measure</td><td>peak</td></tr>
+</table>
+<p>%s</p>
+<p>One wire = one sample: the channels and units of a recording are averaged unless you choose otherwise. Every group
+needs at least 2 wires; more make the result more reliable.</p>"""
+GUIDE_INDEPENDENT = ("<b>Example:</b> recordings of 4 control animals into group A, of 4 treated animals into group B.<br>"
+                     "The <i>same</i> animals in both groups (before / after)? Use a paired block instead.")
+GUIDE_PAIRED = ("<b>Example:</b> 4 animals before the stimulus into group A, the same 4 animals after it into group B, "
+                "in the same order.<br><i>Different</i> animals in the groups? Use a block that is not paired instead.")
 
 
 def _module(spec):
@@ -100,6 +122,21 @@ def differences(graph, node, ports: list[str], names: dict) -> list[str]:
     return out
 
 
+def averaging_note(table: TableData, sample: str, split: list[str]) -> tuple[str, bool]:
+    """(what is averaged into one sample, as rich text — "" when nothing is; different things are mixed)."""
+    columns = averaged_over(table, sample, split)
+    if not columns:
+        return "", False
+    esc = html.escape
+    what = " and ".join(f"{len(values)} values of <b>{esc(c)}</b>" for c, values in columns)
+    text = f"One sample = one {esc(sample or 'input')}: the average over {what}."
+    mixed = [(c, values) for c, values in columns if c not in REPEATS]
+    for c, values in mixed:
+        text += (f"<br><b>{esc(c)} is mixed:</b> {esc(short_list(values))} are averaged into one number. To test each "
+                 f"one, tick <b>{esc(c)}</b> in \"Test separately per\".")
+    return text, bool(mixed)
+
+
 class GroupCompareWindow(TableFormWindow):
     """Statistics form + groups / inputs / pairs."""
 
@@ -124,7 +161,7 @@ class GroupCompareWindow(TableFormWindow):
         gl.addWidget(self.pairs_note)
         self.diff_note = QLabel()
         self.diff_note.setWordWrap(True)
-        self.diff_note.setStyleSheet("background:#fff3e0; border:1px solid #ffb74d; border-radius:4px; padding:4px;")
+        self.diff_note.setStyleSheet(WARN_STYLE)
         self.diff_note.hide()
         gl.addWidget(self.diff_note)
         left = self.input_info.parentWidget()
@@ -142,11 +179,43 @@ class GroupCompareWindow(TableFormWindow):
         split.setStretchFactor(1, 2)
         right.setStretchFactor(split, 1)
         self.conclusion.hide()   # shown for errors only
+        self.guide = QLabel(GUIDE % (GUIDE_PAIRED if self.paired else GUIDE_INDEPENDENT))
+        self.notes = QLabel()
+        for k, label in enumerate((self.guide, self.notes)):
+            label.setTextFormat(Qt.RichText)
+            label.setWordWrap(True)
+            label.setStyleSheet(NOTE_STYLE)
+            right.insertWidget(1 + k, label)
+        self._update_notes()
+
+    def _update_notes(self):
+        """The guide until two groups have inputs; then what is averaged and the warnings of the last run."""
+        guide = len(self._grouped) < 2
+        self.guide.setVisible(guide)
+        self.result.setVisible(not guide)
+        if guide:
+            self.conclusion.hide()   # the guide says it better than "connect inputs to at least 2 groups"
+        text, warned = "", False
+        if not guide and self.table is not None:
+            text, warned = averaging_note(self.table, self.params.sample, load_list(self.params.split))
+        if not guide and self.last_outputs:
+            for message in self.node.warnings:
+                text += ("<br>" if text else "") + "⚠ " + html.escape(message)
+                warned = True
+        self.notes.setText(text)
+        self.notes.setStyleSheet(WARN_STYLE if warned else NOTE_STYLE)
+        self.notes.setVisible(bool(text))
+
+    def _sync_values(self):
+        super()._sync_values()
+        if hasattr(self, "notes"):   # not yet while the form is being built
+            self._update_notes()
 
     # result --------------------------------------------------------------------------------------------------
     def on_outputs(self, outputs: dict):
         super().on_outputs(outputs)
         out, samples = outputs.get("out"), outputs.get("samples")
+        self._update_notes()
         if not isinstance(out, TableData):
             self.result.clear()
             return
@@ -160,6 +229,7 @@ class GroupCompareWindow(TableFormWindow):
         super().on_error(message)
         self.result.clear()
         self.conclusion.show()
+        self._update_notes()
 
     # inputs ------------------------------------------------------------------------------------------------
     def on_inputs(self, inputs: dict):
@@ -175,8 +245,8 @@ class GroupCompareWindow(TableFormWindow):
         self.df = self.table.df if self.table is not None else None
         names = group_names_of(self.params.group_names)
         if not tables:
-            self.input_info.setText("Plug result tables into the group sections on the left of the block "
-                                    "(each section is one group; plug as many inputs into a section as you like).")
+            self.input_info.setText("No inputs yet: plug result tables into the group sections on the left of the "
+                                    "block.")
         else:
             per = ", ".join(f"{names.get(g) or group_letter(g)}: {len(p)}" for g, p in self._grouped.items())
             self.input_info.setText(f"Inputs — {per}. Tables of {self.table.n_rows} rows "

@@ -1,5 +1,6 @@
-"""Statistics ▸ Two groups: t-test and Paired t-test with group-section inputs (numbers checked against scipy), what
-one sample is, tests per split value, pairs (by order and changed), refusals, and the editor window (offscreen)."""
+"""Statistics ▸ Two groups: t-test, Paired t-test, Mann-Whitney U and Wilcoxon signed-rank with group-section inputs
+(numbers checked against scipy or counted by hand), what one sample is, tests per split value, pairs (by order and
+changed), refusals, too few samples, and the editor window (offscreen)."""
 import numpy as np
 import pandas as pd
 from PySide6.QtCore import QPointF
@@ -207,3 +208,94 @@ def test_effect_sizes_have_the_textbook_values():
     # variances 1 and 20/3, sizes 3 and 4: pooled variance (2·1 + 3·20/3) / 5 = 4.4, difference of the means 5
     assert np.isclose(cohen_d([1.0, 2.0, 3.0], [4.0, 6.0, 8.0, 10.0]), 5 / np.sqrt(4.4))
     assert np.isclose(cohen_dz([1.0, 2.0, 3.0], [2.0, 4.0, 6.0]), 2.0)      # differences 1, 2, 3: mean 2, SD 1
+
+
+# rank tests -------------------------------------------------------------------------------------------------
+def test_mann_whitney_has_the_values_counted_by_hand():
+    # pairs with the larger value in B: 5 (against 1) + 5 (2) + 4 (4) + 1 (8) = 15 of 20, r = 2·15/20 − 1.
+    # Of the 126 ways to split 9 samples into 4 and 5, 18 have a U of 5 or less: p = 2 · 18 / 126
+    out, msgs = run("Mann-Whitney U", grouped([1.0, 2.0, 4.0, 8.0], [3.0, 5.0, 6.0, 7.0, 9.0]),
+                    values=dump_list(["power"]), split=dump_list(["band"]))
+    row = out["out"].df.set_index("band").loc["Theta"]
+    assert row["U"] == 15 and np.isclose(row["r"], 0.5) and np.isclose(row["p"], 36 / 126) and row["effect size"] == "large"
+    assert np.isclose(row["median A"], 3) and np.isclose(row["median B"], 6)
+    assert np.isclose(row["difference of medians (B − A)"], 3) and "df" not in out["out"].df.columns
+    assert "could not be computed" in out["out"].df.set_index("band").loc["Gamma", "conclusion"]   # all values 1
+    assert not msgs
+
+
+def test_mann_whitney_counts_every_split_when_values_are_equal():
+    from itertools import combinations
+    a, b = [1.0, 1.0, 2.0, 3.0], [2.0, 3.0, 3.0, 4.0, 4.0]
+    u = lambda x, y: sum((q > p) + 0.5 * (q == p) for p in x for q in y)
+    both = a + b
+    us = [u([v for i, v in enumerate(both) if i not in pick], [both[i] for i in pick])
+          for pick in combinations(range(9), 5)]
+    expected = min(1, 2 * np.mean([v >= u(a, b) for v in us]))
+    out, _ = run("Mann-Whitney U", grouped(a, b), values=dump_list(["power"]), split=dump_list(["band"]))
+    row = out["out"].df.set_index("band").loc["Theta"]
+    assert row["U"] == u(a, b) and np.isclose(row["p"], expected)
+    # groups that do not vary but differ: 2 of the 20 splits, not the 0.047 of the normal approximation
+    out, _ = run("Mann-Whitney U", grouped([1.0] * 3, [2.0] * 3), values=dump_list(["power"]), split=dump_list(["band"]))
+    assert np.isclose(out["out"].df.set_index("band").loc["Theta", "p"], 0.1)
+
+
+def test_wilcoxon_has_the_values_counted_by_hand():
+    # changes 1, 2, −3, 4, 5 and one pair without a change (left out): falls 3, rises 12, r = (12 − 3) / 15.
+    # Of the 32 ways to sign 5 changes, 5 have a rank sum of 3 or less: p = 2 · 5 / 32
+    out, _ = run("Wilcoxon signed-rank", grouped([10.0] * 6, [11.0, 12.0, 7.0, 14.0, 15.0, 10.0]),
+                 values=dump_list(["power"]), split=dump_list(["band"]))
+    row = out["out"].df.set_index("band").loc["Theta"]
+    assert row["W"] == 3 and np.isclose(row["r"], 0.6) and np.isclose(row["p"], 10 / 32) and row["n pairs"] == 6
+    assert np.isclose(row["median of differences (B − A)"], 1.5) and row["pairs"].startswith("A 1–B 1")
+    # changes 4, 1, 1, 0.5: their median is 1 (the medians, 3 and 4.75, differ by 1.75)
+    out, _ = run("Wilcoxon signed-rank", grouped([1.0, 2.0, 10.0, 4.0], [5.0, 3.0, 11.0, 4.5]),
+                 values=dump_list(["power"]), split=dump_list(["band"]))
+    row = out["out"].df.set_index("band").loc["Theta"]
+    assert np.isclose(row["median of differences (B − A)"], 1) and np.isclose(row["median B"], 4.75)
+
+
+def test_rank_tests_say_which_group_is_higher():
+    low, high = [1.0, 1.4, 0.8, 1.2, 1.1, 0.9], [2.0, 2.6, 1.9, 2.4, 2.2, 2.1]
+    for block in ("Mann-Whitney U", "Wilcoxon signed-rank"):
+        for a, b, word, r in ((low, high, "higher", 1.0), (high, low, "lower", -1.0)):
+            out, _ = run(block, grouped(a, b), values=dump_list(["power"]), split=dump_list(["band"]))
+            row = out["out"].df.set_index("band").loc["Theta"]
+            assert np.isclose(row["r"], r) and f"tends to be {word} in B" in row["conclusion"], row["conclusion"]
+
+
+def test_too_few_samples_to_ever_be_significant_are_warned():
+    one = lambda na, nb: {g: {f"in{g}.{k}": rec({"Theta": 10.0 * g + k}) for k in range(1, n + 1)}
+                          for g, n in ((1, na), (2, nb))}
+    kw = dict(values=dump_list(["power"]), split=dump_list(["band"]))
+    for block, na, nb, warned in (("Mann-Whitney U", 3, 3, True), ("Mann-Whitney U", 4, 4, False),    # 0.1, 0.029
+                                  ("Wilcoxon signed-rank", 5, 5, True), ("Wilcoxon signed-rank", 6, 6, False)):
+        _, msgs = run(block, one(na, nb), **kw)   # 0.0625, 0.031
+        assert any("too few samples" in m for m in msgs) == warned, (block, na, msgs)
+    # two tests: 2 · 0.029 with Holm is above 0.05, without a correction 0.029 is not
+    kw["values"] = dump_list(["power", "relative"])
+    for correction, warned in (("Holm", True), ("Bonferroni", True), ("None", False)):
+        _, msgs = run("Mann-Whitney U", one(4, 4), correction=correction, **kw)
+        assert any("too few samples" in m for m in msgs) == warned, (correction, msgs)
+
+
+def test_the_window_says_what_is_averaged_and_what_is_mixed():
+    from nims.modlib.internal.windows.group_compare import averaging_note
+    t = rec({"Theta": 1.0, "Gamma": 2.0})
+    text, mixed = averaging_note(t, "", [])
+    assert mixed and "band is mixed" in text and "Theta, Gamma" in text
+    text, mixed = averaging_note(t, "", ["band"])                  # only the channels: said, not a warning
+    assert not mixed and "2 values of <b>channel</b>" in text
+    assert averaging_note(t, "channel", ["band"]) == ("", False)
+
+
+def test_the_summary_of_a_rank_test_shows_medians():
+    from nims.modlib.internal.windows.group_result import GroupResultView
+    a, b = [1.0, 1.4, 0.8, 1.2, 9.0], [2.0, 2.6, 1.9, 2.4, 2.2]
+    for block, paired, diff in (("Mann-Whitney U", False, "B − A"), ("Wilcoxon signed-rank", True, "median of (B − A)")):
+        out, _ = run(block, grouped(a, b), values=dump_list(["power"]), split=dump_list(["band"]))
+        view = GroupResultView()
+        view.show_result(out["out"], out["samples"], ["band"], ["power"], 0.05, paired, "median")
+        head = [view.summary.horizontalHeaderItem(c).text() for c in range(view.summary.columnCount())]
+        row = dict(zip(head, view.summary_rows()[0]))
+        assert row["median A"] == "1.2" and row["median B"] == "2.2" and diff in row and "r" in row, row

@@ -11,7 +11,7 @@ default: the rows of an input — channels, units … — are averaged into one 
 Outputs: "out" — one row per value (and per split value) with n, means, SDs, medians, the difference (B − A), t, df,
 p, Cohen's d, its size in words, "significant" and a plain-language conclusion; several tests are corrected (Holm by
 default). "samples" — the values the test used, one row per sample, to look at, plot or export.
-Same subjects in both groups (before / after): use "Paired t-test".
+Same subjects in both groups (before / after): use "Paired t-test". Skewed values or outliers: "Mann-Whitney U".
 """
 from __future__ import annotations
 
@@ -20,11 +20,9 @@ from dataclasses import dataclass
 from scipy import stats
 
 from nims.api import TableData, param, processor
-from nims.modlib.internal.statistics.common import load_list
-from nims.modlib.internal.statistics.groups import (GroupParams, cohen_d, describe_groups, first_table, gather,
-                                                    group_fields, group_names_of, load_map, samples_output,
-                                                    samples_table, two_group_results)
 from nims.modlib.internal.statistics.common import Field
+from nims.modlib.internal.statistics.groups import (GroupParams, cohen_d, describe_groups, group_fields,
+                                                    group_names_of, two_group_block)
 
 BLOCK_NAME = "t-test"
 WHERE = BLOCK_NAME
@@ -53,19 +51,9 @@ def _describe(p: TTestParams):
            group_names=lambda p: group_names_of(p.group_names))
 def t_test(p: TTestParams, **inputs) -> dict:
     """Compare the mean of a value between two groups of inputs (Welch's or Student's t-test), with Cohen's d and a
-    plain-language conclusion. Plug each group's inputs into its section; open the block (Edit…) to choose."""
-    grouped = gather(inputs.get("in"), WHERE)
-    names = group_names_of(p.group_names)
-    s = samples_table(grouped, load_list(p.values), p.sample, load_list(p.split), names, load_map(p.pairs), WHERE)
-
+    plain-language conclusion. Plug each group's inputs into its section. Open the block (Edit…) to choose."""
     def test(xa, xb):
         r = stats.ttest_ind(xb, xa, equal_var=p.variances == STUDENT)
         return float(r.statistic), float(getattr(r, "df", len(xa) + len(xb) - 2)), float(r.pvalue), cohen_d(xa, xb)
 
-    df = two_group_results(s, test, WHERE, paired=False, alpha=p.alpha, correction=p.correction,
-                           stat_name="t", effect_name="d")
-    step = {"step": BLOCK_NAME, "values": load_list(p.values), "sample": p.sample or "each input"}
-    t0 = first_table(grouped)
-    out = TableData.from_columns(df, ids=list(s.split) + ["variable"], source=dict(t0.source),
-                                 history=list(t0.history) + [step])
-    return {"out": out, "samples": samples_output(s, t0, step)}
+    return two_group_block(p, inputs.get("in"), WHERE, test, paired=False, stat_name="t", effect_name="d")

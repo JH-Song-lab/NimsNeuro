@@ -320,6 +320,10 @@ Spectral analysis, Artifact rejection)은 같은 방식으로 넘겨 봅니다. 
 | Preprocess | Extended Infomax ICA | 작은 파일을 더 정확하게 나누는 ICA: FastICA 블록과 달리 **깨끗한 샘플 전부**로 학습(PCA 백색화 → MNE의 extended Infomax, sub-Gaussian(전원 잡음 등)·super-Gaussian 성분 모두 분리, ICLabel이 학습한 알고리즘). 제거할 성분 체크, 기준 채널 상관 자동 제거, Classify components(Electrode array / ICLabel), 출력(out / sources / labels)과 편집 창은 FastICA artifact removal과 같음. FastICA보다 느리고 신호 전체를 메모리에 올림(넘치면 Run 전에 막음) |
 | Preprocess | Whitening | 깨끗한 구간으로 계산한 ZCA 백색화(Kilosort 방식) |
 | Statistics | Descriptive summary | 그룹별 n, 평균, SD, SEM, 중앙값, 최소, 최대. 편집 창에서 값 열·그룹 열을 체크로 선택 |
+| Statistics ▸ Two groups | t-test | 서로 다른 대상으로 이루어진 두 그룹의 평균 비교(Welch / Student), Cohen's d. 결과 표를 그룹 칸(A, B)에 꽂으며 선 하나가 표본 하나. 무엇을 표본으로 셀지, 대역처럼 따로 검정할 열, 여러 검정 보정을 창에서 고르고 결과는 그래프와 요약표로 봄. 아래 세 블록도 쓰는 법이 같음 |
+| Statistics ▸ Two groups | Paired t-test | 같은 대상의 전 / 후 비교. 짝은 꽂은 순서대로이고 창에서 바꿀 수 있음. Cohen's d_z |
+| Statistics ▸ Two groups | Mann-Whitney U | t-test의 순위 검정판(중앙값, rank-biserial r): 한쪽으로 치우친 값이나 튀는 값이 있을 때. 표본이 적으면 정확한 p를 계산하고, 유의하게 나올 수 없으면 경고 |
+| Statistics ▸ Two groups | Wilcoxon signed-rank | Paired t-test의 순위 검정판(차이의 중앙값, rank-biserial r) |
 | Statistics | Compare two groups | Welch / Student t-test, Mann-Whitney U, paired t-test, Wilcoxon. Cohen's d와 "p = 0.012 < 0.05 → significant …" 같은 쉬운 결론 열. 여러 검정 보정(Bonferroni / Holm / FDR) 선택 가능 |
 | Statistics | Compare 3+ groups | 일원분산분석(ANOVA) / Kruskal-Wallis + 사후검정(Tukey HSD 또는 Bonferroni / Holm / FDR 쌍별). 출력 out(전체 검정), posthoc(쌍별 비교). 여러 검정 보정 선택 가능 |
 | Statistics | Correlation | 두 열의 Pearson / Spearman 상관(r, p, 강도, 결론). 그룹별 계산 가능. 여러 검정 보정(Bonferroni / Holm / FDR) 선택 가능 |

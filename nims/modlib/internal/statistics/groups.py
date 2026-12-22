@@ -23,18 +23,24 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from math import comb
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 from nims.api import TableData, group_letter, param, parse_group_port, warn
 
-from nims.modlib.internal.statistics.common import (CORRECTION_HELP, CORRECTIONS, HOLM, NO_CORRECTION, P_CORRECTED,
-                                                   SIG_CORRECTED, Field, add_correction, correction_field, correction_note,
-                                                   d_label, fmt, load_list, short_list, significant, verdict)
+from nims.modlib.internal.statistics.common import (BONFERRONI, CORRECTION_HELP, CORRECTIONS, HOLM, NO_CORRECTION,
+                                                   P_CORRECTED, SIG_CORRECTED, Field, add_correction,
+                                                   correction_field, correction_note, d_label, fmt, load_list,
+                                                   rank_r_label, short_list, significant, verdict)
 
 EACH_INPUT = ""   # sample = each input
 GROUP, INPUT, PAIR = "group", "input", "pair"
+# id columns that repeat the same measurement: averaging over them is the usual thing to do. Averaging over any
+# other column (band, label, time bin …) mixes different things, and the editor window says so.
+REPEATS = {"channel", "unit", "epoch", "event", "burst", "window_start_s"}
 
 
 # settings stored as JSON text ----------------------------------------------------------------------------
@@ -213,6 +219,18 @@ def samples_table(grouped: dict, values: list[str], sample: str, split: list[str
                    rows_per_sample=round(per, 2), names=dict(names), cols=cols)
 
 
+def averaged_over(t: TableData, sample: str, split: list[str]) -> list[tuple[str, list[str]]]:
+    """[(id column, its values)] that are averaged into one sample with these settings (columns with one value
+    only are left out)."""
+    out = []
+    for c in id_columns(t):
+        if c != sample and c not in split:
+            values = list(dict.fromkeys(str(v) for v in t.df[c].dropna()))
+            if len(values) > 1:
+                out.append((c, values))
+    return out
+
+
 def group_values(part: pd.DataFrame, value: str) -> dict[int, np.ndarray]:
     """Finite values of one value column per group (groups in number order)."""
     out = {}
@@ -297,11 +315,29 @@ def describe_groups(p) -> list[tuple[str, str]]:
 
 
 # two groups ---------------------------------------------------------------------------------------------
+def two_group_block(p, grouped_in, where: str, test, **results) -> dict:
+    """What every Two groups block does with its settings `p` (GroupParams) and its grouped input: the samples, one
+    test per value and split stratum (two_group_results, which takes `results`), the "out" and "samples" tables."""
+    grouped = gather(grouped_in, where)
+    values = load_list(p.values)
+    s = samples_table(grouped, values, p.sample, load_list(p.split), group_names_of(p.group_names),
+                      load_map(p.pairs), where)
+    df = two_group_results(s, test, where, alpha=p.alpha, correction=p.correction, **results)
+    step = {"step": where, "values": values, "sample": p.sample or "each input"}
+    t0 = first_table(grouped)
+    out = TableData.from_columns(df, ids=list(s.split) + ["variable"], source=dict(t0.source),
+                                 history=list(t0.history) + [step])
+    return {"out": out, "samples": samples_output(s, t0, step)}
+
+
 def two_group_results(s: Samples, test, where: str, paired: bool, alpha: float, correction: str,
-                      stat_name: str, effect_name: str, use_median: bool = False) -> pd.DataFrame:
+                      stat_name: str, effect_name: str, ranks: bool = False, smallest_p=None) -> pd.DataFrame:
     """One result row per split stratum and value. `test(xa, xb) -> (statistic, df, p, effect)`; paired: xa / xb
-    are aligned pairs."""
+    are aligned pairs. The sign of the effect says which group is higher (+ = B).
+    ranks: a rank test — medians instead of means, no df, the effect is a rank-biserial correlation.
+    smallest_p(xa, xb): the smallest p this many samples can give; a warning says when that is not significant."""
     a, b = 1, 2
+    label = rank_r_label if ranks else d_label
     na_, nb_ = name_of(a, s.names), name_of(b, s.names)
     rows = []
     for stratum, part in s.strata():
@@ -315,10 +351,15 @@ def two_group_results(s: Samples, test, where: str, paired: bool, alpha: float, 
                 raise ValueError(f"{where}: {value}{_in(stratum)}: each group needs at least 2 samples "
                                  f"({na_}: {len(xa)}, {nb_}: {len(xb)}). One sample is {s.note()}.")
             why = ""
-            spread = [xb - xa] if paired else [xa, xb]
+            if ranks:   # constant groups that differ can be ranked; only when nothing differs there is no test
+                spread = [np.r_[xb - xa, 0.0]] if paired else [np.r_[xa, xb]]
+            else:
+                spread = [xb - xa] if paired else [xa, xb]
             scale = max(float(np.max(np.abs(np.r_[xa, xb]))), 1e-300)
             if all(np.ptp(x) <= 1e-9 * scale for x in spread):   # rounding noise only: a test would give any p
-                why = "the values within each group do not vary" if not paired else "every pair differs by the same amount"
+                why = (("every pair has the same value in both groups" if paired else "all values are the same")
+                       if ranks else
+                       "every pair differs by the same amount" if paired else "the values within each group do not vary")
                 stat = dof = p = eff = float("nan")
             else:
                 try:
@@ -329,9 +370,17 @@ def two_group_results(s: Samples, test, where: str, paired: bool, alpha: float, 
                     why = str(e).split(": ", 1)[-1]
             if not why and not np.isfinite(p):
                 why = "the values do not vary"
-            center = np.median if use_median else np.mean
+            center = np.median if ranks else np.mean
             row = {"variable": value, "group A": na_, "group B": nb_}
-            if paired:
+            if ranks:
+                row.update({"n pairs": len(xa)} if paired else {"n A": len(xa), "n B": len(xb)})
+                row.update({"median A": float(np.median(xa)), "median B": float(np.median(xb)),
+                            "mean A": float(np.mean(xa)), "mean B": float(np.mean(xb))})
+                if paired:
+                    row["median of differences (B − A)"] = float(np.median(xb - xa))
+                else:
+                    row["difference of medians (B − A)"] = float(np.median(xb) - np.median(xa))
+            elif paired:
                 d = xb - xa
                 row.update({"n pairs": len(xa), "mean A": float(np.mean(xa)), "mean B": float(np.mean(xb)),
                             "mean difference (B − A)": float(np.mean(d)),
@@ -341,9 +390,11 @@ def two_group_results(s: Samples, test, where: str, paired: bool, alpha: float, 
                             "SD A": float(np.std(xa, ddof=1)), "SD B": float(np.std(xb, ddof=1)),
                             "median A": float(np.median(xa)), "median B": float(np.median(xb)),
                             "difference (B − A)": float(np.mean(xb) - np.mean(xa))})
-            row.update({stat_name: stat, "df": dof, "p": p, effect_name: eff, "effect size": d_label(eff),
-                        "significant": "yes" if significant(p, alpha) else "no"})
-            row["_centers"] = (float(center(xa)), float(center(xb)), "median" if use_median else "mean")
+            row.update({stat_name: stat} | ({} if ranks else {"df": dof})
+                       | {"p": p, effect_name: eff, "effect size": label(eff),
+                          "significant": "yes" if significant(p, alpha) else "no"})
+            row["_floor"] = smallest_p(xa, xb) if smallest_p is not None and np.isfinite(p) else float("nan")
+            row["_centers"] = (float(center(xa)), float(center(xb)), "median" if ranks else "mean")
             row["_pairs"] = who
             row["_why"] = why
             taken = set(row) | {P_CORRECTED, SIG_CORRECTED, "conclusion", "pairs"}
@@ -352,6 +403,7 @@ def two_group_results(s: Samples, test, where: str, paired: bool, alpha: float, 
     df = pd.DataFrame(rows)
     df = add_correction(df, correction if len(df) > 1 else NO_CORRECTION, alpha)
     m = len(df)
+    _warn_too_few(df, where, alpha, correction)
     texts, pair_text = [], []
     for _, row in df.iterrows():
         p = row[P_CORRECTED] if P_CORRECTED in df.columns else row["p"]
@@ -365,17 +417,36 @@ def two_group_results(s: Samples, test, where: str, paired: bool, alpha: float, 
         if P_CORRECTED in df.columns:
             head = f"{correction_note(correction, m)}, " + head
         if significant(p, alpha):
-            what = (f"{row['variable']} is {'higher' if mb > ma else 'lower'} in {nb_} ({word} {fmt(mb)}) "
+            verb = "tends to be" if ranks else "is"   # ranks: the medians can be equal, or the other way round
+            what = (f"{row['variable']} {verb} {'higher' if row[effect_name] > 0 else 'lower'} in {nb_} "
+                    f"({word} {fmt(mb)}) "
                     f"than in {na_} ({word} {fmt(ma)})")
         else:
             what = (f"no evidence that {row['variable']} differs between {na_} ({word} {fmt(ma)}) and "
                     f"{nb_} ({word} {fmt(mb)})")
-        texts.append(f"{head}: {what}; {d_label(row[effect_name])} effect ({effect_name} = "
+        texts.append(f"{head}: {what}; {label(row[effect_name])} effect ({effect_name} = "
                      f"{fmt(row[effect_name], 2)}). {s.note().capitalize()}.")
     df["conclusion"] = texts
     if paired:
         df["pairs"] = pair_text
-    return df.drop(columns=["_centers", "_pairs", "_why"])
+    return df.drop(columns=["_centers", "_pairs", "_why", "_floor"])
+
+
+def _warn_too_few(df: pd.DataFrame, where: str, alpha: float, correction: str):
+    """Warn when so few samples can never give a significant p, however large the difference ("_floor": the
+    smallest p a row can have). Bonferroni and Holm multiply the smallest p by the number of tests."""
+    floors = df["_floor"].dropna()
+    if floors.empty:
+        return
+    tests = int(np.isfinite(df["p"]).sum()) if correction in (BONFERRONI, HOLM) else 1
+    if floors.min() * tests >= alpha:
+        times = f" (× {tests} tests = {fmt(min(1.0, floors.min() * tests), 2)} after correction)" if tests > 1 else ""
+        warn(f"{where}: too few samples — p cannot be smaller than {fmt(floors.min(), 2)}{times}, so nothing can be "
+             f"significant at {alpha:g}, however large the difference. Add samples"
+             + (", or make fewer tests at once." if tests > 1 else "."))
+    elif (floors >= alpha).any():
+        warn(f"{where}: too few samples in {int((floors >= alpha).sum())} of {len(df)} tests — their p cannot be "
+             f"smaller than {fmt(floors.max(), 2)}, so they cannot be significant at {alpha:g}.")
 
 
 def _in(stratum: dict) -> str:
@@ -396,7 +467,51 @@ def cohen_dz(xa, xb) -> float:
     return float(np.mean(d) / sd) if sd > 0 else float("nan")
 
 
-__all__ = ["EACH_INPUT", "GROUP", "INPUT", "PAIR", "GroupParams", "Samples", "cohen_d", "cohen_dz",
+# rank tests -----------------------------------------------------------------------------------------------
+EXACT_UP_TO = 50_000   # ways to split the samples into the two groups that are all counted when there are ties
+
+
+def mann_whitney(xa, xb) -> tuple[float, float, float, float]:
+    """(U of B, nan, two-sided p, rank-biserial r) of two independent samples. U = pairs (a, b) with b larger, ties
+    count half; r = 2U / (nA·nB) − 1: +1 = every b above every a. With ties the usual p is a normal approximation,
+    far too small for a few samples (3 vs 3: 0.047 instead of 0.1), so then every split is counted (exact)."""
+    na, nb = len(xa), len(xb)
+    ties = len(np.unique(np.r_[xa, xb])) < na + nb
+    method = "auto"
+    if ties and comb(na + nb, na) <= EXACT_UP_TO:
+        method = stats.PermutationMethod(n_resamples=EXACT_UP_TO, batch=5000)
+    r = stats.mannwhitneyu(xb, xa, alternative="two-sided", method=method)
+    return float(r.statistic), float("nan"), float(r.pvalue), float(2 * r.statistic / (na * nb) - 1)
+
+
+def mann_whitney_smallest_p(xa, xb) -> float:
+    """Every b above every a: 2 of all the ways to split the samples."""
+    return min(1.0, 2 / comb(len(xa) + len(xb), len(xa)))
+
+
+def wilcoxon_signed(xa, xb) -> tuple[float, float, float, float]:
+    """(W, nan, two-sided p, rank-biserial r) of paired samples. Pairs without a change are left out (Wilcoxon's
+    way); W = the smaller of the rank sums of the rises and the falls; r = (rises − falls) / all ranks: +1 = every
+    pair rises."""
+    d = _changes(xa, xb)
+    ranks = stats.rankdata(np.abs(d))
+    r = stats.wilcoxon(d, alternative="two-sided")
+    return float(r.statistic), float("nan"), float(r.pvalue), float(np.sum(ranks * np.sign(d)) / np.sum(ranks))
+
+
+def wilcoxon_smallest_p(xa, xb) -> float:
+    """Every pair changes in the same direction: 2 of the 2ⁿ ways to give the n changes a sign."""
+    return min(1.0, 2.0 ** (1 - len(_changes(xa, xb))))
+
+
+def _changes(xa, xb) -> np.ndarray:
+    d = np.asarray(xb, float) - np.asarray(xa, float)
+    return d[d != 0]
+
+
+__all__ = ["EACH_INPUT", "GROUP", "INPUT", "PAIR", "REPEATS", "GroupParams", "Samples", "averaged_over", "cohen_d",
+           "cohen_dz", "mann_whitney", "mann_whitney_smallest_p", "two_group_block", "wilcoxon_signed",
+           "wilcoxon_smallest_p",
            "describe_groups", "dump_map", "first_table", "gather", "group_fields", "group_names_of", "group_values",
            "id_columns", "input_label", "load_map", "name_of", "pair_names", "paired_values", "samples_output",
            "samples_table", "two_group_results"]
