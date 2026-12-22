@@ -30,6 +30,7 @@ Folders:
     helpers/     shared sample data and Qt helpers (not tests)
 """
 import concurrent.futures
+import gc
 import importlib.util
 import json
 import os
@@ -215,6 +216,24 @@ def run_parallel(files: list[str], jobs: int, show_slow: bool) -> int:
 FILE_TIMEOUT = 900
 
 
+def close_qt():
+    """Delete the windows the tests left open, as closing them in the program does. Otherwise PySide deletes them when
+    Python ends, in any order, and Qt crashed in one run of three. (It also crashes at the end when its clipboard
+    without a screen still holds something.)"""
+    widgets = sys.modules.get("PySide6.QtWidgets")
+    app = widgets.QApplication.instance() if widgets else None
+    if app is None:
+        return
+    from PySide6.QtCore import QCoreApplication, QEvent
+    app.clipboard().clear()
+    for w in app.topLevelWidgets():     # not those inside a graphics scene: they go with their window
+        if w.parent() is None and w.graphicsProxyWidget() is None and type(w).__module__.startswith("nims"):
+            w.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    app.processEvents()
+    gc.collect()
+
+
 def main(argv: list[str]) -> int:
     show_slow = "--slow" in argv
     argv, jobs = list(argv), max(1, (os.cpu_count() or 2) // 2)
@@ -276,4 +295,6 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    code = main(sys.argv[1:])
+    close_qt()
+    sys.exit(code)

@@ -10,7 +10,6 @@
 """
 from __future__ import annotations
 
-import atexit
 import os
 import time
 from dataclasses import dataclass, replace
@@ -30,8 +29,6 @@ from nims.framework.datatype import SignalData  # noqa: E402
 from nims.framework.graph import model as M  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
-# Qt without a screen ("offscreen") crashes at exit when the clipboard still holds something (plain Qt does too)
-atexit.register(lambda: APP.clipboard().clear())
 load_plugins()
 
 from nims.framework.gui.main_window import MainWindow  # noqa: E402  (needs the QApplication)
