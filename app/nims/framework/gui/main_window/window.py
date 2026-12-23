@@ -7,7 +7,7 @@ from PySide6.QtCore import QPointF, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QApplication, QCheckBox, QDockWidget, QMainWindow, QMessageBox, QPlainTextEdit
 
-from nims.framework.core import memory_guard, user_modules
+from nims.framework.core import garbage, memory_guard, user_modules
 from nims.framework.graph import disk_cache, memory
 from nims.framework.graph import model as M
 from nims.framework.graph import project
@@ -58,6 +58,12 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         self.runner: RunThread | None = None
         self.still_computing = False    # closed while a step that cannot be stopped still ran (nims/__main__.py)
         self._run_ids: set[str] | None = set()   # blocks the running Run computes (None: all)
+
+        # unused objects are freed in this thread only (never in a worker: see garbage.py)
+        garbage.keep_to_this_thread()
+        self._garbage_timer = QTimer(self)
+        self._garbage_timer.timeout.connect(garbage.step)
+        self._garbage_timer.start(1000)
 
         self.bridge = GraphBridge()
         self.bridge.event.connect(self._on_graph_event)
