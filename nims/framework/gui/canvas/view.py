@@ -5,6 +5,7 @@ from PySide6.QtGui import QMouseEvent, QPainter, QPainterPath
 from PySide6.QtWidgets import QApplication, QGraphicsView, QRubberBand
 
 from .items import NodeItem, NoteItem
+from .leave_group import LeaveGroupButton
 from .minimap import Minimap
 
 
@@ -32,6 +33,7 @@ class GraphView(QGraphicsView):
         self._right_band: QRubberBand | None = None
         self._skip_menu = False   # the right-drag opened its own menu: no context menu for the same release
         self.minimap = Minimap(self)
+        self.leave_group = LeaveGroupButton(self)
 
     def set_minimap(self, on: bool):
         self.minimap.setVisible(bool(on))
@@ -41,6 +43,7 @@ class GraphView(QGraphicsView):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self.minimap.place()
+        self.leave_group.place()
 
     def wheelEvent(self, e):
         factor = 1.15 if e.angleDelta().y() > 0 else 1 / 1.15

@@ -67,6 +67,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         self.scene = GraphScene(self)
         self.view = GraphView(self.scene, self)
         self.setCentralWidget(self.view)
+        self.view.leave_group.clicked.connect(lambda: self.exit_group())
 
         self.scene.nodeDoubleClicked.connect(self.on_double_click)
         self.view.selectionMenuRequested.connect(self.on_selection_menu)
@@ -186,7 +187,9 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         self.setWindowTitle(f"{name}{' *' if self.dirty else ''} — {APP_TITLE}")
         names = ["Workspace"] + [g.parent.title for g in self.stack[1:]]
         self.crumb.setText("  ▸  ".join(names))
-        self.a_up.setEnabled(len(self.stack) > 1)
+        inside = len(self.stack) > 1
+        self.a_up.setEnabled(inside)
+        self.view.leave_group.show_for(names[-1] if inside else None, names[-2] if inside else "")
 
     def _mark_dirty(self):
         if not self.dirty:
