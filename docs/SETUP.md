@@ -7,7 +7,7 @@ Windows PC에 NIMS Neuro를 처음 설치하는 순서입니다. 프로그래밍
 ## 준비물
 
 - Windows 10 / 11 (64비트), 인터넷 연결, 디스크 여유 공간 약 4 GB
-- `NimsNeuro` 폴더 (1번에서 받음)
+- `NimsNeuro` 폴더 (1번에서 받음). 더블클릭할 파일은 `install_nims.bat`(설치), `run_nims.bat`(실행), `update_nims.bat`(업데이트), `uninstall_nims.bat`(지우기) 넷이고, 프로그램은 `app` 폴더에 있습니다
 
 ## 1. NimsNeuro 폴더 받기
 
@@ -63,7 +63,7 @@ Windows 11의 **스마트 앱 컨트롤**은 게시자 서명이 없는 프로�
 - 프로젝트 폴더나 `.nimsws` 파일을 바로가기 위에 끌어다 놓으면 그 프로젝트가 열립니다.
 - 다른 PC에서 만든 프로젝트는 **프로젝트 폴더째 복사**하면 그대로 열립니다(`results/`, `figures/`, `channel_maps/` 포함). 원본 녹음 파일이 같은 경로에 없으면 데이터 블록에서 파일을 다시 지정합니다.
 - 프로젝트 폴더는 `NimsNeuro` 폴더 **밖에** 만듭니다. 업데이트할 때 `NimsNeuro` 폴더를 통째로 바꾸기 때문입니다.
-- 설치된 버전은 창 제목(예: `NIMS Neuro 2.0`)과 폴더 안 `VERSION.txt`에서 봅니다.
+- 설치된 버전은 창 제목(예: `NIMS Neuro 2.0`)과 폴더 안 `app\VERSION.txt`(USB로 받은 경우)에서 봅니다.
 
 ## 5. 업데이트
 
@@ -98,7 +98,7 @@ NIMS Neuro를 닫고 받은 방법에 따라 합니다. 환경과 프로젝트 �
 설치 파일 대신 **Miniforge Prompt**(또는 Anaconda Prompt)에서 직접 할 수도 있습니다.
 
 ```bash
-cd C:\Tools\NimsNeuro
+cd C:\Tools\NimsNeuro\app
 conda create -n nimsneuro python=3.12 -y --override-channels -c conda-forge
 conda activate nimsneuro
 pip install -e . -c requirements-lock.txt
@@ -107,7 +107,7 @@ python -m nims                                          # 실행
 ```
 
 Spike2 `.smrx` 파일을 읽어야 하면 `pip install -e ".[smrx]"`, 개발·테스트용 도구는 `pip install -e ".[dev]"`를 더합니다.
-GitHub로 받은 폴더(1-B)에는 테스트가 들어 있어 `python tests/run_tests.py`로 설치를 확인할 수 있습니다(모두 `passed`면 정상).
+테스트는 개발용 브랜치 `dev`에만 있습니다(`git clone -b dev …`, `python dev/tests/run_tests.py`).
 
 ## 지우기
 

@@ -24,13 +24,14 @@ DGIST NIMS 신경 신호 분석 도구입니다. 녹음 파일을 **블록 다�
 
 ## 설치
 
-**새 PC에 설치하기**: Windows 11이면 스마트 앱 컨트롤을 끈 뒤, USB(또는 복사해 둔 `NimsNeuro` 폴더)의 `install_nims.bat`을 더블클릭합니다. USB에서 실행하면 설치할 폴더를 묻고 복사해 설치하며, conda가 없으면 Miniforge까지 설치합니다. 그다음 `run_nims.bat`으로 실행합니다. 순서, 업데이트, 문제 해결은 [docs/SETUP.md](SETUP.md)에 있습니다.
+**새 PC에 설치하기**: Windows 11이면 스마트 앱 컨트롤을 끈 뒤, USB(또는 복사해 둔 `NimsNeuro` 폴더)의 `install_nims.bat`을 더블클릭합니다. USB에서 실행하면 설치할 폴더를 묻고 복사해 설치하며, conda가 없으면 Miniforge까지 설치합니다. 그다음 `run_nims.bat`으로 실행합니다. 순서, 업데이트, 문제 해결은 [SETUP.md](SETUP.md)에 있습니다.
 
 직접 설치할 때:
 
 Python 3.10 이상이 필요합니다 (개발·테스트 환경은 Python 3.14).
 
 ```bash
+cd app
 pip install -e .                  # 필수 라이브러리 설치 (pyproject.toml)
 pip install -e ".[isosplit,spatial3d,iclabel,fast]"   # 선택 기능까지
 ```
@@ -61,12 +62,13 @@ pip install -e ".[isosplit,spatial3d,iclabel,fast]"   # 선택 기능까지
 ## 실행
 
 ```bash
+cd app
 python -m nims                   # 빈 워크스페이스
 python -m nims 작업.nimsws        # 저장한 워크스페이스 열기 (프로젝트 폴더를 줘도 됨)
 python -m nims.framework.io.convert rec.rhs rec.nwb   # (스크립트용) GUI 없이 여러 파일 일괄 변환
 ```
 
-Windows에서는 프로젝트 폴더의 **run_nims.bat**을 더블클릭해도 됩니다(conda 환경 `nimsneuro`를 찾아 켜고 실행, `.nimsws` 파일이나 프로젝트 폴더를 끌어다 놓으면 그 워크스페이스로 열림). 환경 이름이 다르면 파일 위쪽의 `ENV_NAME`을 바꾸세요.
+Windows에서는 `NimsNeuro` 폴더의 **run_nims.bat**을 더블클릭해도 됩니다(conda 환경 `nimsneuro`를 찾아 켜고 실행, `.nimsws` 파일이나 프로젝트 폴더를 끌어다 놓으면 그 워크스페이스로 열림). 환경 이름이 다르면 파일 위쪽의 `ENV_NAME`을 바꾸세요.
 
 ## 사용법
 
@@ -117,7 +119,7 @@ Windows에서는 프로젝트 폴더의 **run_nims.bat**을 더블클릭해도 �
 - 어떤 블록의 출력이든 **우클릭 → View ▸**(또는 블록을 선택하고 툴바 Visualize ▸ **View**)에서 그 데이터를 보여 줄 수 있는 view 블록을 고르면, 캔버스에 블록을 놓지 않고 창만 열립니다. 이 창은 데이터를 따라 실시간으로 갱신되지만 워크스페이스에 저장되지 않고 보기만 합니다(편집하려면 블록을 캔버스에 놓습니다). 연결선을 우클릭해도 그 선으로 흐르는 데이터를 볼 수 있습니다.
 - **업데이트 확인**: 켤 때 새 버전이 있는지 뒤에서 확인하고, 있으면 창 아래쪽에 **New version available** 버튼이 나옵니다(GitHub로 받은 폴더만). 지금 확인하거나 켤 때 확인을 끄려면 툴바 **Help ▸ Updates**(툴바가 좁으면 오른쪽 끝 `>>` 안)를 씁니다. 업데이트 방법은 [SETUP.md](SETUP.md) 5번에 있습니다.
 - **예제**: 툴바 **Help ▸ Examples**(툴바가 좁으면 오른쪽 끝 `>>` 안) 또는 캔버스 빈 곳 우클릭 ▸ **Examples**에서 엽니다. 예제는 잠겨 있어서 열면 **이름 없는 복사본**으로 열리고, 고친 것을 남기려면 Save as…로 내 프로젝트에 저장합니다.
-  - 예제 만들기: 워크스페이스를 만든 뒤 Workspace ▸ Save ▾ ▸ **Save as example…**. 저장소의 `examples\` 폴더에 잠긴 예제로 저장되고, 쓰는 녹음 파일도 그 안(`data\`)으로 복사되어 다른 PC에서도 열립니다. 이 폴더는 배포 폴더, USB 설치, git 업데이트에 모두 함께 갑니다.
+  - 예제 만들기: 워크스페이스를 만든 뒤 Workspace ▸ Save ▾ ▸ **Save as example…**. `NimsNeuro` 폴더의 `app\examples\`에 잠긴 예제로 저장되고, 쓰는 녹음 파일도 그 안(`data\`)으로 복사되어 다른 PC에서도 열립니다. 이 폴더는 배포 폴더, USB 설치, git 업데이트에 모두 함께 갑니다.
   - 예제 고치기: 예제를 열어 고친 뒤 같은 이름으로 Save as example…(바꿀지 묻습니다). 녹음 파일은 저장소를 무겁게 하니 짧은 것이나 Signal generator를 쓰세요.
 - 녹음 파일 없이 블록을 시험해 보려면 **Processor ▸ Custom ▸ Signal generator**를 놓고 원하는 블록에 연결합니다. 블록을 더블클릭하면 함수 발생기처럼 **+ Add signal**로 신호(사인·사각·램프·펄스·DC 파형, 잡음, 전원 잡음, 스파이크, 이벤트, artifact)를 추가하고, 신호마다 넣을 채널을 체크합니다. 실제 녹음 같은 데이터가 필요하면 **+ Add signal ▸ Realistic recording ▸** 에서 프리셋(설치류 피질+해마 각성↔수면 / 피질 / 해마 CA1 / 말초신경(토끼 다리))을 고르면 해당 신호 묶음과 채널 수·샘플링·probe 설정이 한 번에 들어갑니다. 아래 미리보기는 고른 신호 하나만 보여 주고, 전체 출력은 우클릭 → View ▸ Signal view로 봅니다.
 - 긴 녹음에서 파라미터를 맞출 때는 앞단에 **Time editor**로 짧은 구간만 떼어서 쓰면 반응이 빠릅니다.
@@ -401,87 +403,7 @@ Intan RHS 파일의 디지털 입력 상승 에지(`DIN1` …)와 채널별 자�
 
 NWB로 저장하면 다음이 표준 형식 그대로 들어갑니다. 전극 정보, 나쁜 구간(`invalid_times`), 나쁜 채널, 스파이크/클러스터(units table).
 
-## 개발자용
+## 직접 만든 블록 쓰기
 
-새 모듈은 뼈대 생성기로 시작합니다: `python tools/new_module.py` (블록, 편집 창 블록, 창이 있는 블록(viewer), view 블록(view), 리더, 라이터, 데이터 타입).
-자세한 내용은 [docs/DEVELOPING.md](DEVELOPING.md)에 있습니다.
-
-### 폴더 구조
-
-```
-nims/
-  framework/     메인 GUI와 프레임워크: 블록이 하나도 없어도 돌아가는 부분
-    core/          블록 등록(@processor / @viewer / @reader), 파라미터 스키마, 선택 칸(pickers), 경고, 작업 스레드·프로세스
-    datatype/      데이터 타입 (signal, epoched, events, table, epoch_tfr, spectrum, spectrogram, spikes, clusters, channel_map, annotations)
-    graph/         그래프 모델, 실행 엔진, 캐시, live 세션, 그룹, For each, Undo 기록, 메모, 워크스페이스·템플릿·패키지 저장, 프로젝트, 자동 저장
-    io/            라이터 등록, 형식 변환(convert.py), 채널 맵 파일·라이브러리
-    gui/           메인 창, 캔버스, 대화상자, 그림 내보내기, Channel map 편집기, 블록 창의 바탕(windows/), view 창(views/)
-  api/           모듈이 쓰는 공식 창구: __init__.py(Qt 없음), gui.py(창 부품). 이름은 바꾸거나 지우지 않음
-  modules/       모듈(블록 하나당 파일 하나 + 그 블록의 창 <이름>_window.py). 폴더 = 메뉴
-    processor/     Processor ▸ filter, preprocess, events, spike, spectral, connectivity, complexity, custom
-    editor/        Data Editor        statistics/   Statistics        viewer/   Viewer (view 블록)
-    reader/        파일 형식 읽기      writer/       파일 형식 저장
-  modlib/        모듈이 쓰는 코드
-    internal/      공유 코드: spectral/, spike/ (계산), plots/ · widgets/ · windows/ (창 부품), io/ (형식별 읽기 코드), synth/ (신호 생성기) …
-    external/      외부에서 가져온 코드 그대로 (Intan 공식 읽기 코드)
-tests/           contract/ (모든 모듈 자동 검사, import 규칙), modules/ (모듈별 정답, nims/modules와 같은 폴더), io/, framework/, gui/, helpers/
-```
-
-모듈은 framework를 `nims.api`로만 쓰고, 다른 모듈을 import하지 않습니다. 같이 쓰는 코드는 `nims/modlib/internal/`에 둡니다
-(규칙은 [docs/DEVELOPING.md](DEVELOPING.md) 2절, 검사는 `tests/contract/test_import_rules.py`).
-
-### 파라미터 UI 선언 (문법 입력 없이)
-
-- `param(..., hidden=True)`: 블록 위·대화상자에 안 보이고 편집 창에서만 편집.
-- `param(..., show=lambda p: p.source == "Manual")`: 조건부 표시(파라미터·연결된 포트 기준). 블록 위, 대화상자, 편집 창 모두 적용.
-- `param(..., pick=Pick(...))`: 입력 데이터에서 고르는 값(드롭다운, 체크 목록, 파일, 시간 표, 자동/숫자). 저장 형식은 그대로 텍스트. 블록에 `window="Settings form"`을 주면 편집 창이 자동으로 만들어짐.
-- `@processor(..., window=..., describe=...)`: 전용 편집 창과 블록 위 요약 줄 + Edit… 버튼.
-
-### 새 블록 추가
-
-메뉴에 맞는 폴더에 파일 하나를 만들면 됩니다. 따로 등록할 곳은 없습니다. 메뉴 위치는 폴더로, 블록 위 입력칸·파라미터 창·포트 타입 검사는 선언에서 자동으로 만들어집니다.
-
-```python
-# nims/modules/processor/filter/gain.py   -> Processor ▸ Filter
-from dataclasses import dataclass
-from nims.api import SignalData, param, processor
-
-@dataclass
-class GainParams:
-    k: float = param(2.0, label="Gain", help="곱할 값")
-
-@processor("Gain", inputs={"in": SignalData}, outputs={"out": SignalData}, params=GainParams)
-def gain(p: GainParams, **inputs) -> SignalData:
-    """신호에 k를 곱합니다."""
-    x = inputs["in"]
-    return x.derive(x.data * p.k, {"op": "Gain", "k": p.k})   # derive: artifact 표시·이력 유지
-```
-
-- **포트 문법**
-  - `"in*"`: 연결할수록 늘어나는 입력
-  - `"name?"`: 연결하지 않아도 되는 입력
-  - `outputs_fn=lambda p: {...}`: 파라미터에 따라 바뀌는 출력
-- **경고와 오류**
-  - `warn("...")`(`from nims.api import warn`): 멈추지 않고 블록에 경고 표시
-  - `progress(i, n)`(`from nims.api import progress`): 블록에 진행률 표시, Stop이 눌렸으면 그 자리에서 멈춤
-  - 처리할 수 없으면 `ValueError`를 발생시킵니다.
-- **보기 전용 파라미터**: `param(..., view=True)`는 캐시 판단에서 제외됩니다. 컬러맵처럼 표시만 바꾸는 설정에 씁니다.
-- **다른 확장**
-  - 창이 있는 블록: 블록 파일에 `@viewer`, 옆의 `<이름>_window.py`에 `ViewerWindow` 하위 클래스(`@register_window`, `nims.api.gui`)
-  - 리더 / 라이터: `nims/modules/reader/`(`@reader(..., probe=...)`), `nims/modules/writer/`(`@writer`)
-  - View 블록(보기 전용): `nims/modules/viewer/`에 `view_block(이름, 데이터 타입)`과 옆의 `<이름>_window.py`에 위젯(`@register_view(이름)`). 우클릭 View ▸ 메뉴에도 자동으로 나옵니다.
-- **모듈 폴더**: 저장소 밖에서 만든 모듈은 `%LOCALAPPDATA%\NIMS Neuro\modules`(모든 프로젝트) 또는 프로젝트 폴더의 `modules\`(그 프로젝트만)에 두면 앱이 불러옵니다. 폴더 구조는 `nims/modules`와 같고(폴더 = 메뉴), 불러오지 못하면 Log 창에 이유가 나옵니다. 자세한 규칙은 `docs/DEVELOPING.md`의 "이 저장소 밖의 모듈"에 있습니다.
-
-### 테스트
-
-```bash
-python tests/run_tests.py --changed       # 커밋 안 한 변경이 영향을 줄 수 있는 테스트만
-python tests/run_tests.py                 # 전체 (pytest 없이 실행)
-python tests/run_tests.py io/test_formats # 폴더나 파일 이름으로 골라서
-python -m pytest tests                    # pytest가 있으면
-```
-
-## 레거시
-
-이전 단일 파일 앱(`UItest.py`)과 보조 스크립트는 저장소에서 지웠습니다. 모든 분석 알고리즘은 `nims/`로 옮겨졌고,
-원본은 git 기록에 있습니다(`git checkout 8b671a8 -- legacy/`).
+블록은 Python 파일 하나로 만듭니다. `%LOCALAPPDATA%\NIMS Neuro\modules`(모든 프로젝트) 또는 프로젝트 폴더의 `modules\`(그 프로젝트만)에 두면
+앱이 불러오고, 불러오지 못하면 Log 창에 이유가 나옵니다. 만드는 방법은 개발용 브랜치의 [DEVELOPING.md](https://github.com/JH-Song-lab/NimsNeuro/blob/dev/dev/DEVELOPING.md)에 있습니다.
