@@ -28,7 +28,7 @@ Version 2.0, pre-beta. File formats and the workspace format may still change.
 ## Install (Windows)
 
 1. Windows 11: turn off Smart App Control first (Windows Security > App & browser control).
-2. Get the code:
+2. Download the [ZIP](https://github.com/JH-Song-lab/NimsNeuro/archive/refs/heads/main.zip) and extract it, or use git:
    ```
    git clone https://github.com/JH-Song-lab/NimsNeuro.git
    ```

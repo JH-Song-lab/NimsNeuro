@@ -1,8 +1,11 @@
 @echo off
-rem NIMS Neuro updater for a copy made with git clone: double-click it to get the newest version from GitHub
-rem (git pull), then install_nims.bat brings the libraries in line (the environment is kept).
-rem A folder handed over on USB is updated by replacing the folder and running install_nims.bat (docs/SETUP.md).
-rem git pull may replace this file too, so it runs from a copy in %TEMP%.
+rem NIMS Neuro updater: double-click it to get the newest version from GitHub; then install_nims.bat brings the
+rem libraries in line (the environment is kept).
+rem   - a folder made with git clone: git pull
+rem   - any other folder (ZIP, USB): the new version is downloaded into %TEMP% as a ZIP and checked, then its
+rem     install_nims.bat puts the program files into this folder. What the user made stays.
+rem An update replaces this file too, so it runs from a copy in %TEMP%.
+rem   NIMS_UPDATE_ZIP=<address>   another ZIP (tests)
 if /i not "%~1"=="--from-temp" (
     copy /y "%~f0" "%TEMP%\nims_update_run.bat" >nul
     "%TEMP%\nims_update_run.bat" --from-temp "%~dp0"
@@ -18,11 +21,7 @@ echo ============================================================
 echo  NIMS Neuro update
 echo ============================================================
 
-if not exist ".git" (
-    echo This folder was not made with git clone, so it cannot download new code by itself.
-    echo To update it: replace this folder with the new NimsNeuro folder, then run install_nims.bat.
-    goto :stop
-)
+if not exist ".git" goto :zip
 where git >nul 2>&1
 if errorlevel 1 (
     echo git was not found: install Git for Windows ^(https://git-scm.com/download/win^) and run this again.
@@ -50,6 +49,48 @@ echo.
 echo Updating the libraries...
 call "%HERE%install_nims.bat"
 exit /b
+
+rem --- a folder without git ------------------------------------------------------------------------------------
+:zip
+if not exist "run_nims.bat" goto :not_nims
+if not exist "app\nims\__init__.py" goto :not_nims
+if not defined NIMS_UPDATE_ZIP set "NIMS_UPDATE_ZIP=https://github.com/JH-Song-lab/NimsNeuro/archive/refs/heads/main.zip"
+set "NEW=%TEMP%\nims_update"
+rd /s /q "%NEW%" 2>nul
+mkdir "%NEW%\files"
+echo Getting the new version from GitHub...
+curl.exe -L --fail --silent --show-error -o "%NEW%\new.zip" "%NIMS_UPDATE_ZIP%"
+if errorlevel 1 goto :no_download
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference='SilentlyContinue'; try { Expand-Archive -LiteralPath (Join-Path $env:NEW 'new.zip') -DestinationPath (Join-Path $env:NEW 'files') -ErrorAction Stop } catch { exit 1 }"
+if errorlevel 1 goto :no_download
+set "FRESH="
+for /d %%D in ("%NEW%\files\*") do set "FRESH=%%D"
+for %%F in (install_nims.bat run_nims.bat update_nims.bat app\nims\__init__.py app\pyproject.toml app\release.json) do if not exist "%FRESH%\%%F" goto :no_download
+fc /b "%FRESH%\app\release.json" "app\release.json" >nul 2>&1
+if not errorlevel 1 (
+    rd /s /q "%NEW%" 2>nul
+    echo Already the newest version. Checking the libraries...
+    call "%HERE%install_nims.bat"
+    exit /b
+)
+rem from here on files change; stopped halfway, running this file again completes it
+set "NIMS_UPDATE_FOLDER=%HERE%"
+if "%NIMS_UPDATE_FOLDER:~-1%"=="\" set "NIMS_UPDATE_FOLDER=%NIMS_UPDATE_FOLDER:~0,-1%"
+call "%FRESH%\install_nims.bat"
+cd /d "%HERE%"
+rd /s /q "%NEW%" 2>nul
+exit /b
+
+:not_nims
+echo This is not a NimsNeuro folder: nothing was changed.
+goto :stop
+
+:no_download
+rd /s /q "%NEW%" 2>nul
+echo.
+echo The new version could not be downloaded. Nothing was changed: NIMS Neuro works as before.
+echo Check the internet connection and try again, or update from a USB stick ^(docs\SETUP.md^).
+goto :stop
 
 :stop
 pause

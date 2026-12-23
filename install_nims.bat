@@ -10,6 +10,7 @@ rem brings the libraries in line. See docs/SETUP.md.
 rem   NIMS_ENV=<name>         use another environment name (run_nims.bat must then use the same ENV_NAME)
 rem   NIMS_NO_SHORTCUT=1      do not make the desktop shortcut
 rem   NIMS_INSTALL_TO=<dir>   copy NimsNeuro into <dir> and install there, without asking (also off USB)
+rem   NIMS_UPDATE_FOLDER=<dir>  bring the NimsNeuro folder <dir> itself (any name) to this version: update_nims.bat
 setlocal
 set "ENV_NAME=nimsneuro"
 if defined NIMS_ENV set "ENV_NAME=%NIMS_ENV%"
@@ -47,6 +48,10 @@ if "%SAC%"=="0x2" (
 )
 
 rem --- run from a USB drive (or NIMS_INSTALL_TO): copy to a folder on this PC and install that copy ---------
+if defined NIMS_UPDATE_FOLDER (
+    set "TARGET=%NIMS_UPDATE_FOLDER%"
+    goto :copy_go
+)
 set "PARENT=%NIMS_INSTALL_TO%"
 set "ON_USB="
 if not defined PARENT (
@@ -92,9 +97,9 @@ if exist "%TARGET%\" if not exist "%TARGET%\run_nims.bat" (
     exit /b 1
 )
 if exist "%TARGET%\run_nims.bat" (
-    echo Updating the NimsNeuro folder in %PARENT% ...
+    echo Updating "%TARGET%" ...
 ) else (
-    echo Copying NimsNeuro to %PARENT% ...
+    echo Copying NimsNeuro to "%TARGET%" ...
 )
 mkdir "%TARGET%" 2>nul
 copy /y nul "%TARGET%\.write_test" >nul 2>&1 || (
@@ -115,13 +120,16 @@ for /d %%E in ("%~dp0app\examples\*") do (
 )
 if exist "%~dp0app\examples" robocopy "%~dp0app\examples" "%TARGET%\app\examples" /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto :failed
-robocopy "%~dp0app" "%TARGET%\app" /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%~dp0app" "%TARGET%\app" /XF release.json /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto :failed
 robocopy "%~dp0." "%TARGET%" /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto :failed
+rem last: it says which release the folder is, so an update stopped halfway is not taken for a finished one
+if exist "%~dp0app\release.json" copy /y "%~dp0app\release.json" "%TARGET%\app\release.json" >nul || goto :failed
 echo Copied. Installing from %TARGET% ...
 echo.
 set "NIMS_INSTALL_TO="
+set "NIMS_UPDATE_FOLDER="
 call "%TARGET%\install_nims.bat"
 exit /b
 

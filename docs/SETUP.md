@@ -1,7 +1,7 @@
 # 새 PC에 NIMS Neuro 설치하기
 
 Windows PC에 NIMS Neuro를 처음 설치하는 순서입니다. 프로그래밍을 몰라도 따라 할 수 있게 썼습니다.
-**(Windows 11) 스마트 앱 컨트롤 끄기 → USB의 `install_nims.bat` 더블클릭 → 설치할 폴더 고르기 → `run_nims.bat`** 이 전부입니다.
+**(Windows 11) 스마트 앱 컨트롤 끄기 → 받은 폴더의 `install_nims.bat` 더블클릭 → `run_nims.bat`** 이 전부입니다.
 처음 설치는 20~30분 걸리며, 대부분은 내려받기를 기다리는 시간입니다.
 
 ## 준비물
@@ -15,8 +15,10 @@ Windows PC에 NIMS Neuro를 처음 설치하는 순서입니다. 프로그래밍
 설치할 폴더를 묻고 그 안에 `NimsNeuro`를 복사해 설치합니다. 폴더를 직접 복사해 두고 거기서 `install_nims.bat`을 실행해도 됩니다.
 설치가 이 위치를 기억하므로, 설치한 뒤에는 폴더를 옮기지 않습니다(옮겼다면 옮긴 곳에서 3번을 다시 실행).
 
-**B. GitHub로 받기**: 저장소 [`JH-Song-lab/NimsNeuro`](https://github.com/JH-Song-lab/NimsNeuro)는 공개라 GitHub 계정 없이 받을 수 있습니다.
-이렇게 받으면 나중에 `update_nims.bat` 더블클릭만으로 업데이트됩니다.
+**B. GitHub에서 ZIP으로 받기**: [NimsNeuro ZIP](https://github.com/JH-Song-lab/NimsNeuro/archive/refs/heads/main.zip)을 받습니다(GitHub 계정 없이 됩니다).
+받은 파일을 오른쪽 클릭해 **압축 풀기**를 하고, 안의 `NimsNeuro-main` 폴더를 둘 곳(예: `C:\Tools`)으로 옮깁니다. 폴더 이름은 `NimsNeuro`로 바꾸기를 권합니다(그대로 두어도 동작합니다).
+
+**C. git으로 받기** (git을 쓰는 사람만):
 
 1. [Git for Windows](https://git-scm.com/download/win)를 설치합니다(옵션은 모두 기본값).
 2. 시작 메뉴에서 **Git Bash**를 열고, 넣을 상위 폴더로 이동해 받습니다.
@@ -62,20 +64,21 @@ Windows 11의 **스마트 앱 컨트롤**은 게시자 서명이 없는 프로�
 
 - 프로젝트 폴더나 `.nimsws` 파일을 바로가기 위에 끌어다 놓으면 그 프로젝트가 열립니다.
 - 다른 PC에서 만든 프로젝트는 **프로젝트 폴더째 복사**하면 그대로 열립니다(`results/`, `figures/`, `channel_maps/` 포함). 원본 녹음 파일이 같은 경로에 없으면 데이터 블록에서 파일을 다시 지정합니다.
-- 프로젝트 폴더는 `NimsNeuro` 폴더 **밖에** 만듭니다. 업데이트할 때 `NimsNeuro` 폴더를 통째로 바꾸기 때문입니다.
+- 프로젝트 폴더는 `NimsNeuro` 폴더 **밖에** 만듭니다. `NimsNeuro` 폴더에는 프로그램만 둡니다.
 - 설치된 버전은 창 제목(예: `NIMS Neuro 2.0`)과 폴더 안 `app\VERSION.txt`(USB로 받은 경우)에서 봅니다.
 
 ## 5. 업데이트
 
-NIMS Neuro를 닫고 받은 방법에 따라 합니다. 환경과 프로젝트 폴더(분석 결과)는 그대로 남습니다.
+USB, ZIP, git 중 무엇으로 받았든 같은 방법입니다. 환경, 프로젝트 폴더(분석 결과), 저장한 예제는 그대로 남습니다.
 
-- **USB로 받은 경우(1-A)**: 새 버전 USB의 `install_nims.bat`을 실행하고 **처음 설치할 때와 같은 상위 폴더**를 고릅니다.
+- **인터넷이 안 되는 PC**: 새 버전 USB의 `install_nims.bat`을 실행하고 **처음 설치할 때와 같은 상위 폴더**를 고릅니다.
   기존 `NimsNeuro` 폴더의 프로그램 파일을 새 버전으로 깨끗이 바꾸고(없어진 파일도 정리) 라이브러리를 맞춥니다(몇 분). 지울 것은 없습니다.
   다른 폴더를 고르면 그곳에 새로 설치되고, 끝에 예전 폴더는 더 이상 쓰지 않는다고 알려 줍니다. 그 폴더는 지워도 됩니다.
   폴더를 손으로 바꿀 때는 기존 `NimsNeuro` 폴더 위에 덮어쓰지 말고 지운 뒤 넣습니다. 덮어쓰면 새 버전에서 없어진 파일이 남아 오류를 낼 수 있습니다.
-- **GitHub로 받은 경우(1-B)**: NIMS Neuro를 켤 때 새 버전이 있으면 창 아래쪽에 파란 **New version available** 버튼이 나옵니다.
+- **인터넷이 되는 PC**: NIMS Neuro를 켤 때 새 버전이 있으면 창 아래쪽에 파란 **New version available** 버튼이 나옵니다.
   누르면 바뀐 내용이 보이고, **Update now**를 누르면 NIMS Neuro가 닫히고 업데이트 창이 열립니다. `Done`이 나오면 다시 켭니다.
-  켤 때 확인하지 않으려면 툴바 **Help ▸ Updates ▸ Check at start**를 끕니다. 직접 하려면 `update_nims.bat`을 더블클릭합니다. 새 코드를 받아 오고, 무엇이 바뀌었는지 보여 준 뒤 라이브러리를 맞춥니다. 이미 최신이면 그렇다고 알려 줍니다.
+  켤 때 확인하지 않으려면 툴바 **Help ▸ Updates ▸ Check at start**를 끕니다. 직접 하려면 `update_nims.bat`을 더블클릭합니다. 새 버전을 받아 프로그램 파일을 바꾸고 라이브러리를 맞춥니다. 이미 최신이면 그렇다고 알려 줍니다.
+  내려받기에 실패하면 아무것도 바뀌지 않습니다. 바꾸는 도중에 멈췄으면 `update_nims.bat`을 다시 실행하면 이어서 끝냅니다.
 
 ## 문제 해결
 
@@ -89,8 +92,8 @@ NIMS Neuro를 닫고 받은 방법에 따라 합니다. 환경과 프로젝트 �
 | 검은 창이 진행되지 않고 멈춰 있음 | 창 안을 클릭해 "선택" 상태가 되면 멈춥니다. Enter나 Esc를 누르면 이어서 진행합니다. |
 | `Cannot write to …` | 그 폴더에 쓸 권한이 없습니다. 내 사용자 폴더나 `C:\Tools` 같은 곳을 고릅니다. |
 | 폴더를 옮긴 뒤 실행되지 않음 | 새 위치에서 `install_nims.bat`을 다시 실행합니다(바로가기도 새로 만들어짐). |
-| 업데이트 중 `The new version could not be downloaded` | 인터넷이나 GitHub 로그인 문제이거나, 폴더 안 코드를 직접 고친 경우입니다. 아무것도 바뀌지 않았으니 그대로 두고 관리자에게 알립니다. |
-| `git was not found` | 1-B의 Git for Windows를 설치하고 다시 실행합니다. |
+| 업데이트 중 `The new version could not be downloaded` | 인터넷 문제이거나, git으로 받은 폴더의 코드를 직접 고친 경우입니다. 아무것도 바뀌지 않았으니 그대로 두고 관리자에게 알립니다. |
+| `git was not found` | 1-C의 Git for Windows를 설치하고 다시 실행합니다. |
 | 그 밖의 오류 | 검은 창을 그대로 두고 사진을 찍어 NIMS Neuro를 준 사람에게 보냅니다. |
 
 ## 직접 설치 (명령어로)

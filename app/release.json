@@ -1,0 +1,12 @@
+{
+ "number": 1,
+ "releases": [
+  {
+   "number": 1,
+   "date": "2026-12-23",
+   "notes": [
+    "Update now also works in a folder made from the GitHub ZIP or a USB stick: git is not needed"
+   ]
+  }
+ ]
+}

@@ -1,11 +1,15 @@
-"""Is a newer NIMS Neuro on GitHub? (for a folder made with git clone; the update itself is update_nims.bat)
+"""Is a newer NIMS Neuro on GitHub? (the update itself is update_nims.bat)
 
-check() asks GitHub for the newest commits of the branch this folder uses (git fetch: only git's own records in
+A folder without git (ZIP, USB): the number in app/release.json, written by every release (dev/tools/release_main.py),
+is compared with the one on GitHub.
+
+A folder made with git clone: check() asks GitHub for the newest commits of the branch this folder uses (git fetch: only git's own records in
 .git change, never the program's files) and compares them with the installed commit. The version number is not used:
 it does not change with every release. A folder with commits of its own (a developer's) is not "older" for that.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -18,11 +22,13 @@ import nims
 
 HOME = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(nims.__file__))))   # NimsNeuro/app/nims
 UPDATER = "update_nims.bat"
+RELEASE_FILE = os.path.join("app", "release.json")
+RELEASE_URL = "https://raw.githubusercontent.com/JH-Song-lab/NimsNeuro/main/app/release.json"
 RELEASE_TITLE = "NIMS Neuro update"     # commits made by dev/tools/release_main.py: their "- " lines are for users
 TIMEOUT_S = 60.0
 
 NEWEST, AVAILABLE = "newest", "available"
-UNABLE = "unable"      # this folder cannot be updated from GitHub (made from a USB stick, no git, ...)
+UNABLE = "unable"      # this folder cannot be updated from GitHub (no release number, git not installed, ...)
 FAILED = "failed"      # GitHub could not be asked (no internet, ...)
 STOPPED = "stopped"
 
@@ -42,14 +48,13 @@ class _Stopped(Exception):
     pass
 
 
-def check(folder: str = HOME, stop: threading.Event | None = None, timeout: float = TIMEOUT_S) -> UpdateCheck:
+def check(folder: str = HOME, stop: threading.Event | None = None, timeout: float = TIMEOUT_S,
+          url: str = RELEASE_URL) -> UpdateCheck:
     """Compare `folder` with GitHub. Takes as long as the internet does (at most about `timeout` s): call it from a
     thread; setting `stop` ends it."""
     stop = stop or threading.Event()
     if not os.path.exists(os.path.join(folder, ".git")):
-        return UpdateCheck(UNABLE, "This NimsNeuro folder was not made with git clone, so it cannot ask GitHub for a "
-                                   "newer version. It is updated with a new NimsNeuro folder (USB) and "
-                                   "install_nims.bat.")
+        return _check_release(folder, stop, timeout, url)
     if shutil.which("git") is None:
         return UpdateCheck(UNABLE, "git was not found. Install Git for Windows (https://git-scm.com/download/win).")
 
@@ -77,6 +82,36 @@ def check(folder: str = HOME, stop: threading.Event | None = None, timeout: floa
     return UpdateCheck(AVAILABLE, "A newer version of NIMS Neuro is available.", new)
 
 
+def _check_release(folder: str, stop: threading.Event, timeout: float, url: str) -> UpdateCheck:
+    """A folder without git: is the release on GitHub a later one?"""
+    try:
+        with open(os.path.join(folder, RELEASE_FILE), encoding="utf-8") as fh:
+            here, _ = _release(fh.read(), 0)
+    except (OSError, ValueError):
+        return UpdateCheck(UNABLE, f"This NimsNeuro folder does not say which release it is ({RELEASE_FILE}). Double-click "
+                                   f"{UPDATER} to get the newest one.")
+    try:
+        # curl is part of Windows and uses its certificates and proxy settings
+        there, new = _release(_run(["curl", "-L", "--fail", "--silent", "--show-error", url], folder, stop, timeout), here)
+    except _Stopped:
+        return UpdateCheck(STOPPED, "The check was stopped.")
+    except (_GitError, OSError, ValueError) as e:
+        return UpdateCheck(FAILED, f"Could not ask GitHub for a newer version: {e}")
+    if there <= here:
+        return UpdateCheck(NEWEST, f"This is the newest version (release {here}).")
+    return UpdateCheck(AVAILABLE, "A newer version of NIMS Neuro is available.", new)
+
+
+def _release(text: str, after: int) -> tuple[int, list[str]]:
+    """(number, what the releases after number `after` changed, newest first) of a release.json; ValueError when it is
+    not one."""
+    try:
+        d = json.loads(text)
+        return int(d["number"]), [str(n) for r in d["releases"] if r["number"] > after for n in r["notes"]]
+    except (KeyError, TypeError) as e:
+        raise ValueError(f"unexpected release file ({e})") from None
+
+
 def _changes(log: str) -> list[str]:
     """What the commits changed: the notes for users of a release, else the title of the commit."""
     out = []
@@ -98,11 +133,16 @@ def start_updater(folder: str = HOME):
 
 
 def _git(folder: str, args, stop: threading.Event, timeout: float) -> str:
-    """Output of a git command; never asks for a login. The output goes to files, not pipes: git's helper
-    processes keep a pipe open after git itself was ended."""
+    """Output of a git command; never asks for a login."""
+    return _run(["git", *args], folder, stop, timeout)
+
+
+def _run(command: list[str], folder: str, stop: threading.Event, timeout: float) -> str:
+    """Output of a program. It goes to files, not pipes: git's helper processes keep a pipe open after git itself was
+    ended."""
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", LC_ALL="C")
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-        p = subprocess.Popen(["git", *args], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+        p = subprocess.Popen(command, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         end = time.monotonic() + timeout
         while True:
@@ -118,7 +158,7 @@ def _git(folder: str, args, stop: threading.Event, timeout: float) -> str:
         err.seek(0)
         if p.returncode:
             text = err.read().decode("utf-8", "replace").strip()
-            raise _GitError(text.splitlines()[-1] if text else f"git {args[0]} failed")
+            raise _GitError(text.splitlines()[-1] if text else f"{command[0]} failed")
         return out.read().decode("utf-8", "replace").strip()
 
 
