@@ -103,12 +103,14 @@ copy /y nul "%TARGET%\.write_test" >nul 2>&1 || (
     exit /b 1
 )
 del "%TARGET%\.write_test"
-rem the code folders are mirrored (a module removed in the new version must go); top-level files are copied
-robocopy "%~dp0nims" "%TARGET%\nims" /MIR /XD __pycache__ /NFL /NDL /NJH /NJS /NP >nul
+rem the code folders are mirrored (a module removed in the new version must go); single files are copied
+robocopy "%~dp0app\nims" "%TARGET%\app\nims" /MIR /XD __pycache__ /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto :failed
 robocopy "%~dp0docs" "%TARGET%\docs" /MIR /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto :failed
-if exist "%~dp0examples" robocopy "%~dp0examples" "%TARGET%\examples" /MIR /NFL /NDL /NJH /NJS /NP >nul
+if exist "%~dp0app\examples" robocopy "%~dp0app\examples" "%TARGET%\app\examples" /MIR /NFL /NDL /NJH /NJS /NP >nul
+if errorlevel 8 goto :failed
+robocopy "%~dp0app" "%TARGET%\app" /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto :failed
 robocopy "%~dp0." "%TARGET%" /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto :failed
@@ -119,6 +121,9 @@ call "%TARGET%\install_nims.bat"
 exit /b
 
 :install
+rem the program and its Python files are in app\
+cd /d "%HOME_DIR%\app"
+
 rem find conda (Miniforge / Miniconda / Anaconda in the usual places, else on PATH) - same search as run_nims.bat
 set "CONDA_BAT="
 for %%D in ("%USERPROFILE%\miniforge3" "%USERPROFILE%\miniconda3" "%USERPROFILE%\anaconda3" "%LOCALAPPDATA%\miniforge3" "%LOCALAPPDATA%\miniconda3" "%LOCALAPPDATA%\anaconda3" "%ProgramData%\miniforge3" "%ProgramData%\miniconda3" "%ProgramData%\anaconda3" "C:\miniforge3" "C:\miniconda3" "C:\anaconda3") do (
@@ -159,6 +164,9 @@ if errorlevel 1 (
     echo [1/4] The environment "%ENV_NAME%" already exists: updating it.
 )
 
+rem a folder from before the program moved into app\: move the user's examples, remove what is left of it
+python -I old_layout.py "%HOME_DIR%"
+
 rem the environment's Python, and where it ran NIMS Neuro from until now (python -I: not this folder's nims).
 rem Python keeps that folder in a file: a path printed into this script would lose non-ASCII letters when
 rem the console and Python use different code pages.
@@ -166,7 +174,7 @@ set "ENV_PY="
 set "OLD_HOME_FILE=%TEMP%\nims_old_home.txt"
 del "%OLD_HOME_FILE%" 2>nul
 for /f "usebackq delims=" %%V in (`python -I -c "import sys; print(f'{sys.version_info[0]}.{sys.version_info[1]}')"`) do set "ENV_PY=%%V"
-python -I -c "import os, sys, nims; o = os.path.dirname(os.path.dirname(os.path.abspath(nims.__file__))); n = os.path.abspath(sys.argv[1]); open(sys.argv[2], 'w', encoding='utf-8').write(o if os.path.normcase(o) != os.path.normcase(n) and os.path.isdir(o) else '')" "%HOME_DIR%" "%OLD_HOME_FILE%" >nul 2>&1
+python -I -c "import os, sys, nims; o = os.path.dirname(os.path.dirname(os.path.abspath(nims.__file__))); p = os.path.dirname(o); o = p if os.path.isfile(os.path.join(p, 'run_nims.bat')) else o; n = os.path.abspath(sys.argv[1]); open(sys.argv[2], 'w', encoding='utf-8').write(o if os.path.normcase(o) != os.path.normcase(n) and os.path.isdir(o) else '')" "%HOME_DIR%" "%OLD_HOME_FILE%" >nul 2>&1
 if not "%ENV_PY%"=="%PY_VERSION%" (
     echo.
     echo Note: the environment "%ENV_NAME%" uses Python %ENV_PY%; NIMS Neuro is tested with Python %PY_VERSION%.
@@ -176,7 +184,7 @@ if not "%ENV_PY%"=="%PY_VERSION%" (
 rem 2. NIMS Neuro and the required libraries
 echo.
 echo [2/4] Installing NIMS Neuro and the required libraries ^(a few minutes^)...
-rem the tested versions (requirements-lock.txt, made by tools/lock_versions.py); newest ones when they do not fit
+rem the tested versions (app/requirements-lock.txt, made by dev/tools/lock_versions.py); newest ones when they do not fit
 set "PIN="
 if exist "requirements-lock.txt" set "PIN=-c requirements-lock.txt"
 python -m pip install --upgrade pip
@@ -208,7 +216,7 @@ echo [4/4] Checking...
 python -c "import nims.framework.core, nims.framework.gui; from nims.framework.core import load_plugins; load_plugins(); import nims; print('    NIMS Neuro ' + nims.__version__ + ' is ready.')"
 if errorlevel 1 goto :failed
 if not "%NIMS_NO_SHORTCUT%"=="1" (
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'NimsNeuro.lnk')); $s.TargetPath='%~dp0run_nims.bat'; $s.WorkingDirectory='%~dp0'; $s.WindowStyle=7; $s.Save()" && echo     Desktop shortcut "NimsNeuro" made.
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'NimsNeuro.lnk')); $s.TargetPath='%HOME_DIR%\run_nims.bat'; $s.WorkingDirectory='%HOME_DIR%'; $s.WindowStyle=7; $s.Save()" && echo     Desktop shortcut "NimsNeuro" made.
 )
 
 echo.

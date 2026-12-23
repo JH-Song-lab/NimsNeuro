@@ -3,7 +3,7 @@ rem NIMS Neuro launcher: double-click it, or drop a .nimsws workspace file (or i
 rem Uses the conda environment below (made once by install_nims.bat, see docs\SETUP.md).
 setlocal
 set "ENV_NAME=nimsneuro"
-cd /d "%~dp0"
+cd /d "%~dp0app"
 
 rem clicking in this window must not pause it (console QuickEdit mode off for this window)
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$k=Add-Type -Name C -Namespace QuickEdit -PassThru -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern System.IntPtr GetStdHandle(int h); [DllImport(\"kernel32.dll\")] public static extern bool GetConsoleMode(System.IntPtr h, out int m); [DllImport(\"kernel32.dll\")] public static extern bool SetConsoleMode(System.IntPtr h, int m);'; $h=$k::GetStdHandle(-10); $m=0; if ($k::GetConsoleMode($h, [ref]$m)) { [void]$k::SetConsoleMode($h, ($m -bor 0x80) -band (-bnot 0x40)) }" >nul 2>&1

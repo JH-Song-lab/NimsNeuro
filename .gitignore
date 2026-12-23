@@ -1,3 +1,5 @@
+# This file stays on dev: main (the release) has only app/.gitignore.
+__pycache__/
 *.bak
 *.ns5
 *.rhs
@@ -6,20 +8,18 @@
 *.DTA
 *.csv
 *.egg-info/
-__pycache__/
-dist/
-# example workspaces ship with their recordings
-!examples/**
-
-# public example recordings for reader tests (downloaded, not committed)
-testdata/
 
 # local data and settings (a recording can be hundreds of MB)
 *.nwb
 /workspace.nimsws
 .vscode/
-!examples/**
+# example workspaces ship with their recordings
+!app/examples/**
 
-# internal notes: never published (the repository is public)
-/TODO.md
-/report.md
+# on the development PC only: release folder, public example recordings for reader tests, internal notes
+/dev/dist/
+/dev/testdata/
+/dev/TODO.md
+/dev/report.md
+# the pointer that lets AI tools started here find dev/AGENTS.md
+/AGENTS.md
