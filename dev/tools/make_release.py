@@ -20,7 +20,7 @@ import sys
 import tarfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from release_main import RELEASE as INCLUDE, ROOT  # noqa: E402
+from release_main import NOTES_FILE, RELEASE as INCLUDE, ROOT, notes_file  # noqa: E402
 
 NAME = "NimsNeuro"
 
@@ -57,6 +57,10 @@ def build(ref: str, out_dir: str) -> tuple[str, str]:
                 p = os.path.join(dirpath, f)
                 data = open(p, "rb").read().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
                 open(p, "wb").write(data)
+    released = notes_file(ROOT, "origin/main")       # so that this folder finds the next release on GitHub
+    if released:
+        with open(os.path.join(folder, *NOTES_FILE.split("/")), "w", encoding="utf-8", newline="") as fh:
+            fh.write(released + "\n")
     commit = git("rev-parse", "--short", ref)
     date = git("show", "-s", "--format=%cs", ref)
     changes = git("log", "--format=  %cs  %s", "-15", ref)

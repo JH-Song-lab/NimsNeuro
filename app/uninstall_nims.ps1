@@ -29,7 +29,7 @@ $env:PYTHONUTF8 = '1'
 
 # What NIMS Neuro consists of (a test compares this with the repository). Everything else in the folder is the user's.
 $ProgramNames = @('app\nims', 'app\nims_neuro.egg-info', 'app\examples\README.md', 'app\examples\Demo - all features',
-                  'app\.gitignore', 'app\pyproject.toml', 'app\requirements-lock.txt', 'app\old_layout.py',
+                  'app\.gitignore', 'app\pyproject.toml', 'app\requirements-lock.txt', 'app\old_layout.py', 'app\release.json',
                   'app\uninstall_nims.ps1', 'app\VERSION.txt', 'docs\README.md', 'docs\MANUAL_ko.md', 'docs\SETUP.md',
                   '.git', 'install_nims.bat', 'run_nims.bat', 'update_nims.bat', 'uninstall_nims.bat')
 
@@ -208,7 +208,7 @@ function Get-CondaUninstaller {
 }
 
 function Get-TempFiles {
-    @('Miniforge3-Windows-x86_64.exe', 'nims_update_run.bat', 'nims_old_home.txt', 'nims_cache' |
+    @('Miniforge3-Windows-x86_64.exe', 'nims_update_run.bat', 'nims_update', 'nims_old_home.txt', 'nims_cache' |
         ForEach-Object { Join-Path $TempDir $_ } | Where-Object { Test-Path -LiteralPath $_ })
 }
 

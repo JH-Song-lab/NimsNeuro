@@ -1,10 +1,12 @@
 """A release puts only the user's files on main, and people who installed an earlier version can still update; what an
 update from the old folder layout (before app/) leaves behind is tidied up without losing the user's files."""
+import json
 import os
 import runpy
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 DEV = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(DEV, "tools"))
@@ -59,7 +61,7 @@ def test_release_and_update_from_the_old_layout():
     git(work, "commit", "-m", "new layout")
     before = git(work, "status", "--porcelain", "--branch")
     commit = release_main.make_commit(work, "dev", "origin/main", ["새 기능", "Fixed"])
-    released = sorted(["app/nims/__init__.py", "app/examples/Demo - all features/d.nimsws", "docs/README.md", *BATS])
+    released = sorted(["app/release.json", "app/nims/__init__.py", "app/examples/Demo - all features/d.nimsws", "docs/README.md", *BATS])
     assert sorted(git(work, "ls-tree", "-r", "--name-only", commit).splitlines()) == released
     assert "- 새 기능\n- Fixed" in git(work, "log", "-1", "--format=%B", commit)
     assert git(work, "status", "--porcelain", "--branch") == before
@@ -70,6 +72,12 @@ def test_release_and_update_from_the_old_layout():
         assert False, "the same files were released twice"
     except SystemExit:
         pass
+    put(work, "app/nims/new.py")
+    git(work, "add", ".")
+    git(work, "commit", "-m", "more")
+    second = release_main.make_commit(work, "dev", "origin/main", ["third thing"])
+    d = json.loads(git(work, "show", f"{second}:app/release.json"))
+    assert d["number"] == 2 and [(r["number"], r["notes"]) for r in d["releases"]] == [(2, ["third thing"]), (1, ["새 기능", "Fixed"])]
 
     git(pc, "pull", "--ff-only")                    # what update_nims.bat does; then install_nims.bat tidies up
     done = tidy(pc)
@@ -120,3 +128,66 @@ def test_updating_from_usb_keeps_the_examples_the_user_saved():
                                    "my project/a.nimsws", "run_nims.bat", "install_nims.bat", "copy_part.bat"])
     with open(os.path.join(pc, demo, "d.nimsws")) as f:
         assert f.read() == "new"
+
+
+def update(pc, address):
+    """The real update_nims.bat of the folder pc, with another address for the ZIP."""
+    temp = tempfile.mkdtemp(prefix="nims-temp-")
+    r = subprocess.run(["cmd", "/d", "/c", ".\\update_nims.bat"], cwd=pc, stdin=subprocess.DEVNULL, capture_output=True,
+                       env={**os.environ, "TEMP": temp, "TMP": temp, "NIMS_UPDATE_ZIP": address}, timeout=120)
+    assert not os.path.exists(os.path.join(temp, "nims_update"))
+    return r.stdout.decode("utf-8", "replace")
+
+
+def contents(folder):
+    out = {}
+    for f in files_in(folder):
+        with open(os.path.join(folder, f), "rb") as fh:
+            out[f] = fh.read()
+    return out
+
+
+def test_a_folder_without_git_updates_itself():
+    """update_nims.bat downloads the new version; run here up to the copying (then a stand-in for the installation)."""
+    if sys.platform != "win32":
+        return
+    root = tempfile.mkdtemp(prefix="nims-zip-")
+    new, pc = os.path.join(root, "NimsNeuro-main"), os.path.join(root, "받은 파일", "NimsNeuro-main (1)")
+    program = ["app/nims/__init__.py", "app/pyproject.toml", "docs/SETUP.md", "app/examples/Demo - all features/d.nimsws"]
+    mine = ["app/examples/my example/m.nimsws", "my project/a.nimsws", "notes.txt"]
+    put(new, *program, "app/release.json", text="new")
+    put(pc, *program, *mine, "app/nims/gone.py", "app/release.json", text="old")
+    for bat in BATS:
+        with open(os.path.join(os.path.dirname(DEV), bat), "rb") as f:
+            text = f.read()
+        if bat == "install_nims.bat":       # from :install on it needs conda and the internet: not the point here
+            text = text[:text.index(b"\r\n:install\r\n")] + b"\r\n:install\r\necho INSTALL in %HOME_DIR%\r\nexit /b 0\r\n"
+        for folder in (new, pc):
+            with open(os.path.join(folder, bat), "wb") as g:
+                g.write(text)
+    good, broken, other = (os.path.join(root, n) for n in ("good.zip", "broken.zip", "other.zip"))
+    with zipfile.ZipFile(good, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in files_in(new):
+            z.write(os.path.join(new, f), "NimsNeuro-main/" + f)
+    with open(good, "rb") as f, open(broken, "wb") as g:
+        g.write(f.read()[:-2000])
+    with zipfile.ZipFile(other, "w") as z:
+        z.writestr("NimsNeuro-main/install_nims.bat", "echo wrong")
+
+    before = contents(pc)
+    for address in (broken, other, os.path.join(root, "gone.zip")):
+        said = update(pc, "file:///" + address.replace("\\", "/"))
+        assert "Nothing was changed" in said and "INSTALL" not in said, said
+        assert contents(pc) == before
+    said = update(pc, "file:///" + good.replace("\\", "/"))
+    assert said.count("INSTALL in") == 1 and "Copied." in said, said
+    assert contents(pc) == {**contents(new), **{f: b"old" for f in mine}}
+    said = update(pc, "file:///" + good.replace("\\", "/"))
+    assert "Already the newest version" in said and "INSTALL in" in said, said
+
+
+def test_bat_files_are_released_with_windows_line_ends():
+    """GitHub's ZIP has the files as committed, and cmd can lose its place in a .bat with Unix line ends."""
+    for bat in BATS:
+        data = subprocess.run(["git", "show", f":{bat}"], cwd=os.path.dirname(DEV), check=True, capture_output=True).stdout
+        assert data.count(b"\n") == data.count(b"\r\n") > 0, f"git -c core.autocrlf=false add {bat}"

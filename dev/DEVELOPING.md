@@ -407,13 +407,14 @@ python dev/tests/run_tests.py --jobs 1        # 한 프로세스에서 차례로
 |---|---|
 | `install_nims.bat` | 콘솔 빠른 편집 모드 끔(창을 클릭해도 멈추지 않게). 스마트 앱 컨트롤이 켜져 있으면 안내하고 멈춤(conda의 Python은 서명이 없어 막힘). USB 드라이브(이동식 또는 USB 연결 디스크)에서 실행되면 폴더를 골라 `<폴더>\NimsNeuro`로 복사(`app/nims/`, `docs/`, 들어 있는 예제를 미러링: 같은 폴더면 업데이트. 사용자가 저장한 예제는 남김)한 뒤 그 복사본으로 설치(`NIMS_INSTALL_TO=<폴더>`로 묻지 않고 같은 동작). 환경이 다른 폴더의 NimsNeuro를 쓰고 있었으면 끝에 알림. conda가 없으면 Miniforge 설치를 제안, conda 환경 `nimsneuro`(Python 3.12, conda-forge)를 만들고 라이브러리 설치, 바탕화면 바로가기. 다시 실행하면 라이브러리만 맞춤 |
 | `run_nims.bat` | 환경을 켜고 앱 실행 |
-| `update_nims.bat` | git 폴더에서 `git pull --ff-only` 후 `install_nims.bat`. 자기 자신도 바뀔 수 있어 `%TEMP%`의 복사본으로 실행. USB 폴더에서는 폴더를 바꾸라고 안내만 함 |
+| `update_nims.bat` | git 폴더: `git pull --ff-only` 후 `install_nims.bat`. 그 밖의 폴더(ZIP, USB): `main`의 ZIP을 `%TEMP%`에 받아 다 있는지 확인한 뒤, 그 안의 `install_nims.bat`이 `NIMS_UPDATE_FOLDER`로 받은 이 폴더의 프로그램 파일을 바꿈(USB 업데이트와 같은 코드, 폴더 이름은 무엇이든 됨). 자기 자신도 바뀔 수 있어 `%TEMP%`의 복사본으로 실행 |
 | `uninstall_nims.bat`, `app/uninstall_nims.ps1` | 설치된 것을 체크박스로 골라 지우는 창. NIMS의 Python도 지우므로 Windows의 PowerShell로 만들었고, 폴더도 지우므로 `%TEMP%`의 복사본으로 실행. 프로그램 파일은 **이름 목록**(`$ProgramNames`)에 있는 것만 지움: `app/`, `docs/`, `app/examples/`에 파일을 새로 두면 이 목록에도 넣음(빠지면 `test_uninstall.py`가 실패) |
 | `app/old_layout.py` | 프로그램이 `app/` 밖에 있던 옛 폴더(2026-12-23 전)를 업데이트할 때 남은 것 정리. 사용자가 저장한 예제는 `app/examples/`로 옮김. `install_nims.bat`이 실행 |
 | `app/requirements-lock.txt` | 테스트를 통과한 라이브러리 버전 (pip constraints). 맞지 않는 PC에서는 최신 버전으로 설치 |
 
-- **앱의 업데이트 확인**(`framework/core/updates.py`, 화면은 `main_window/update_actions.py`): 켤 때 `git fetch`로 지금 브랜치의 새 커밋을 확인하고,
-  있으면 상태 표시줄에 버튼을 띄웁니다. 버튼은 NIMS를 닫고 `update_nims.bat`을 실행합니다. 바뀐 내용은 배포할 때 적은 글을 보여 줍니다.
+- **앱의 업데이트 확인**(`framework/core/updates.py`, 화면은 `main_window/update_actions.py`): 켤 때 새 버전을 확인합니다.
+  git 폴더는 `git fetch`로, 그 밖의 폴더는 배포 번호가 든 `app/release.json`을 GitHub의 것과 비교합니다(이 파일은 `release_main.py`가 `main`에만 넣고 `dev`에는 없음).
+  새 버전이 있으면 상태 표시줄에 버튼을 띄웁니다. 버튼은 NIMS를 닫고 `update_nims.bat`을 실행합니다. 바뀐 내용은 배포할 때 적은 글을 보여 줍니다.
 - **USB용 폴더 만들기**: 커밋한 뒤 `python dev/tools/make_release.py` → `dev/dist/NimsNeuro/`(USB에 그대로 복사)와 `dev/dist/NimsNeuro-<버전>.zip`.
   커밋된 코드에서 `main`에 올라가는 것(`release_main.py`의 `RELEASE`: `app/`, `docs/`, `.bat`)만 담고 `app/VERSION.txt`를 더합니다. `--ref`로 다른 브랜치를 씁니다.
 - 사용자에게 줄 파일은 `app/`이나 `docs/`에 두면 저절로 배포됩니다. 맨 위에 새로 두면 `RELEASE`에 넣습니다.

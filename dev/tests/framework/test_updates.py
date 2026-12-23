@@ -1,6 +1,8 @@
 """The check for a newer version, on small git repositories made here (no internet): "github" is a local repository,
 "pc" a clone of it, as a user's NimsNeuro folder is a clone of the real one."""
+import json
 import os
+import pathlib
 import socket
 import subprocess
 import tempfile
@@ -73,10 +75,33 @@ def test_own_commits_are_not_an_older_version():
 
 
 def test_folders_that_cannot_ask():
-    assert updates.check(tempfile.mkdtemp()).state == updates.UNABLE     # copied from USB: no .git
+    assert updates.check(tempfile.mkdtemp()).state == updates.UNABLE     # no .git and no release number
     _github, pc = github_and_pc()
     git(pc, "checkout", "-b", "alone")    # follows no branch on GitHub
     assert updates.check(pc).state == updates.UNABLE
+
+
+def release_file(folder, number):
+    path = pathlib.Path(folder, "app", "release.json")
+    path.parent.mkdir(exist_ok=True)
+    releases = [{"number": n, "date": "2026-12-23", "notes": [f"변경 {n}", f"b{n}"]} for n in range(number, 0, -1)]
+    path.write_text(json.dumps({"number": number, "releases": releases}, ensure_ascii=False), encoding="utf-8")
+    return path.as_uri()
+
+
+def test_a_folder_without_git_compares_release_numbers():
+    pc, github = tempfile.mkdtemp(), tempfile.mkdtemp()
+    release_file(pc, 2)
+    r = updates.check(pc, url=release_file(github, 4))
+    assert r.state == updates.AVAILABLE and r.changes == ["변경 4", "b4", "변경 3", "b3"]
+    for number in (2, 1):
+        assert updates.check(pc, url=release_file(github, number)).state == updates.NEWEST
+    pathlib.Path(github, "app", "release.json").write_text("<html>", encoding="utf-8")
+    assert updates.check(pc, url=pathlib.Path(github, "app", "release.json").as_uri()).state == updates.FAILED
+    assert updates.check(pc, url=pathlib.Path(github, "gone.json").as_uri()).state == updates.FAILED
+    with socket.create_server(("127.0.0.1", 0)) as server:       # connects and never answers
+        url = f"http://127.0.0.1:{server.getsockname()[1]}/release.json"
+        assert updates.check(pc, timeout=2, url=url).state == updates.FAILED
 
 
 def test_no_internet():
