@@ -18,6 +18,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox,
                                QPushButton, QVBoxLayout, QWidget)
 
+from nims.framework.core import block_defaults
 from nims.framework.core.registry import PROCESSORS, READERS, readers_for
 from nims.framework.core.view_blocks import VIEW_CATEGORY
 from nims.framework.graph import foreach, project
@@ -175,7 +176,10 @@ class BlockActions:
         after = after if after is not None else (self._single_selected() if pos is None else None)
         if after is not None and not after.outputs():
             after = None
-        return self._add(M.ProcessorNode(name), pos, after, port)
+        node = M.ProcessorNode(name)
+        if node.params is not None:
+            node.params = block_defaults.new_params(name, type(node.params))
+        return self._add(node, pos, after, port)
 
     def add_sink(self, mode: str, pos: QPointF | None = None, after: M.Node | None = None,
                  port: str | None = None):

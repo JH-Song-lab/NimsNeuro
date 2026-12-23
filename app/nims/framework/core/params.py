@@ -36,6 +36,11 @@ format does not change (e.g. "stim, tone"), so saved workspaces keep loading:
 
         labels: str = param("", label="Event labels", pick=Pick("many", label_options("events"),
                                                                     empty="all", all_toggle=True))
+
+Parameters of one recording (`recording=True`): what fits only the data at hand (channels, event labels, files, marks,
+times in the recording) is left out of the block's default settings ("Set as default": block_defaults.py). Without
+`recording=`, picked parameters, free text, lists and dicts count as such; numbers, tick boxes and choices are settings.
+Give recording=False for a text that is a setting (e.g. a band's name), True for a number that is not (a time in the file).
 """
 from __future__ import annotations
 
@@ -112,10 +117,12 @@ class Pick:
 
 def param(default, *, label: str | None = None, min=None, max=None, step=None,
           choices: list | None = None, help: str = "", decimals: int | None = None, view=None,
-          hidden: bool = False, show: Callable | None = None, pick: Pick | None = None):
+          hidden: bool = False, show: Callable | None = None, pick: Pick | None = None,
+          recording: bool | None = None):
     meta = {k: v for k, v in dict(label=label, min=min, max=max, step=step, choices=choices,
                                   help=help, decimals=decimals, view=view,
-                                  hidden=hidden or None, show=show, pick=pick).items() if v not in (None, "")}
+                                  hidden=hidden or None, show=show, pick=pick,
+                                  recording=recording).items() if v not in (None, "")}
     if isinstance(default, (list, dict)):
         return field(default_factory=lambda: type(default)(default), metadata=meta)
     return field(default=default, metadata=meta)
@@ -137,6 +144,7 @@ class ParamField:
     hidden: bool = False  # edited only in the block's editor window
     show: Any = None      # callable(params[, ports]) -> bool: shown only when it applies
     pick: Pick | None = None  # chosen from the data (see Pick)
+    recording: bool = False   # belongs to one recording: not part of the block's default settings
 
     def shown(self, params, ports=None) -> bool:
         return shown(self.show, params, ports)
@@ -178,8 +186,17 @@ def describe(params_cls) -> list[ParamField]:
             label=m.get("label", f.name), min=m.get("min"), max=m.get("max"), step=m.get("step"),
             choices=m.get("choices"), help=m.get("help", ""), decimals=m.get("decimals"), view=m.get("view"),
             hidden=bool(m.get("hidden", False)), show=m.get("show"), pick=m.get("pick"),
+            recording=_of_recording(hints.get(f.name, type(default)), m),
         ))
     return out
+
+
+def _of_recording(t: type, meta) -> bool:
+    if meta.get("recording") is not None:
+        return bool(meta["recording"])
+    if meta.get("pick") is not None:
+        return meta["pick"].kind != "auto_number"
+    return t not in (int, float, bool) and not meta.get("choices")
 
 
 def connected_ports(node) -> set[str] | None:

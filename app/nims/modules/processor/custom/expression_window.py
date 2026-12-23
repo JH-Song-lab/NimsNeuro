@@ -186,6 +186,21 @@ class ExpressionWindow(ResultEditorWindow):
         if text != self.params.formula:
             self.set_params(formula=text)
 
+    def typed_params(self):
+        problem = self.validate()
+        if problem:
+            raise ValueError(problem)
+        self.commit()
+        return self.params
+
+    def show_params(self):
+        self._timer.stop()
+        self.edit.setText(self.params.formula)
+        self.unit_combo.blockSignals(True)
+        self.unit_combo.setCurrentText(self.params.unit or SAME_UNIT)
+        self.unit_combo.blockSignals(False)
+        self.validate()
+
     def _show(self, text: str, error: bool):
         self.message.setStyleSheet(ERR_STYLE if error else OK_STYLE)
         self.message.setText(text)

@@ -82,7 +82,7 @@ class EventsParams:
                       help="From recording: keep only events with these labels (nothing chosen = all)",
                       show=_src("From recording"),
                       pick=labels_pick("in", default=lambda p: p.label.strip() or "event"))
-    label: str = param("event", label="Label", help="Label of events that have none",
+    label: str = param("event", label="Label", recording=False, help="Label of events that have none",
                        show=_src("Manual", "Periodic", "Threshold", "File"))
     relative: bool = param(True, label="Relative to data start",
                            help="Manual / Periodic / File: seconds from the start of the input data "

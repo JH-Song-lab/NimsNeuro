@@ -272,6 +272,9 @@ class TimeEditorWindow(ViewerWindow):
                 out.append((0.0, None))
         return out or [(0.0, None)]
 
+    def show_params(self):
+        self.sync_from_params()
+
     def sync_from_params(self):
         p = self.params
         self._syncing = True

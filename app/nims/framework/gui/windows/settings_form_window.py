@@ -202,6 +202,13 @@ class SettingsFormWindow(ResultEditorWindow):
             self.set_params(**changes)
         self.sync()  # rows that apply, lists that depend on other settings
 
+    def typed_params(self):
+        self._commit_dirty()
+        return self.params
+
+    def show_params(self):
+        self.sync()
+
     def set_field(self, name: str, value):
         """Set one setting as if chosen in the window (tests / scripts)."""
         f = next(f for f in self.fields if f.name == name)

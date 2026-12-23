@@ -1,3 +1,7 @@
+# From Intan Technologies, https://github.com/Intan-Technologies/load-rhs-notebook-python (importrhsutilities.py),
+# free software under the GNU General Public License, version 3: see the file COPYING in this folder.
+# Changed for NIMS Neuro (2026): matplotlib is imported only by the function that plots; these four lines were added.
+#
 # Adrian Foy September 2023
 
 """Imports a variety of Python functions used by 'LoadIntanRHS_Python.ipynb'

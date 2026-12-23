@@ -20,7 +20,6 @@ synced folder (OneDrive, Dropbox, …), where writing gigabytes is slow and fill
 from __future__ import annotations
 
 import ctypes
-import gc
 import itertools
 import json
 import os
@@ -30,6 +29,7 @@ import tempfile
 
 import numpy as np
 
+from nims.framework.core import garbage
 from nims.framework.core.memory_guard import format_bytes
 from nims.framework.datatype.base import DATA_TYPES, to_jsonable
 from nims.framework.datatype.lazy import FileArray, LazyArray, close_files, open_file
@@ -170,7 +170,7 @@ def remove(folder: str | None) -> bool:
     next sweep)."""
     if not folder or not os.path.exists(folder):
         return True
-    gc.collect()   # memory maps nothing uses any more are closed now
+    garbage.collect()   # memory maps nothing uses any more are closed now
     shutil.rmtree(folder, ignore_errors=True)
     parent = os.path.dirname(folder)
     try:
@@ -183,7 +183,7 @@ def remove(folder: str | None) -> bool:
 
 def remove_own():
     """The app closes: delete this process's folders under every cache root used."""
-    gc.collect()
+    garbage.collect()
     for base in list(_swept):
         shutil.rmtree(own_dir(base), ignore_errors=True)
 

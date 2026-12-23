@@ -255,6 +255,14 @@ class PythonBlockWindow(ResultEditorWindow):
             self.inputs_label.setText("<br>".join(rows))
         self._sync_code()
 
+    def typed_params(self):
+        if self.dirty and not self.editor.isReadOnly():
+            self.run()                    # code not run yet: as with Run
+        return self.params
+
+    def show_params(self):
+        self._sync_code()
+
     def _sync_code(self):
         """The code changed elsewhere (undo, another window): show it unless the user is editing."""
         if self.params.code != self._loaded:

@@ -245,6 +245,9 @@ class MeasureWindow(ViewerWindow):
         self._update_preview()
 
     # params <-> widgets --------------------------------------------------------------------
+    def show_params(self):
+        self.sync_from_params()
+
     def sync_from_params(self):
         p = self.params
         self._syncing = True

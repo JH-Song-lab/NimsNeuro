@@ -128,6 +128,11 @@ class SpikeDetectionWindow(ViewerWindow):
         self.panel.load(self.params)
         self._show_view_buttons()
 
+    def show_params(self):
+        self.panel.load(self.params)
+        self._show_view_buttons()
+        super().show_params()            # the shown channel's own threshold, the lines
+
     # data from the block -----------------------------------------------------------------------
     def on_data(self, result: dict):
         p = self.params

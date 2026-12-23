@@ -191,6 +191,11 @@ class SpikeCurationWindow(ViewerWindow):
             self.addAction(a)
         self._enable()
 
+    def show_params(self):
+        self._load_lines()
+        self.checks.set_window(self.params.correlogram_ms)
+        super().show_params()            # limits, colours
+
     # data --------------------------------------------------------------------------------------------
     def on_data(self, result: dict):
         ins, outs = result.get("inputs", {}), result.get("outputs", {})

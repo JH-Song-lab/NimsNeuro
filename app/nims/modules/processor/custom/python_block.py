@@ -65,8 +65,8 @@ RETURN_TYPES = {"Data": DataObject, **{cls.label: cls for cls in DATA_TYPES.valu
 
 @dataclass
 class PythonParams:
-    code: str = param(DEFAULT_CODE, label="Code", hidden=True)
-    returns: str = param("Data", label="Output type", hidden=True, view=True,
+    code: str = param(DEFAULT_CODE, label="Code", hidden=True, recording=False)
+    returns: str = param("Data", label="Output type", hidden=True, view=True, recording=False,
                          help="Type of the last result (set by the code window): decides the output port type")
 
 

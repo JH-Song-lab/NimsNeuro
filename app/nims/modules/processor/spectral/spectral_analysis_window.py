@@ -368,6 +368,10 @@ class SpectralViewerWindow(ViewerWindow):
         return box
 
     # params <-> controls ----------------------------------------------------------
+    def show_params(self):
+        self._sync_controls()
+        super().show_params()        # colours and ranges of the drawn plots
+
     def _sync_controls(self):
         p = self.params
         self._syncing = True

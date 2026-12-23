@@ -617,6 +617,13 @@ class SignalGeneratorWindow(ResultEditorWindow):
             except RuntimeError:  # widgets already deleted
                 pass
 
+    def typed_params(self):
+        self._commit()
+        return self.params
+
+    def show_params(self):
+        self.sync()
+
     def sync(self):
         """Show the block's parameters (changed on the block face, by undo, …)."""
         if self._syncing or self.params is None:

@@ -358,6 +358,9 @@ class ArtifactRejectionWindow(ViewerWindow):
             self.set_params(**{name: value})
         self._sync_auto_panel()
 
+    def show_params(self):
+        self.sync_from_params()
+
     def _sync_auto_panel(self):
         """Show the detector settings of the params; rows that do not apply are hidden."""
         self._auto_syncing = True
