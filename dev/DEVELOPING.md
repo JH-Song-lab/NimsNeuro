@@ -398,7 +398,7 @@ python dev/tests/run_tests.py --jobs 1        # 한 프로세스에서 차례로
 
 | 파일 | 하는 일 |
 |---|---|
-| `install_nims.bat` | 콘솔 빠른 편집 모드 끔(창을 클릭해도 멈추지 않게). 스마트 앱 컨트롤이 켜져 있으면 안내하고 멈춤(conda의 Python은 서명이 없어 막힘). USB 드라이브(이동식 또는 USB 연결 디스크)에서 실행되면 폴더를 골라 `<폴더>\NimsNeuro`로 복사(`nims/`, `docs/` 미러링: 같은 폴더면 업데이트)한 뒤 그 복사본으로 설치(`NIMS_INSTALL_TO=<폴더>`로 묻지 않고 같은 동작). 환경이 다른 폴더의 NimsNeuro를 쓰고 있었으면 끝에 알림. conda가 없으면 Miniforge 설치를 제안, conda 환경 `nimsneuro`(Python 3.12, conda-forge)를 만들고 라이브러리 설치, 바탕화면 바로가기. 다시 실행하면 라이브러리만 맞춤 |
+| `install_nims.bat` | 콘솔 빠른 편집 모드 끔(창을 클릭해도 멈추지 않게). 스마트 앱 컨트롤이 켜져 있으면 안내하고 멈춤(conda의 Python은 서명이 없어 막힘). USB 드라이브(이동식 또는 USB 연결 디스크)에서 실행되면 폴더를 골라 `<폴더>\NimsNeuro`로 복사(`app/nims/`, `docs/`, 들어 있는 예제를 미러링: 같은 폴더면 업데이트. 사용자가 저장한 예제는 남김)한 뒤 그 복사본으로 설치(`NIMS_INSTALL_TO=<폴더>`로 묻지 않고 같은 동작). 환경이 다른 폴더의 NimsNeuro를 쓰고 있었으면 끝에 알림. conda가 없으면 Miniforge 설치를 제안, conda 환경 `nimsneuro`(Python 3.12, conda-forge)를 만들고 라이브러리 설치, 바탕화면 바로가기. 다시 실행하면 라이브러리만 맞춤 |
 | `run_nims.bat` | 환경을 켜고 앱 실행 |
 | `update_nims.bat` | git 폴더에서 `git pull --ff-only` 후 `install_nims.bat`. 자기 자신도 바뀔 수 있어 `%TEMP%`의 복사본으로 실행. USB 폴더에서는 폴더를 바꾸라고 안내만 함 |
 | `uninstall_nims.bat`, `app/uninstall_nims.ps1` | 설치된 것을 체크박스로 골라 지우는 창. NIMS의 Python도 지우므로 Windows의 PowerShell로 만들었고, 폴더도 지우므로 `%TEMP%`의 복사본으로 실행. 프로그램 파일은 **이름 목록**(`$ProgramNames`)에 있는 것만 지움: `app/`, `docs/`, `app/examples/`에 파일을 새로 두면 이 목록에도 넣음(빠지면 `test_uninstall.py`가 실패) |

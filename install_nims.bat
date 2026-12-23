@@ -108,7 +108,12 @@ robocopy "%~dp0app\nims" "%TARGET%\app\nims" /MIR /XD __pycache__ /NFL /NDL /NJH
 if errorlevel 8 goto :failed
 robocopy "%~dp0docs" "%TARGET%\docs" /MIR /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto :failed
-if exist "%~dp0app\examples" robocopy "%~dp0app\examples" "%TARGET%\app\examples" /MIR /NFL /NDL /NJH /NJS /NP >nul
+rem the examples that come with NIMS one by one: those the user saved (Save as example) stay
+for /d %%E in ("%~dp0app\examples\*") do (
+    robocopy "%%E" "%TARGET%\app\examples\%%~nxE" /MIR /NFL /NDL /NJH /NJS /NP >nul
+    if errorlevel 8 goto :failed
+)
+if exist "%~dp0app\examples" robocopy "%~dp0app\examples" "%TARGET%\app\examples" /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto :failed
 robocopy "%~dp0app" "%TARGET%\app" /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto :failed

@@ -96,3 +96,27 @@ def test_a_folder_without_the_new_program_is_left_alone():
     pc = tempfile.mkdtemp(prefix="nims-old-")
     put(pc, "nims/__init__.py", "examples/mine/m.nimsws", "pyproject.toml")
     assert tidy(pc) == [] and len(files_in(pc)) == 3
+
+
+def test_updating_from_usb_keeps_the_examples_the_user_saved():
+    """install_nims.bat copies a new version (USB) over an installed one; run here up to the copying."""
+    if sys.platform != "win32":
+        return
+    root = tempfile.mkdtemp(prefix="nims-usb-")
+    usb, pc = os.path.join(root, "usb"), os.path.join(root, "pc 한글", "NimsNeuro")
+    demo = "app/examples/Demo - all features/"
+    put(usb, "app/nims/__init__.py", "app/examples/README.md", demo + "d.nimsws", "docs/SETUP.md", "run_nims.bat", text="new")
+    put(usb, "install_nims.bat", text="@exit /b 0\r\n")          # what runs after the copying: not the point here
+    with open(os.path.join(os.path.dirname(DEV), "install_nims.bat"), "rb") as f, \
+            open(os.path.join(usb, "copy_part.bat"), "wb") as g:
+        g.write(f.read())
+    put(pc, "app/nims/__init__.py", "app/nims/gone.py", demo + "d.nimsws", demo + "gone.nimsws", "run_nims.bat",
+        "app/examples/my example/m.nimsws", "app/examples/my example/data/r.npz", "my project/a.nimsws", text="old")
+    r = subprocess.run(["cmd", "/d", "/c", ".\\copy_part.bat"], cwd=usb, stdin=subprocess.DEVNULL, capture_output=True,
+                       env={**os.environ, "NIMS_INSTALL_TO": os.path.dirname(pc)}, timeout=120)
+    assert r.returncode == 0 and b"Copied." in r.stdout, r.stdout
+    assert files_in(pc) == sorted(["app/nims/__init__.py", "app/examples/README.md", demo + "d.nimsws", "docs/SETUP.md",
+                                   "app/examples/my example/m.nimsws", "app/examples/my example/data/r.npz",
+                                   "my project/a.nimsws", "run_nims.bat", "install_nims.bat", "copy_part.bat"])
+    with open(os.path.join(pc, demo, "d.nimsws")) as f:
+        assert f.read() == "new"
