@@ -37,7 +37,7 @@ Version 2.0, pre-beta. File formats and the workspace format may still change.
 
 The app checks for a newer version when it starts and shows a button at the bottom when there is one
 (Help > Updates turns this off). You can also double-click `update_nims.bat`. Step-by-step instructions and troubleshooting are in
-[docs/SETUP.md](docs/SETUP.md) (Korean).
+[docs/SETUP.md](docs/SETUP.md) (Korean). To remove the app, double-click `uninstall_nims.bat` and tick what to remove.
 
 Without the installer (Python 3.10 or newer):
 

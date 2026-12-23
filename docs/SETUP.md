@@ -111,6 +111,21 @@ GitHub로 받은 폴더(1-B)에는 테스트가 들어 있어 `python tests/run_
 
 ## 지우기
 
-1. Miniforge Prompt(또는 Anaconda Prompt)에서 `conda env remove -n nimsneuro`를 실행합니다.
-2. `NimsNeuro` 폴더와 바탕화면 바로가기를 지웁니다. 프로젝트 폴더(분석 결과)는 따로 지우지 않는 한 남습니다.
-3. Miniforge도 지우려면 Windows 설정 ▸ 앱에서 Miniforge3를 제거합니다.
+1. NIMS Neuro를 닫고, `NimsNeuro` 폴더의 `uninstall_nims.bat`을 더블클릭합니다.
+2. 이 PC에 설치된 것이 목록으로 나옵니다. 지울 것에 체크하고 **Remove selected**를 누릅니다. 한 번 더 확인한 뒤에만 지웁니다.
+
+| 목록 | 처음 상태 | 설명 |
+|---|---|---|
+| Python environment | 체크 | NIMS Neuro의 Python과 라이브러리(몇 GB). 다른 폴더의 NIMS Neuro가 쓰고 있으면 꺼져 있음 |
+| Desktop shortcut | 체크 | 바탕화면 바로가기 |
+| NIMS Neuro program files | 체크 | 휴지통으로 갑니다. 그 폴더에 직접 넣은 파일(프로젝트, 녹음 등)은 남고, 무엇이 남았는지 끝에 알려 줍니다 |
+| Temporary files | 체크 | 설치 파일과 NIMS Neuro가 만든 임시 파일 |
+| Settings | 꺼짐 | 그림 스타일, 캐시 크기, 마지막 폴더 등 |
+| Your own modules and channel maps | 꺼짐 | 직접 만들거나 저장한 모듈과 채널 맵. 휴지통으로 갑니다 |
+| Recovery copies of unsaved work | 꺼짐 | 저장하지 않은 작업의 복구용 사본. 휴지통으로 갑니다 |
+| Downloaded Python packages (pip cache) | 꺼짐 | 내려받은 라이브러리 보관함. 다른 Python 프로그램과 함께 씁니다 |
+| Miniforge3 / Miniconda3 | 꺼짐 | 체크하면 마지막에 그 프로그램의 제거 창이 열립니다. **다른 프로그램의 환경이 있으면 이름이 나오며, 지우면 그 프로그램도 쓸 수 없게 됩니다** |
+
+- 다른 곳에 있는 프로젝트 폴더와 Git은 건드리지 않습니다.
+- 직접 고친 코드가 있거나 개발용인 폴더의 프로그램 파일은 지울 수 없게 되어 있습니다. 지우려면 폴더를 직접 지웁니다.
+- USB나 다른 사본에서 실행하면 지금 쓰는 NIMS Neuro가 어느 폴더에 있는지 알려 줍니다. 그 폴더의 `uninstall_nims.bat`을 실행합니다.
