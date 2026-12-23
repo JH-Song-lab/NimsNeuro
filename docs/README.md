@@ -16,6 +16,7 @@ Version 2.0, pre-beta. File formats and the workspace format may still change.
 - Power spectra, band power, spectrograms, coherence and other connectivity measures.
 - Events and epochs: ERPs, PSTH, time-frequency (ERSP/ITC), measurements with cursors.
 - Statistics on result tables: t-tests, ANOVA, correlation, descriptive statistics.
+- Open a block and press Default ▸ Set as default to start new blocks of that kind with your settings.
 - When you change a parameter, every open window updates. Results are cached, so only the blocks after
   the change are computed again.
 - The same pipeline can run over a folder of recordings, with an optional parameter sweep.
@@ -65,3 +66,9 @@ The app also ships with an example workspace: Help > Examples > "Demo - all feat
 Each block is one Python file; the folder it sits in decides the menu it appears in. Blocks of your own can live
 outside the program folder. How to write them, and the tests, are on the development branch:
 [DEVELOPING.md](https://github.com/JH-Song-lab/NimsNeuro/blob/dev/dev/DEVELOPING.md) (Korean).
+
+## Code from others
+
+`app/nims/modlib/external/importrhsutilities.py` is from
+[Intan Technologies](https://github.com/Intan-Technologies/load-rhs-notebook-python), licensed under the GNU General
+Public License, version 3 (`COPYING` in the same folder).
