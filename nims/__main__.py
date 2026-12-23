@@ -28,6 +28,7 @@ def main():
     # a NIMS that did not close normally left a recovery copy: offer it first
     if not win.offer_recovery() and len(sys.argv) > 1:
         win.open_workspace(sys.argv[1])
+    win.check_updates_at_start()
     code = app.exec()
     if win.still_computing:
         exit_now(code)

@@ -35,6 +35,7 @@ from .foreach_actions import ForEachActions
 from .autosave_actions import AutosaveActions
 from .clipboard_actions import ClipboardActions
 from .arrange_actions import ArrangeActions
+from .update_actions import UpdateActions
 from .run_thread import GraphBridge, RunThread
 
 CLOSE_WAIT_MS = 30_000    # closing waits this long for a step that cannot be stopped midway (e.g. a file being written)
@@ -42,7 +43,7 @@ CLOSE_WAIT_MS = 30_000    # closing waits this long for a step that cannot be st
 
 class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions, ArrangeActions, PipelineActions,
                  ForEachActions, RunActions, VisualizeActions, ContextMenus, NoteActions, UndoActions, AutosaveActions,
-                 QMainWindow):
+                 UpdateActions, QMainWindow):
     def __init__(self):
         super().__init__()
         from nims.framework.core.registry import load_plugins
@@ -87,6 +88,7 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
         self.scene.fitRequested.connect(self.fit_selection)
         self._setup_clipboard_actions()
         self._setup_arrange_actions()
+        self._setup_updates()
         self._build_toolbar()
         self.live_status = LiveStatus(self.live, self)
         self.statusBar().addPermanentWidget(self.live_status)
@@ -295,7 +297,8 @@ class MainWindow(ToolbarMixin, WorkspaceActions, BlockActions, ClipboardActions,
             self._stop_autosave()
             self.hide()     # closed for the user; what is still computed is stopped first
             runner = self.runner
-            self.still_computing = not self.live.close(CLOSE_WAIT_MS) or (
+            checked = self._stop_update_check()
+            self.still_computing = not self.live.close(CLOSE_WAIT_MS) or not checked or (
                 runner is not None and not runner.wait(CLOSE_WAIT_MS))
             self._drop_disk_results(self.ws.graph)
             disk_cache.remove_own()

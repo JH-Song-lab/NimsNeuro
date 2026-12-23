@@ -391,6 +391,8 @@ python tests/run_tests.py --jobs 1        # 한 프로세스에서 차례로 (�
 | `update_nims.bat` | git 폴더에서 `git pull --ff-only` 후 `install_nims.bat`. 자기 자신도 바뀔 수 있어 `%TEMP%`의 복사본으로 실행. USB 폴더에서는 폴더를 바꾸라고 안내만 함 |
 | `requirements-lock.txt` | 테스트를 통과한 라이브러리 버전 (pip constraints). 맞지 않는 PC에서는 최신 버전으로 설치 |
 
+- **앱의 업데이트 확인**(`framework/core/updates.py`, 화면은 `main_window/update_actions.py`): 켤 때 `git fetch`로 지금 브랜치의 새 커밋을 확인하고,
+  있으면 상태 표시줄에 버튼을 띄웁니다. 버튼은 NIMS를 닫고 `update_nims.bat`을 실행합니다. 받는 사람에게 **커밋 제목이 바뀐 내용 목록으로 보입니다.**
 - **USB용 폴더 만들기**: 커밋한 뒤 `python tools/make_release.py` → `dist/NimsNeuro/`(USB에 그대로 복사)와 `dist/NimsNeuro-<버전>.zip`.
   커밋된 코드에서 사용자에게 필요한 파일(`nims/`, README, MANUAL_ko, SETUP, bat, lock, `VERSION.txt`)만 담고, tests, tools, TODO, 개발 가이드, 커밋 안 한 변경은 뺍니다. `--ref main`으로 다른 브랜치를 씁니다.
 - **코드만 바뀌었으면 추가 작업 없이** 커밋 → `make_release.py`로 됩니다(`nims/` 전체가 담김). `nims/` 밖에 사용자에게 줄 파일을 새로 두면 `make_release.py`의 `INCLUDE`에 넣습니다.

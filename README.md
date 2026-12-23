@@ -35,7 +35,8 @@ Version 2.0, pre-beta. File formats and the workspace format may still change.
    environment `nimsneuro` and puts a shortcut on the desktop.
 4. Start the app with `run_nims.bat` or the shortcut.
 
-To update, double-click `update_nims.bat`. Step-by-step instructions and troubleshooting are in
+The app checks for a newer version when it starts and shows a button at the bottom when there is one
+(Help > Updates turns this off). You can also double-click `update_nims.bat`. Step-by-step instructions and troubleshooting are in
 [docs/SETUP.md](docs/SETUP.md) (Korean).
 
 Without the installer (Python 3.10 or newer):

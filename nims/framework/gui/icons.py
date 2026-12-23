@@ -339,6 +339,15 @@ def help_icon():
     return _icon(d)
 
 
+def updates():
+    """An arrow down onto a line (a newer version to download)."""
+    def d(p):
+        p.setPen(_pen(ACCENT, 6))
+        p.drawLine(32, 8, 32, 40); p.drawLine(18, 27, 32, 41); p.drawLine(46, 27, 32, 41)
+        p.setPen(_pen()); p.drawLine(12, 55, 52, 55)
+    return _icon(d)
+
+
 def export_figure():
     """Picture with an arrow out."""
     def d(p):
