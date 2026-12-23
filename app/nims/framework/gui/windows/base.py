@@ -22,6 +22,7 @@ Helpers
                                               # triggers recompute of everything downstream (Live mode)
     self.select_channel(ch)                   # broadcast to linked windows
     self.status(text)                         # small status text in the header
+    typed_params() / show_params()            # to override: see the "Default" button of the header
     self.export_figure()                      # "Export figure…" (header button): a graph of this window (nims/framework/gui/figures)
 
 Windows never compute pipeline values themselves: values arrive in on_data() from the live
@@ -42,7 +43,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QApplication, QCheckBox, QHBoxLayout, QLabel, QProgressBar, QPushButton, QToolButton,
                                QVBoxLayout, QWidget)
 
+from nims.framework.core import block_defaults
 from nims.framework.gui import icons
+from nims.framework.gui.widgets.default_button import DefaultButton
 from nims.framework.gui.figures import export_figure_dialog, hook_plot_menus
 from nims.framework.gui.windows.channel_link import channel_bus
 from nims.framework.gui.windows.time_link import plot_time_range, show_time_range, time_bus, time_plots
@@ -101,6 +104,10 @@ class ViewerWindow(QWidget):
         head.addWidget(self._status, 1)
         head.addWidget(self.link_box)
         head.addWidget(self.time_box)
+        self.default_button = None                 # keep / load the block's default settings
+        if source is None and block_defaults.has_settings(node.params):
+            self.default_button = DefaultButton(node.processor, self.typed_params, self._take_params, self.status)
+            head.addWidget(self.default_button)
         head.addWidget(self.export_button)
         head.addWidget(self._refresh)
 
@@ -182,6 +189,20 @@ class ViewerWindow(QWidget):
     def on_channel(self, channel_id):
         pass
 
+    def typed_params(self):
+        """The parameters as the window shows them. Override when something typed or chosen in the window is not in
+        self.params yet (write it first, or return parameters that have it)."""
+        return self.params
+
+    def show_params(self):
+        """The parameters were changed from outside the window's own controls (a default was loaded): show them.
+        Override when the controls do not follow in on_data(), or to follow before there is any data."""
+        if self._last is not None:
+            try:
+                self.on_data(self._last)
+            except NothingToShow as e:
+                self.status(str(e))
+
     # helpers ------------------------------------------------------------------
     @property
     def params(self):
@@ -192,6 +213,11 @@ class ViewerWindow(QWidget):
         new = dataclasses.replace(self.node.params, **changes)
         if new != self.node.params:
             self.node.set_params(new)
+
+    def _take_params(self, params):
+        if params != self.node.params:
+            self.node.set_params(params)
+        self.show_params()
 
     def select_channel(self, channel_id):
         if self.link_box.isChecked():

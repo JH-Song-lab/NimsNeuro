@@ -210,6 +210,9 @@ class TableFormWindow(ResultEditorWindow):
             return []
         return levels(self.df[col])
 
+    def show_params(self):
+        self._sync_values()
+
     def _sync_values(self):
         """Show the block's parameters with options from the current input (no change signals)."""
         for f in self.form:

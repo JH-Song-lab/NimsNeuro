@@ -55,6 +55,7 @@ os.environ.setdefault("NIMS_AUTOSAVE_DIR", tempfile.mkdtemp(prefix="nims-autosav
 os.environ.setdefault("NIMS_CHANNEL_MAP_DIR", tempfile.mkdtemp(prefix="nims-probes-"))
 os.environ.setdefault("NIMS_APPROVAL_FILE", os.path.join(tempfile.mkdtemp(prefix="nims-approved-"), "approved.json"))
 os.environ.setdefault("NIMS_MODULE_DIR", tempfile.mkdtemp(prefix="nims-modules-"))
+os.environ.setdefault("NIMS_DEFAULTS_FILE", os.path.join(tempfile.mkdtemp(prefix="nims-defaults-"), "defaults.json"))
 os.environ.setdefault("NIMS_EXAMPLES_DIR", tempfile.mkdtemp(prefix="nims-examples-"))
 
 

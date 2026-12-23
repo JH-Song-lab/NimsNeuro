@@ -44,9 +44,10 @@ class FiringRateParams:
     smooth_s: float = param(5.0, label="Smoothing width (s)", min=0.0, decimals=4,
                             help="Gaussian: its σ; moving average: the window length",
                             show=lambda p: p.smoothing != "none")
-    part: bool = param(False, label="Only part of the recording", help="Off: the whole recording")
-    start: float = param(0.0, label="From (s)", decimals=4, show=lambda p: p.part)
-    end: float = param(60.0, label="To (s)", decimals=4, show=lambda p: p.part)
+    part: bool = param(False, label="Only part of the recording", help="Off: the whole recording",
+                       recording=True)
+    start: float = param(0.0, label="From (s)", decimals=4, show=lambda p: p.part, recording=True)
+    end: float = param(60.0, label="To (s)", decimals=4, show=lambda p: p.part, recording=True)
     units: str = param("", label="Units",
                        help="Only these units: channels (5) or channel / cluster (5/1); nothing chosen = all",
                        pick=units_pick())

@@ -120,7 +120,7 @@ Spike2 `.smrx` 파일을 읽어야 하면 `pip install -e ".[smrx]"`, 개발·�
 | Desktop shortcut | 체크 | 바탕화면 바로가기 |
 | NIMS Neuro program files | 체크 | 휴지통으로 갑니다. 그 폴더에 직접 넣은 파일(프로젝트, 녹음 등)은 남고, 무엇이 남았는지 끝에 알려 줍니다 |
 | Temporary files | 체크 | 설치 파일과 NIMS Neuro가 만든 임시 파일 |
-| Settings | 꺼짐 | 그림 스타일, 캐시 크기, 마지막 폴더 등 |
+| Settings | 꺼짐 | 저장한 블록 기본값(Set as default), 그림 스타일, 캐시 크기, 마지막 폴더 등 |
 | Your own modules and channel maps | 꺼짐 | 직접 만들거나 저장한 모듈과 채널 맵. 휴지통으로 갑니다 |
 | Recovery copies of unsaved work | 꺼짐 | 저장하지 않은 작업의 복구용 사본. 휴지통으로 갑니다 |
 | Downloaded Python packages (pip cache) | 꺼짐 | 내려받은 라이브러리 보관함. 다른 Python 프로그램과 함께 씁니다 |

@@ -63,7 +63,7 @@ class OscillationEventsParams:
     combine: str = param(EACH, label="Channels", choices=[EACH, MEAN],
                          help="Each channel its own events, or one event list from the mean envelope")
     time_at: str = param(AT_PEAK, label="Event time at", choices=[AT_PEAK, AT_START])
-    label: str = param("event", label="Label", help="Label of the events (e.g. ripple, spindle)")
+    label: str = param("event", label="Label", recording=False, help="Label of the events (e.g. ripple, spindle)")
     rows: str = param(PER_EVENT, label="Table rows", choices=[PER_EVENT, PER_CHANNEL])
 
 

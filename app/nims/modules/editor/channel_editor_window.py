@@ -230,6 +230,9 @@ class ChannelEditorWindow(ViewerWindow):
             self._fill_inputs()
         self.sync_from_params()
 
+    def show_params(self):
+        self.sync_from_params()
+
     def sync_from_params(self):
         """Show the block's current parameters (unless they are what this window wrote)."""
         ids = list(self.input.channels) if self.input is not None else None

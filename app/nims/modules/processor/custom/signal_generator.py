@@ -307,7 +307,7 @@ class SignalGeneratorParams:
     pitch_um: float = param(50.0, label="Contact spacing (µm)", min=1.0, max=1000.0,
                             show=lambda p: p.probe in geometry.GENERATED,
                             help="Between neighbouring contacts (built-in probe layouts have their own)")
-    signals: str = param(DEFAULT_SIGNALS, label="Signals", hidden=True,
+    signals: str = param(DEFAULT_SIGNALS, label="Signals", hidden=True, recording=False,
                          help="The signals and their channels (edited in the block's window)")
 
 

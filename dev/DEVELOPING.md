@@ -229,6 +229,13 @@ for i, ch in enumerate(rows):
 | `pick=Pick("file")`, `Pick("times")`, `Pick("auto_number")` | 파일 찾기, 시간 목록 표, "자동 / 숫자" |
 | `view=True` | 보이는 모양만 바꾸는 값(컬러맵, 보는 채널). 캐시를 무효화하지 않아 다시 계산하지 않음 |
 | `hidden=True` | 블록 위·대화상자에 안 보이고 전용 편집 창에서만 편집 |
+| `recording=True` / `False` | 이 녹음에만 맞는 값인지. 그런 값은 **Set as default**로 저장되지 않음(아래) |
+
+**기본값 저장(Default 버튼)** 은 모든 블록 창과 Parameters… 창에 자동으로 생깁니다(`framework/core/block_defaults.py`).
+채널·라벨·파일 고르기(`pick`), 자유 글자, `list`, `dict`는 따로 적지 않아도 녹음의 값으로 보고 저장하지 않습니다. 설정인
+글자(밴드 이름, 수식)에는 `recording=False`를, 녹음 안의 시각처럼 녹음에 매인 숫자에는 `recording=True`를 줍니다.
+직접 만든 창(`ViewerWindow`)의 칸이 `on_data()`에서 `self.params`를 따라가지 않으면 `show_params()`를 만들고, 아직
+`self.params`에 쓰지 않은 값이 창에 있으면 `typed_params()`에서 씁니다. `contract/test_defaults.py`가 모든 블록에서 확인합니다.
 
 블록 위에 값 대신 짧은 요약을 보이려면 `describe=lambda p: [("channel", p.channel or "all")]`를 줍니다(Edit… 버튼이 같이 생김).
 `form-block` 템플릿에 `pick`, `show`, `describe`가 모두 들어 있습니다.

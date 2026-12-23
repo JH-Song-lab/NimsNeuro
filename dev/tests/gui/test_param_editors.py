@@ -157,7 +157,7 @@ def test_param_dialog_conditional_rows():
         assert not dlg.editors["only"].isEnabled() and dlg.editors["path"].isEnabled()
         dlg.editors["source"].setCurrentText("File")
         assert dlg.row_visible("path") and not dlg.row_visible("interval")
-        dlg._defaults()
+        dlg.default_button.load_nims()
         assert dlg.row_visible("times")
         dlg.close()
         # a block with a show condition on another parameter

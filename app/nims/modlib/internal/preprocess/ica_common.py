@@ -127,14 +127,14 @@ class IcaCommonParams:
                           help="Electrode array: rules for probes / mesh / depth electrodes (no positions "
                                "needed). ICLabel: scalp EEG only, channels named Fp1, Cz, ...")
     rules_remove: str = param(", ".join(_ic_rules.DEFAULT_REMOVE), label="Remove classes",
-                              help="Remove the components classified as one of these",
+                              help="Remove the components classified as one of these", recording=False,
                               pick=Pick("many", lambda inputs, p: _ic_rules.CLASSES, empty="none (label only)"),
                               show=lambda p: p.classify == ELECTRODE)
     line_freq: float = param(60.0, label="Line frequency", choices=[60.0, 50.0],
                              help="Mains frequency of the recording site (Korea: 60 Hz)",
                              show=lambda p: p.classify == ELECTRODE)
     iclabel_remove: str = param(", ".join(_iclabel.ARTIFACT_CLASSES), label="Remove classes",
-                                help="ICLabel: remove the components labelled as one of these",
+                                help="ICLabel: remove the components labelled as one of these", recording=False,
                                 pick=Pick("many", lambda inputs, p: _iclabel.CLASSES, empty="none (label only)"),
                                 show=lambda p: p.classify == ICLABEL)
     iclabel_threshold: float = param(0.8, label="Minimum probability", min=0.0, max=1.0, decimals=2,

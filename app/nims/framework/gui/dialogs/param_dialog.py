@@ -10,9 +10,11 @@ import dataclasses
 
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
+from nims.framework.core import block_defaults
 from nims.framework.core import params as P
 from nims.framework.graph import model as M
 
+from ..widgets.default_button import DefaultButton
 from ..widgets.param_editors import make_editor, on_editor_change, read_editor, set_editor
 
 
@@ -22,6 +24,7 @@ class ParamDialog(QDialog):
     def __init__(self, node: M.ProcessorNode, parent=None):
         super().__init__(parent)
         self.node = node
+        self.params = node.params     # with the hidden settings of a loaded default
         spec = node.spec
         self.setWindowTitle(f"{node.title} — parameters")
         self.setMinimumWidth(360)
@@ -66,10 +69,17 @@ class ParamDialog(QDialog):
                                if spec and spec.window else "This block has no parameters."))
         lay.addLayout(form)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel | QDialogButtonBox.RestoreDefaults)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        buttons.button(QDialogButtonBox.RestoreDefaults).clicked.connect(self._defaults)
+        self.default_button = None
+        self.message = QLabel()
+        self.message.setWordWrap(True)
+        self.message.setVisible(False)
+        lay.addWidget(self.message)
+        if block_defaults.has_settings(node.params):
+            self.default_button = DefaultButton(node.processor, self.result_params, self._load, self._say)
+            buttons.addButton(self.default_button, QDialogButtonBox.ResetRole)
         lay.addWidget(buttons)
         self._update_rows()
 
@@ -81,7 +91,7 @@ class ParamDialog(QDialog):
                 values[f.name] = self._read(f)
             except (TypeError, ValueError):
                 pass
-        return dataclasses.replace(self.node.params, **values) if self.node.params is not None else None
+        return dataclasses.replace(self.params, **values) if self.params is not None else None
 
     def _update_rows(self):
         """Show only the rows that apply to the values being edited."""
@@ -98,12 +108,19 @@ class ParamDialog(QDialog):
     def _read(self, f: P.ParamField):
         return read_editor(f, self.editors[f.name])
 
-    def _defaults(self):
+    def _load(self, params):
+        """Show a default (the block gets it with OK)."""
+        self.params = params
         for f in self.fields:
-            set_editor(self.editors[f.name], f.default)
+            set_editor(self.editors[f.name], getattr(params, f.name))
         self._update_rows()
+
+    def _say(self, text: str, error: bool):
+        self.message.setText(text)
+        self.message.setStyleSheet(f"color: {'#e53935' if error else '#607d8b'};")
+        self.message.setVisible(True)
 
     def result_params(self):
         """New params instance (raises ValueError on invalid input)."""
         values = {f.name: self._read(f) for f in self.fields}
-        return dataclasses.replace(self.node.params, **values) if self.node.params is not None else None
+        return dataclasses.replace(self.params, **values) if self.params is not None else None

@@ -129,6 +129,15 @@ class ClusteringPanel(QWidget):
         for w in widgets + (self.run,):
             w.setEnabled(can_edit and (w is not self.n_clusters or e["algorithm"] != "Isosplit"))
 
+    def settings(self) -> dict:
+        """The settings chosen in the panel (run or not)."""
+        return dict(algorithm=self.algorithm.currentText(), n_clusters=int(self.n_clusters.value()),
+                    n_pcs=int(self.n_pcs.value()), cluster_all=self.cluster_all.isChecked())
+
+    def forget_edits(self):
+        """The next load() shows the block's settings, also over edits not run yet."""
+        self._loaded = None
+
     def _run(self):
         self.runRequested.emit(dict(algorithm=self.algorithm.currentText(), n_clusters=int(self.n_clusters.value()),
                                     n_pcs=int(self.n_pcs.value()), own=self.own.isChecked(),

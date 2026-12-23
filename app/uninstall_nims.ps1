@@ -33,6 +33,9 @@ $ProgramNames = @('app\nims', 'app\nims_neuro.egg-info', 'app\examples\README.md
                   'app\uninstall_nims.ps1', 'app\VERSION.txt', 'docs\README.md', 'docs\MANUAL_ko.md', 'docs\SETUP.md',
                   '.git', 'install_nims.bat', 'run_nims.bat', 'update_nims.bat', 'uninstall_nims.bat')
 
+# files of $DataDir that go with 'Settings'
+$SettingFiles = @('approved_code.json', 'block_defaults.json')
+
 # --- helpers --------------------------------------------------------------------------------------------------
 function Invoke-Program([string]$File, [string]$Arguments) {
     # Run a console program without a window; the uninstaller's own window stays alive meanwhile.
@@ -177,8 +180,8 @@ function Get-Items {
         }
     }
     if (Get-TempFiles) { New-Item2 'temp' 'Temporary files' "Left by the installer, the updater and NIMS Neuro in $TempDir" $true }
-    $settings = (Test-Path -LiteralPath $RegKey) -or (Test-Path -LiteralPath (Join-Path $DataDir 'approved_code.json'))
-    if ($settings) { New-Item2 'settings' 'Settings' 'Figure style, cache size, last folder, approved modules' $false }
+    $settings = (Test-Path -LiteralPath $RegKey) -or ($SettingFiles | Where-Object { Test-Path -LiteralPath (Join-Path $DataDir $_) })
+    if ($settings) { New-Item2 'settings' 'Settings' 'Your default block settings, figure style, cache size, last folder, approved modules' $false }
     if ((Test-HasFiles (Join-Path $DataDir 'modules')) -or (Test-HasFiles (Join-Path $DataDir 'channel maps'))) {
         New-Item2 'library' 'Your own modules and channel maps' "$DataDir  -  made or saved by you; to the Recycle Bin" $false
     }
@@ -231,8 +234,10 @@ function Remove-One([string]$Id) {
         'pipcache' { Remove-Folder $PipCache }
         'settings' {
             if (Test-Path -LiteralPath $RegKey) { Remove-Item -LiteralPath $RegKey -Recurse -Force }
-            $f = Join-Path $DataDir 'approved_code.json'
-            if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }
+            foreach ($name in $SettingFiles) {
+                $f = Join-Path $DataDir $name
+                if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }
+            }
         }
         'library' { 'modules', 'channel maps' | ForEach-Object { Remove-ToBin (Join-Path $DataDir $_) } }
         'autosave' { Remove-ToBin (Join-Path $DataDir 'autosave') }

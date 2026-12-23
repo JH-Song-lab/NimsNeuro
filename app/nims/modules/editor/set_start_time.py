@@ -19,7 +19,7 @@ BLOCK_NAME = "Set start time"
 
 @dataclass
 class SetStartTimeParams:
-    start: float = param(0.0, label="New start time (s)", decimals=6,
+    start: float = param(0.0, label="New start time (s)", decimals=6, recording=True,
                          help="Time of the first sample in the output (0 = count from the start of the file)")
 
 

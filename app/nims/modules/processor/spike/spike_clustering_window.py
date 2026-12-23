@@ -16,6 +16,8 @@ all three parts, kept in the block as view settings.
 """
 from __future__ import annotations
 
+import dataclasses
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QPushButton, QSplitter, QTabWidget, QVBoxLayout,
                                QWidget)
@@ -186,6 +188,17 @@ class SpikeClusteringWindow(ViewerWindow):
     def _stat_changed(self, text: str):
         self.set_params(stat=text)
         self._draw_detail()
+
+    def typed_params(self):
+        """With the settings chosen in the panel but not run yet (unless they are the channel's own)."""
+        return dataclasses.replace(self.params, **self.panel.settings()) if not self.panel.own.isChecked() \
+            else self.params
+
+    def show_params(self):
+        self.panel.forget_edits()
+        self.panel.load(self.params)
+        self.overview.set_plot_size(self.params.map_width, self.params.map_height)
+        super().show_params()            # the shown channel's own settings, lines and colours
 
     # clustering settings ----------------------------------------------------------------------------
     def run_clustering(self, req: dict):

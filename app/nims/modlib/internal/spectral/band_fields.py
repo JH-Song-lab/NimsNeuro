@@ -52,11 +52,13 @@ class BandFields:
     high_gamma_lo: float = _edge(_H, _H[1], "from", "high_gamma")
     high_gamma_hi: float = _edge(_H, _H[2], "to", "high_gamma")
     custom1: bool = param(False, label="Custom band 1", hidden=True, help="A band of your own")
-    custom1_name: str = param("Custom 1", label="   Name", hidden=True, show=lambda p: p.custom1)
+    custom1_name: str = param("Custom 1", label="   Name", hidden=True, recording=False,
+                              show=lambda p: p.custom1)
     custom1_lo: float = param(30.0, label="   From (Hz)", min=0.0, decimals=2, hidden=True, show=lambda p: p.custom1)
     custom1_hi: float = param(50.0, label="   To (Hz)", min=0.0, decimals=2, hidden=True, show=lambda p: p.custom1)
     custom2: bool = param(False, label="Custom band 2", hidden=True, help="Another band of your own")
-    custom2_name: str = param("Custom 2", label="   Name", hidden=True, show=lambda p: p.custom2)
+    custom2_name: str = param("Custom 2", label="   Name", hidden=True, recording=False,
+                              show=lambda p: p.custom2)
     custom2_lo: float = param(11.0, label="   From (Hz)", min=0.0, decimals=2, hidden=True, show=lambda p: p.custom2)
     custom2_hi: float = param(16.0, label="   To (Hz)", min=0.0, decimals=2, hidden=True, show=lambda p: p.custom2)
 

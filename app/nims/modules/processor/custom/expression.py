@@ -85,9 +85,9 @@ class Formula:
 
 @dataclass
 class ExpressionParams:
-    formula: str = param("x", label="Formula", hidden=True,
+    formula: str = param("x", label="Formula", hidden=True, recording=False,
                          help='e.g. "x * 2", "abs(x)", "x - mean(x)", "x - y", "x - ch1"')
-    unit: str = param("", label="Result unit", hidden=True,
+    unit: str = param("", label="Result unit", hidden=True, recording=False,
                       help="The unit of the result (empty: the same as x), e.g. µV² for x ** 2, a.u. for a ratio")
 
 

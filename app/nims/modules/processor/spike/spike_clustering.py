@@ -48,11 +48,12 @@ class SpikeClusteringParams:
     map_width: int = param(0, label="Probe map plot width", view=True, hidden=True)    # px, 0 = fit the window
     map_height: int = param(0, label="Probe map plot height", view=True, hidden=True)  # px, 0 = fit the window
     # lines & colours of the window (defaults and units: CLUSTER_STYLE_DEFAULTS in spike_settings.py)
-    colors: dict = param(dict(LOOK["colors"]), label="Cluster colours", view=True, hidden=True)
+    colors: dict = param(dict(LOOK["colors"]), label="Cluster colours", view=True, hidden=True,
+                         recording=False)
     wave_width: float = param(LOOK["wave_width"], label="Waveform lines", view=True, hidden=True)
     wave_opacity: int = param(LOOK["wave_opacity"], label="Waveform opacity", view=True, hidden=True)
     mean_width: float = param(LOOK["mean_width"], label="Average line", view=True, hidden=True)
-    mean_color: str = param(LOOK["mean_color"], label="Average colour", view=True, hidden=True)
+    mean_color: str = param(LOOK["mean_color"], label="Average colour", view=True, hidden=True, recording=False)
     overview_width: float = param(LOOK["overview_width"], label="Overview lines", view=True, hidden=True)
     band_opacity: int = param(LOOK["band_opacity"], label="± SEM band", view=True, hidden=True)
     point_size: float = param(LOOK["point_size"], label="PCA points", view=True, hidden=True)

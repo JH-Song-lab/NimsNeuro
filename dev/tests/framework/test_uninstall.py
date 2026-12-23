@@ -41,7 +41,8 @@ class Pc:
         for f in ("run_nims.bat", "uninstall_nims.bat", "app/pyproject.toml", "app/nims/__init__.py", "docs/SETUP.md",
                   "app/examples/README.md", "app/examples/Demo - all features/Demo - all features.nimsws"):
             put(self.home, f)
-        for f in ("modules/mine.py", "channel maps/my map.json", "autosave/session-1.nimsws", "approved_code.json"):
+        for f in ("modules/mine.py", "channel maps/my map.json", "autosave/session-1.nimsws", "approved_code.json",
+                  "block_defaults.json"):
             put(self.data, f)
         put(self.temp, "Miniforge3-Windows-x86_64.exe")
         put(self.temp, "nims_cache", "1", "a.npy")
